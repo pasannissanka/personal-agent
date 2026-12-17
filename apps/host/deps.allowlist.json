@@ -1,0 +1,4 @@
+{
+  "$comment": "C-05 host dependency allowlist (SENSITIVE PATH: changes need a completed Security review block in the PR body). Entry format: \"<npm name>\": { \"range\": \"<semver range>\", \"reason\": \"<why the host needs it>\", \"adr\": \"ADR-00NN\" }. Read by .dependency-cruiser.cjs (rule C-05-host-deps-allowlist, direct imports in apps/host) and by `repo-guard host-deps` (apps/host/package.json plus the lockfile-transitive closure). Workspace @hn/* deps are governed by C-24, not this file; @types/* and test-only devDependencies are out of scope. Seed is empty: the phase-0 stub imports no npm package at runtime. Candidates pending an ADR, NOT approved: @modelcontextprotocol/sdk (mcp/server and mcp/client, ADR-0006). zod reaches the host through @hn/spec-schema (ADR-0009); list it here only if host code imports zod directly. SQLCipher, sqlite-vec and keychain bindings wait for spike (a1, a2) and ADR-0003 / ADR-0013.",
+  "deps": {}
+}

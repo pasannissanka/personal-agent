@@ -1,0 +1,60 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits",
+    ":dependencyDashboard"
+  ],
+  "timezone": "Asia/Colombo",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 5,
+  "labels": ["type:deps"],
+  "enabledManagers": ["npm", "cargo", "github-actions", "mise"],
+  "commitMessageTopic": "{{depName}}",
+  "semanticCommitType": "build",
+  "semanticCommitScope": "deps",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on the first day of the month"]
+  },
+  "vulnerabilityAlerts": { "labels": ["risk:security"], "minimumReleaseAge": null },
+  "packageRules": [
+    {
+      "groupName": "toolchain (ts, biome, vitest, turbo)",
+      "matchPackageNames": [
+        "typescript",
+        "@biomejs/biome",
+        "vitest",
+        "turbo",
+        "dependency-cruiser",
+        "@types/node",
+        "@types/bun"
+      ]
+    },
+    { "groupName": "github actions", "matchManagers": ["github-actions"] },
+    {
+      "groupName": "rust crates (non-major)",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "description": "Host dependencies are the C-05 allowlist surface: security label, never automerged, major bumps need an ADR.",
+      "matchFileNames": [
+        "apps/host/package.json",
+        "apps/host/deps.allowlist.json",
+        "crates/hn-jail/Cargo.toml"
+      ],
+      "addLabels": ["risk:security"],
+      "automerge": false,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Expo owns react / react-native / expo versions (P3). Renovate must not bump them.",
+      "matchPackageNames": ["react", "react-native", "expo", "/^expo-/", "/^@expo\\//"],
+      "enabled": false
+    },
+    { "matchManagers": ["mise"], "matchPackageNames": ["node"], "allowedVersions": "/^24(\\.|$)/" }
+  ]
+}

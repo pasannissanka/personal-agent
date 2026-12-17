@@ -1,0 +1,25 @@
+{
+  "name": "@hn/tool-gh-bootstrap",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Builds GitHub labels, milestones, issues and rulesets from the repo's plan files. Zero runtime dependencies.",
+  "bin": {
+    "gh-bootstrap": "./src/main.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts --dry-run",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@hn/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

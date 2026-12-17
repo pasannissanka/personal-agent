@@ -1,0 +1,27 @@
+name: ADR proposal
+description: Propose an architecture decision (becomes docs/adr/NNNN-*.md with status Proposed).
+title: "[adr] "
+labels: ["type:adr", "status:needs-decision"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: The forces at play. Link constraints (C-NN) and existing ADRs.
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options considered
+      description: At least two, with the cost of each.
+    validations:
+      required: true
+  - type: textarea
+    id: drivers
+    attributes:
+      label: Decision drivers
+  - type: textarea
+    id: consequences
+    attributes:
+      label: Expected consequences and what would make us revisit

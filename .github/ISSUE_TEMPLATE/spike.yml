@@ -1,0 +1,30 @@
+name: Spike
+description: A timeboxed experiment with go/no-go criteria written BEFORE the work starts.
+title: "[spike] "
+labels: ["type:spike"]
+body:
+  - type: input
+    id: timebox
+    attributes:
+      label: Timebox
+      description: Hard stop. Spike code lives on a branch and is never merged.
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question the spike answers
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Go / no-go criteria
+      description: Pass/fail with a number and a CI run URL for each. Fixed before the spike starts.
+    validations:
+      required: true
+  - type: input
+    id: adr
+    attributes:
+      label: ADR this resolves
+      placeholder: ADR-0003

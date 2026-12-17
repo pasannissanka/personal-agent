@@ -1,0 +1,92 @@
+Status: target design (v1) · Implemented: — (stub)
+
+# 07 — Sandbox and egress
+
+Anything LLM-driven or third-party runs unprivileged: `agentd`, local MCP servers, skill scripts, `engined`, importers. Only the host holds secrets and the database, only the host launches children, and every child is launched through `hn-jail` ([C-06](../../CONSTRAINTS.md#c-06)). Unlike Claude Code, local MCP servers never run unsandboxed. Zones and processes: [01](01-trust-zones-and-processes.md).
+
+## hn-jail per OS
+
+`crates/hn-jail` (Rust) applies the sandbox, then execs the child. It follows the open-source `srt` pattern used by Claude Code and Codex.
+
+| Target                 | Mechanism                                                                          | Network                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| macOS                  | Seatbelt profile generated per child, deny by default                              | Only the host's local proxy socket                            |
+| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                | No network namespace access; proxy over a bind-mounted socket |
+| Windows                | Dedicated sandbox user, write-restricted token, Windows Filtering Platform rules   | Loopback to proxy ports only                                  |
+| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network | Proxy sidecar                                                 |
+| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools        | Host allowlist                                                |
+
+Platform-specific code is selected with `cfg(target_os)`; Linux-only crates (Landlock, seccomp) are target-gated. `unsafe` is confined and annotated ([C-25](../../CONSTRAINTS.md#c-25)).
+
+## Profiles per child kind
+
+Profiles are data under `crates/hn-jail/profiles/` with golden-file tests ([C-08](../../CONSTRAINTS.md#c-08)).
+
+| Child                         | Filesystem                                                                | Network                                  | Secrets                                    |
+| ----------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
+| `agentd`                      | Home unreadable; exact paths set in its profile                           | Its host socket only                     | None ([C-01](../../CONSTRAINTS.md#c-01))   |
+| Stdio MCP server              | Manifest `fs` (e.g. read `$SELF`, write `$SELF`, `$TMP`); home unreadable | Manifest hosts via the host proxy socket | Manifest `secrets`, injected at spawn only |
+| Skill script (v1.1)           | Per the skill's manifest; home unreadable                                 | **None, no sockets**                     | Per-skill only                             |
+| `engined`                     | Home unreadable                                                           | **None**                                 | None                                       |
+| `agentd import` worker (v1.1) | Per its profile; home unreadable                                          | Host socket only (returns JSON)          | None                                       |
+
+Resource limits come from the manifest (`mem_mb`, `pids`, `cpu_s`, `call_timeout_s`; [08](08-integrations.md)). Environment is scrubbed to an allowlist.
+
+## Fail closed
+
+If a required primitive is unavailable, the child does **not** start and Doctor reports why ([C-07](../../CONSTRAINTS.md#c-07)). There is no silent unjailed fallback.
+
+| Condition                                                                            | Result                                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Landlock ABI < 4                                                                     | Child refused                                                                            |
+| Unprivileged user namespaces blocked (e.g. Ubuntu 24.04+ AppArmor without a profile) | Child refused; Doctor shows the fix                                                      |
+| Seatbelt profile error                                                               | Child refused                                                                            |
+| Windows sandbox user or WFP rules missing                                            | Child refused                                                                            |
+| Dev mode `HN_DEV_UNJAILED=1`                                                         | agentd runs unjailed with a loud banner; refused when `CI=true`; inert in release builds |
+
+## IPC sockets
+
+One socket per child, 0600, owned by the host user, peer credentials checked; identity = socket ([C-09](../../CONSTRAINTS.md#c-09)). A stdio MCP server cannot connect to agentd's socket and vice versa (boundary test).
+
+## Egress gateway
+
+`apps/host/src/egress` is the **single choke point** for outbound traffic ([C-03](../../CONSTRAINTS.md#c-03)). No other module, and no child, reaches the network directly.
+
+| Function               | Detail                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Reverse proxy          | `/llm/*` (model providers, llama-server) and `/mcp/*` (connector traffic) over local sockets                                   |
+| Allowlist              | host:port per caller (manifest hosts for connectors; configured providers for `/llm`)                                          |
+| Denylist               | Private IP ranges and DNS-rebinding checks (SSRF)                                                                              |
+| Token attachment       | Tokens are bound to their server (RFC 8707 resource indicators) and attached only here; children never see them                |
+| Data-class enforcement | Blocks a request whose run's taint high-water mark exceeds the destination's allowed class ([C-04](../../CONSTRAINTS.md#c-04)) |
+| Audit log              | Every outbound request recorded locally; input to `tools/egress-audit`                                                         |
+
+**Egress audit.** `tools/egress-audit` runs a canary corpus through the node and asserts that no email or DM text, and no `local_only` field, leaves. It runs on PRs and is a release gate ([14](14-testing-and-evals.md)).
+
+## OS identities
+
+- Host runs as a separate process with a short, audited dependency allowlist (`apps/host/deps.allowlist.json`, [C-05](../../CONSTRAINTS.md#c-05)).
+- Linux and Docker: agentd runs as a separate OS user. Docker image runs as a non-root `homenode` user.
+- Windows: sandbox user.
+
+## Build order
+
+Egress gateway and vault-attached tokens → macOS and Linux sandboxes (P1) → Windows (P2) → WASM tools (v2) → per-connector containers for Docker nodes.
+
+## Known caveats
+
+- macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
+- Ubuntu 24.04+ needs an AppArmor profile for user namespaces.
+- The Windows path is the least mature (`srt` Windows is alpha; some HTTPS stacks fail inside it). If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
+
+## Boundary tests
+
+| Test             | Asserts                                                                        | Runs                                                  |
+| ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own             | Every PR (Linux, jailed); nightly all OSes            |
+| Socket isolation | MCP server cannot reach agentd's socket                                        | Every PR (Linux)                                      |
+| Profile goldens  | Generated profiles match committed goldens; no network for scripts and engined | Every PR touching `crates/hn-jail/**` (`jail` CI job) |
+| Fail-closed      | Each missing primitive refuses launch                                          | Per-backend unit tests                                |
+| Taint            | Tainted run cannot egress above clearance                                      | Every PR                                              |
+
+Decisions: [ADR-0004](../adr/README.md#adr-0004), [ADR-0017](../adr/README.md#adr-0017), [ADR-0018](../adr/README.md#adr-0018), [ADR-0019](../adr/README.md#adr-0019) · Constraints: [C-01](../../CONSTRAINTS.md#c-01), [C-03](../../CONSTRAINTS.md#c-03), [C-04](../../CONSTRAINTS.md#c-04), [C-05](../../CONSTRAINTS.md#c-05), [C-06](../../CONSTRAINTS.md#c-06), [C-07](../../CONSTRAINTS.md#c-07), [C-08](../../CONSTRAINTS.md#c-08), [C-09](../../CONSTRAINTS.md#c-09), [C-25](../../CONSTRAINTS.md#c-25)

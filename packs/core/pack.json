@@ -1,0 +1,19 @@
+{
+  "name": "core",
+  "version": "0.1.0",
+  "description": "Built-in core pack. Ships the main agent, the pack-architect, the HOME.md template and the system prompts (L0 harness, quarantined reader, compaction, session summary). Ships no MCP servers, hooks, pack tools or surfaces.",
+  "license": "Apache-2.0",
+  "keywords": ["homenode", "core", "builtin"],
+  "homenode": {
+    "packFormat": 1,
+    "builtin": true,
+    "catalog": "homenode.core@1",
+    "minHostVersion": "0.0.0",
+    "status": "draft",
+    "memory": {
+      "global": "HOME.md"
+    },
+    "agents": ["coordinator", "pack-architect"],
+    "system": ["harness", "reader", "compaction", "session-summary"]
+  }
+}

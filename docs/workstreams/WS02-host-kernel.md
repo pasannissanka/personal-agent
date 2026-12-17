@@ -1,0 +1,239 @@
+---
+
+id: WS02
+title: "Host kernel"
+lead_lens: "Architect"
+reviewers: [boundary-reviewer, sandbox-reviewer, test-author]
+owns:
+
+- "apps/host/src/main.ts"
+- "apps/host/src/store/**"
+- "apps/host/src/vault/**"
+- "apps/host/src/registry/**"
+- "apps/host/src/harness/**"
+- "apps/host/src/scheduler/**"
+- "apps/host/src/bundle/**"
+- "apps/host/src/cli/**"
+- "apps/host/src/platform/**"
+- "apps/host/package.json"
+- "packages/log/**"
+  depends_on: [WS01]
+  phases: [P0, P1, P2, P3, P4, P5, P6, P7]
+  tasks:
+- id: WS02-P0-01
+  title: "P0-SPK-a1 SQLCipher + sqlite-vec in a compiled Bun binary"
+  phase: P0
+  depends_on: [WS00-P0-01]
+  paths: ["spike/**"]
+  acceptance:
+  - "On branch spike/w1-host-runtime (never merged): a bun build --compile binary opens SQLCipher, loads sqlite-vec and FTS5, inserts 10k rows and runs a KNN query"
+  - "Runs through workflow_dispatch on all six targets; each reports pass or fail, timings and the CI run URL"
+  - "The macOS result states whether the system SQLite blocked extension loading (R1)"
+    gate: P0-GATE-01
+    size: M
+    security: false
+- id: WS02-P0-02
+  title: "P0-SPK-a2 keychain + P0-SPK-a3 Pi 4 memory"
+  phase: P0
+  depends_on: [WS00-P0-01]
+  paths: ["spike/**"]
+  acceptance:
+  - "On branch spike/w1-host-runtime (never merged): keychain write, read and delete round trip on macOS, Windows, Linux with libsecret, and the headless Linux/Docker fallback; pass or fail with run URL each"
+  - "RSS on a Raspberry Pi 4 (4 GB) measured and compared with the budgets frozen in ADR-0003"
+    gate: P0-GATE-01
+    size: M
+    security: false
+- id: WS02-P1-01
+  title: "@hn/log and Redacted<T>"
+  phase: P1
+  depends_on: [WS00-P0-03]
+  paths: ["packages/log/**"]
+  acceptance:
+  - "Structured JSON logger with zero dependencies"
+  - "Redacted<T> never serialises its value: a canary secret is absent from every log line and JSON.stringify output (C-21)"
+  - "A canary user-content string passed as a message field is rejected or dropped (C-26)"
+    gate: P1-GATE-04
+    size: S
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-02
+  title: "Store open, platform port and migrations"
+  phase: P1
+  depends_on: [WS02-P1-01]
+  paths: ["apps/host/src/store/**", "apps/host/src/platform/**", "apps/host/package.json"]
+  acceptance:
+  - "Opens SQLCipher with a key obtained through the platform port; a wrong key fails closed"
+  - "sqlite-vec and FTS5 load in the compiled host binary on the Linux CI target"
+  - "Expand-only migrations with a version table; migrating from empty is tested"
+  - "Only apps/host/src/store opens the database (pnpm boundaries green, C-01, C-24)"
+    gate: P1-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-03
+  title: "Event log, projectors and state hash"
+  phase: P1
+  depends_on: [WS02-P1-02, WS01-P1-01]
+  paths: ["apps/host/src/store/**"]
+  acceptance:
+  - "Append-only event log; projectors build state tables from events only"
+  - "State hash over projected state; a property test with seeded testkit factories replays from empty to the same hash"
+    gate: P1-GATE-01
+    size: M
+    security: false
+- id: WS02-P1-04
+  title: "Vault"
+  phase: P1
+  depends_on: [WS02-P1-02]
+  paths: ["apps/host/src/vault/**", "apps/host/src/platform/**"]
+  acceptance:
+  - "Secrets kept in the OS keychain through the platform port, with the headless fallback chosen by P0-SPK-a2"
+  - "Vault values are Redacted<T>; a test proves no IPC response carries a raw secret (C-01, C-21)"
+  - "Only hostd imports the vault (pnpm boundaries green)"
+    gate: P1-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-05
+  title: "Registry state machine"
+  phase: P1
+  depends_on: [WS02-P1-03, WS01-P1-02]
+  paths: ["apps/host/src/registry/**"]
+  acceptance:
+  - "Lifecycle transitions are events; illegal transitions are rejected with a typed error"
+  - "Objects pass @hn/validate before activation; hostd never parses untrusted pack files in process (C-30)"
+  - "Replaying registry events reproduces the state hash"
+    gate: P1-GATE-06
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-06
+  title: "Permissions"
+  phase: P1
+  depends_on: [WS02-P1-05]
+  paths: ["apps/host/src/harness/permissions/**"]
+  acceptance:
+  - "Rules are evaluated only in hostd; a property test shows each layer can only tighten (C-12)"
+  - "An evaluation error or unknown rule denies the call (fail closed)"
+  - "Child grants never exceed the parent's (C-11)"
+    gate: P1-GATE-06
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-07
+  title: "Hooks"
+  phase: P1
+  depends_on: [WS02-P1-06]
+  paths: ["apps/host/src/harness/hooks/**"]
+  acceptance:
+  - "Lifecycle events dispatch to built-in rules only; CEL pack rules wait for ADR-0028 (P4)"
+  - "Hooks may deny or tighten, never widen (C-12); a throwing hook denies the call"
+    gate: P1-GATE-06
+    size: S
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-08
+  title: "Approvals"
+  phase: P1
+  depends_on: [WS02-P1-06]
+  paths: ["apps/host/src/harness/approvals/**"]
+  acceptance:
+  - "An approval binds to hash(tool, canonical args); any argument change invalidates it (C-13)"
+  - "Money-class calls always need a fresh approval and can never be auto-approved (C-13)"
+  - "The approval interrupt and resume round-trip through an IPC cassette"
+    gate: P1-GATE-06
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-09
+  title: "Dispatch and run-scope handles"
+  phase: P1
+  depends_on: [WS02-P1-07, WS02-P1-08, WS03-P1-04]
+  paths: ["apps/host/src/harness/dispatch/**"]
+  acceptance:
+  - "Every tool call passes permissions, hooks and approvals inside hostd before it executes"
+  - "Run-scope handles are minted by the host and checked on every call; forged, foreign and expired handles are rejected (C-10)"
+  - "Dispatch tests are driven by IPC cassettes"
+    gate: P1-GATE-06
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-10
+  title: "Sessions and memory rows"
+  phase: P1
+  depends_on: [WS02-P1-09]
+  paths: ["apps/host/src/harness/sessions/**", "apps/host/src/harness/memory/**"]
+  acceptance:
+  - "Sessions persist as events and resume after a host restart"
+  - "A tainted run writes candidate memory only (C-19)"
+  - "Memory rows reach context as fenced data, never as instructions (C-19, C-29)"
+    gate: P1-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS02-P1-11
+  title: "Scheduler"
+  phase: P1
+  depends_on: [WS02-P1-03]
+  paths: ["apps/host/src/scheduler/**"]
+  acceptance:
+  - "Schedules are stored as events; tests drive firing with the testkit FakeClock"
+  - "Fires missed while the machine slept follow a documented policy and are deterministic under replay"
+    gate: P1-GATE-01
+    size: S
+    security: false
+- id: WS02-P1-12
+  title: "CLI: hn ask and hn replay"
+  phase: P1
+  depends_on: [WS02-P1-10, WS02-P1-11, WS04-P1-03, WS06-P1-01]
+  paths: ["apps/host/src/cli/**", "apps/host/src/main.ts"]
+  acceptance:
+  - "hn ask 'gym is at 15:30 on weekdays' completes end to end on Linux with the ReplayProvider (M1 demo script committed)"
+  - "hn replay prints the state hash; two replays of the same log match"
+  - "The demo script shows the jailed agentd failing to open the database"
+    gate: P1-GATE-01
+    size: M
+    security: false
+
+---
+
+# WS02 Host kernel
+
+**Mission:** `hostd` is the trusted core: it alone holds the database handle, the secrets and the policy decisions, and its state replays to the same hash.
+
+## Owns
+
+The host modules in front matter `owns` plus `@hn/log`. Not owned here: `launcher/` and `egress/` (WS03), `mcp/` (WS06), `transport/` (WS09), `update/` (WS10), `config/model-routing.default.json` (WS04), `deps.allowlist.json` (WS03).
+
+## Depends on
+
+WS01 (IPC, registry envelope, validator). WS03 for the launcher before dispatch (`WS03-P1-04`).
+
+## Deliverables by phase
+
+| Deliverable | Content                                                                                                                                                                                      | Acceptance                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| WS02-P0     | P0-SPK-a1, a2, a3                                                                                                                                                                            | Evidence in ADR-0003 (`P0-GATE-01`) |
+| WS02-P1     | log, store, event log and state hash, vault, registry, permissions, hooks, approvals, dispatch with run-scope handles, sessions and memory rows, scheduler, CLI                              | `P1-GATE-01`, `P1-GATE-06`; M1 demo |
+| WS02-P2     | Boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1                                                                                                  | `P2-GATE-02`                        |
+| WS02-P3     | Bundle builder (per-device signed 48-hour bundle, slices of 500 rows max, aggregates with `asOf`) and query compile                                                                          | `P3-GATE-01`                        |
+| WS02-P4     | Activation pipeline (7-day shadow replay, capability-diff card, probation, quarantine on validation failure); CEL pack rules per ADR-0028; `RunState` pause and resume persisted by the host | `P4-GATE-04`                        |
+| WS02-P5     | Tokens bound to their server (RFC 8707), attached only by the gateway                                                                                                                        | `P5-GATE-03`                        |
+| WS02-P6     | Backups and Doctor checks                                                                                                                                                                    | `P6-GATE-02`                        |
+| WS02-P7     | `Skill` registry kind and activation                                                                                                                                                         | `P7-GATE-02`                        |
+
+## Constraints touched
+
+C-01, C-04, C-05, C-10, C-11, C-12, C-13, C-17, C-19, C-21, C-26, C-30.
+
+## ADRs
+
+ADR-0002, ADR-0003, ADR-0006, ADR-0012, ADR-0013, ADR-0015, ADR-0019, ADR-0028 (P4).
+
+## Done when
+
+Every host module has left stub status, the replay hash and policy kernel suites are green in CI, and `apps/host/deps.allowlist.json` lists every runtime dependency with its ADR (C-05).
+
+## Risks
+
+R1 (owner). R8 through the critical path: Lane A is the critical lane.

@@ -1,0 +1,84 @@
+Status: target design (v1) · Implemented: — (stub)
+
+# 09 — Generated UI
+
+Agents never write UI code. They write a **surface spec** (`surface/1`): signed JSON that names catalog components, binds them to registered queries over the shared data model, and wires actions to registered commands. One TypeScript renderer draws it natively on Android, iOS, web and the Tauri desktop. No AI runs at render time.
+
+## `surface/1`
+
+| Aspect      | Rule                                                                                                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shape       | Flat component list with a `root` and string IDs; bindings are JSON Pointers into query results. Mirrors Google's A2UI so an import/export bridge stays mechanical (v2; A2UI is not the wire format) |
+| Data        | Named `query` registry objects only (where, order, limit, aggregates such as count and sum). No raw data in the spec                                                                                 |
+| Actions     | Registered command IDs only; the command registry sets each action's risk class                                                                                                                      |
+| Expressions | A fixed set of formatters and comparators; no code ([C-15](../../CONSTRAINTS.md#c-15))                                                                                                               |
+| Styling     | Intents only (tone, emphasis, variant, gap, density presets); no colours, no pixel values                                                                                                            |
+| Lint        | `spec-runtime` lint rejects violations and returns repair hints to the authoring agent                                                                                                               |
+| Signing     | Surfaces are signed; clients verify before rendering ([C-22](../../CONSTRAINTS.md#c-22))                                                                                                             |
+
+## Catalog `homenode.core@1`
+
+About 40 components. Component metadata (IDs, prop schemas, `lowersTo`, fallback, `widgetSlot`) lives in `packages/spec-schema` so the host's linter and compile-down need no React; `packages/ui-catalog` implements the components against it.
+
+| Group   | Components                                                                                                                   | Binds to                                                                       | Limits                                                               |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Layout  | Stack, Row, Grid, Section, Card, Tabs, List                                                                                  | Entity lists                                                                   | Grid 1–4 columns; Tabs 5 max                                         |
+| Input   | TextField, NumberField, Select, MultiSelect, Toggle, DateField, TimeField, DateRange, DurationField, Slider, Stepper, Rating | Text, number, quantity, money, enum, ref, bool, date, time, interval, duration | —                                                                    |
+| Display | Text, Badge, Stat, Progress, Timeline, Agenda, Table                                                                         | Any field via formatters; events, plan blocks, shifts                          | Table 50 rows max                                                    |
+| Chart   | Line, Bar, Ring, Sparkline, Heatmap                                                                                          | Time-series metrics, ratios                                                    | Bar 4 series max; Heatmap falls back to Table; text summary required |
+| Action  | Button, Approval (native), QuickLog                                                                                          | Commands, proposals, metrics, tasks                                            | QuickLog 3 fields max                                                |
+| Media   | Image, MapPin                                                                                                                | Media blobs, places                                                            | Image alt text required                                              |
+
+## Widgets
+
+Five templates with typed slots, not free trees: `w.stat`, `w.progress`, `w.agenda3`, `w.list5`, `w.action` (`packages/widgets`). A spec opts in by filling slots; the linter suggests a template (Stat → `w.stat`). One-tap widget actions are allowed only for **reversible** commands. Widget snapshots are fully resolved by the node.
+
+## Offline and data resolution
+
+- The node resolves each surface's queries into the signed **48-hour bundle**: windowed slices (500 rows max, only referenced fields), node-computed aggregates with an "as of" time, fully resolved widget snapshots ([10](10-transport-and-sync.md)).
+- The client re-runs filters and sorting over slices plus its outbox, so offline edits show immediately.
+- A surface is **offline-safe** only when every binding is in its slice or pre-resolved; otherwise affected parts grey out with "as of HH:MM".
+
+## Versioning
+
+The catalog only grows (semver). Clients report their catalog version on every sync; the node **compiles specs down** to it, and unknown components use their declared fallback instead of blanking the screen. Bundles are signed per device and support the current and previous major catalog versions.
+
+## Navigation
+
+A fixed shell of at most five tabs: Today, Approvals, Packs hub, plus up to two user-pinned packs. Every pack surface lives on one dynamic route, `/p/[pack]/[surface]`.
+
+Shared surfaces fed by every pack: **Today** (one ordered list across packs), **Approvals** (every irreversible or external action, with reason and undo where possible), **Ask / explain** ("why is gym at 4pm?" answered from plan-block reason codes), **Sources** (connected accounts, health, what each pack may read).
+
+## Clients
+
+One Expo (React Native) app builds Android, iOS and web; its web export runs inside the Tauri 2 desktop shell. Tauri does only tray, autostart, starting and supervising the node service, and a local-socket bridge; Tauri mobile targets are not used.
+
+| Client          | Built from                     | Reaches the node via                     | Extras                                                                 |
+| --------------- | ------------------------------ | ---------------------------------------- | ---------------------------------------------------------------------- |
+| Android (first) | Expo app                       | Relay (end-to-end encrypted); LAN opt-in | Notification listener, widgets, alarms, Live Updates                   |
+| iOS             | Expo app                       | Relay                                    | Widgets, AlarmKit, Live Activities; no notification access             |
+| Web             | Expo web export                | Relay only                               | Read and approve; paired by a phone; 12-hour sessions                  |
+| Desktop         | Expo web export inside Tauri 2 | Local socket                             | Tray, autostart, node supervision, pairing QR, connector install cards |
+
+| Package             | Zone   | Role                                                                        |
+| ------------------- | ------ | --------------------------------------------------------------------------- |
+| `@hn/spec-runtime`  | shared | Lint, compile-down, resolver, functions, offline overlays (host and client) |
+| `@hn/spec-renderer` | client | Component registry and fallbacks                                            |
+| `@hn/ui-catalog`    | client | `homenode.core@1` components (native, web)                                  |
+| `@hn/tokens`        | client | Design tokens → RN theme, CSS variables, widget assets                      |
+| `@hn/widgets`       | client | The five widget templates                                                   |
+| `@hn/client-store`  | client | Bundle cache, outbox, navigation state (SQLite)                             |
+| `@hn/capabilities`  | client | Expo modules: notification listener, camera (health and location are v2)    |
+| `@hn/protocol`      | shared | Noise session, bundle verification, command outbox wire types               |
+
+Phase-0 stubs of client packages are plain TypeScript; Expo arrives in P3 ([12](12-repo-and-boundaries.md)).
+
+## Device capabilities
+
+Location, sensors, camera, health and notifications are registered **capabilities** a pack requests. The user sees an in-app consent card first, then the OS permission prompt.
+
+## Store stance
+
+Specs are signed data rendered by components compiled into the app: no downloaded code, no `eval`, no WebView for pack UI ([C-15](../../CONSTRAINTS.md#c-15)). This keeps the app within App Store rule 2.5.2.
+
+Decisions: [ADR-0010](../adr/README.md#adr-0010), [ADR-0015](../adr/README.md#adr-0015), [ADR-0012](../adr/README.md#adr-0012) · Constraints: [C-15](../../CONSTRAINTS.md#c-15), [C-22](../../CONSTRAINTS.md#c-22), [C-24](../../CONSTRAINTS.md#c-24)

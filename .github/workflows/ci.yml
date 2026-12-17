@@ -1,0 +1,206 @@
+# CI. `pnpm verify` is the definition of done; this workflow runs the same checks split across jobs.
+# `ci-ok` is the ONLY required status check (ADR-0031), so adding or renaming jobs never breaks the ruleset.
+# Actions are referenced by major tag. TODO(bootstrap): pin every `uses:` by commit SHA
+# (renovate `helpers:pinGitHubActionDigests` does this and keeps the pins fresh).
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+  FORCE_COLOR: "1"
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ts: ${{ steps.f.outputs.ts }}
+      rust: ${{ steps.f.outputs.rust }}
+      jail: ${{ steps.f.outputs.jail }}
+      base: ${{ steps.f.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-${MG_BASE:-$PUSH_BEFORE}}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
+            # no usable base (first push, force-push): treat everything as changed
+            echo "ts=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; echo "jail=true" >> "$GITHUB_OUTPUT"
+            echo "base=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files="$(git diff --name-only "$base" HEAD)"
+          flag() { if echo "$files" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
+          flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
+          flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
+          flag jail '^crates/hn-jail/|^apps/host/src/(launcher|egress)/|^\.github/workflows/'
+
+  ts:
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v2
+      - uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - name: Install
+        # The lockfile is created at bootstrap (`pnpm install` once, commit pnpm-lock.yaml). Until then fall back.
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck, test, build (affected on PRs)
+        run: |
+          if [ -n "$TURBO_SCM_BASE" ]; then affected="--affected"; else affected=""; fi
+          pnpm exec turbo run typecheck test build $affected
+      - name: Boundaries
+        run: pnpm boundaries
+      - name: Specs drift
+        run: pnpm specs:check
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: cargo-deny
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo deny check
+
+  guard:
+    # Runs on every PR: docs-only changes still need names, AGENTS sync, ADR index, constraints, sensitive-paths.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: repo-guard (all checks)
+        run: pnpm guard
+      - name: Docs checks
+        run: pnpm docs:check
+      - name: Sensitive paths need a completed Security review block
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          node tools/repo-guard/src/main.ts sensitive-paths --base "$BASE_SHA" --pr-body-file "$RUNNER_TEMP/pr-body.md"
+
+  jail-matrix:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      run: ${{ steps.m.outputs.run }}
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          JAIL_CHANGED: ${{ needs.changes.outputs.jail }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          full=false
+          echo "$LABELS" | grep -q '"ci:full"' && full=true
+          if [ "$JAIL_CHANGED" = "true" ] || [ "$full" = "true" ]; then run=true; else run=false; fi
+          os='"macos-15","ubuntu-24.04","ubuntu-24.04-arm"'
+          if [ "$full" = "true" ]; then os="$os"',"windows-2025"'; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "matrix={\"os\":[$os]}" >> "$GITHUB_OUTPUT"
+
+  jail:
+    needs: jail-matrix
+    if: needs.jail-matrix.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.jail-matrix.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - name: Install
+        shell: bash
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: hn-jail profile tests (real OS sandbox)
+        run: cargo test -p hn-jail
+      - name: Host launcher and egress tests
+        run: pnpm --filter @hn/host test
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: gitleaks
+      - name: gitleaks (full history on push, PR range on pull_request)
+        run: gitleaks git --redact --no-banner --verbose
+
+  ci-ok:
+    # The single required check. A skipped job counts as a pass; failure or cancellation does not.
+    if: always()
+    needs: [changes, ts, rust, guard, jail-matrix, jail, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Aggregate
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then echo "ci-ok: a required job failed"; exit 1; fi

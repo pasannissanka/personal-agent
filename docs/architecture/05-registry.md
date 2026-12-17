@@ -1,0 +1,78 @@
+Status: target design (v1) · Implemented: — (stub)
+
+# 05 — Registry
+
+The app ships **specifications**, not use cases: the core data model, registry object formats, the UI catalog, core tools, and risk and data-class policies. Every domain (day planner, work, social, travel, finance) is a set of **registry objects** that agents author and register at runtime, validated by the host and approved by the user where they raise risk. The registry in the host store is the source of truth; files are only the import, export and authoring codec.
+
+## The 14 kinds
+
+| Plane   | Kind          | Purpose                                                                                                                                   | Validated by                                                        | Activation                                         |
+| ------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------- |
+| Harness | `pack`        | Bundle of the kinds below; same on-disk layout as a Claude Code plugin                                                                    | Dependencies, capability diff                                       | Approval if it raises risk or data access          |
+| Harness | `agent`       | `AgentDefinition`: prompt, tools, model tier, data clearance, risk ceiling ([02](02-harness.md))                                          | Tool references resolve; no `run_subagent` in generated definitions | Main agent can route to it once active             |
+| Harness | `skill`       | Imported or authored skill; `userInvocable: true` replaces slash commands                                                                 | Parser, script manifest                                             | User                                               |
+| Harness | `tool`        | Declarative pack tool: `query`, `template` or `composite` (WASM in v2). Covers pack tools only; core and MCP tools are not `tool` objects | Host compiles it; risk = highest step                               | Approval card when risk > read                     |
+| Harness | `hook`        | CEL rule at a lifecycle event, evaluated in the host                                                                                      | CEL type-check; may only tighten                                    | User                                               |
+| Harness | `permission`  | Allow / ask / deny rules on risk class and tool-name globs                                                                                | Agents may only tighten                                             | User                                               |
+| Harness | `mcp_server`  | User-registered MCP server (UI: "connector"): URL or local command, auth, tool allowlist, data class                                      | Handshake, tool snapshot                                            | User                                               |
+| Harness | `memory`      | Scoped memory: `HOME.md`, `PACK.md`, `AGENT.md`, `MEMORY.md`                                                                              | Size limits, data-class tags                                        | Instructions by approval; agent notes by the agent |
+| Harness | `trigger`     | Cron, entity change or event that starts a named agent or engine                                                                          | Target exists, rate limit                                           | Automatic                                          |
+| Data    | `entity_type` | New type or extension of a core type; at least one trait                                                                                  | Schema + trait conformance                                          | Automatic if purely additive                       |
+| Data    | `lens`        | Declarative data migration from version N to N+1                                                                                          | Type-check against both schemas                                     | Shadow run, diff shown, user approval              |
+| Data    | `query`       | Named query over types and traits; the only read path for surfaces                                                                        | Compiled by the host, index plan checked                            | Automatic                                          |
+| Data    | `engine`      | Typed inputs and outputs for a built-in (later WASM) engine                                                                               | Schema pair                                                         | Automatic; WASM needs approval                     |
+| Data    | `surface`     | Catalog components bound to queries and commands ([09](09-generated-ui.md))                                                               | Catalog schema + lint                                               | Automatic                                          |
+
+## Object model
+
+- **Lifecycle:** `draft` → `validated` → `shadow` → `active` → `deprecated` → `retired`.
+- **Identity:** content-addressed, semver-versioned, with provenance (`vendor`, `pack-architect`, `user`).
+- **Event-sourced:** every change is an event; rollback re-activates the previous version and re-projects.
+- **Signed:** packs are signed user data on the node; a pack that fails validation is disabled and never crashes the node ([C-22](../../CONSTRAINTS.md#c-22)).
+- **User data never migrates through agent-written code:** only declarative lenses, shadow-run and shown as a diff first ([C-17](../../CONSTRAINTS.md#c-17)).
+
+## Activation pipeline
+
+```mermaid
+flowchart LR
+  A[draft] --> B["validate<br/>(@hn/validate, binding in hostd)"]
+  B -- errors --> R["repair hints to author<br/>(pack-architect: ≤2 passes)"]
+  R --> A
+  B --> C["shadow run<br/>(replay, no side effects)"]
+  C --> D["capability diff card<br/>(tools, data access, risk)"]
+  D -- approved --> E[active]
+  D -- rejected --> F[retired]
+```
+
+`@hn/validate` runs as the binding check in hostd and as a pre-flight in agentd. Pack logic is declarative in v1 (rules and CEL expressions); the exact expression language is decided before P4 ([ADR-0028](../adr/README.md#adr-0028), Proposed).
+
+## pack-architect flow
+
+1. Main agent calls `propose_pack` with the user's goal.
+2. pack-architect drafts entity types → queries → subagent(s) → pack tools → surfaces → triggers, using **catalog IDs only**. Missing capabilities are listed, never approximated.
+3. The validator returns structured errors; pack-architect repairs only those paths.
+4. Shadow run, then an approval card on the user's device.
+
+## On-disk pack layout
+
+```
+<pack>/
+  pack.json               # superset of .claude-plugin/plugin.json; import also accepts Pi package.json
+  PACK.md                 # pack-level context (the core pack's is HOME.md, the global context)
+  agents/<name>.md        # AgentDefinition: frontmatter + prompt
+  skills/<name>/SKILL.md  # Agent Skills format, plus scripts/ references/ assets/
+  hooks/hooks.json        # Claude Code event names
+  .mcp.json               # mcpServers; secrets only as ${vault:<ref>}, never literals
+  tools/  entity-types/  lenses/  queries/  triggers/  permissions/  surfaces/
+```
+
+- `packages/pack-format` is the single codec (parse, serialize, round-trip tests). It is a pure library with no `node:`/`bun:` imports; the caller does I/O.
+- Untrusted pack and skill files are parsed only inside a jailed `agentd import` worker; the host receives validated JSON ([C-30](../../CONSTRAINTS.md#c-30)).
+- The built-in `core` pack is compiled to registry JSON at build time; the host loads that trusted JSON and never links `pack-format` ([C-05](../../CONSTRAINTS.md#c-05), [ADR-0016](../adr/README.md#adr-0016)).
+- `.mcp.json` literal secrets are rejected by the validator ([C-21](../../CONSTRAINTS.md#c-21)).
+
+## Reference packs
+
+`specs/fixtures/packs/day-planner` and `specs/fixtures/packs/work-todos` are hand-written golden packs. They are test, eval and demo fixtures, never bundled with the app, and installed only by explicit developer or user action. The pack-architect must reproduce each one, validator-equivalent, from its golden intent ([14](14-testing-and-evals.md), [plan/roadmap.md](../plan/roadmap.md)).
+
+Decisions: [ADR-0007](../adr/README.md#adr-0007), [ADR-0008](../adr/README.md#adr-0008), [ADR-0015](../adr/README.md#adr-0015), [ADR-0016](../adr/README.md#adr-0016), [ADR-0028](../adr/README.md#adr-0028) · Constraints: [C-05](../../CONSTRAINTS.md#c-05), [C-11](../../CONSTRAINTS.md#c-11), [C-15](../../CONSTRAINTS.md#c-15), [C-17](../../CONSTRAINTS.md#c-17), [C-21](../../CONSTRAINTS.md#c-21), [C-22](../../CONSTRAINTS.md#c-22), [C-30](../../CONSTRAINTS.md#c-30)

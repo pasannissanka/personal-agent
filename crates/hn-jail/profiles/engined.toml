@@ -1,0 +1,6 @@
+# Placeholder profile: engined
+# Solver engine; NO network (C-08).
+# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+name = "engined"
+network = "none"
+status = "placeholder"

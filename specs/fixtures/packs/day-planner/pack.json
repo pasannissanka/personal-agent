@@ -1,0 +1,17 @@
+{
+  "name": "day-planner",
+  "version": "0.1.0",
+  "description": "Reference pack (golden fixture): plans days and weeks around shifts, sleep and gym. Never bundled.",
+  "license": "Apache-2.0",
+  "keywords": ["homenode", "reference-pack", "fixture"],
+  "homenode": {
+    "packFormat": 1,
+    "builtin": false,
+    "fixture": true,
+    "bundled": false,
+    "status": "draft",
+    "catalog": "homenode.core@1",
+    "agents": ["day-planner"],
+    "goldenIntent": "intent.md"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "deps": {
+    "@modelcontextprotocol/sdk": {
+      "range": "^1.0.0",
+      "reason": "MCP server and client",
+      "adr": "ADR-0006"
+    }
+  }
+}

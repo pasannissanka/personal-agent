@@ -1,0 +1,25 @@
+{
+  "name": "@hn/repo-guard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "One implementation of the repo's mechanical guardrails, called by Claude Code hooks, lefthook and CI. Zero runtime dependencies.",
+  "bin": {
+    "repo-guard": "./src/main.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "guard": "node src/main.ts all",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@hn/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

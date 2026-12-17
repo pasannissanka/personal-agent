@@ -1,0 +1,25 @@
+# Rust workspace. apps/desktop/src-tauri joins `members` in P2 (Tauri adds ~400 crates to every check).
+[workspace]
+resolver = "3"
+members = ["crates/hn-specs", "crates/hn-jail", "crates/engined"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+# C-25: unsafe Rust is confined to hn-jail::sys and engined::ffi. `forbid` cannot be re-allowed, so those
+# two crates do NOT inherit this table; they set `unsafe_code = "deny"` locally and `#[allow]` audited
+# modules with a `// SAFETY:` comment.
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

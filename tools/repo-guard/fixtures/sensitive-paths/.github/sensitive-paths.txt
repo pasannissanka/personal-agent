@@ -1,0 +1,5 @@
+# fixture list
+
+crates/hn-jail/**  # C-07, C-08
+apps/host/deps.allowlist.json  # C-05
+**/Dockerfile  # C-25

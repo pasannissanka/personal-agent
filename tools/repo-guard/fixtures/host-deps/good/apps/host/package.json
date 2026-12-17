@@ -1,0 +1,12 @@
+{
+  "name": "@hn/host",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hn/spec-schema": "workspace:*",
+    "@modelcontextprotocol/sdk": "catalog:"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
+}

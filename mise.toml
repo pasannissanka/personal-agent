@@ -1,0 +1,17 @@
+# Tool versions for local dev and CI (jdx/mise-action). Rust is pinned ONLY in rust-toolchain.toml.
+# Pin the "latest" entries to exact versions at bootstrap (`mise use --pin`), then commit the result.
+[tools]
+node = "24"          # CI/mise target. Repo scripts need >=22.18 (type stripping); see package.json engines.
+pnpm = "10.28.0"     # keep in step with package.json packageManager
+bun = "1.4.4"        # exact: `bun build --compile` behaviour changes between minors
+lefthook = "latest"
+mprocs = "latest"
+gitleaks = "latest"
+actionlint = "latest"
+cargo-deny = "latest"
+
+
+[env]
+# No telemetry from dev tooling (product rule C-20 applied to the toolchain).
+TURBO_TELEMETRY_DISABLED = "1"
+DO_NOT_TRACK = "1"

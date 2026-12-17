@@ -1,0 +1,117 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/target",
+      "!**/dist",
+      "!**/.turbo",
+      "!specs/dist",
+      "!crates",
+      "!pnpm-lock.yaml",
+      "!tools/repo-guard/fixtures"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noFocusedTests": "error",
+        "noSkippedTests": "error",
+        "noExplicitAny": "error"
+      },
+      "security": {
+        "noGlobalEval": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "useImportType": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/host/src/**", "!apps/host/src/egress/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "C-03: network egress only via apps/host/src/egress.",
+                  "WebSocket": "C-03: network egress only via apps/host/src/egress.",
+                  "XMLHttpRequest": "C-03: network egress only via apps/host/src/egress.",
+                  "EventSource": "C-03: network egress only via apps/host/src/egress."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/host/src/**", "!apps/host/src/launcher/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail.",
+                  "node:child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/host/src/**",
+        "apps/agentd/src/**",
+        "packages/harness-core/src/**",
+        "packages/llm/src/**",
+        "!**/main.ts",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "error"
+          }
+        }
+      }
+    }
+  ]
+}

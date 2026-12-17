@@ -1,0 +1,96 @@
+# Nightly: the six-target gate (ADR-0003), live-model evals and slow suites. Never merge-blocking.
+# Failure opens or updates ONE issue labelled `nightly-failure` (see docs/ops/nightly-triage.md).
+# TODO(bootstrap): pin every `uses:` by commit SHA.
+name: nightly
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 02:00 Asia/Colombo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  targets:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: aarch64-apple-darwin, tier: 1 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, tier: 1 }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, tier: 1 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, tier: 2 } # failure defers to v1.0.x, not a no-go
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, tier: 1 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, tier: 1 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.tier == 2 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
+      - name: Toolchain (from rust-toolchain.toml)
+        shell: bash
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - name: Install
+        shell: bash
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: cargo check (target)
+        run: cargo check --workspace --target ${{ matrix.target }}
+      - name: bun build --compile smoke
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          bun build --compile apps/host/src/main.ts --outfile "$RUNNER_TEMP/out/hostd"
+          "$RUNNER_TEMP/out/hostd" --version || true # stub prints a message; real smoke test arrives with WS02
+      - name: Boundary and jail tests
+        run: |
+          pnpm boundaries
+          cargo test -p hn-jail
+
+  slow:
+    # E2E and live-model evals. Informational: continue-on-error until they are stable (WS11).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: Eval replay (recorded responses, deterministic)
+        run: pnpm eval:replay
+      # Live-model evals (pnpm eval:record) need provider secrets and a budget decision; enable in P4 (WS11).
+
+  report:
+    needs: [targets, slow]
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Open or update the nightly-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          n="$(gh issue list -R "$REPO" --label nightly-failure --state open --json number --jq '.[0].number // empty')"
+          body="Nightly run failed: $RUN_URL"
+          if [ -n "$n" ]; then
+            gh issue comment "$n" -R "$REPO" --body "$body"
+          else
+            gh issue create -R "$REPO" --label nightly-failure --title "Nightly failure $(date -u +%F)" --body "$body"$'\n\n'"Triage: docs/ops/nightly-triage.md"
+          fi

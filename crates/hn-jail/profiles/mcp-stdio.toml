@@ -1,0 +1,6 @@
+# Placeholder profile: mcp-stdio
+# Pinned stdio MCP server children (C-16); network only via host gateway (C-03).
+# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+name = "mcp-stdio"
+network = "host-gateway-only"
+status = "placeholder"

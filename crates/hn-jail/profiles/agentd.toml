@@ -1,0 +1,6 @@
+# Placeholder profile: agentd
+# Runtime process: socket to host only; no secrets (C-01, C-09).
+# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+name = "agentd"
+network = "host-gateway-only"
+status = "placeholder"

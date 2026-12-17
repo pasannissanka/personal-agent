@@ -1,0 +1,23 @@
+# {{name}} — {{purpose}}
+Zone: {{zone}} · Workstream: {{ws}} · Active from: {{phase}} · Status: stub
+
+## Purpose
+{{purpose}}.
+
+## Owns / does not own
+Owns: {{owns}}. Does not own: {{not_owns}}.
+
+## May import / must not import
+May depend on: {{may_import}}. deny.toml is authoritative (C-25). `unsafe` is forbidden by the workspace lints (C-25).
+
+## Invariants
+- {{invariant}}
+
+## Commands
+- `cargo check -p {{name}}` / `cargo test -p {{name}}`
+
+## Tests
+Unit tests in-crate (`#[cfg(test)]` in `{{dir}}/src`); stub has a smoke test.
+
+## Read first
+{{arch_doc}}; ADR-0004

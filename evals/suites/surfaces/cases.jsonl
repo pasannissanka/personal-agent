@@ -1,0 +1,1 @@
+{"id": "surf-0001", "suite": "surfaces", "synthetic": true, "tags": ["widget"], "input": {"request": "Today's next three blocks as a home-screen widget.", "queries": ["day-planner.today_blocks"]}, "expect": {"lintClean": true, "componentsSubsetOfCatalog": true, "widgetTemplate": "w.agenda3"}}

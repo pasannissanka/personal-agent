@@ -1,0 +1,6 @@
+# Placeholder profile: skill-script
+# v1.1 skill scripts; NO network (C-08).
+# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+name = "skill-script"
+network = "none"
+status = "placeholder"

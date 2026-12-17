@@ -1,0 +1,39 @@
+# dependencies and build output
+node_modules/
+.pnpm-store/
+.turbo/
+dist/
+build/
+coverage/
+target/
+.expo/
+.wrangler/
+*.tsbuildinfo
+# Expo prebuild (CNG) output; regenerated in P3
+apps/client/ios/
+apps/client/android/
+# local data and secrets (C-21)
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+!.env.example
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.jks
+*.keystore
+# Claude Code / agent local state
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/worktrees/
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+# generated specs live in specs/dist/ and crates/hn-specs/src/generated/ and ARE committed (C-18)
+!specs/dist/

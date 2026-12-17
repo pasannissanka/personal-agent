@@ -1,0 +1,139 @@
+---
+
+id: WS11
+title: "Quality harnesses"
+lead_lens: "Craftsman (test infra), Oracle (evals)"
+reviewers: [test-author, prompt-reviewer]
+owns:
+
+- "packages/testkit/**"
+- "e2e/**"
+- "evals/src/**"
+- "evals/cassettes/**"
+- "evals/baselines/**"
+- "evals/thresholds.json"
+- "evals/package.json"
+- "tools/repo-guard/**"
+  depends_on: [WS01]
+  phases: [P0, P1, P2, P3, P4, P5, P6, P7]
+  tasks:
+- id: WS11-P0-01
+  title: "testkit skeleton"
+  phase: P0
+  depends_on: [WS01-P0-03]
+  paths: ["packages/testkit/**"]
+  acceptance:
+  - "FakeClock, seeded factories for the v0 personal data model, and synthetic personas with no real PII (C-28)"
+  - "The same seed gives byte-identical data (test)"
+  - "testkit imports only its allowed @hn dependencies (pnpm boundaries green)"
+    gate: P0-GATE-03
+    size: M
+    security: false
+    agent_ready: true
+- id: WS11-P0-03
+  title: "repo-guard fixture proof"
+  phase: P0
+  depends_on: [WS10-P0-01]
+  paths: ["tools/repo-guard/**"]
+  acceptance:
+  - "Each repo-guard subcommand (names, agents-sync, constraints, generated, sensitive-paths, host-deps, prompt-guard, pii-scan, adr-index) fails on its fixture under tools/repo-guard/fixtures and passes on the repo"
+  - "The guard CI job runs repo-guard all and feeds ci-ok"
+    gate: P0-GATE-05
+    size: S
+    security: true
+    labels: ["risk:security"]
+    agent_ready: true
+- id: WS11-P0-02
+  title: "evals skeleton"
+  phase: P0
+  depends_on: [WS10-P0-01]
+  paths: ["evals/**"]
+  acceptance:
+  - "pnpm eval:replay runs with no API key over empty or seed suites and exits 0 (ADR-0026)"
+  - "pnpm eval:record refuses to run without a budget; an exhausted EVAL_BUDGET_USD reports incomplete, never pass"
+  - "thresholds.json is schema-checked in the test run"
+    gate: P0-GATE-08
+    size: S
+    security: false
+    agent_ready: true
+- id: WS11-P1-01
+  title: "FakeHost and contract cassettes"
+  phase: P1
+  depends_on: [WS01-P1-01, WS11-P0-01]
+  paths: ["packages/testkit/**"]
+  acceptance:
+  - "FakeHost serves IPC v1 from recorded cassettes"
+  - "The same cassettes run against the real hostd in the ts job"
+  - "A cassette that no longer matches fails with a readable diff"
+    gate: P1-GATE-03
+    size: M
+    security: false
+- id: WS11-P1-02
+  title: "Boundary probe harness"
+  phase: P1
+  depends_on: [WS11-P0-01]
+  paths: ["packages/testkit/**"]
+  acceptance:
+  - "A probe tries to open the database, read the keychain, read ~/.ssh, connect to a foreign socket and open an outbound connection, and reports each result as JSON"
+  - "The probe runs inside any child started by the launcher in tests"
+  - "WS03-P1-07 asserts on its output"
+    gate: P1-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS11-P1-03
+  title: "eval:record flow"
+  phase: P1
+  depends_on: [WS11-P0-02, WS04-P1-01]
+  paths: ["evals/src/**", "evals/cassettes/**"]
+  acceptance:
+  - "pnpm eval:record records cassettes through the host /llm route within the budget cap; no key or token is written (C-21)"
+  - "Recorded cassettes pass repo-guard pii-scan (C-28)"
+  - "pnpm eval:replay replays them with no key"
+    gate: P1-GATE-03
+    size: S
+    security: true
+    labels: ["risk:security"]
+
+---
+
+# WS11 Quality harnesses
+
+**Mission:** the test infrastructure every other workstream relies on: fakes, cassettes, probes, corpora, the eval harness and the nightly matrix content. Each workstream writes its own tests; WS11 is not a phase-end testing bucket.
+
+## Owns
+
+`@hn/testkit`, `e2e/` (README only until P3), the eval harness (`evals/src`, cassettes, baselines, thresholds) and `tools/repo-guard`. Eval suite content belongs to the workstream that owns the behaviour (WS05, WS06, WS07, WS12).
+
+## Depends on
+
+WS01 (schemas the factories and cassettes are built on).
+
+## Deliverables by phase
+
+| Deliverable | Content                                                                     | Acceptance                 |
+| ----------- | --------------------------------------------------------------------------- | -------------------------- |
+| WS11-P0     | testkit skeleton; evals skeleton; repo-guard proven on fixtures             | `P0-GATE-05`               |
+| WS11-P1     | FakeHost and contract cassettes; boundary probe harness; `eval:record` flow | `P1-GATE-02`, `P1-GATE-03` |
+| WS11-P2     | Install smoke on three OSes and Docker                                      | `P2-GATE-01`               |
+| WS11-P3     | Renderer snapshots and AA contrast in CI; Maestro flows nightly             | `P3-GATE-02`               |
+| WS11-P4     | Golden agent tests on replay; live evals nightly, never merge-blocking      | `P4-GATE-01`               |
+| WS11-P5     | Hostile MCP corpus; MCP conformance                                         | `P5-GATE-01`, `P5-GATE-02` |
+| WS11-P6     | E2E nightly (Maestro, WebdriverIO, Playwright)                              | `P6-GATE-02`               |
+| WS11-P7     | Hostile-skill corpus, install-card injection suite, 20-skill public corpus  | `P7-GATE-04`, `P7-GATE-05` |
+
+## Constraints touched
+
+C-21, C-26, C-27 (cassettes re-recorded on prompt bumps), C-28.
+
+## ADRs
+
+ADR-0026, ADR-0027, ADR-0031.
+
+## Done when
+
+Every gate with a `ci_job` in [phases.yml](../plan/phases.yml) is backed by a WS11 harness, and replay suites run keyless on every PR.
+
+## Risks
+
+No register entry owned. Watch list: live eval spend.

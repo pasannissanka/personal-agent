@@ -1,0 +1,44 @@
+# Hooks are UX; CI (`ci-ok`) is the authority (ADR-0031). Never bypass with --no-verify.
+output: [failure, summary]
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      glob: "*.{ts,tsx,js,mjs,cjs,json,jsonc}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
+    - name: rustfmt
+      glob: "*.rs"
+      run: cargo fmt --all --check
+    - name: gitleaks
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+    - name: actionlint
+      glob: ".github/workflows/*.{yml,yaml}"
+      run: actionlint
+    - name: guard-generated
+      glob: "{specs/dist/**,crates/hn-specs/src/generated/**,packages/spec-schema/**}"
+      run: node tools/repo-guard/src/main.ts generated
+    - name: sensitive-paths
+      run: node tools/repo-guard/src/main.ts sensitive-paths --staged
+
+prepare-commit-msg:
+  # DCO (ADR-0030): add Signed-off-by from git config if missing.
+  commands:
+    dco-trailer:
+      run: |
+        git interpret-trailers --in-place --if-exists doNothing --trailer "Signed-off-by: $(git config user.name) <$(git config user.email)>" {1}
+
+commit-msg:
+  commands:
+    conventional-commit:
+      # type(scope)!: subject. repo-guard owns the scope list; this is the shape check only.
+      run: |
+        node -e "const m=process.getBuiltinModule('node:fs').readFileSync(process.argv[1],'utf8').split('\n')[0];if(/^(Merge |Revert |fixup! |squash! )/.test(m))process.exit(0);if(!/^(feat|fix|docs|chore|refactor|test|perf|build|ci|revert)(\([a-z0-9._-]+\))?!?: .{1,100}$/.test(m)){console.error('commit-msg: expected type(scope): subject, got: '+m);process.exit(1)}" {1}
+
+pre-push:
+  jobs:
+    - name: verify-fast
+      run: pnpm verify:fast
+    - name: specs-check
+      run: pnpm specs:check

@@ -1,0 +1,57 @@
+name: Task
+description: A unit of work from a workstream (usually created by tools/gh-bootstrap from docs/workstreams).
+title: "[WSnn-Pn-kk] "
+labels: ["type:task"]
+body:
+  - type: dropdown
+    id: workstream
+    attributes:
+      label: Workstream
+      options:
+        - WS00 Program & docs
+        - WS01 Contracts
+        - WS02 Host kernel
+        - WS03 Sandbox & egress
+        - WS04 Harness runtime
+        - WS05 Packs & engines
+        - WS06 Integrations
+        - WS07 Surfaces & UI
+        - WS08 Clients & device
+        - WS09 Transport & relay
+        - WS10 Desktop, release & ops
+        - WS11 Quality harnesses
+        - WS12 Skills import (v1.1)
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options: [P0, P1, P2, P3, P4, P5, P6, P7]
+    validations:
+      required: true
+  - type: input
+    id: task_id
+    attributes:
+      label: Task ID
+      description: "Format WSnn-Pn-kk, e.g. WS02-P1-03. Also add <!-- hn-task: ID --> to the issue body."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable, testable. Link the exit gate or constraint IDs (C-NN) it serves.
+    validations:
+      required: true
+  - type: input
+    id: packages
+    attributes:
+      label: Packages touched
+      description: "e.g. @hn/host, packages/spec-schema"
+  - type: checkboxes
+    id: agent
+    attributes:
+      label: Agent readiness
+      options:
+        - label: "agent:ready (scope, acceptance and tests are specific enough for a coding agent)"

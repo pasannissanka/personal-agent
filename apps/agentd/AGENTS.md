@@ -1,0 +1,34 @@
+# @hn/agentd — agentd: the jailed agent runtime process
+
+Zone: runtime · Workstream: WS04 · Active from: P1 · Status: stub
+
+## Purpose
+
+agentd: the jailed agent runtime process. Runs the loop, talks to hostd over one socket; src/import is the v1.1 jailed skill import worker.
+
+## Owns / does not own
+
+Owns: loop/, host-socket/, import/. Does not own: secrets, DB, keychain, policy, MCP clients.
+
+## May import / must not import
+
+May import: harness-core, llm, pack-format, validate, spec-schema, log. Must not import: protocol, host, any other app (C-24). .dependency-cruiser.cjs is authoritative.
+
+## Invariants
+
+- MUST hold no secrets, DB handle or keychain access (C-01).
+- MUST reach the host through its single socket; identity = socket (C-09).
+- NEVER spawn children; subagents are requested via the host (C-06, C-11).
+- import/ runs jailed and emits JSON only (C-30).
+
+## Commands
+
+- `pnpm --filter @hn/agentd typecheck|test|lint`
+
+## Tests
+
+Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+
+## Read first
+
+docs/architecture/02-harness.md, 01; ADR-0002, ADR-0005, ADR-0029

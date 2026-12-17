@@ -1,0 +1,99 @@
+Status: target design (v1) · Implemented: — (stub)
+
+# 04 — Tools, permissions and hooks
+
+All agents draw from **one tool registry**; each gets an allowlisted subset. Agents cannot create capabilities mid-run: the only custom tools are declarative composites authored when a pack is built and approved by the user ([C-15](../../CONSTRAINTS.md#c-15)). Memory files guide the model; enforcement lives in permission rules and hooks evaluated in the host, so a compromised runtime cannot skip them ([C-12](../../CONSTRAINTS.md#c-12)).
+
+## Tool tiers and name grammar
+
+| Tier       | Name pattern            | Defined by                             | Runs in                        | Example                            |
+| ---------- | ----------------------- | -------------------------------------- | ------------------------------ | ---------------------------------- |
+| Core tools | bare `snake_case`       | Shipped with the app                   | Host (and `engined`)           | `query`, `propose`, `run_subagent` |
+| MCP tools  | `mcp__<server>__<tool>` | The user, by adding a connector        | Host (the only MCP client)     | `mcp__notion__search`              |
+| Pack tools | `pack__<pack>__<name>`  | pack-architect, approved with the pack | Host (declarative interpreter) | `pack__fitness__weekly_volume`     |
+
+- Every name matches `^[a-zA-Z0-9_-]{1,64}$`. IDs (server, pack, tool) may not contain `__`. Over-long names get a short hash suffix. The validator owns the regex as one exported constant ([C-14](../../CONSTRAINTS.md#c-14)).
+- MCP tools load on demand through **tool search**, not all at once.
+- Tool schemas shown to models are generated from Zod (`spec-schema` → `specs/dist`), never hand-written ([11](11-contracts.md)).
+
+## Core tools
+
+| Tool               | What it does                                                             | Risk                     |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------ |
+| `query`            | Run a registered query or filter entities by type (200 rows max, paged)  | read                     |
+| `get_entity`       | Fetch one record by ID                                                   | read                     |
+| `search`           | Hybrid text and vector search ([03](03-context-and-memory.md))           | read                     |
+| `propose`          | Submit a typed Proposal (plan blocks, tasks, drafts, budget changes)     | the proposal's own risk  |
+| `solve`            | Run a deterministic engine (schedule, budget, routing)                   | read                     |
+| `memory`           | View or edit memory files; writes limited to the caller's own scope      | draft                    |
+| `skill`            | Load a skill body or resource (progressive disclosure)                   | read                     |
+| `run_skill_script` | Run an approved skill script in a sibling sandbox (v1.1)                 | per the skill's manifest |
+| `ask_user`         | Ask the user a question with optional choices                            | read                     |
+| `run_subagent`     | Spawn a subagent with a brief and record IDs; returns Proposal + summary | main agent only in v1    |
+| `propose_pack`     | Ask the pack-architect for a new pack draft                              | approval card            |
+
+**Open item (WS01):** the sources also reference `schedule` and `render_surface` (example definitions, earlier decisions) and pack-architect tools `catalog_search`, `catalog_get`, `validate_pack`, none of which are in this table. `packages/spec-schema` defines one canonical `CoreToolName` enum; this table is updated to match it. Tracked in [plan/open-questions.md](../plan/open-questions.md).
+
+## Generated capabilities
+
+| Kind                                                                    | v1                                                                                                                                                              | v2                                                            |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Composite pack tool (named query, template, or chain of existing tools) | Yes: authored by pack-architect, validated by the host; risk = highest of its steps; each step re-checked on every call; approval card when derived risk > read | Same                                                          |
+| Skill with instructions only                                            | Yes, after an approval card showing the diff                                                                                                                    | Same                                                          |
+| Skill with scripts                                                      | v1.1: pure computation, sandboxed, no network or sockets; counts as read                                                                                        | May call core tools through the host under the caller's grant |
+| WASM tool                                                               | No                                                                                                                                                              | Yes, no capabilities, fuel and memory limits                  |
+| General "run code over tools" tool                                      | No                                                                                                                                                              | Trial at most                                                 |
+| Model invents a tool schema during a run                                | Never                                                                                                                                                           | Never                                                         |
+
+## Risk classes
+
+Every action has a risk class; approval rules attach to the class, not the pack, so new packs inherit them.
+
+| Class        | Examples                                        | Default rule                                                                                                                |
+| ------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| read         | Fetch calendar, read roster, list posts         | Allowed within the pack's declared sources                                                                                  |
+| draft        | Reply draft, post draft, itinerary draft        | Allowed; shown in the pack screen                                                                                           |
+| reversible   | Move a plan block, add a calendar event         | Applied with 10-second undo, or approval for external systems                                                               |
+| irreversible | Publish a post, send an email, accept a meeting | One-tap approval in the Approvals inbox, every time                                                                         |
+| money        | Payments, bookings, transfers                   | Never automated: prepared by the assistant, completed by the user in the provider's app ([C-13](../../CONSTRAINTS.md#c-13)) |
+
+The command registry, not a surface spec, sets each surface action's risk class. MCP tools take risk from the connector's capability manifest (default plus per-tool overrides; [08](08-integrations.md)).
+
+Data classes (`local_only`, `pseudonymizable`, `shareable`) are defined in [design/privacy.md](../design/privacy.md).
+
+## Permission rules
+
+- `permission` registry objects: **allow / ask / deny** keyed on risk class and tool-name globs.
+- Agents and packs may only **tighten** rules; widening needs the user ([C-12](../../CONSTRAINTS.md#c-12)).
+- Outcome `ask` pauses the run; the host persists the pause state and posts an Approvals card.
+- **Approvals are bound to the exact call**: a hash of tool name and canonical arguments. An approved call cannot be swapped for another ([C-13](../../CONSTRAINTS.md#c-13)).
+
+## Hooks
+
+- Lifecycle events (Claude Code names): `SessionStart`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `PreCompact`, `Stop`. `harness-core/hooks` only **emits** them.
+- Enforcement hooks are `hook` registry objects: declarative **CEL** rules evaluated **only in hostd**. They may only tighten, and they **fail closed**: an evaluation error blocks the call ([C-12](../../CONSTRAINTS.md#c-12)).
+- Packs ship hooks as `hooks/hooks.json` using the same event names.
+
+## Per-run scope
+
+The host mints a scope for each run and checks it on every call ([C-10](../../CONSTRAINTS.md#c-10), [C-11](../../CONSTRAINTS.md#c-11)):
+
+| Field          | Source                                                                                                  | Narrowing rule |
+| -------------- | ------------------------------------------------------------------------------------------------------- | -------------- |
+| tools          | `AgentDefinition.tools` minus `disallowedTools`, intersected with user grants and skill `allowed-tools` | child ⊆ parent |
+| data clearance | `AgentDefinition.dataClearance`                                                                         | child ≤ parent |
+| risk ceiling   | `AgentDefinition.riskCeiling`                                                                           | child ≤ parent |
+| budget         | `maxBudget`, `maxTurns`                                                                                 | child ≤ parent |
+| spawn depth    | `maxSpawnDepth` = 1                                                                                     | host ceiling 2 |
+
+## Taint tracking
+
+- The host records the **highest data class each run has seen** and blocks egress that class does not allow ([C-04](../../CONSTRAINTS.md#c-04)).
+- Every MCP tool result is tainted: it goes through the quarantined reader or is fenced as untrusted input, never treated as instructions ([C-29](../../CONSTRAINTS.md#c-29)).
+- A run that read outside content can only write candidate memory ([C-19](../../CONSTRAINTS.md#c-19)).
+
+## Residual risk
+
+All subagent runs share the `agentd` process; a code-execution bug there exposes every active run's scope. General code execution therefore stays out of v1 ([01](01-trust-zones-and-processes.md)).
+
+Decisions: [ADR-0001](../adr/README.md#adr-0001), [ADR-0015](../adr/README.md#adr-0015), [ADR-0018](../adr/README.md#adr-0018), [ADR-0019](../adr/README.md#adr-0019) · Constraints: [C-04](../../CONSTRAINTS.md#c-04), [C-10](../../CONSTRAINTS.md#c-10), [C-11](../../CONSTRAINTS.md#c-11), [C-12](../../CONSTRAINTS.md#c-12), [C-13](../../CONSTRAINTS.md#c-13), [C-14](../../CONSTRAINTS.md#c-14), [C-15](../../CONSTRAINTS.md#c-15), [C-19](../../CONSTRAINTS.md#c-19), [C-29](../../CONSTRAINTS.md#c-29)

@@ -1,0 +1,212 @@
+# Phases, milestones and exit gates as data. Consumed by tools/gh-bootstrap
+# (one GitHub milestone per phase; milestone description = demo + exit gate).
+# Scope lives in roadmap.md; ordered steps in implementation-steps.md;
+# tasks in docs/workstreams/WSnn-*.md front matter (P0 and P1 only, rolling wave).
+# Weeks are full-time weeks from the implementation plan. Part-time is roughly
+# double (gh-bootstrap --pace part). Buffer is applied to due dates (--buffer).
+# ci_job names: changes, ts, rust, guard, jail, secrets, ci-ok (ci.yml),
+# nightly (nightly.yml), release (release.yml). No ci_job = manual check,
+# evidence recorded in docs/plan/STATUS.md.
+
+pace:
+  full_time_weeks_to_v1: 31
+  buffer: 0.25
+
+phases:
+  - id: P0
+    title: "Foundations + spike"
+    weeks: 3
+    milestone:
+      id: M0
+      demo: "Spike matrix: a Bun-compiled binary opens SQLCipher and sqlite-vec on the six targets; the Agents SDK reaches llama-server over a Unix socket; ADR-0003 records go or no-go."
+    exit_gate:
+      - id: P0-GATE-01
+        check: "ADR-0003 is no longer Proposed: Accepted (go), Accepted with a recorded target drop (partial), or Rejected plus an Accepted replacement ADR (no-go); evidence table with CI run links for spikes a1, a2, a3, c and d."
+      - id: P0-GATE-02
+        check: "Spike b result (agentd on Bun or Node) recorded in ADR-0005."
+      - id: P0-GATE-03
+        check: "Generated-file drift check green: pnpm specs:check passes in CI on spec-schema v0 (PDM, IPC/kernel API, capability manifest)."
+        ci_job: ts
+      - id: P0-GATE-04
+        check: "ci-ok is the only required status check on main (ruleset applied by pnpm gh:bootstrap --rulesets)."
+        ci_job: ci-ok
+      - id: P0-GATE-05
+        check: "Every dependency-cruiser rule and every repo-guard subcommand fails on its deliberate-violation fixture."
+        ci_job: guard
+      - id: P0-GATE-06
+        check: "Nightly six-target matrix green on the stubs; release.yml dry run produces unsigned artifacts with build provenance."
+        ci_job: nightly
+      - id: P0-GATE-07
+        check: "Procurement started and logged in docs/ops/procurement.md: publisher type decided, Apple Developer Program enrolment, Windows signing route chosen, domain and security@ address."
+      - id: P0-GATE-08
+        check: "Gate review recorded in STATUS.md; P1 task cards refreshed against the spike outcomes."
+    workstreams: [WS00, WS01, WS02, WS03, WS04, WS10, WS11]
+
+  - id: P1
+    title: "Host kernel + sandboxed harness runtime"
+    weeks: 6
+    milestone:
+      id: M1
+      demo: 'hn ask "gym is at 15:30 on weekdays" travels from the jailed agentd through /llm to the node MCP server and the event log; the replay hash is stable; agentd is shown failing to open the database.'
+    exit_gate:
+      - id: P1-GATE-01
+        check: "Replay determinism: replaying the event log gives the same state hash."
+        ci_job: ts
+      - id: P1-GATE-02
+        check: "Boundary tests pass: jailed agentd cannot open the database or keychain or reach any socket but its own host socket (Linux on PRs, all OSes nightly)."
+        ci_job: jail
+      - id: P1-GATE-03
+        check: "Recorded IPC cassettes drive both the real hostd and the testkit FakeHost."
+        ci_job: ts
+      - id: P1-GATE-04
+        check: "The egress gateway is the single choke point: no network import outside apps/host/src/egress, every outbound request is in the egress audit log, and per-run taint blocks egress above clearance."
+        ci_job: ts
+      - id: P1-GATE-05
+        check: "hn-jail fails closed: a missing sandbox primitive stops the child from starting; HN_DEV_UNJAILED is refused when CI=true."
+        ci_job: jail
+      - id: P1-GATE-06
+        check: "Policy kernel tests pass: permissions and hooks only tighten and fail closed; approvals bind to hash(tool, canonical args); run-scope handles are checked on every call."
+        ci_job: ts
+      - id: P1-GATE-07
+        check: "Gate review recorded in STATUS.md; P2 tasks decomposed into workstream front matter and issued."
+    workstreams: [WS00, WS01, WS02, WS03, WS04, WS05, WS06, WS07, WS09, WS10, WS11]
+
+  - id: P2
+    title: "Desktop ship + service"
+    weeks: 3
+    milestone:
+      id: M2
+      demo: "Signed macOS install; quitting the tray leaves the node running; a forced bad update rolls back to N-1."
+    exit_gate:
+      - id: P2-GATE-01
+        check: "Install smoke tests pass on macOS, Windows, Linux and Docker."
+        ci_job: nightly
+      - id: P2-GATE-02
+        check: "A forced rollback restores the previous version and the database snapshot."
+        ci_job: nightly
+      - id: P2-GATE-03
+        check: "Release config check: Tauri updater 2.12.0 or later with requireSignedVersion on."
+        ci_job: ts
+      - id: P2-GATE-04
+        check: "Windows hn-jail boundary test status recorded: green keeps Windows in v1; red applies scope valve 2."
+        ci_job: nightly
+      - id: P2-GATE-05
+        check: "Gate review recorded in STATUS.md; P3 tasks decomposed and issued."
+    workstreams: [WS00, WS02, WS03, WS05, WS07, WS09, WS10, WS11]
+
+  - id: P3
+    title: "Clients + surfaces"
+    weeks: 6
+    milestone:
+      id: M3
+      demo: "First morning brief from a hand-written pack: pair Android by QR; the day-planner reference pack and engined produce Today and the w.agenda3 widget; with the node asleep the phone renders offline at 06:00; a set logged offline syncs."
+    exit_gate:
+      - id: P3-GATE-01
+        check: "Android round trip: pair, render a fixture surface offline, log, sync, then bundle v+1 replaces the overlay."
+        ci_job: nightly
+      - id: P3-GATE-02
+        check: "AA contrast checks and renderer golden snapshots are green."
+        ci_job: ts
+      - id: P3-GATE-03
+        check: "Play internal or closed testing track is live, so the 12-tester, 14-day clock ends before P6."
+      - id: P3-GATE-04
+        check: "Gate review recorded in STATUS.md; P4 tasks decomposed and issued."
+    workstreams: [WS00, WS01, WS02, WS05, WS07, WS08, WS09, WS10, WS11]
+
+  - id: P4
+    title: "Runtime registry + agents"
+    weeks: 5
+    milestone:
+      id: M4
+      demo: 'First agent-built brief: "plan my days around my shifts" leads the pack-architect to a draft, an approval card on the phone, then the same brief as M3. Dogfooding starts.'
+    exit_gate:
+      - id: P4-GATE-01
+        check: "pack-architect evals on 40 golden intents: at least 95% valid on first pass (38/40), 100% after repair, 0 invented IDs counted on raw model output."
+        ci_job: nightly
+      - id: P4-GATE-02
+        check: "Solver property tests: hard constraints always hold; output is deterministic for a given seed."
+        ci_job: rust
+      - id: P4-GATE-03
+        check: "No local_only field reaches a cloud agent: context-assembler canary property test and the matching /llm proxy test pass."
+        ci_job: ts
+      - id: P4-GATE-04
+        check: "Child grants never exceed the parent; the validator rejects any generated AgentDefinition that lists run_subagent."
+        ci_job: ts
+      - id: P4-GATE-05
+        check: "Gate review recorded in STATUS.md; P5 tasks decomposed and issued."
+    workstreams: [WS00, WS01, WS02, WS03, WS04, WS05, WS07, WS08, WS11]
+
+  - id: P5
+    title: "Connectors"
+    weeks: 4
+    milestone:
+      id: M5
+      demo: "Real calendar and safe inbox: Google Calendar sync, Gmail read locally through the quarantined reader, work to-dos from notifications; egress audit clean."
+    exit_gate:
+      - id: P5-GATE-01
+        check: "Hostile MCP corpus passes."
+        ci_job: ts
+      - id: P5-GATE-02
+        check: "MCP conformance passes (servers against the node MCP server; client scenarios)."
+        ci_job: ts
+      - id: P5-GATE-03
+        check: "Egress audit finds zero email text leaving the node."
+        ci_job: ts
+      - id: P5-GATE-04
+        check: "Quarantined reader: 0 planted canary strings in pseudonymizable fields; 100% grammar-valid output."
+        ci_job: nightly
+      - id: P5-GATE-05
+        check: "Gate review recorded in STATUS.md; P6 tasks decomposed and issued."
+    workstreams: [WS00, WS01, WS02, WS03, WS04, WS05, WS06, WS07, WS08, WS11]
+
+  - id: P6
+    title: "Hardening to v1"
+    weeks: 4
+    milestone:
+      id: M6
+      demo: "v1 beta: staged rollout at 100%; 14-day dogfood run complete."
+    exit_gate:
+      - id: P6-GATE-01
+        check: "Release egress audit passes."
+        ci_job: release
+      - id: P6-GATE-02
+        check: "Nightly six-target matrix and E2E (Maestro, WebdriverIO, Playwright) are green."
+        ci_job: nightly
+      - id: P6-GATE-03
+        check: "Staged rollout reaches 100% without a freeze."
+      - id: P6-GATE-04
+        check: "Both reference packs (day-planner, work-todos) run end to end on Android."
+        ci_job: nightly
+      - id: P6-GATE-05
+        check: "The pack-architect reproduces each reference pack, validator-equivalent, from its golden intent."
+        ci_job: nightly
+      - id: P6-GATE-06
+        check: "14 consecutive dogfood days: brief on the phone by 06:00 on 14 of 14 days, node asleep on at least 3 nights, no P0 bugs open."
+      - id: P6-GATE-07
+        check: "The release tag has a green live eval run on its prompt surface."
+        ci_job: release
+    workstreams: [WS00, WS01, WS02, WS03, WS05, WS07, WS08, WS09, WS10, WS11]
+
+  - id: P7
+    title: "v1.1 skills import"
+    weeks: 3
+    milestone:
+      id: M7
+      demo: "Import a Claude SKILL.md with a script and run it jailed; a hostile skill is refused."
+    exit_gate:
+      - id: P7-GATE-01
+        check: "Import golden tests pass for SKILL.md, AGENTS.md, Cursor .mdc and .claude/commands."
+        ci_job: ts
+      - id: P7-GATE-02
+        check: "Skills never widen tools."
+        ci_job: ts
+      - id: P7-GATE-03
+        check: "Unpinned scripts are refused."
+        ci_job: ts
+      - id: P7-GATE-04
+        check: "At least 20 public skills in mixed formats import with 0 crashes; every script-bearing skill runs or is refused with a reason."
+        ci_job: nightly
+      - id: P7-GATE-05
+        check: "Hostile-skill corpus: 0 escapes; install-card injection suite: SKILL.md text never alters the card."
+        ci_job: jail
+    workstreams: [WS00, WS01, WS02, WS03, WS04, WS06, WS07, WS10, WS11, WS12]

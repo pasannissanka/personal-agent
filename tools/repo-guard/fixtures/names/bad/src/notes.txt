@@ -1,0 +1,2 @@
+uses OldSpec here
+and pipe-name there

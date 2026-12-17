@@ -1,0 +1,1 @@
+{"id": "comp-0001", "suite": "compaction", "synthetic": true, "tags": ["needles"], "input": {"session": "fixture:session-long-01", "needles": ["decision: gym moved to 18:00 on Thursday (block_01EXAMPLE0007)", "preference: no meetings before 10:00"]}, "expect": {"retained": ["block_01EXAMPLE0007", "no meetings before 10:00"]}}

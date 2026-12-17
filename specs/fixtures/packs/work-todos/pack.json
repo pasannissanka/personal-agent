@@ -1,0 +1,17 @@
+{
+  "name": "work-todos",
+  "version": "0.1.0",
+  "description": "Reference pack (golden fixture): collects work to-dos, ranks the top three and drafts replies. Never bundled.",
+  "license": "Apache-2.0",
+  "keywords": ["homenode", "reference-pack", "fixture"],
+  "homenode": {
+    "packFormat": 1,
+    "builtin": false,
+    "fixture": true,
+    "bundled": false,
+    "status": "draft",
+    "catalog": "homenode.core@1",
+    "agents": ["work-todos"],
+    "goldenIntent": "intent.md"
+  }
+}

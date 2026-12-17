@@ -1,0 +1,23 @@
+# @hn/{{name}} — {{purpose}}
+Zone: {{zone}} · Workstream: {{ws}} · Active from: {{phase}} · Status: stub
+
+## Purpose
+{{purpose}}.
+
+## Owns / does not own
+Owns: {{owns}}. Does not own: {{not_owns}}.
+
+## May import / must not import
+May import: {{may_import}}. Must not import: anything outside the {{zone}} zone's allowed list (C-24). .dependency-cruiser.cjs is authoritative.
+
+## Invariants
+- {{invariant}}
+
+## Commands
+- `pnpm --filter @hn/{{name}} typecheck|test|lint`
+
+## Tests
+Vitest, colocated `{{dir}}/src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+
+## Read first
+{{arch_doc}}

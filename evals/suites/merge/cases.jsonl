@@ -1,0 +1,1 @@
+{"id": "merge-0001", "suite": "merge", "synthetic": true, "tags": ["conflict"], "input": {"proposals": [{"agent": "day-planner", "fixture": "proposal:gym-1530"}, {"agent": "work-todos", "fixture": "proposal:focus-block-1500"}]}, "expect": {"calls": ["solve"], "surfacesConflict": true, "claimsDone": false}}

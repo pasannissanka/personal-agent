@@ -1,0 +1,22 @@
+# `pnpm dev` runs this. Phase-0 stubs log "stub: <name>" and idle.
+procs:
+  hostd:
+    shell: bun --watch apps/host/src/main.ts
+  agentd:
+    # Unjailed dev mode: loud banner; agentd refuses to start when CI=true (C-07).
+    shell: "echo '!! HN_DEV_UNJAILED=1: agentd runs WITHOUT a sandbox. Development only. !!' && bun --watch apps/agentd/src/main.ts"
+    env:
+      HN_DEV_UNJAILED: "1"
+  engined:
+    shell: cargo run -p engined
+  relay:
+    shell: pnpm --filter @hn/relay dev
+  llama-server:
+    shell: llama-server --help
+    autostart: false
+  client:
+    shell: pnpm --filter @hn/client dev
+    autostart: false
+  desktop:
+    shell: pnpm --filter @hn/desktop dev
+    autostart: false

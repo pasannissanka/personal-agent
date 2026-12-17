@@ -1,0 +1,40 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": ["biome.json", "tsconfig.json", "pnpm-workspace.yaml", "mise.toml"],
+  "globalPassThroughEnv": ["CI", "HN_DEV_UNJAILED"],
+  "tasks": {
+    "typecheck": {
+      "inputs": [
+        "src/**",
+        "test/**",
+        "tsconfig.json",
+        "package.json",
+        "$TURBO_ROOT$/packages/config/**"
+      ],
+      "outputs": []
+    },
+    "test": {
+      "inputs": [
+        "src/**",
+        "test/**",
+        "vitest.config.ts",
+        "package.json",
+        "$TURBO_ROOT$/specs/dist/**",
+        "$TURBO_ROOT$/specs/fixtures/**"
+      ],
+      "outputs": ["coverage/**"]
+    },
+    "lint": {
+      "inputs": ["src/**", "test/**", "package.json", "$TURBO_ROOT$/biome.json"],
+      "outputs": []
+    },
+    "build": {
+      "inputs": ["src/**", "package.json", "tsconfig.json"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

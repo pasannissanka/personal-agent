@@ -1,0 +1,13 @@
+[package]
+name = "engined"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = []
+cpsat = []
+
+[lints]
+workspace = true

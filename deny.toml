@@ -1,0 +1,49 @@
+# cargo-deny policy (C-25). CI: `cargo deny check`. Validate with the cargo-deny version pinned in mise at bootstrap.
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+]
+
+[advisories]
+ignore = []   # every entry needs `{ id = "RUSTSEC-...", reason = "..." }` and an issue link
+
+[licenses]
+confidence-threshold = 0.93
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+]
+# P2 note: Tauri's tree needs MPL-2.0 and others. Add them in the P2 PR that adds src-tauri, with the reason.
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true   # workspace path dependencies
+deny = [
+  # Network clients exist only inside the Tauri updater stack (C-03, C-22). Nothing else may link one.
+  { crate = "reqwest", wrappers = ["tauri", "tauri-plugin-updater", "tauri-plugin-http"] },
+  { crate = "ureq", wrappers = ["tauri-plugin-updater"] },
+  { crate = "isahc" },
+  { crate = "surf" },
+  # Only the desktop shell may depend on Tauri.
+  { crate = "tauri", wrappers = ["hn-desktop", "tauri-plugin-updater"] },
+]
+# hn-jail is a binary the host spawns (C-06); no crate may depend on it. Enforced by review and
+# `repo-guard host-deps`; cargo-deny cannot ban a workspace member from being a dependency root.
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -1,0 +1,14 @@
+{
+  "name": "@hn/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    "./tsconfig/*": "./tsconfig/*",
+    "./vitest": "./vitest.ts"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
+}

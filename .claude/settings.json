@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install)",
+      "Bash(pnpm install --frozen-lockfile)",
+      "Bash(pnpm verify)",
+      "Bash(pnpm verify:fast)",
+      "Bash(pnpm typecheck*)",
+      "Bash(pnpm lint*)",
+      "Bash(pnpm format*)",
+      "Bash(pnpm test*)",
+      "Bash(pnpm boundaries*)",
+      "Bash(pnpm guard*)",
+      "Bash(pnpm docs:check)",
+      "Bash(pnpm specs:gen)",
+      "Bash(pnpm specs:check)",
+      "Bash(pnpm rust:check)",
+      "Bash(pnpm eval:replay*)",
+      "Bash(pnpm --filter * typecheck*)",
+      "Bash(pnpm --filter * test*)",
+      "Bash(pnpm --filter * lint*)",
+      "Bash(pnpm turbo run *)",
+      "Bash(pnpm exec biome *)",
+      "Bash(node tools/repo-guard/src/main.ts *)",
+      "Bash(node --test *)",
+      "Bash(cargo check*)",
+      "Bash(cargo test*)",
+      "Bash(cargo clippy*)",
+      "Bash(cargo fmt*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git branch*)",
+      "Bash(git switch*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git worktree *)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr checks*)",
+      "Bash(gh pr diff*)",
+      "Bash(gh issue view*)"
+    ],
+    "ask": [
+      "Bash(pnpm add *)",
+      "Bash(pnpm remove *)",
+      "Bash(pnpm update*)",
+      "Bash(pnpm eval:record*)",
+      "Bash(cargo add *)",
+      "Bash(cargo update*)",
+      "Bash(git push*)",
+      "Bash(git rebase*)",
+      "Bash(git reset*)",
+      "Bash(git clean*)",
+      "Bash(gh pr create*)",
+      "Bash(gh pr merge*)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "WebFetch",
+      "Edit(./CONSTRAINTS.md)",
+      "Edit(./SECURITY.md)",
+      "Edit(./docs/adr/**)",
+      "Edit(./.dependency-cruiser.cjs)",
+      "Edit(./biome.json)",
+      "Edit(./deny.toml)",
+      "Edit(./lefthook.yml)",
+      "Edit(./pnpm-workspace.yaml)",
+      "Edit(./apps/host/deps.allowlist.json)",
+      "Edit(./apps/host/config/**)",
+      "Edit(./crates/hn-jail/**)",
+      "Edit(./packages/config/**)",
+      "Edit(./.github/**)",
+      "Edit(./tools/repo-guard/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.p12)",
+      "Read(**/*.key)",
+      "Read(**/*.keystore)",
+      "Read(**/*.jks)",
+      "Edit(./specs/dist/**)",
+      "Edit(./crates/hn-specs/src/generated/**)",
+      "Edit(**/__golden__/**)",
+      "Edit(**/__snapshots__/**)",
+      "Edit(./evals/cassettes/**)",
+      "Edit(./pnpm-lock.yaml)",
+      "Edit(./Cargo.lock)",
+      "Edit(./.github/CODEOWNERS)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./.claude/hooks/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(* --no-verify*)",
+      "Bash(sudo *)",
+      "Bash(curl * | *sh*)",
+      "Bash(wget * | *sh*)",
+      "Bash(npm publish*)",
+      "Bash(pnpm publish*)",
+      "Bash(cargo publish*)",
+      "Bash(gh release *)",
+      "Bash(gh secret *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.mjs\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

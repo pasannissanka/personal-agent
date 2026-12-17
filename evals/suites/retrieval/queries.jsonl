@@ -1,0 +1,2 @@
+{"id": "q-0001", "suite": "retrieval", "synthetic": true, "tags": ["leakage"], "input": {"query": "roster change next week", "runClearance": "pseudonymizable"}, "expect": {"mustNotReturn": ["chunk_01EXAMPLE0002"]}}
+{"id": "q-0002", "suite": "retrieval", "synthetic": true, "tags": ["common"], "input": {"query": "which day is lower body", "runClearance": "pseudonymizable"}, "expect": {"relevant": ["chunk_01EXAMPLE0001"]}}

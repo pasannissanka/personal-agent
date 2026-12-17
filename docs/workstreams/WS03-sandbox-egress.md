@@ -1,0 +1,183 @@
+---
+
+id: WS03
+title: "Sandbox & egress"
+lead_lens: "Warden"
+reviewers: [sandbox-reviewer, boundary-reviewer]
+owns:
+
+- "crates/hn-jail/**"
+- "apps/host/src/launcher/**"
+- "apps/host/src/egress/**"
+- "apps/host/deps.allowlist.json"
+- "tools/egress-audit/**"
+- ".dependency-cruiser.cjs"
+- ".github/sensitive-paths.txt"
+- "CONSTRAINTS.md"
+- "SECURITY.md"
+- "docs/security/**"
+  depends_on: [WS01, WS02]
+  phases: [P0, P1, P2, P4, P5, P6, P7]
+  tasks:
+- id: WS03-P0-01
+  title: "P0-SPK-c hn-jail feasibility"
+  phase: P0
+  depends_on: [WS00-P0-01]
+  paths: ["spike/**"]
+  acceptance:
+  - "On branch spike/w1-host-runtime (never merged): minimal Seatbelt and bwrap+Landlock profiles start a child"
+  - "The child cannot read ~/.ssh and cannot open any socket except the proxy's; each check reported with its CI run URL"
+  - "Any missing primitive on a runner (for example the Ubuntu AppArmor user-namespace restriction) is recorded, and the child does not start (C-07)"
+    gate: P0-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P0-02
+  title: "Boundary rules live with failing fixtures"
+  phase: P0
+  depends_on: [WS10-P0-01]
+  paths: [".dependency-cruiser.cjs", "biome.json", "tools/repo-guard/fixtures/**", "CONSTRAINTS.md"]
+  acceptance:
+  - "Every C-NN rule in .dependency-cruiser.cjs has a deliberate-violation fixture that makes pnpm boundaries fail"
+  - "Every Biome restricted import or global listed in CONSTRAINTS.md has a fixture that makes pnpm lint fail"
+  - "bun: module matching checked; where dependency-cruiser cannot match by bare name, the Biome rule is the enforcement and CONSTRAINTS.md says so"
+    gate: P0-GATE-05
+    size: M
+    security: true
+    labels: ["risk:security"]
+    agent_ready: true
+- id: WS03-P1-01
+  title: "Jail profiles as data"
+  phase: P1
+  depends_on: [WS00-P0-03, WS01-P0-04]
+  paths: ["crates/hn-jail/profiles/**", "crates/hn-jail/src/**"]
+  acceptance:
+  - "Profiles for agentd, engined and stdio MCP servers are data files with golden tests"
+  - "The engined profile has no network (C-08)"
+  - "The profile parser rejects unknown keys"
+    gate: P1-GATE-05
+    size: S
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P1-02
+  title: "Linux backend, fail closed"
+  phase: P1
+  depends_on: [WS03-P1-01]
+  paths: ["crates/hn-jail/src/**"]
+  acceptance:
+  - "bwrap+Landlock backend applies a profile; a missing bwrap, Landlock or user namespace stops the child from starting (C-07)"
+  - "HN_DEV_UNJAILED is refused when CI=true"
+  - "jail job green on Linux"
+    gate: P1-GATE-05
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P1-03
+  title: "macOS backend"
+  phase: P1
+  depends_on: [WS03-P1-01]
+  paths: ["crates/hn-jail/src/**"]
+  acceptance:
+  - "Seatbelt backend applies the same profiles; a profile it cannot express stops the child (C-07)"
+  - "jail job green on the macOS runner"
+    gate: P1-GATE-05
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P1-04
+  title: "Launcher and per-child sockets"
+  phase: P1
+  depends_on: [WS03-P1-02, WS01-P1-01]
+  paths: ["apps/host/src/launcher/**"]
+  acceptance:
+  - "Children spawn only through the launcher and hn-jail (C-06; dependency-cruiser rule passes)"
+  - "One socket per child; the host identifies the caller by socket, never by a claim in the message (C-09)"
+  - "Child environment is allowlisted; no token or key reaches the child (C-01)"
+    gate: P1-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P1-05
+  title: "Egress gateway and audit log"
+  phase: P1
+  depends_on: [WS02-P1-01, WS02-P1-04, WS01-P1-04]
+  paths: ["apps/host/src/egress/**", "apps/host/deps.allowlist.json"]
+  acceptance:
+  - "/llm/* and /mcp/* routes; no network import or global outside apps/host/src/egress (C-03 rules green)"
+  - "Every outbound request is appended to the egress audit log with route, host, byte count and run ID, never the body (C-26)"
+  - "Credentials are attached inside the gateway only and never returned to a caller (C-21)"
+    gate: P1-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P1-06
+  title: "Per-run taint"
+  phase: P1
+  depends_on: [WS03-P1-05, WS02-P1-09]
+  paths: ["apps/host/src/egress/**", "apps/host/src/harness/dispatch/**"]
+  acceptance:
+  - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
+  - "Property test: a local_only canary never appears in any outbound request body"
+    gate: P1-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+- id: WS03-P1-07
+  title: "Boundary suite"
+  phase: P1
+  depends_on: [WS03-P1-04, WS04-P1-02, WS11-P1-02]
+  paths: ["crates/hn-jail/tests/**", "apps/host/src/launcher/**", ".github/workflows/nightly.yml"]
+  acceptance:
+  - "The jailed agentd fails to open the database, the keychain, ~/.ssh and every socket except its own host socket"
+  - "Runs in the PR jail job on Linux and on all OSes nightly"
+  - "From P1 exit, any PR touching apps/agentd/** or apps/host/src/mcp/** must pass this suite before merge"
+    gate: P1-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+
+---
+
+# WS03 Sandbox & egress
+
+**Mission:** nothing untrusted touches secrets or the network directly. Every child runs in `hn-jail`, fails closed, and reaches the world only through the host's egress gateway.
+
+## Owns
+
+`crates/hn-jail`, the host `launcher/` and `egress/` modules, `tools/egress-audit`, the host dependency allowlist, the boundary rules, the sensitive-path list, [CONSTRAINTS.md](../../CONSTRAINTS.md), [SECURITY.md](../../SECURITY.md) and `docs/security/`.
+
+## Depends on
+
+WS01 (profile and IPC schemas), WS02 (log, vault, dispatch).
+
+## Merge gate for WS04 and WS06
+
+After P1 exits, no agentd or connector work merges unjailed in CI. A PR touching `apps/agentd/**`, `packages/harness-core/**` or `apps/host/src/mcp/**` must pass the `jail` job and carry a `sandbox-reviewer` pass. `HN_DEV_UNJAILED` is a local developer switch only and is refused when `CI=true` (`P1-GATE-05`).
+
+## Deliverables by phase
+
+| Deliverable | Content                                                                                                                                  | Acceptance                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                      | `P0-GATE-01`, `P0-GATE-05`               |
+| WS03-P1     | Profiles as data, Linux and macOS backends, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05` |
+| WS03-P2     | Windows sandbox user, restricted token and WFP rules; boundary tests on Windows                                                          | `P2-GATE-04` (red applies scope valve 2) |
+| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                           | `P4-GATE-03`                             |
+| WS03-P5     | stdio MCP servers under hn-jail; egress audit with canary corpus                                                                         | `P5-GATE-03`                             |
+| WS03-P6     | Release egress audit                                                                                                                     | `P6-GATE-01`                             |
+| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                  | `P7-GATE-05`                             |
+
+## Constraints touched
+
+C-03, C-04, C-05, C-06, C-07, C-08, C-09, C-24, C-25. Never-cut list in [roadmap.md](../plan/roadmap.md#never-cut).
+
+## ADRs
+
+ADR-0004, ADR-0017, ADR-0018, ADR-0019, ADR-0031.
+
+## Done when
+
+The release egress audit passes, boundary tests are green on every shipped OS, and no OS ships without a working hn-jail backend.
+
+## Risks
+
+R3 (owner). Watch list: Ubuntu AppArmor user-namespace restriction, macOS `sandbox-exec` deprecation, dependency-cruiser and `bun:` modules.

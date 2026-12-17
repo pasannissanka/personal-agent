@@ -1,0 +1,102 @@
+{
+  "$comment": "Shipped default for ModelRouting (schema in @hn/spec-schema; ADR-0025). Host-owned: the host enforces data class and meters spend; agentd gets a read-only view and only advises; evals read this same file. Packs can never change it. Code and prompts name tiers, never model IDs (C-27). Every model ID below is a TODO placeholder. Changing a model ID is a prompt-surface change: it invalidates cassettes and needs a maintainer live eval run before merge.",
+  "version": "0.1.0",
+  "status": "draft",
+  "tiers": {
+    "local": {
+      "provider": "local",
+      "endpoint": "llama-server via host /llm proxy",
+      "models": {
+        "text": "local:TODO-4b-class-instruct-q4",
+        "vision": "local:TODO-9b-class-vision-q4",
+        "embedding": "local:TODO-small-embedding"
+      },
+      "maxDataClass": "local_only",
+      "pricePerMtokUsd": { "input": 0, "output": 0 },
+      "todo": "Pick models after spike b; embedding model ID and dimensions are stored per chunk, and a change forces a full reindex."
+    },
+    "small": {
+      "provider": "TODO-cloud-provider",
+      "models": { "text": "cloud:TODO-small-haiku-or-mini-class" },
+      "maxDataClass": "pseudonymizable",
+      "pricePerMtokUsd": { "input": null, "output": null },
+      "todo": "Fill prices for the budget meter when the model is chosen."
+    },
+    "large": {
+      "provider": "TODO-cloud-provider",
+      "models": { "text": "cloud:TODO-large-class" },
+      "maxDataClass": "pseudonymizable",
+      "pricePerMtokUsd": { "input": null, "output": null },
+      "todo": "Fill prices for the budget meter when the model is chosen."
+    }
+  },
+  "jobs": {
+    "reader_text": {
+      "tier": "local",
+      "model": "text",
+      "maxDataClass": "local_only",
+      "tools": "none",
+      "output": "json-grammar",
+      "fallback": ["queue"],
+      "source": "plan"
+    },
+    "reader_image": {
+      "tier": "local",
+      "model": "vision",
+      "maxDataClass": "local_only",
+      "tools": "none",
+      "output": "json-grammar",
+      "fallback": ["queue"],
+      "source": "plan"
+    },
+    "embeddings": {
+      "tier": "local",
+      "model": "embedding",
+      "maxDataClass": "local_only",
+      "tools": "none",
+      "fallback": ["queue"],
+      "source": "plan"
+    },
+    "main_agent": {
+      "tier": "small",
+      "offlineTier": "local",
+      "maxDataClass": "pseudonymizable",
+      "fallback": ["large", "queue"],
+      "source": "plan",
+      "note": "Data allowed: IDs, enums, user-written text. Local if offline-only."
+    },
+    "subagent_default": {
+      "tier": "small",
+      "maxDataClass": "pseudonymizable",
+      "fallback": ["large", "queue"],
+      "source": "plan",
+      "note": "Per-definition `model` overrides; capped by the definition's dataClearance."
+    },
+    "pack_architect": {
+      "tier": "large",
+      "maxDataClass": "shareable",
+      "fallback": ["small", "queue"],
+      "source": "plan",
+      "note": "Catalogs and intent only."
+    },
+    "compaction": {
+      "tier": "inherit",
+      "fallback": ["queue"],
+      "source": "proposed",
+      "note": "Runs on the session's own tier and clearance."
+    },
+    "session_summary": {
+      "tier": "inherit",
+      "fallback": ["queue"],
+      "source": "proposed",
+      "note": "Same tier and clearance as the session; the summary is embedded locally."
+    }
+  },
+  "fallbackOrder": ["large", "small", "queue"],
+  "fallbackRules": {
+    "localOnlyNeverFallsBackToCloud": true,
+    "childNeverWiderThanParent": true,
+    "source": "plan",
+    "note": "Plan: cloud strong, then cloud fast, then queue. A run whose taint is local_only can only use the local tier or queue (C-04)."
+  }
+}

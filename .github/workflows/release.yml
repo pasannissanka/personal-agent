@@ -1,0 +1,91 @@
+# Release STUB (ADR-0024). Builds unsigned artifacts with provenance and a DRAFT release.
+# Signing and notarization jobs are disabled (`if: false`) until certificates exist (P2). See docs/ops/release.md.
+# Secrets (documented, intentionally unset): APPLE_*, WINDOWS_SIGN_*, TAURI_SIGNING_PRIVATE_KEY, CLOUDFLARE_API_TOKEN, EXPO_TOKEN.
+# TODO(bootstrap): pin every `uses:` by commit SHA.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build only; do not create a release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
+      - name: Toolchain (from rust-toolchain.toml)
+        shell: bash
+        run: rustup show
+      - name: Install
+        shell: bash
+        run: pnpm install --frozen-lockfile
+      - name: Build (stub)
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          bun build --compile apps/host/src/main.ts --outfile "dist-release/hostd-${{ matrix.target }}"
+          cargo build --release -p hn-jail --target ${{ matrix.target }}
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist-release/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ matrix.target }}
+          path: dist-release/*
+
+  sign-macos:
+    if: false # phase 2: Developer ID codesign + notarytool (needs APPLE_* secrets). Gate: ADR-0003 spike (d).
+    needs: build
+    runs-on: macos-15
+    environment: release
+    steps:
+      - run: echo "codesign --options runtime, notarytool submit --wait, stapler staple"
+
+  sign-windows:
+    if: false # phase 2: SignPath Foundation or cloud-HSM certificate (needs WINDOWS_SIGN_* secrets).
+    needs: build
+    runs-on: windows-2025
+    environment: release
+    steps:
+      - run: echo "sign hostd and installer; verify with signtool"
+
+  publish:
+    if: false # enable with the signing jobs; creates a DRAFT release only. Publishing is a manual click.
+    needs: [build, sign-macos, sign-windows]
+    runs-on: ubuntu-24.04
+    environment: release # requires owner approval; gates every signing secret
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes ./**/*

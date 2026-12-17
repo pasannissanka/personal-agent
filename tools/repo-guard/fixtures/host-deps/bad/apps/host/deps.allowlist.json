@@ -1,0 +1,14 @@
+{
+  "deps": {
+    "@modelcontextprotocol/sdk": {
+      "range": "^1.0.0",
+      "reason": "",
+      "adr": "6"
+    },
+    "ai": {
+      "range": "*",
+      "reason": "convenience",
+      "adr": "ADR-0005"
+    }
+  }
+}
