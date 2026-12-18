@@ -62,3 +62,21 @@ binary run from `$RUNNER_TEMP`, outside the checkout). Every target passes all n
 - **SQLCipher format:** on both Linux targets, Zetetic's `sqlcipher` CLI (Ubuntu package) opens the file written by
   sqlite3mc in SQLCipher v4 mode with the same key and reads all 10,000 rows.
 - Locally (Windows 11 x64, MinGW gcc 13.2 and MSVC builds): pass, 253 ms insert, `evidence-win32-x64.json`.
+
+## P0-SPK-a3: RSS (WS02-P0-02)
+
+`result.rssMB` samples `process.memoryUsage().rss` after a forced GC at each phase. CI run:
+https://github.com/pasannissanka/personal-agent/actions/runs/50224297899. Budget (proposed in ADR-0003, not yet frozen on
+`main`): hostd ≤150 MB.
+
+| Target                    | idle start | after load | after 10k insert | after queries | idle after 10k |
+| ------------------------- | ---------- | ---------- | ---------------- | ------------- | -------------- |
+| aarch64-unknown-linux-gnu | 21.0       | 28.5       | 41.4             | 41.2          | 40.6           |
+| x86_64-unknown-linux-gnu  | 24.2       | 31.7       | 44.8             | 44.7          | 43.8           |
+| x86_64-pc-windows-msvc    | 18.2       | 22.5       | 34.3             | 39.6          | 32.2           |
+| aarch64-pc-windows-msvc   | 19.0       | 23.3       | 38.0             | 36.2          | 32.5           |
+
+- macOS reported 3.4 to 15.3 MB, implausibly low for a JS runtime, so those numbers are left out as untrusted.
+- The acceptance needs a Raspberry Pi 4 (4 GB). The GitHub `ubuntu-24.04-arm` runner is a stand-in, not a Pi:
+  same architecture and libc, different CPU and memory. Pi measurement pending.
+- This measures the hostd-shaped workload only. The agentd budget (≤250 MB) needs the agent SDK from spike b.
