@@ -42,9 +42,23 @@ CI: `.github/workflows/spike-a1.yml` runs the six targets on push to this branch
 
 ## Results
 
-| Target                 | Result | 10k insert | read 10k | FTS5 | KNN   | Evidence                                          |
-| ---------------------- | ------ | ---------- | -------- | ---- | ----- | ------------------------------------------------- |
-| x86_64-pc-windows-msvc | pass   | 253 ms     | 5 ms     | 1 ms | 74 ms | local, compiled binary; `evidence-win32-x64.json` |
-| other five targets     | —      |            |          |      |       | pending the first CI run                          |
+CI run (all six pass): https://github.com/pasannissanka/personal-agent/actions/runs/50223333162 (Bun 1.4.4, compiled
+binary run from `$RUNNER_TEMP`, outside the checkout). Every target passes all nine steps, including wrong key fails closed.
 
-Local machine: Windows 11 x64, Bun 1.4.4, library built with MinGW gcc 13.2 and also with MSVC (both pass).
+| Target                           | Result | 10k insert | read 10k | FTS5   | KNN   | bun:sqlite default | setCustomSQLite honoured |
+| -------------------------------- | ------ | ---------- | -------- | ------ | ----- | ------------------ | ------------------------ |
+| aarch64-apple-darwin             | pass   | 174 ms     | 4 ms     | 0.4 ms | 56 ms | 3.43.2, no ext.    | yes                      |
+| x86_64-apple-darwin              | pass   | 568 ms     | 11 ms    | 0.9 ms | 77 ms | 3.43.2, no ext.    | yes                      |
+| x86_64-pc-windows-msvc           | pass   | 418 ms     | 7 ms     | 0.8 ms | 80 ms | 3.53.4             | no (silently ignored)    |
+| aarch64-pc-windows-msvc (tier 2) | pass   | 344 ms     | 6 ms     | 0.8 ms | 64 ms | 3.53.4             | no (silently ignored)    |
+| x86_64-unknown-linux-gnu         | pass   | 307 ms     | 5 ms     | 0.4 ms | 54 ms | 3.53.4             | no (silently ignored)    |
+| aarch64-unknown-linux-gnu        | pass   | 334 ms     | 5 ms     | 0.5 ms | 48 ms | 3.53.4             | no (silently ignored)    |
+
+- **R1 (macOS):** yes, the system SQLite blocks extension loading. Bun's default `bun:sqlite` on macOS is Apple's
+  SQLite 3.43.2, and `loadExtension` fails with "This build of sqlite3 does not support dynamic extension loading".
+- **R1 is wider than macOS:** on Windows and Linux, `bun:sqlite` has extension loading enabled but keeps its bundled
+  SQLite 3.53.4 (no cipher) and ignores `setCustomSQLite`. The host therefore binds its own SQLite through `bun:ffi`
+  on every target, which is what this spike does.
+- **SQLCipher format:** on both Linux targets, Zetetic's `sqlcipher` CLI (Ubuntu package) opens the file written by
+  sqlite3mc in SQLCipher v4 mode with the same key and reads all 10,000 rows.
+- Locally (Windows 11 x64, MinGW gcc 13.2 and MSVC builds): pass, 253 ms insert, `evidence-win32-x64.json`.
