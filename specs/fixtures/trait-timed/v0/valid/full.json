@@ -1,0 +1,5 @@
+{
+  "start": "2026-03-02T09:00:00Z",
+  "end": "2026-03-02T17:00:00-05:00",
+  "recurrence": "FREQ=WEEKLY;BYDAY=MO,WE"
+}

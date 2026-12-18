@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:log-event",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "x-hn-data-class": "shareable"
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "physical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "logical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "physical",
+        "logical",
+        "node"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]*$",
+      "x-hn-data-class": "shareable"
+    },
+    "entity_ref": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "shareable"
+    },
+    "payload": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {},
+      "x-hn-data-class": "local_only"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "item_ref": {
+          "type": "string",
+          "minLength": 1,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "trust": {
+      "type": "string",
+      "enum": [
+        "user",
+        "system",
+        "untrusted"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "data_class": {
+      "type": "string",
+      "enum": [
+        "local_only",
+        "pseudonymizable",
+        "shareable"
+      ],
+      "x-hn-data-class": "shareable"
+    }
+  },
+  "required": [
+    "id",
+    "clock",
+    "source",
+    "kind",
+    "entity_ref",
+    "payload",
+    "provenance",
+    "trust",
+    "data_class"
+  ],
+  "additionalProperties": false
+}

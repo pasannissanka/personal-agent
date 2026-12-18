@@ -1,0 +1,21 @@
+{
+  "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2W",
+  "data_class": "local_only",
+  "trust": "system",
+  "provenance": {
+    "source": "connector.calendar",
+    "item_ref": "item-0001.test"
+  },
+  "created_at": "2026-03-02T09:00:00Z",
+  "updated_at": "2026-03-02T10:30:00+01:00",
+  "block_type": "gym",
+  "ref": {
+    "type": "calendar_event",
+    "id": "01JF9A0B1C2D3E4F5G6H7J8K9M"
+  },
+  "locked": true,
+  "reason_codes": ["fixed_shift", "travel_buffer"],
+  "start": "2026-03-02T09:00:00Z",
+  "end": "2026-03-02T17:00:00-05:00",
+  "recurrence": "FREQ=WEEKLY;BYDAY=MO,WE"
+}

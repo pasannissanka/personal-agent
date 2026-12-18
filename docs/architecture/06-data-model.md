@@ -27,17 +27,17 @@ Every row carries **provenance** (which connector and item it came from), **trus
 
 A new entity type must implement at least one trait, so the main agent, engines and generic UI can handle types agents invent ([ADR-0008](../adr/README.md#adr-0008)).
 
-| Trait           | Fields                    |
-| --------------- | ------------------------- |
-| `Timed`         | start, end, recurrence    |
-| `Actionable`    | status, due, effort       |
-| `Monetary`      | amount, currency, account |
-| `Located`       | not yet specified         |
-| `Measurable`    | not yet specified         |
-| `Authored`      | not yet specified         |
-| `Participatory` | not yet specified         |
+| Trait           | Fields                            |
+| --------------- | --------------------------------- |
+| `Timed`         | start, end, recurrence            |
+| `Actionable`    | status, due, effort               |
+| `Monetary`      | amount, currency, account         |
+| `Located`       | place_ref, coordinates (lat, lon) |
+| `Measurable`    | value, unit, measured_at          |
+| `Authored`      | author_ref, authored_at           |
+| `Participatory` | participants (person_ref, role)   |
 
-Field lists for `Located`, `Measurable`, `Authored` and `Participatory` are defined in `spec-schema` during WS01 P0/P1; update this table then.
+The Zod definitions in `packages/spec-schema` (`TRAITS`, `ENTITY_TRAITS`) are canonical: each core entity spreads its traits' fields in, every field declares its data class as `x-hn-data-class`, and the specs are `trait-<name>`, `entity-<name>` and `log-event` in `specs/dist`.
 
 **Extension rule:** an `entity_type` registry object either defines a new type or extends a core type with extra fields. It activates automatically only if purely additive; it must pass schema and trait conformance ([05](05-registry.md)).
 

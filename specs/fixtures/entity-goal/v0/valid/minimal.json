@@ -1,0 +1,15 @@
+{
+  "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2W",
+  "data_class": "pseudonymizable",
+  "trust": "user",
+  "provenance": {
+    "source": "manual"
+  },
+  "created_at": "2026-03-02T09:00:00Z",
+  "updated_at": "2026-03-02T10:30:00+01:00",
+  "kind": "fitness",
+  "target": "Run 3 times a week",
+  "value": 72.5,
+  "unit": "kg",
+  "measured_at": "2026-03-02T09:00:00Z"
+}

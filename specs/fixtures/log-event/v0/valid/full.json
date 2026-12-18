@@ -1,0 +1,27 @@
+{
+  "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2Y",
+  "clock": {
+    "physical": 1772442000123,
+    "logical": 4,
+    "node": "node-b"
+  },
+  "source": "connector.calendar",
+  "kind": "calendar_event.updated",
+  "entity_ref": {
+    "type": "calendar_event",
+    "id": "01JF9A0B1C2D3E4F5G6H7J8K9P"
+  },
+  "payload": {
+    "title": "Team sync",
+    "nested": {
+      "fixed": true
+    },
+    "tags": ["a", "b"]
+  },
+  "provenance": {
+    "source": "connector.calendar",
+    "item_ref": "item-0002.test"
+  },
+  "trust": "untrusted",
+  "data_class": "local_only"
+}

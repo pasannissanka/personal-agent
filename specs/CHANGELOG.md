@@ -8,3 +8,4 @@ All notable spec changes. Format: Keep a Changelog; versions follow the compatib
 - Added `data-class` v0: `local_only` | `pseudonymizable` | `shareable` (WS01-P0-01).
 - Added `tool-name` v0: the C-14 tool-name grammar, 1..64 characters (WS01-P0-06).
 - Added `core-tool-name` v0: the 14 core tools in docs/architecture/04. `CoreToolName` is app-owned: adding a member is a minor change; wire contracts type tool names as `tool-name` so older readers accept new core tools (WS01-P0-06).
+- Added the personal data model v0 (WS01-P0-03): `trait-*` (7 traits, ADR-0008), `entity-*` (11 core entities) and `log-event`. Every property carries `x-hn-data-class` (C-04).

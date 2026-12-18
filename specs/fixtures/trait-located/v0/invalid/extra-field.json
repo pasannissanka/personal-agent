@@ -1,0 +1,11 @@
+{
+  "place_ref": {
+    "type": "place",
+    "id": "01JF9A0B1C2D3E4F5G6H7J8K9M"
+  },
+  "coordinates": {
+    "lat": 10.25,
+    "lon": -20.5
+  },
+  "unexpected": "x"
+}

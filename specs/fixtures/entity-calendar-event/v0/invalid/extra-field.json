@@ -1,0 +1,23 @@
+{
+  "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2W",
+  "data_class": "pseudonymizable",
+  "trust": "user",
+  "provenance": {
+    "source": "manual"
+  },
+  "created_at": "2026-03-02T09:00:00Z",
+  "updated_at": "2026-03-02T10:30:00+01:00",
+  "kind": "event",
+  "title": "Team sync",
+  "fixed": false,
+  "start": "2026-03-02T09:00:00Z",
+  "participants": [
+    {
+      "person_ref": {
+        "type": "person",
+        "id": "01JF9A0B1C2D3E4F5G6H7J8K9M"
+      }
+    }
+  ],
+  "unexpected": "x"
+}
