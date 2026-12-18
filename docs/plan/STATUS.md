@@ -1,10 +1,10 @@
 # Status
 
-Current phase: P0 (not started)
-Current task: none (next: WS10-P0-01)
+Current phase: P0 (in progress)
+Current task: WS02-P0-02 (Pi 4 RSS pending)
 Last gate review: none
 Scope valves applied: none
-Updated: 2026-12-17
+Updated: 2026-12-18
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -12,7 +12,7 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 
 | Phase | Title                                   | Weeks | Milestone | Status                         | Gate review |
 | ----- | --------------------------------------- | ----- | --------- | ------------------------------ | ----------- |
-| P0    | Foundations + spike                     | 3     | M0        | not started                    | —           |
+| P0    | Foundations + spike                     | 3     | M0        | in progress                    | —           |
 | P1    | Host kernel + sandboxed harness runtime | 6     | M1        | not started (tasks decomposed) | —           |
 | P2    | Desktop ship + service                  | 3     | M2        | not started                    | —           |
 | P3    | Clients + surfaces                      | 6     | M3        | not started                    | —           |
@@ -43,8 +43,8 @@ Evidence = CI run link, ADR link or file path.
 | WS10-P0-01 | Day-1 bootstrap and GitHub setup                          | todo   |
 | WS00-P0-01 | Day-1 decisions and ADR-0003 criteria freeze              | todo   |
 | WS10-P0-02 | Procurement day-1 and week-1 items                        | todo   |
-| WS02-P0-01 | P0-SPK-a1 SQLCipher + sqlite-vec in a compiled Bun binary | todo   |
-| WS02-P0-02 | P0-SPK-a2 keychain + P0-SPK-a3 Pi 4 memory                | todo   |
+| WS02-P0-01 | P0-SPK-a1 SQLCipher + sqlite-vec in a compiled Bun binary | done   |
+| WS02-P0-02 | P0-SPK-a2 keychain + P0-SPK-a3 Pi 4 memory                | in progress |
 | WS04-P0-01 | P0-SPK-b Agents SDK on Bun and Node                       | todo   |
 | WS03-P0-01 | P0-SPK-c hn-jail feasibility                              | todo   |
 | WS10-P0-03 | P0-SPK-d notarize a Bun-compiled binary                   | todo   |
@@ -68,6 +68,8 @@ Evidence = CI run link, ADR link or file path.
 
 | Date       | Entry                                                                                                                                           |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-18 | P0-SPK-a1 passes on all six targets ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50223333162), `spike/a1/README.md` on `spike/w1-host-runtime`). bun:sqlite ignores `setCustomSQLite` off macOS, so the store needs a `bun:ffi` SQLite binding (R1 is wider than macOS). Run ahead of WS00-P0-01, which is on hold; RSS budgets not yet frozen. |
+| 2026-12-18 | P0-SPK-a2 passes on macOS, Windows, Linux with libsecret, and headless Docker via the file fallback ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50224298539)). P0-SPK-a3 waits for a Raspberry Pi 4; the arm64 runner stand-in peaks at 41 MB. |
 | 2026-12-17 | Plan of record written by the council bootstrap. Open decisions: copyright holder, publisher type (see [open-questions.md](open-questions.md)). |
 
 ## Dogfood log (from M4)
