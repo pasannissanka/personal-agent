@@ -17,10 +17,8 @@ Throwaway spike for WS04-P0-01 ([ADR-0005](../../docs/adr/0005-openai-agents-sdk
 
 ## Results
 
-CI run: https://github.com/pasannissanka/personal-agent/actions/runs/50226617867 (llama.cpp b13418,
-`Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M` with `--jinja`, CPU). Every runtime passes the functional checks. The jobs
-show red only because the evidence step exited early (a `pkill` with no match under `bash -e`); the uploaded
-artifacts below are complete and the step is fixed.
+CI run: https://github.com/pasannissanka/personal-agent/actions/runs/50227024964 (llama.cpp b13418,
+`Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M` with `--jinja`, CPU). All four jobs pass; first run with the same results: https://github.com/pasannissanka/personal-agent/actions/runs/50226617867.
 
 | Runtime    | OS           | start: interrupt (ms) | resume: tool ran once, new pid (ms) | model calls via socket |
 | ---------- | ------------ | --------------------- | ----------------------------------- | ---------------------- |
