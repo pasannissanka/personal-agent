@@ -1,6 +1,6 @@
 # @hn/spec-schema — Zod 4 source of truth for all specs; emits committed JSON Schema; types are z
 
-Zone: shared · Workstream: WS01 · Active from: P1 · Status: stub
+Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 seed (`DataClass`); data model in WS01-P0-03
 
 ## Purpose
 
@@ -18,6 +18,7 @@ May import: npm zod only. Must not import: any @hn package, node:/bun:, react (C
 
 - MUST import only zod (C-18).
 - Banned constructs per docs/architecture/11-contracts.md.
+- A spec is published by adding it to the `specs` registry (kebab-case id); `pnpm specs:gen` emits specs/dist/<id>.schema.json.
 
 ## Commands
 
@@ -25,7 +26,7 @@ May import: npm zod only. Must not import: any @hn package, node:/bun:, react (C
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`.
 
 ## Read first
 

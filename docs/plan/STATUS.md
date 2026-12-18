@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS00-P0-01 (open questions answered; issues and ADR-0003 freeze remain)
+Current task: WS01-P0-01 (codegen: Zod to JSON Schema)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-18
@@ -62,7 +62,7 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS03-P0-01 | P0-SPK-c hn-jail feasibility                              | done                                |
 | WS10-P0-03 | P0-SPK-d notarize a Bun-compiled binary                   | blocked (Apple Developer account)   |
 | WS00-P0-02 | Record spike outcomes in ADR-0003 and ADR-0005            | waiting (WS02-P0-02, WS10-P0-03)    |
-| WS01-P0-01 | codegen: Zod to JSON Schema                               | todo                                |
+| WS01-P0-01 | codegen: Zod to JSON Schema                               | in progress                         |
 | WS01-P0-06 | Tool-name grammar and CoreToolName                        | todo                                |
 | WS01-P0-03 | spec-schema v0: data model and traits                     | todo                                |
 | WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | todo                                |

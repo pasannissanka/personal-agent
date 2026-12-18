@@ -1,6 +1,6 @@
 # @hn/tool-codegen — Generates specs/dist JSON Schema and committed Rust types (typify) into crates/hn-specs/src/generated
 
-Zone: dev · Workstream: WS01 · Active from: P1 · Status: stub
+Zone: dev · Workstream: WS01 · Active from: P0 · Status: JSON Schema emit live (Rust typify: WS01-P0-02)
 
 ## Purpose
 
@@ -21,11 +21,12 @@ May import: spec-schema, specs (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Commands
 
+- `pnpm specs:gen` writes specs/dist; `node tools/codegen/src/main.ts --check` reports drift without writing
 - `pnpm --filter @hn/tool-codegen typecheck|test|lint`
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`: rendering, determinism, drift detection, and a git fixture proving `specs:check` fails on a hand-edited or stale file (C-18).
 
 ## Read first
 
