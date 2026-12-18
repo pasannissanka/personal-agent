@@ -1,0 +1,96 @@
+# P0-SPK-a2 (WS02-P0-02). Lives only on spike/w1-host-runtime, which is never merged (ADR-0003).
+# workflow_dispatch only lists workflows on the default branch, so the push trigger runs it from the spike branch.
+name: spike-a2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/w1-host-runtime]
+    paths: ["spike/a2/**", ".github/workflows/spike-a2.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  keychain:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, env: macos-keychain }
+          - { os: windows-2025, env: windows-credential-manager }
+          - { os: ubuntu-24.04, env: linux-libsecret }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: spike/a2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: mkdir -p "$RUNNER_TEMP/a2" && bun build --compile spike.ts --outfile "$RUNNER_TEMP/a2/spike-a2"
+      - name: round trip (macOS, Windows)
+        if: runner.os != 'Linux'
+        run: |
+          cd "$RUNNER_TEMP/a2"
+          ./spike-a2 | tee result.json
+      - name: round trip (Linux, libsecret over a gnome-keyring session)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsecret-1-0 gnome-keyring dbus-x11 >/dev/null
+          cd "$RUNNER_TEMP/a2"
+          dbus-run-session -- bash -c 'echo -n spike-unlock | gnome-keyring-daemon --unlock --components=secrets >/dev/null; ./spike-a2' | tee result.json
+      - name: summary
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/a2"
+          { echo "### ${{ matrix.env }}"; echo "run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo '```json'; cat result.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '"pass": true' result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a2-${{ matrix.env }}
+          path: ${{ runner.temp }}/a2/result.json
+
+  headless:
+    # A bare ubuntu:24.04 container: no D-Bus session, no libsecret. Records how Bun.secrets fails,
+    # then proves the file fallback (generated 0600 key and a mounted Docker secret).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: spike/a2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: |
+          out="$RUNNER_TEMP/a2"; mkdir -p "$out"
+          bun build --compile spike.ts --outfile "$out/spike-a2"
+          echo -n "operator-provided-test-key" > "$out/hn-db-key"; chmod 600 "$out/hn-db-key"
+      - name: run in a bare container
+        run: |
+          cd "$RUNNER_TEMP/a2"
+          set +e
+          docker run --rm -v "$PWD:/w" -w /w ubuntu:24.04 ./spike-a2 > keychain.json; echo "keychain exit=$?"
+          docker run --rm -v "$PWD:/w" -w /w ubuntu:24.04 ./spike-a2 --fallback-file /tmp/hn-data > generated.json; echo "generated exit=$?"
+          docker run --rm -v "$PWD:/w" -w /w -v "$PWD/hn-db-key:/run/secrets/hn-db-key:ro" ubuntu:24.04 ./spike-a2 --fallback-file /tmp/hn-data > docker-secret.json; echo "docker-secret exit=$?"
+          cat keychain.json generated.json docker-secret.json
+      - name: summary
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/a2"
+          { echo "### headless linux (docker ubuntu:24.04)"; echo "run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            for f in keychain generated docker-secret; do echo "#### $f"; echo '```json'; cat $f.json; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '"pass": true' generated.json && grep -q '"pass": true' docker-secret.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a2-linux-headless
+          path: ${{ runner.temp }}/a2/*.json

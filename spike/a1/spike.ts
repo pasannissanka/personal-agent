@@ -195,6 +195,15 @@ function vec(seed: number): Uint8Array {
   return new Uint8Array(v.buffer);
 }
 
+// P0-SPK-a3: resident set size at each phase, in MB.
+const rss: Record<string, number> = {};
+const sampleRss = (label: string) => {
+  Bun.gc(true);
+  rss[label] = +(process.memoryUsage().rss / 2 ** 20).toFixed(1);
+};
+result.rssMB = rss;
+sampleRss("idle_start");
+
 const workDir = mkdtempSync(join(tmpdir(), "hn-spike-a1-"));
 let exit = 0;
 let libPath = "";
@@ -220,6 +229,7 @@ try {
   };
 
   let db = open(key);
+  sampleRss("after_load_sqlite");
   step("open_encrypted", () => {
     const [v, vecV] = db.get("select sqlite_version(), vec_version()") as string[];
     const [cipher] = db.get("pragma cipher") as string[];
@@ -271,6 +281,7 @@ try {
   });
 
   db = open(key);
+  sampleRss("after_insert_10k");
   step("read_10k", () => {
     const p = db.prepare("select id, body from mem order by id");
     const rows = p.all();
@@ -303,6 +314,9 @@ try {
 
   if (process.env.HN_SPIKE_KEEP_DB) copyFileSync(dbPath, process.env.HN_SPIKE_KEEP_DB);
   if (process.argv.includes("--r1")) result.r1 = r1(libPath);
+  sampleRss("after_queries");
+  await Bun.sleep(1000);
+  sampleRss("idle_after_10k");
   result.pass = Object.values(steps).every((s) => s.ok);
 } catch (e) {
   result.pass = false;
