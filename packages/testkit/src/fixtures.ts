@@ -18,10 +18,12 @@ function confine(root: string, relPath: string): string {
   if (/^(?:[/\\]|[a-zA-Z]:)/.test(relPath) || relPath.includes("\0")) {
     throw new Error(`testkit: absolute path refused: ${JSON.stringify(relPath)}`);
   }
-  if (relPath.split(/[/\\]/).includes("..")) {
+  const segments = relPath.split(/[/\\]/);
+  if (segments.includes("..")) {
     throw new Error(`testkit: '..' segment refused: ${JSON.stringify(relPath)}`);
   }
-  const full = resolve(root, relPath);
+  // Accept either separator on every OS: POSIX resolve treats `\` as a filename character.
+  const full = resolve(root, ...segments);
   const rel = relative(root, full);
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || resolve(root, rel) !== full) {
     throw new Error(`testkit: path escapes its root: ${JSON.stringify(relPath)}`);
