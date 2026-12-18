@@ -1,0 +1,14 @@
+{
+  "runtime": "bun 1.4.4",
+  "phase": "start",
+  "pid": 58716,
+  "ms": 507,
+  "interrupted": [
+    {
+      "tool": "create_reminder",
+      "arguments": "{\"text\":\"water the plants tomorrow at 9am\",\"when\":\"tomorrow at 9am\"}"
+    }
+  ],
+  "stateBytes": 6999,
+  "pass": true
+}

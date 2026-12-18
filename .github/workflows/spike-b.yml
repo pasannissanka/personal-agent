@@ -1,0 +1,128 @@
+# P0-SPK-b (WS04-P0-01). Lives only on spike/w1-host-runtime, which is never merged (ADR-0003).
+# workflow_dispatch only lists workflows on the default branch, so the push trigger runs it from the spike branch.
+name: spike-b
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/w1-host-runtime]
+    paths: ["spike/b/**", ".github/workflows/spike-b.yml"]
+
+permissions:
+  contents: read
+
+env:
+  LLAMA_TAG: b13418
+  LLAMA_HF: Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M
+
+jobs:
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        runtime: [bun, node]
+        include:
+          - { os: ubuntu-24.04, llama: ubuntu-x64, cache: ~/.cache/llama.cpp }
+          - { os: macos-15, llama: macos-arm64, cache: ~/Library/Caches/llama.cpp }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: spike/b
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OUT: ${{ runner.temp }}/b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@v4
+        with:
+          path: ${{ matrix.cache }}
+          key: llama-model-${{ matrix.os }}-${{ env.LLAMA_HF }}
+      - name: start llama-server and the socket proxy
+        run: |
+          mkdir -p "$OUT/llama" && cd "$OUT/llama"
+          gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp -p "llama-$LLAMA_TAG-bin-${{ matrix.llama }}.tar.gz"
+          tar xzf *.tar.gz
+          server="$(find . -name llama-server -type f | head -1)"; chmod +x "$server"
+          "$server" --version 2>&1 | tail -2 | tee "$OUT/llama-version.txt"
+          nohup "$server" -hf "$LLAMA_HF" --jinja --host 127.0.0.1 --port 8080 -c 8192 > "$OUT/llama-server.log" 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 5; done
+          curl -sf http://127.0.0.1:8080/health
+          cd "$GITHUB_WORKSPACE/spike/b"
+          nohup bun proxy.ts "$OUT/llm.sock" http://127.0.0.1:8080 > /dev/null 2> "$OUT/proxy.log" &
+          for i in $(seq 1 20); do [ -S "$OUT/llm.sock" ] && break; sleep 1; done
+          ls -la "$OUT/llm.sock"
+      - name: start DNS capture (Linux)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get install -y -qq strace >/dev/null
+          sudo nohup tcpdump -i any -n -l -vv 'udp port 53' > "$OUT/dns.txt" 2>/dev/null &
+          sleep 2
+      - name: one turn, approval interrupt, resume in a new process
+        run: |
+          export HN_SPIKE_SOCKET="$OUT/llm.sock" HN_SPIKE_MODEL=qwen2.5-1.5b HN_SPIKE_STATE="$OUT/run.state.json" HN_SPIKE_SIDE_EFFECT="$OUT/effects.jsonl"
+          wrap=(); [ "$RUNNER_OS" = Linux ] && wrap=(strace -f -qq -e trace=connect -o "$OUT/connect-PHASE.txt")
+          for phase in start resume; do
+            w=("${wrap[@]/PHASE/$phase}")
+            "${w[@]}" ${{ matrix.runtime }} spike.ts --phase $phase | tee "$OUT/$phase.json"
+          done
+      - name: negative control, tracing on with a fake key (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          export HN_SPIKE_SOCKET="$OUT/llm.sock" HN_SPIKE_MODEL=qwen2.5-1.5b HN_SPIKE_STATE="$OUT/control.state.json" HN_SPIKE_SIDE_EFFECT="$OUT/control-effects.jsonl"
+          set +e
+          grep -ci openai "$OUT/dns.txt" > "$OUT/dns-openai-before-control.txt"
+          HN_SPIKE_TRACING=on OPENAI_API_KEY=sk-spike-fake-not-a-key strace -f -qq -e trace=connect -o "$OUT/connect-control.txt" \
+            ${{ matrix.runtime }} spike.ts --phase start > "$OUT/control.json"
+          sleep 3
+      - name: evidence
+        if: always()
+        run: |
+          cd "$OUT"
+          sudo pkill tcpdump 2>/dev/null; sleep 1
+          url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          ok=true
+          grep -q '"pass": true' start.json || ok=false
+          grep -q '"pass": true' resume.json || ok=false
+          {
+            echo "### ${{ matrix.runtime }} on ${{ matrix.os }}"; echo "run: $url"
+            echo "llama.cpp: $(tr '\n' ' ' < llama-version.txt)"
+            for f in start resume; do echo "#### $f"; echo '```json'; cat $f.json; echo '```'; done
+            echo "proxy log:"; echo '```'; cat proxy.log; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RUNNER_OS" = Linux ]; then
+            inet=$(grep -h 'sa_family=AF_INET' connect-start.txt connect-resume.txt | grep -v '127.0.0.\|::1' | wc -l | tr -d ' ')
+            dns=$(cat dns-openai-before-control.txt)
+            ctl_inet=$(grep 'sa_family=AF_INET' connect-control.txt | grep -vc '127.0.0.\|::1' || true)
+            ctl_dns=$(( $(grep -ci 'openai' dns.txt || true) - dns ))
+            {
+              echo "#### C-20 network capture"
+              echo "- tracing off: non-loopback AF_INET connects = $inet, DNS lines mentioning openai = $dns"
+              echo "- AF_UNIX connects (start+resume): $(cat connect-start.txt connect-resume.txt | grep -c 'sa_family=AF_UNIX')"
+              echo "- negative control (tracing on, fake key): non-loopback AF_INET connects = $ctl_inet, openai DNS lines = $ctl_dns"
+              echo '```'; grep -h 'sa_family=AF_INET' connect-control.txt | head -5; grep -i openai dns.txt | head -5; echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "{\"tracingOff\": {\"nonLoopbackInet\": $inet, \"openaiDns\": $dns}, \"control\": {\"nonLoopbackInet\": $ctl_inet, \"openaiDns\": $ctl_dns}}" > c20.json
+            [ "$inet" = 0 ] && [ "$dns" = 0 ] || ok=false
+            [ "$ctl_inet" -gt 0 ] || { echo "negative control did not reach the network: capture is not proven" >> "$GITHUB_STEP_SUMMARY"; ok=false; }
+          fi
+          $ok
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b-${{ matrix.runtime }}-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/b/*.json
+            ${{ runner.temp }}/b/*.txt
+            ${{ runner.temp }}/b/*.log
+          if-no-files-found: warn
