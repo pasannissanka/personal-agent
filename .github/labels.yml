@@ -120,4 +120,4 @@ labels:
     description: "Opened by nightly.yml"
   - name: "open-question"
     color: "d4c5f9"
-    description: "Fact to discover; promoted to an ADR only if it changes a structural choice (docs/plan/open-questions.md)"
+    description: "Fact to discover; an ADR only if it changes a structural choice (docs/plan/open-questions.md)"
