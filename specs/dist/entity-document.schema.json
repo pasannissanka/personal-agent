@@ -5,16 +5,12 @@
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "x-hn-data-class": "shareable"
     },
     "data_class": {
       "type": "string",
-      "enum": [
-        "local_only",
-        "pseudonymizable",
-        "shareable"
-      ],
+      "const": "local_only",
       "x-hn-data-class": "shareable"
     },
     "trust": {
@@ -89,7 +85,7 @@
         },
         "id": {
           "type": "string",
-          "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
           "x-hn-data-class": "shareable"
         }
       },
@@ -121,7 +117,7 @@
               },
               "id": {
                 "type": "string",
-                "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
                 "x-hn-data-class": "shareable"
               }
             },

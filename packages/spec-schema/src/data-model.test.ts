@@ -158,10 +158,30 @@ interface FixtureCase {
   doc: unknown;
 }
 
+/** Sibling of an invalid fixture naming the Zod 4 issue it must fail with (docs/guides/change-a-spec.md step 3). */
+interface ExpectedIssue {
+  code: string;
+  path: (string | number)[];
+}
+
+const EXPECT_SUFFIX = ".expect.json";
+
+const isCaseFile = (f: string): boolean => f.endsWith(".json") && !f.endsWith(EXPECT_SUFFIX);
+
+const expectFileFor = (file: string): string => file.replace(/\.json$/, EXPECT_SUFFIX);
+
 function loadCases(id: string, kind: "valid" | "invalid"): FixtureCase[] {
   return listFixtures(`${id}/v0/${kind}`)
-    .filter((f) => f.endsWith(".json"))
+    .filter(isCaseFile)
     .map((file) => ({ spec: id, file, doc: readFixtureJson(`${id}/v0/${kind}/${file}`) }));
+}
+
+function expectFiles(id: string, kind: "valid" | "invalid"): string[] {
+  return listFixtures(`${id}/v0/${kind}`).filter((f) => f.endsWith(EXPECT_SUFFIX));
+}
+
+function expectedIssue(c: FixtureCase): ExpectedIssue {
+  return readFixtureJson<ExpectedIssue>(`${c.spec}/v0/invalid/${expectFileFor(c.file)}`);
 }
 
 const validCases = DATA_MODEL_IDS.flatMap((id) => loadCases(id, "valid"));
@@ -267,9 +287,38 @@ describe("data-model fixtures (specs/fixtures/<id>/v0)", () => {
   );
 
   it.each(invalidCases.map((c) => [`${c.spec}/invalid/${c.file}`, c] as const))(
-    "rejects %s",
+    "rejects %s with the issue named in its .expect.json",
     (_name, c) => {
-      expect(parses(c.spec, c.doc)).toBe(false);
+      const want = expectedIssue(c);
+      expect(Object.keys(want).sort()).toEqual(["code", "path"]);
+      const result = spec(c.spec).safeParse(c.doc);
+      expect(result.success).toBe(false);
+      const got = (result.error?.issues ?? []).map((i) => ({ code: i.code, path: [...i.path] }));
+      expect(got).toContainEqual({ code: want.code, path: want.path });
+    },
+  );
+
+  it.each(DATA_MODEL_IDS)(
+    "%s: every invalid case has an .expect.json and none is orphaned",
+    (id) => {
+      const cases = listFixtures(`${id}/v0/invalid`).filter(isCaseFile);
+      const expects = expectFiles(id, "invalid");
+      expect(expects.sort()).toEqual(cases.map(expectFileFor).sort());
+      expect(expectFiles(id, "valid")).toEqual([]);
+    },
+  );
+
+  it.each(["entity-transaction", "entity-document"])(
+    "%s rows are local_only: every valid fixture says so and pseudonymizable is rejected",
+    (id) => {
+      for (const c of validCases.filter((v) => v.spec === id)) {
+        expect({ file: c.file, data_class: (c.doc as JsonObject).data_class }).toEqual({
+          file: c.file,
+          data_class: "local_only",
+        });
+      }
+      expect(parses(id, { ...validDoc(id), data_class: "pseudonymizable" })).toBe(false);
+      expect(parses(id, { ...validDoc(id), data_class: "shareable" })).toBe(false);
     },
   );
 });
@@ -345,6 +394,16 @@ describe("specs registry: data model", () => {
 });
 
 describe("primitives, through the specs that use them", () => {
+  it.each(["8", "9", "Z"])(
+    "Ulid rejects a first character of %j (above 7 overflows 128 bits)",
+    (first) => {
+      const doc = validDoc("log-event");
+      expect(parses("log-event", doc)).toBe(true);
+      expect(parses("log-event", { ...doc, id: `${first}${String(doc.id).slice(1)}` })).toBe(false);
+      expect(parses("log-event", { ...doc, id: `7${String(doc.id).slice(1)}` })).toBe(true);
+    },
+  );
+
   it("Ulid rejects lowercase and 25 characters", () => {
     const doc = validDoc("entity-metric");
     expect(parses("entity-metric", doc)).toBe(true);

@@ -1,6 +1,6 @@
 {
   "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2W",
-  "data_class": "pseudonymizable",
+  "data_class": "local_only",
   "trust": "user",
   "provenance": {
     "source": "manual"

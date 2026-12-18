@@ -21,7 +21,7 @@ Every pack reads and writes **one shared personal data model** on the node, so a
 | Metric / Log            | value, unit, time (sets, sleep, weight, followers)                                       | Fitness, social, finance     |
 | Plan block              | type, start, end, ref, locked, reason codes                                              | Main agent and engine output |
 
-Every row carries **provenance** (which connector and item it came from), **trust** (user-written vs untrusted: email, DM, web) and a **data class** set at ingestion ([design/privacy.md](../design/privacy.md)). Every new spec field declares its data class; there is no default.
+Every row carries **provenance** (which connector and item it came from), **trust** (user-written vs untrusted: email, DM, web) and a **data class** set at ingestion ([design/privacy.md](../design/privacy.md)). Every new spec field declares its data class; there is no default. A field's **effective class is the stricter** of the row's `data_class` and the field's own class (`x-hn-data-class` in `specs/dist`). Transaction and Document rows are always `local_only`; their schemas pin it.
 
 ## Traits
 

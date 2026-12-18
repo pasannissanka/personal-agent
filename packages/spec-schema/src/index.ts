@@ -28,7 +28,8 @@ const S = "shareable";
 
 // ---- Primitives -----------------------------------------------------------------------------
 
-export const Ulid = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+/** ULID: 26 Crockford base32 characters; the first is 0-7 so the value fits 128 bits. */
+export const Ulid = z.string().regex(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
 export const Timestamp = z.iso.datetime({ offset: true });
 export const Trust = z.enum(["user", "system", "untrusted"]);
 
@@ -241,9 +242,27 @@ const own = {
   },
 } satisfies Record<keyof typeof ENTITY_TRAITS, z.ZodRawShape>;
 
+/**
+ * Entities whose rows are always local_only (docs/design/privacy.md: bank transactions, Gmail and Drive
+ * content, DMs). The schema pins their row class; a field's effective class is the stricter of the row's
+ * data_class and its own x-hn-data-class (docs/architecture/06-data-model.md).
+ */
+const LOCAL_ONLY_ROWS = { transaction: true, document: true } as const;
+
 function entity<N extends keyof typeof ENTITY_TRAITS>(name: N) {
-  const traits = Object.assign({}, ...ENTITY_TRAITS[name].map((t: TraitName) => traitShapes[t]));
-  return z.object({ ...envelope, ...own[name], ...traits }).strict();
+  const parts: z.ZodRawShape[] = [
+    envelope,
+    own[name],
+    ...ENTITY_TRAITS[name].map((t: TraitName) => traitShapes[t]),
+  ];
+  const seen = new Set<string>();
+  for (const key of parts.flatMap(Object.keys)) {
+    if (seen.has(key)) throw new Error(`spec-schema: entity ${name} defines field ${key} twice`);
+    seen.add(key);
+  }
+  const rowClass =
+    name in LOCAL_ONLY_ROWS ? { data_class: classed(z.literal("local_only"), S) } : {};
+  return z.object({ ...Object.assign({}, ...parts), ...rowClass }).strict();
 }
 
 export const Person = entity("person");
@@ -293,7 +312,7 @@ export const LogEvent = z
     clock: classed(Hlc, P),
     source: text(P, 128),
     kind: classed(z.string().regex(/^[a-z][a-z0-9_.]*$/), S),
-    entity_ref: ref(S),
+    entity_ref: ref(P),
     payload: classed(z.record(z.string(), z.unknown()), L),
     provenance: classed(Provenance, P),
     trust: classed(Trust, S),
