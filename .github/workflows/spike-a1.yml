@@ -1,0 +1,84 @@
+# P0-SPK-a1 (WS02-P0-01). Lives only on spike/w1-host-runtime, which is never merged (ADR-0003).
+# workflow_dispatch only lists workflows on the default branch, so the push trigger runs it from the spike branch.
+name: spike-a1
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/w1-host-runtime]
+    paths: ["spike/a1/**", ".github/workflows/spike-a1.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  a1:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: aarch64-apple-darwin, tier: 1 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, tier: 1 }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, tier: 1, msvc: x64 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, tier: 2, msvc: arm64 }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, tier: 1 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, tier: 1 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: spike/a1
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HN_SPIKE_KEY: spike-ci-key-not-a-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: ./fetch-vendor.sh
+      - name: build sqlite (cc)
+        if: ${{ !matrix.msvc }}
+        run: ./build.sh
+      - name: build sqlite (msvc)
+        if: ${{ matrix.msvc }}
+        shell: cmd
+        run: build-msvc.cmd ${{ matrix.msvc }}
+      - run: bun build --compile spike.ts --outfile dist/spike-a1
+      - name: run compiled binary outside the source tree
+        run: |
+          out="$RUNNER_TEMP/a1"; mkdir -p "$out"
+          cp dist/spike-a1* "$out/"
+          cd "$out"
+          set +e
+          HN_SPIKE_KEEP_DB="$out/kept.db" ./spike-a1 --r1 > result.json
+          echo "exit=$?" >> result.txt
+          cat result.json
+      - name: cross-check the file with Zetetic sqlcipher (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq sqlcipher >/dev/null
+          sqlcipher -version
+          printf "PRAGMA key='%s';\nSELECT count(*) FROM mem;\n" "$HN_SPIKE_KEY" \
+            | sqlcipher "$RUNNER_TEMP/a1/kept.db" | tee "$RUNNER_TEMP/a1/sqlcipher.txt"
+      - name: summary
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/a1"
+          url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          {
+            echo "### ${{ matrix.target }} (tier ${{ matrix.tier }})"
+            echo "run: $url"
+            echo '```json'; cat result.json; echo '```'
+            [ -f sqlcipher.txt ] && echo "sqlcipher CLI count: $(tail -1 sqlcipher.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '"pass": true' result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a1-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/a1/result.json
+            ${{ runner.temp }}/a1/sqlcipher.txt
+          if-no-files-found: warn

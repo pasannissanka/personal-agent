@@ -1,0 +1,80 @@
+{
+  "platform": "win32-x64",
+  "bun": "1.4.4",
+  "steps": {
+    "load_embedded_sqlite": {
+      "ok": true,
+      "ms": 3.2,
+      "detail": {
+        "embedded": "B:/~BUN/root/hnsqlite-hjvqee5k.native",
+        "extractedTo": "C:\\Users\\pasan\\AppData\\Local\\Temp\\hn-spike-a1-QQhJom\\hnsqlite.dll"
+      }
+    },
+    "open_encrypted": {
+      "ok": true,
+      "ms": 0.9,
+      "detail": {
+        "sqlite": "3.54.1",
+        "sqliteVec": "v0.1.9",
+        "cipher": "sqlcipher",
+        "legacy": "4"
+      }
+    },
+    "schema": {
+      "ok": true,
+      "ms": 15.9,
+      "detail": "ok"
+    },
+    "insert_10k": {
+      "ok": true,
+      "ms": 252.8,
+      "detail": 10000
+    },
+    "file_is_encrypted": {
+      "ok": true,
+      "ms": 10.2,
+      "detail": "no plaintext header"
+    },
+    "wrong_key_fails_closed": {
+      "ok": true,
+      "ms": 168.2,
+      "detail": "Error: select count(*) from sqlite_master: rc=26 file is not a database"
+    },
+    "read_10k": {
+      "ok": true,
+      "ms": 4.8,
+      "detail": 10000
+    },
+    "fts5_query": {
+      "ok": true,
+      "ms": 0.8,
+      "detail": 109
+    },
+    "knn_query": {
+      "ok": true,
+      "ms": 73.8,
+      "detail": [
+        [4242, 0],
+        [493, 7.297173976898193],
+        [3666, 7.297473907470703],
+        [2186, 7.309642791748047],
+        [6053, 7.326948642730713]
+      ]
+    }
+  },
+  "r1": [
+    {
+      "mode": "default",
+      "sqlite": "3.53.4",
+      "customHonoured": false,
+      "loadExtension": "Error: The specified module could not be found."
+    },
+    {
+      "mode": "custom",
+      "sqlite": "3.53.4",
+      "customHonoured": false,
+      "loadExtension": "Error: The specified module could not be found."
+    }
+  ],
+  "pass": true
+}
