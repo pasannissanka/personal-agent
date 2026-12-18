@@ -45,7 +45,7 @@ Evidence = CI run link, ADR link or file path.
 | WS10-P0-02 | Procurement day-1 and week-1 items                        | todo   |
 | WS02-P0-01 | P0-SPK-a1 SQLCipher + sqlite-vec in a compiled Bun binary | done   |
 | WS02-P0-02 | P0-SPK-a2 keychain + P0-SPK-a3 Pi 4 memory                | in progress |
-| WS04-P0-01 | P0-SPK-b Agents SDK on Bun and Node                       | todo   |
+| WS04-P0-01 | P0-SPK-b Agents SDK on Bun and Node                       | done   |
 | WS03-P0-01 | P0-SPK-c hn-jail feasibility                              | todo   |
 | WS10-P0-03 | P0-SPK-d notarize a Bun-compiled binary                   | todo   |
 | WS00-P0-02 | Record spike outcomes in ADR-0003 and ADR-0005            | todo   |
@@ -70,6 +70,7 @@ Evidence = CI run link, ADR link or file path.
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-18 | P0-SPK-a1 passes on all six targets ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50223333162), `spike/a1/README.md` on `spike/w1-host-runtime`). bun:sqlite ignores `setCustomSQLite` off macOS, so the store needs a `bun:ffi` SQLite binding (R1 is wider than macOS). Run ahead of WS00-P0-01, which is on hold; RSS budgets not yet frozen. |
 | 2026-12-18 | P0-SPK-a2 passes on macOS, Windows, Linux with libsecret, and headless Docker via the file fallback ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50224298539)). P0-SPK-a3 waits for a Raspberry Pi 4; the arm64 runner stand-in peaks at 41 MB. |
+| 2026-12-18 | P0-SPK-b passes on Bun and Node, Linux and macOS: one turn with a tool call over a Unix socket, approval interrupt, resume in a new process ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50227024964), `spike/b/README.md`). Tracing off shows no network use; a tracing-on control proves the capture (C-20). Recommends Bun for agentd (ADR-0005, via WS00-P0-02). Resume after a crash re-runs an approved tool: record tool runs by call ID in P1. |
 | 2026-12-17 | Plan of record written by the council bootstrap. Open decisions: copyright holder, publisher type (see [open-questions.md](open-questions.md)). |
 
 ## Dogfood log (from M4)
