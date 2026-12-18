@@ -15,5 +15,5 @@ esac
   -Ivendor/sqlite3mc -Ivendor \
   -DSQLITE_ENABLE_FTS5 -DSQLITE_THREADSAFE=1 -DSQLITE_VEC_STATIC \
   -DSQLITE_EXTRA_INIT=hn_extra_init \
-  hn_sqlite.c -o dist/hnsqlite.native -lm
+  -DSQLITE_CORE hn_sqlite.c vendor/sqlite-vec.c -o dist/hnsqlite.native -lm
 echo "built dist/hnsqlite.native ($(wc -c < dist/hnsqlite.native) bytes)"
