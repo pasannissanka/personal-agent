@@ -1,43 +1,40 @@
 ---
-
 id: WS06
 title: "Integrations"
 lead_lens: "Warden"
 reviewers: [sandbox-reviewer, boundary-reviewer, prompt-reviewer]
 owns:
-
-- "apps/host/src/mcp/**"
-- "evals/suites/reader/**"
-  depends_on: [WS02, WS03]
-  phases: [P1, P5, P7]
-  tasks:
-- id: WS06-P1-01
-  title: "Node MCP server"
-  phase: P1
-  depends_on: [WS02-P1-09]
-  paths: ["apps/host/src/mcp/server/**"]
-  acceptance:
-  - "hostd exposes kernel tools to agentd as an MCP server over the host socket; every tool name passes C-14"
-  - "Every call goes through host dispatch (permissions, hooks, approvals, run-scope handle)"
-  - "The M1 demo write lands in the event log"
+  - "apps/host/src/mcp/**"
+  - "evals/suites/reader/**"
+depends_on: [WS02, WS03]
+phases: [P1, P5, P7]
+tasks:
+  - id: WS06-P1-01
+    title: "Node MCP server"
+    phase: P1
+    depends_on: [WS02-P1-09]
+    paths: ["apps/host/src/mcp/server/**"]
+    acceptance:
+      - "hostd exposes kernel tools to agentd as an MCP server over the host socket; every tool name passes C-14"
+      - "Every call goes through host dispatch (permissions, hooks, approvals, run-scope handle)"
+      - "The M1 demo write lands in the event log"
     gate: P1-GATE-06
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS06-P1-02
-  title: "Host MCP client"
-  phase: P1
-  depends_on: [WS06-P1-01, WS03-P1-05]
-  paths: ["apps/host/src/mcp/client/**"]
-  acceptance:
-  - "MCP client transports are imported only in apps/host/src/mcp/client (C-02 rule green)"
-  - "HTTP servers are reached only through the egress gateway /mcp route (C-03)"
-  - "stdio servers start only through the launcher (C-06); P1 tests use a local fake server"
+  - id: WS06-P1-02
+    title: "Host MCP client"
+    phase: P1
+    depends_on: [WS06-P1-01, WS03-P1-05]
+    paths: ["apps/host/src/mcp/client/**"]
+    acceptance:
+      - "MCP client transports are imported only in apps/host/src/mcp/client (C-02 rule green)"
+      - "HTTP servers are reached only through the egress gateway /mcp route (C-03)"
+      - "stdio servers start only through the launcher (C-06); P1 tests use a local fake server"
     gate: P1-GATE-04
     size: M
     security: true
     labels: ["risk:security"]
-
 ---
 
 # WS06 Integrations

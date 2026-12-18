@@ -1,31 +1,28 @@
 ---
-
 id: WS09
 title: "Transport & relay"
 lead_lens: "Warden"
 reviewers: [sandbox-reviewer, spec-steward, test-author]
 owns:
-
-- "packages/protocol/**"
-- "apps/relay/**"
-- "apps/host/src/transport/**"
-  depends_on: [WS01]
-  phases: [P1, P2, P3, P6]
-  tasks:
-- id: WS09-P1-01
-  title: "Noise IK test vectors"
-  phase: P1
-  depends_on: [WS01-P0-05]
-  paths: ["packages/protocol/**", "specs/fixtures/protocol/**"]
-  acceptance:
-  - "Noise IK handshake and transport test vectors committed and passing in @hn/protocol (ADR-0011)"
-  - "The relay envelope schema carries ciphertext and routing fields only (C-23)"
-  - "Vectors are stored as data so the client and any Rust side can replay them later"
+  - "packages/protocol/**"
+  - "apps/relay/**"
+  - "apps/host/src/transport/**"
+depends_on: [WS01]
+phases: [P1, P2, P3, P6]
+tasks:
+  - id: WS09-P1-01
+    title: "Noise IK test vectors"
+    phase: P1
+    depends_on: [WS01-P0-05]
+    paths: ["packages/protocol/**", "specs/fixtures/protocol/**"]
+    acceptance:
+      - "Noise IK handshake and transport test vectors committed and passing in @hn/protocol (ADR-0011)"
+      - "The relay envelope schema carries ciphertext and routing fields only (C-23)"
+      - "Vectors are stored as data so the client and any Rust side can replay them later"
     gate: P3-GATE-01
     size: M
     security: true
     labels: ["risk:security"]
-
 ---
 
 # WS09 Transport & relay

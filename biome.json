@@ -32,6 +32,14 @@
       "semicolons": "always"
     }
   },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    },
+    "formatter": {
+      "formatEmbeds": false
+    }
+  },
   "assist": {
     "actions": {
       "source": {

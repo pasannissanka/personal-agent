@@ -1,153 +1,150 @@
 ---
-
 id: WS03
 title: "Sandbox & egress"
 lead_lens: "Warden"
 reviewers: [sandbox-reviewer, boundary-reviewer]
 owns:
-
-- "crates/hn-jail/**"
-- "apps/host/src/launcher/**"
-- "apps/host/src/egress/**"
-- "apps/host/deps.allowlist.json"
-- "tools/egress-audit/**"
-- ".dependency-cruiser.cjs"
-- ".github/sensitive-paths.txt"
-- "CONSTRAINTS.md"
-- "SECURITY.md"
-- "docs/security/**"
-  depends_on: [WS01, WS02]
-  phases: [P0, P1, P2, P4, P5, P6, P7]
-  tasks:
-- id: WS03-P0-01
-  title: "P0-SPK-c hn-jail feasibility"
-  phase: P0
-  depends_on: [WS00-P0-01]
-  paths: ["spike/**"]
-  acceptance:
-  - "On branch spike/w1-host-runtime (never merged): minimal Seatbelt and bwrap+Landlock profiles start a child"
-  - "The child cannot read ~/.ssh and cannot open any socket except the proxy's; each check reported with its CI run URL"
-  - "Any missing primitive on a runner (for example the Ubuntu AppArmor user-namespace restriction) is recorded, and the child does not start (C-07)"
+  - "crates/hn-jail/**"
+  - "apps/host/src/launcher/**"
+  - "apps/host/src/egress/**"
+  - "apps/host/deps.allowlist.json"
+  - "tools/egress-audit/**"
+  - ".dependency-cruiser.cjs"
+  - ".github/sensitive-paths.txt"
+  - "CONSTRAINTS.md"
+  - "SECURITY.md"
+  - "docs/security/**"
+depends_on: [WS01, WS02]
+phases: [P0, P1, P2, P4, P5, P6, P7]
+tasks:
+  - id: WS03-P0-01
+    title: "P0-SPK-c hn-jail feasibility"
+    phase: P0
+    depends_on: [WS00-P0-01]
+    paths: ["spike/**"]
+    acceptance:
+      - "On branch spike/w1-host-runtime (never merged): minimal Seatbelt and bwrap+Landlock profiles start a child"
+      - "The child cannot read ~/.ssh and cannot open any socket except the proxy's; each check reported with its CI run URL"
+      - "Any missing primitive on a runner (for example the Ubuntu AppArmor user-namespace restriction) is recorded, and the child does not start (C-07)"
     gate: P0-GATE-01
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS03-P0-02
-  title: "Boundary rules live with failing fixtures"
-  phase: P0
-  depends_on: [WS10-P0-01]
-  paths: [".dependency-cruiser.cjs", "biome.json", "tools/repo-guard/fixtures/**", "CONSTRAINTS.md"]
-  acceptance:
-  - "Every C-NN rule in .dependency-cruiser.cjs has a deliberate-violation fixture that makes pnpm boundaries fail"
-  - "Every Biome restricted import or global listed in CONSTRAINTS.md has a fixture that makes pnpm lint fail"
-  - "bun: module matching checked; where dependency-cruiser cannot match by bare name, the Biome rule is the enforcement and CONSTRAINTS.md says so"
+  - id: WS03-P0-02
+    title: "Boundary rules live with failing fixtures"
+    phase: P0
+    depends_on: [WS10-P0-01]
+    paths: [".dependency-cruiser.cjs", "biome.json", "tools/repo-guard/fixtures/**", "CONSTRAINTS.md"]
+    acceptance:
+      - "Every C-NN rule in .dependency-cruiser.cjs has a deliberate-violation fixture that makes pnpm boundaries fail"
+      - "Every Biome restricted import or global listed in CONSTRAINTS.md has a fixture that makes pnpm lint fail"
+      - "bun: module matching checked; where dependency-cruiser cannot match by bare name, the Biome rule is the enforcement and CONSTRAINTS.md says so"
     gate: P0-GATE-05
     size: M
     security: true
     labels: ["risk:security"]
     agent_ready: true
-- id: WS03-P1-01
-  title: "Jail profiles as data"
-  phase: P1
-  depends_on: [WS00-P0-03, WS01-P0-04]
-  paths: ["crates/hn-jail/profiles/**", "crates/hn-jail/src/**"]
-  acceptance:
-  - "Profiles for agentd, engined and stdio MCP servers are data files with golden tests"
-  - "The engined profile has no network (C-08)"
-  - "The profile parser rejects unknown keys"
-  - "Profiles are chosen by hostd policy only; no environment variable selects, loosens or breaks a profile (P0-SPK-c review)"
-  - "The macOS agentd profile starts from P0-SPK-c variant a and narrows it; file-read-metadata is scoped, never global (a global grant lets a child stat ~/.ssh/id_*)"
+  - id: WS03-P1-01
+    title: "Jail profiles as data"
+    phase: P1
+    depends_on: [WS00-P0-03, WS01-P0-04]
+    paths: ["crates/hn-jail/profiles/**", "crates/hn-jail/src/**"]
+    acceptance:
+      - "Profiles for agentd, engined and stdio MCP servers are data files with golden tests"
+      - "The engined profile has no network (C-08)"
+      - "The profile parser rejects unknown keys"
+      - "Profiles are chosen by hostd policy only; no environment variable selects, loosens or breaks a profile (P0-SPK-c review)"
+      - "The macOS agentd profile starts from P0-SPK-c variant a and narrows it; file-read-metadata is scoped, never global (a global grant lets a child stat ~/.ssh/id_*)"
     gate: P1-GATE-05
     size: S
     security: true
     labels: ["risk:security"]
-- id: WS03-P1-02
-  title: "Linux backend, fail closed"
-  phase: P1
-  depends_on: [WS03-P1-01]
-  paths: ["crates/hn-jail/src/**"]
-  acceptance:
-  - "bwrap+Landlock backend applies a profile; a missing bwrap, Landlock or user namespace stops the child from starting (C-07)"
-  - "HN_DEV_UNJAILED is refused when CI=true"
-  - "A seccomp filter limits socket() to AF_UNIX and denies the listed syscalls, as docs/architecture/07-sandbox-and-egress.md specifies"
-  - "The Landlock ABI floor is chosen and recorded after checking the arm64 and Raspberry Pi kernels (ABI 6 adds abstract-socket and signal scoping)"
-  - "One C-07 refusal test per primitive: bwrap missing, user namespaces blocked, Landlock below the floor, Landlock partially enforced"
-  - "Jail status is reported on a launcher-owned channel (status fd or typed exit before exec), never the child's stdout or a shared exit code; every error is a typed refusal, no panics"
-  - "The user-namespace refusal names the fix: a narrow AppArmor profile on the hn-jail bwrap path that moves the child into a restricted profile, never flags=(unconfined)"
-  - "jail job green on Linux"
+  - id: WS03-P1-02
+    title: "Linux backend, fail closed"
+    phase: P1
+    depends_on: [WS03-P1-01]
+    paths: ["crates/hn-jail/src/**"]
+    acceptance:
+      - "bwrap+Landlock backend applies a profile; a missing bwrap, Landlock or user namespace stops the child from starting (C-07)"
+      - "HN_DEV_UNJAILED is refused when CI=true"
+      - "A seccomp filter limits socket() to AF_UNIX and denies the listed syscalls, as docs/architecture/07-sandbox-and-egress.md specifies"
+      - "The Landlock ABI floor is chosen and recorded after checking the arm64 and Raspberry Pi kernels (ABI 6 adds abstract-socket and signal scoping)"
+      - "One C-07 refusal test per primitive: bwrap missing, user namespaces blocked, Landlock below the floor, Landlock partially enforced"
+      - "Jail status is reported on a launcher-owned channel (status fd or typed exit before exec), never the child's stdout or a shared exit code; every error is a typed refusal, no panics"
+      - "The user-namespace refusal names the fix: a narrow AppArmor profile on the hn-jail bwrap path that moves the child into a restricted profile, never flags=(unconfined)"
+      - "jail job green on Linux"
     gate: P1-GATE-05
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS03-P1-03
-  title: "macOS backend"
-  phase: P1
-  depends_on: [WS03-P1-01]
-  paths: ["crates/hn-jail/src/**"]
-  acceptance:
-  - "Seatbelt backend applies the same profiles; a profile it cannot express stops the child (C-07)"
-  - "One C-07 refusal test each for sandbox-exec missing and a profile error"
-  - "The profile denies all network-outbound; the child reaches the host only through its inherited socket fd"
-  - "jail job green on the macOS runner"
+  - id: WS03-P1-03
+    title: "macOS backend"
+    phase: P1
+    depends_on: [WS03-P1-01]
+    paths: ["crates/hn-jail/src/**"]
+    acceptance:
+      - "Seatbelt backend applies the same profiles; a profile it cannot express stops the child (C-07)"
+      - "One C-07 refusal test each for sandbox-exec missing and a profile error"
+      - "The profile denies all network-outbound; the child reaches the host only through its inherited socket fd"
+      - "jail job green on the macOS runner"
     gate: P1-GATE-05
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS03-P1-04
-  title: "Launcher and per-child sockets"
-  phase: P1
-  depends_on: [WS03-P1-02, WS01-P1-01]
-  paths: ["apps/host/src/launcher/**"]
-  acceptance:
-  - "Children spawn only through the launcher and hn-jail (C-06; dependency-cruiser rule passes)"
-  - "One socket per child; the host identifies the caller by socket, never by a claim in the message (C-09)"
-  - "Each child gets a pre-connected socketpair fd, not a pathname socket; no directory is bind-mounted for IPC (P0-SPK-c review)"
-  - "Child environment is allowlisted; no token or key reaches the child (C-01)"
+  - id: WS03-P1-04
+    title: "Launcher and per-child sockets"
+    phase: P1
+    depends_on: [WS03-P1-02, WS01-P1-01]
+    paths: ["apps/host/src/launcher/**"]
+    acceptance:
+      - "Children spawn only through the launcher and hn-jail (C-06; dependency-cruiser rule passes)"
+      - "One socket per child; the host identifies the caller by socket, never by a claim in the message (C-09)"
+      - "Each child gets a pre-connected socketpair fd, not a pathname socket; no directory is bind-mounted for IPC (P0-SPK-c review)"
+      - "Child environment is allowlisted; no token or key reaches the child (C-01)"
     gate: P1-GATE-02
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS03-P1-05
-  title: "Egress gateway and audit log"
-  phase: P1
-  depends_on: [WS02-P1-01, WS02-P1-04, WS01-P1-04]
-  paths: ["apps/host/src/egress/**", "apps/host/deps.allowlist.json"]
-  acceptance:
-  - "/llm/* and /mcp/* routes; no network import or global outside apps/host/src/egress (C-03 rules green)"
-  - "Every outbound request is appended to the egress audit log with route, host, byte count and run ID, never the body (C-26)"
-  - "Credentials are attached inside the gateway only and never returned to a caller (C-21)"
+  - id: WS03-P1-05
+    title: "Egress gateway and audit log"
+    phase: P1
+    depends_on: [WS02-P1-01, WS02-P1-04, WS01-P1-04]
+    paths: ["apps/host/src/egress/**", "apps/host/deps.allowlist.json"]
+    acceptance:
+      - "/llm/* and /mcp/* routes; no network import or global outside apps/host/src/egress (C-03 rules green)"
+      - "Every outbound request is appended to the egress audit log with route, host, byte count and run ID, never the body (C-26)"
+      - "Credentials are attached inside the gateway only and never returned to a caller (C-21)"
     gate: P1-GATE-04
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS03-P1-06
-  title: "Per-run taint"
-  phase: P1
-  depends_on: [WS03-P1-05, WS02-P1-09]
-  paths: ["apps/host/src/egress/**", "apps/host/src/harness/dispatch/**"]
-  acceptance:
-  - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
-  - "Property test: a local_only canary never appears in any outbound request body"
+  - id: WS03-P1-06
+    title: "Per-run taint"
+    phase: P1
+    depends_on: [WS03-P1-05, WS02-P1-09]
+    paths: ["apps/host/src/egress/**", "apps/host/src/harness/dispatch/**"]
+    acceptance:
+      - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
+      - "Property test: a local_only canary never appears in any outbound request body"
     gate: P1-GATE-04
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS03-P1-07
-  title: "Boundary suite"
-  phase: P1
-  depends_on: [WS03-P1-04, WS04-P1-02, WS11-P1-02]
-  paths: ["crates/hn-jail/tests/**", "apps/host/src/launcher/**", ".github/workflows/nightly.yml"]
-  acceptance:
-  - "The jailed agentd fails to open the database, the keychain, ~/.ssh and every socket except its own host socket"
-  - "Runs in the PR jail job on Linux and on all OSes nightly"
-  - "Each layer has its own negative test (Landlock only, namespaces only); probes also cover UDP, abstract Unix, raw and netlink sockets, bind, exec and /tmp"
-  - "Runs with the real children (Bun agentd, a stdio MCP server) on Linux arm64 and macOS, not only a static test binary"
-  - "From P1 exit, any PR touching apps/agentd/** or apps/host/src/mcp/** must pass this suite before merge"
+  - id: WS03-P1-07
+    title: "Boundary suite"
+    phase: P1
+    depends_on: [WS03-P1-04, WS04-P1-02, WS11-P1-02]
+    paths: ["crates/hn-jail/tests/**", "apps/host/src/launcher/**", ".github/workflows/nightly.yml"]
+    acceptance:
+      - "The jailed agentd fails to open the database, the keychain, ~/.ssh and every socket except its own host socket"
+      - "Runs in the PR jail job on Linux and on all OSes nightly"
+      - "Each layer has its own negative test (Landlock only, namespaces only); probes also cover UDP, abstract Unix, raw and netlink sockets, bind, exec and /tmp"
+      - "Runs with the real children (Bun agentd, a stdio MCP server) on Linux arm64 and macOS, not only a static test binary"
+      - "From P1 exit, any PR touching apps/agentd/** or apps/host/src/mcp/** must pass this suite before merge"
     gate: P1-GATE-02
     size: M
     security: true
     labels: ["risk:security"]
-
 ---
 
 # WS03 Sandbox & egress

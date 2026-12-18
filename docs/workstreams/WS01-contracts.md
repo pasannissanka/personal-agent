@@ -1,151 +1,148 @@
 ---
-
 id: WS01
 title: "Contracts"
 lead_lens: "Architect"
 reviewers: [spec-steward, boundary-reviewer]
 owns:
-
-- "packages/spec-schema/**"
-- "packages/validate/**"
-- "packages/config/**"
-- "specs/**"
-- "crates/hn-specs/**"
-- "tools/codegen/**"
-- "tools/spec-lint/**"
-- "tools/schema-compat/**"
-  depends_on: []
-  phases: [P0, P1, P3, P4, P5, P6, P7]
-  tasks:
-- id: WS01-P0-01
-  title: "codegen: Zod to JSON Schema"
-  phase: P0
-  depends_on: [WS10-P0-01]
-  paths: ["tools/codegen/**", "specs/dist/**", "packages/spec-schema/**"]
-  acceptance:
-  - "pnpm specs:gen writes JSON Schema 2020-12 files to specs/dist from @hn/spec-schema (ADR-0009)"
-  - "Two consecutive runs give byte-identical output"
-  - "pnpm specs:check fails on a hand-edited or stale file in specs/dist (fixture proves it) (C-18)"
+  - "packages/spec-schema/**"
+  - "packages/validate/**"
+  - "packages/config/**"
+  - "specs/**"
+  - "crates/hn-specs/**"
+  - "tools/codegen/**"
+  - "tools/spec-lint/**"
+  - "tools/schema-compat/**"
+depends_on: []
+phases: [P0, P1, P3, P4, P5, P6, P7]
+tasks:
+  - id: WS01-P0-01
+    title: "codegen: Zod to JSON Schema"
+    phase: P0
+    depends_on: [WS10-P0-01]
+    paths: ["tools/codegen/**", "specs/dist/**", "packages/spec-schema/**"]
+    acceptance:
+      - "pnpm specs:gen writes JSON Schema 2020-12 files to specs/dist from @hn/spec-schema (ADR-0009)"
+      - "Two consecutive runs give byte-identical output"
+      - "pnpm specs:check fails on a hand-edited or stale file in specs/dist (fixture proves it) (C-18)"
     gate: P0-GATE-03
     size: M
     security: false
     agent_ready: true
-- id: WS01-P0-06
-  title: "Tool-name grammar and CoreToolName"
-  phase: P0
-  depends_on: [WS01-P0-01]
-  paths: ["packages/spec-schema/src/**", "packages/validate/src/**", "specs/fixtures/**"]
-  acceptance:
-  - "Tool-name grammar (C-14) accepts every valid fixture name and rejects every invalid one"
-  - "CoreToolName lists exactly the core tools in docs/architecture/04-tools-permissions-hooks.md; names used elsewhere but missing there are tracked in the CoreToolName open question, not added silently"
-  - "Emitted JSON Schema committed; pnpm specs:check green"
+  - id: WS01-P0-06
+    title: "Tool-name grammar and CoreToolName"
+    phase: P0
+    depends_on: [WS01-P0-01]
+    paths: ["packages/spec-schema/src/**", "packages/validate/src/**", "specs/fixtures/**"]
+    acceptance:
+      - "Tool-name grammar (C-14) accepts every valid fixture name and rejects every invalid one"
+      - "CoreToolName lists exactly the core tools in docs/architecture/04-tools-permissions-hooks.md; names used elsewhere but missing there are tracked in the CoreToolName open question, not added silently"
+      - "Emitted JSON Schema committed; pnpm specs:check green"
     gate: P0-GATE-03
     size: S
     security: false
     agent_ready: true
-- id: WS01-P0-03
-  title: "spec-schema v0: data model and traits"
-  phase: P0
-  depends_on: [WS01-P0-01]
-  paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
-  acceptance:
-  - "Personal data model entities and traits (ADR-0008) defined in Zod 4 with z.infer types"
-  - "Every field carries a data class; a test walks all schemas and fails on a field without one (C-04)"
-  - "Valid and invalid fixtures for each entity and trait; @hn/spec-schema imports only zod (C-18)"
+  - id: WS01-P0-03
+    title: "spec-schema v0: data model and traits"
+    phase: P0
+    depends_on: [WS01-P0-01]
+    paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
+    acceptance:
+      - "Personal data model entities and traits (ADR-0008) defined in Zod 4 with z.infer types"
+      - "Every field carries a data class; a test walks all schemas and fails on a field without one (C-04)"
+      - "Valid and invalid fixtures for each entity and trait; @hn/spec-schema imports only zod (C-18)"
     gate: P0-GATE-03
     size: M
     security: false
     agent_ready: true
-- id: WS01-P0-04
-  title: "spec-schema v0: IPC/kernel API and capability manifest"
-  phase: P0
-  depends_on: [WS01-P0-03, WS01-P0-06]
-  paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
-  acceptance:
-  - "IPC request, response and event envelopes and the kernel API methods defined, including run-scope handle fields (C-10)"
-  - "Capability manifest schema defined; every tool name in it is checked by the C-14 grammar"
-  - "Fixtures for each message type; pnpm specs:check green"
+  - id: WS01-P0-04
+    title: "spec-schema v0: IPC/kernel API and capability manifest"
+    phase: P0
+    depends_on: [WS01-P0-03, WS01-P0-06]
+    paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
+    acceptance:
+      - "IPC request, response and event envelopes and the kernel API methods defined, including run-scope handle fields (C-10)"
+      - "Capability manifest schema defined; every tool name in it is checked by the C-14 grammar"
+      - "Fixtures for each message type; pnpm specs:check green"
     gate: P0-GATE-03
     size: M
     security: true
     labels: ["risk:security"]
     agent_ready: true
-- id: WS01-P0-02
-  title: "typify into hn-specs"
-  phase: P0
-  depends_on: [WS01-P0-01, WS01-P0-03]
-  paths: ["crates/hn-specs/**", "tools/codegen/**"]
-  acceptance:
-  - "Rust types generated by typify are committed under crates/hn-specs/src/generated; no build.rs (ADR-0009)"
-  - "cargo check -p hn-specs passes in the rust job"
-  - "pnpm specs:check fails when crates/hn-specs/src/generated drifts from specs/dist"
+  - id: WS01-P0-02
+    title: "typify into hn-specs"
+    phase: P0
+    depends_on: [WS01-P0-01, WS01-P0-03]
+    paths: ["crates/hn-specs/**", "tools/codegen/**"]
+    acceptance:
+      - "Rust types generated by typify are committed under crates/hn-specs/src/generated; no build.rs (ADR-0009)"
+      - "cargo check -p hn-specs passes in the rust job"
+      - "pnpm specs:check fails when crates/hn-specs/src/generated drifts from specs/dist"
     gate: P0-GATE-03
     size: M
     security: false
     agent_ready: true
-- id: WS01-P0-05
-  title: "spec-lint, schema-compat, conformance"
-  phase: P0
-  depends_on: [WS01-P0-02, WS01-P0-04]
-  paths: ["tools/spec-lint/**", "tools/schema-compat/**", "specs/fixtures/**", "crates/hn-specs/tests/**", "packages/validate/**"]
-  acceptance:
-  - "TS and Rust both accept every valid fixture and reject every invalid fixture (one conformance test per side)"
-  - "spec-lint runs inside pnpm specs:check; schema-compat stub reports added and removed fields between two schema versions"
-  - "pnpm specs:check green in the ts job on main"
+  - id: WS01-P0-05
+    title: "spec-lint, schema-compat, conformance"
+    phase: P0
+    depends_on: [WS01-P0-02, WS01-P0-04]
+    paths: ["tools/spec-lint/**", "tools/schema-compat/**", "specs/fixtures/**", "crates/hn-specs/tests/**", "packages/validate/**"]
+    acceptance:
+      - "TS and Rust both accept every valid fixture and reject every invalid fixture (one conformance test per side)"
+      - "spec-lint runs inside pnpm specs:check; schema-compat stub reports added and removed fields between two schema versions"
+      - "pnpm specs:check green in the ts job on main"
     gate: P0-GATE-03
     size: M
     security: false
     agent_ready: true
-- id: WS01-P1-01
-  title: "IPC v1 and contract cassettes"
-  phase: P1
-  depends_on: [WS01-P0-05]
-  paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/ipc/**"]
-  acceptance:
-  - "IPC v1 covers tool call, tool result, approval interrupt and resume, and run-scope handles (C-09, C-10)"
-  - "Cassette format defined and versioned; at least one recorded cassette per kernel method"
-  - "Breaking change against v0 shown by schema-compat and noted in specs/CHANGELOG.md"
+  - id: WS01-P1-01
+    title: "IPC v1 and contract cassettes"
+    phase: P1
+    depends_on: [WS01-P0-05]
+    paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/ipc/**"]
+    acceptance:
+      - "IPC v1 covers tool call, tool result, approval interrupt and resume, and run-scope handles (C-09, C-10)"
+      - "Cassette format defined and versioned; at least one recorded cassette per kernel method"
+      - "Breaking change against v0 shown by schema-compat and noted in specs/CHANGELOG.md"
     gate: P1-GATE-03
     size: M
     security: true
     labels: ["risk:security"]
-- id: WS01-P1-02
-  title: "Registry envelope for the 14 kinds"
-  phase: P1
-  depends_on: [WS01-P0-05]
-  paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
-  acceptance:
-  - "One envelope shared by the 14 registry kinds (ADR-0007) with kind, id, version and lifecycle state"
-  - "Kind-specific bodies are stubs until P4 (WS01-P4); fixtures per kind"
-  - "pnpm specs:check green"
+  - id: WS01-P1-02
+    title: "Registry envelope for the 14 kinds"
+    phase: P1
+    depends_on: [WS01-P0-05]
+    paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
+    acceptance:
+      - "One envelope shared by the 14 registry kinds (ADR-0007) with kind, id, version and lifecycle state"
+      - "Kind-specific bodies are stubs until P4 (WS01-P4); fixtures per kind"
+      - "pnpm specs:check green"
     gate: P1-GATE-06
     size: S
     security: false
-- id: WS01-P1-03
-  title: "@hn/validate v0"
-  phase: P1
-  depends_on: [WS01-P1-02, WS01-P0-06]
-  paths: ["packages/validate/**"]
-  acceptance:
-  - "validate() returns typed issues with JSON paths for every fixture in specs/fixtures"
-  - "Rejects unknown or malformed tool names (C-14) and fields without a data class (C-04)"
-  - "Imports only @hn/spec-schema (C-24; pnpm boundaries green)"
+  - id: WS01-P1-03
+    title: "@hn/validate v0"
+    phase: P1
+    depends_on: [WS01-P1-02, WS01-P0-06]
+    paths: ["packages/validate/**"]
+    acceptance:
+      - "validate() returns typed issues with JSON paths for every fixture in specs/fixtures"
+      - "Rejects unknown or malformed tool names (C-14) and fields without a data class (C-04)"
+      - "Imports only @hn/spec-schema (C-24; pnpm boundaries green)"
     gate: P1-GATE-06
     size: M
     security: false
-- id: WS01-P1-04
-  title: "ModelRouting schema"
-  phase: P1
-  depends_on: [WS01-P0-05]
-  paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
-  acceptance:
-  - "ModelRouting schema expresses tiers and routes; code refers to tiers, never model IDs (ADR-0025, C-27)"
-  - "A test validates apps/host/config/model-routing.default.json against the schema"
-  - "maxBudget is in the schema; its default stays a placeholder until the open question closes"
+  - id: WS01-P1-04
+    title: "ModelRouting schema"
+    phase: P1
+    depends_on: [WS01-P0-05]
+    paths: ["packages/spec-schema/src/**", "specs/dist/**", "specs/fixtures/**"]
+    acceptance:
+      - "ModelRouting schema expresses tiers and routes; code refers to tiers, never model IDs (ADR-0025, C-27)"
+      - "A test validates apps/host/config/model-routing.default.json against the schema"
+      - "maxBudget is in the schema; its default stays a placeholder until the open question closes"
     gate: P1-GATE-04
     size: S
     security: false
-
 ---
 
 # WS01 Contracts

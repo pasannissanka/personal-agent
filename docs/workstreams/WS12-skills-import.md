@@ -1,17 +1,14 @@
 ---
-
 id: WS12
 title: "Skills import (v1.1)"
 lead_lens: "Oracle (formats, disclosure), Warden (sandboxing)"
 reviewers: [sandbox-reviewer, prompt-reviewer, spec-steward]
 owns:
-
-- "apps/agentd/src/import/**"
-- "evals/suites/skills/**"
-  depends_on: [WS01, WS03, WS04, WS06, WS07]
-  phases: [P7]
-  tasks: []
-
+  - "apps/agentd/src/import/**"
+  - "evals/suites/skills/**"
+depends_on: [WS01, WS03, WS04, WS06, WS07]
+phases: [P7]
+tasks: []
 ---
 
 # WS12 Skills import (v1.1)

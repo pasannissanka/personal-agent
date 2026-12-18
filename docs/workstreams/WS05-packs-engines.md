@@ -1,46 +1,43 @@
 ---
-
 id: WS05
 title: "Packs & engines"
 lead_lens: "Oracle"
 reviewers: [prompt-reviewer, spec-steward, test-author]
 owns:
-
-- "packages/pack-format/**"
-- "packs/core/**"
-- "specs/fixtures/packs/**"
-- "crates/engined/**"
-- "evals/suites/pack-architect/**"
-- "evals/suites/routing/**"
-- "evals/suites/proposals/**"
-  depends_on: [WS01, WS04]
-  phases: [P1, P2, P3, P4, P5, P6]
-  tasks:
-- id: WS05-P1-01
-  title: "engined skeleton"
-  phase: P1
-  depends_on: [WS00-P0-03]
-  paths: ["crates/engined/**"]
-  acceptance:
-  - "engined reads a solve request on stdin and writes the result on stdout using hn-specs types"
-  - "cp_sat sits behind feature cpsat, off by default; the default build passes cargo check and cargo-deny (C-25)"
-  - "Same input and seed give the same output (test)"
+  - "packages/pack-format/**"
+  - "packs/core/**"
+  - "specs/fixtures/packs/**"
+  - "crates/engined/**"
+  - "evals/suites/pack-architect/**"
+  - "evals/suites/routing/**"
+  - "evals/suites/proposals/**"
+depends_on: [WS01, WS04]
+phases: [P1, P2, P3, P4, P5, P6]
+tasks:
+  - id: WS05-P1-01
+    title: "engined skeleton"
+    phase: P1
+    depends_on: [WS00-P0-03]
+    paths: ["crates/engined/**"]
+    acceptance:
+      - "engined reads a solve request on stdin and writes the result on stdout using hn-specs types"
+      - "cp_sat sits behind feature cpsat, off by default; the default build passes cargo check and cargo-deny (C-25)"
+      - "Same input and seed give the same output (test)"
     gate: P4-GATE-02
     size: M
     security: false
-- id: WS05-P1-02
-  title: "pack-format codec and core pack compiled to registry JSON"
-  phase: P1
-  depends_on: [WS01-P1-02, WS01-P1-03]
-  paths: ["packages/pack-format/**", "packs/core/package.json", "specs/fixtures/packs/**"]
-  acceptance:
-  - "@hn/pack-format is a pure codec with no node: or bun: imports (pnpm boundaries green)"
-  - "packs/core compiles to registry JSON that @hn/validate accepts (ADR-0016)"
-  - "decode(encode(x)) equals x on every pack fixture"
+  - id: WS05-P1-02
+    title: "pack-format codec and core pack compiled to registry JSON"
+    phase: P1
+    depends_on: [WS01-P1-02, WS01-P1-03]
+    paths: ["packages/pack-format/**", "packs/core/package.json", "specs/fixtures/packs/**"]
+    acceptance:
+      - "@hn/pack-format is a pure codec with no node: or bun: imports (pnpm boundaries green)"
+      - "packs/core compiles to registry JSON that @hn/validate accepts (ADR-0016)"
+      - "decode(encode(x)) equals x on every pack fixture"
     gate: P4-GATE-04
     size: M
     security: false
-
 ---
 
 # WS05 Packs & engines
