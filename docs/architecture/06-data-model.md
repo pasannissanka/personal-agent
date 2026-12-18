@@ -37,7 +37,7 @@ A new entity type must implement at least one trait, so the main agent, engines 
 | `Authored`      | author_ref, authored_at           |
 | `Participatory` | participants (person_ref, role)   |
 
-The Zod definitions in `packages/spec-schema` (`TRAITS`, `ENTITY_TRAITS`) are canonical: each core entity spreads its traits' fields in, every field declares its data class as `x-hn-data-class`, and the specs are `trait-<name>`, `entity-<name>` and `log-event` in `specs/dist`.
+The Zod definitions in `packages/spec-schema` are canonical: `TRAITS` (the shipped trait set), `CORE_ENTITIES` and `CORE_ENTITY_TRAITS` (the closed core types above and the traits each implements). Agent-invented types are registry `entity_type` objects, not entries there ([05](05-registry.md)). Each core entity spreads its traits' fields in, every field declares its data class as `x-hn-data-class`, and the specs are `trait-<name>`, `entity-<name>` and `log-event` in `specs/dist`.
 
 **Extension rule:** an `entity_type` registry object either defines a new type or extends a core type with extra fields. It activates automatically only if purely additive; it must pass schema and trait conformance ([05](05-registry.md)).
 

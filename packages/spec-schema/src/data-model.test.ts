@@ -2,10 +2,10 @@ import { listFixtures, readFixtureJson } from "@hn/testkit";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  CORE_ENTITY_TRAITS,
   classed,
   DATA_CLASS_KEY,
   DataClass,
-  ENTITY_TRAITS,
   specs,
   TRAITS,
   TraitName,
@@ -24,7 +24,7 @@ const TRAIT_NAMES = [
   "participatory",
 ] as const;
 
-const EXPECTED_ENTITY_TRAITS: Record<string, readonly string[]> = {
+const EXPECTED_CORE_ENTITY_TRAITS: Record<string, readonly string[]> = {
   person: [],
   place: ["located"],
   calendar_event: ["timed", "located", "participatory"],
@@ -44,7 +44,7 @@ const ENVELOPE = ["id", "data_class", "trust", "provenance", "created_at", "upda
 const entityId = (name: string): string => `entity-${name.replaceAll("_", "-")}`;
 
 const TRAIT_IDS = TRAIT_NAMES.map((t) => `trait-${t}`);
-const ENTITY_IDS = Object.keys(EXPECTED_ENTITY_TRAITS).map(entityId);
+const ENTITY_IDS = Object.keys(EXPECTED_CORE_ENTITY_TRAITS).map(entityId);
 const DATA_MODEL_IDS = [...TRAIT_IDS, ...ENTITY_IDS, "log-event"];
 
 /** Top-level properties classed local_only, per spec (docs/design/privacy.md classes; C-04). */
@@ -335,18 +335,18 @@ describe("traits (ADR-0008)", () => {
     }
   });
 
-  it("ENTITY_TRAITS matches the data model table", () => {
-    expect(ENTITY_TRAITS).toEqual(EXPECTED_ENTITY_TRAITS);
+  it("CORE_ENTITY_TRAITS matches the data model table", () => {
+    expect(CORE_ENTITY_TRAITS).toEqual(EXPECTED_CORE_ENTITY_TRAITS);
   });
 
-  it.each(Object.keys(EXPECTED_ENTITY_TRAITS))(
+  it.each(Object.keys(EXPECTED_CORE_ENTITY_TRAITS))(
     "entity %s carries each listed trait's fields with identical schemas",
     (name) => {
       const id = entityId(name);
       const props = propertiesOf(id);
       const required = requiredOf(id);
-      const traits = (ENTITY_TRAITS as Record<string, readonly string[]>)[name] ?? [];
-      expect(traits).toEqual(EXPECTED_ENTITY_TRAITS[name]);
+      const traits = (CORE_ENTITY_TRAITS as Record<string, readonly string[]>)[name] ?? [];
+      expect(traits).toEqual(EXPECTED_CORE_ENTITY_TRAITS[name]);
       for (const trait of traits) {
         const traitId = `trait-${trait}`;
         for (const [field, sub] of Object.entries(propertiesOf(traitId))) {
@@ -359,7 +359,7 @@ describe("traits (ADR-0008)", () => {
     },
   );
 
-  it.each(Object.keys(EXPECTED_ENTITY_TRAITS))(
+  it.each(Object.keys(EXPECTED_CORE_ENTITY_TRAITS))(
     "entity %s starts with the six envelope fields",
     (name) => {
       const id = entityId(name);
@@ -378,11 +378,11 @@ describe("specs registry: data model", () => {
     }
   });
 
-  it("entity-* ids match ENTITY_TRAITS keys", () => {
+  it("entity-* ids match CORE_ENTITY_TRAITS keys", () => {
     const registered = Object.keys(specs)
       .filter((id) => id.startsWith("entity-"))
       .sort();
-    expect(registered).toEqual(Object.keys(ENTITY_TRAITS).map(entityId).sort());
+    expect(registered).toEqual(Object.keys(CORE_ENTITY_TRAITS).map(entityId).sort());
   });
 
   it("trait-* ids match TraitName", () => {

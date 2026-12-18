@@ -142,8 +142,12 @@ export const TRAITS = {
 const kind = <const T extends readonly [string, ...string[]]>(values: T) =>
   classed(z.enum(values), S);
 
-/** Which traits each core entity implements; their fields are spread into the entity. */
-export const ENTITY_TRAITS = {
+/**
+ * The shipped core entity types (closed, ADR-0008) and the traits each implements; their fields are spread
+ * into the entity. Agent-invented types are registry `entity_type` objects (docs/architecture/05-registry.md),
+ * not entries here.
+ */
+export const CORE_ENTITY_TRAITS = {
   person: [],
   place: ["located"],
   calendar_event: ["timed", "located", "participatory"],
@@ -240,7 +244,7 @@ const own = {
     locked: classed(z.boolean(), P),
     reason_codes: classed(z.array(z.string().min(1).max(64)), P),
   },
-} satisfies Record<keyof typeof ENTITY_TRAITS, z.ZodRawShape>;
+} satisfies Record<keyof typeof CORE_ENTITY_TRAITS, z.ZodRawShape>;
 
 /**
  * Entities whose rows are always local_only (docs/design/privacy.md: bank transactions, Gmail and Drive
@@ -249,11 +253,11 @@ const own = {
  */
 const LOCAL_ONLY_ROWS = { transaction: true, document: true } as const;
 
-function entity<N extends keyof typeof ENTITY_TRAITS>(name: N) {
+function entity<N extends keyof typeof CORE_ENTITY_TRAITS>(name: N) {
   const parts: z.ZodRawShape[] = [
     envelope,
     own[name],
-    ...ENTITY_TRAITS[name].map((t: TraitName) => traitShapes[t]),
+    ...CORE_ENTITY_TRAITS[name].map((t: TraitName) => traitShapes[t]),
   ];
   const seen = new Set<string>();
   for (const key of parts.flatMap(Object.keys)) {
@@ -277,7 +281,7 @@ export const Post = entity("post");
 export const Metric = entity("metric");
 export const PlanBlock = entity("plan_block");
 
-export const ENTITIES = {
+export const CORE_ENTITIES = {
   person: Person,
   place: Place,
   calendar_event: CalendarEvent,
@@ -289,7 +293,7 @@ export const ENTITIES = {
   post: Post,
   metric: Metric,
   plan_block: PlanBlock,
-} as const satisfies Record<keyof typeof ENTITY_TRAITS, z.ZodObject>;
+} as const satisfies Record<keyof typeof CORE_ENTITY_TRAITS, z.ZodObject>;
 
 export type Person = z.infer<typeof Person>;
 export type Place = z.infer<typeof Place>;
@@ -326,7 +330,7 @@ const kebab = (s: string) => s.replace(/_/g, "-");
 /** The data-model entries of the spec registry. */
 export const dataModelSpecs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   ...Object.fromEntries(Object.entries(TRAITS).map(([n, s]) => [`trait-${kebab(n)}`, s])),
-  ...Object.fromEntries(Object.entries(ENTITIES).map(([n, s]) => [`entity-${kebab(n)}`, s])),
+  ...Object.fromEntries(Object.entries(CORE_ENTITIES).map(([n, s]) => [`entity-${kebab(n)}`, s])),
   "log-event": LogEvent,
 });
 

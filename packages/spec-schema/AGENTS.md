@@ -19,6 +19,7 @@ May import: npm zod only. Must not import: any @hn package, node:/bun:, react (C
 - MUST import only zod (C-18).
 - Banned constructs per docs/architecture/11-contracts.md.
 - Every object property is wrapped in `classed(schema, dataClass)` (C-04); a test fails on a property without one.
+- `CORE_ENTITIES` / `CORE_ENTITY_TRAITS` are the closed, shipped entity types (ADR-0008); agent-invented types live in the registry, never here.
 - A spec is published by adding it to the `specs` registry (kebab-case id); `pnpm specs:gen` emits specs/dist/<id>.schema.json.
 
 ## Commands
