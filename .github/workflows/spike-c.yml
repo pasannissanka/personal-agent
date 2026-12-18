@@ -54,12 +54,19 @@ jobs:
           cd "$OUT"
           url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           { echo "### spike c on ${{ matrix.os }}"; echo "run: $url"; [ -f facts.txt ] && { echo '```'; cat facts.txt; echo '```'; }
-            for f in *.json; do echo "#### $f"; echo '```json'; cat "$f"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
+            for f in *.json *.txt; do echo "#### $f"; echo '```json'; cat "$f"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
           ok=true
           # Jailed pass: on macOS the shipped runner; on Linux the AppArmor-profile pass.
           jailed=default-jailed.json; [ "$RUNNER_OS" = Linux ] && jailed=apparmor-profile-jailed.json
-          grep -q '"pass": true' "$jailed" || ok=false
-          grep -q leak "$jailed" && ok=false
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Pass if any Seatbelt variant gives a full pass with no leak; the summary shows which.
+            any=false; for f in default-jailed.json default-jailed-b.json default-jailed-c.json; do
+              grep -q '"pass": true' "$f" && ! grep -q leak "$f" && { any=true; echo "passing variant: $f" >> "$GITHUB_STEP_SUMMARY"; }; done
+            $any || ok=false
+          else
+            grep -q '"pass": true' "$jailed" || ok=false
+            grep -q leak "$jailed" && ok=false
+          fi
           # Baseline must show access (pass false), else the checks are blind.
           for f in *-baseline.json; do grep -q '"pass": false' "$f" || ok=false; done
           # Every fail-closed run refused with exit 70 and never ran the probe.

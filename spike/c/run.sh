@@ -25,11 +25,15 @@ probe=("$BIN" probe "$PROXY" "$DECOY" "$PORT")
 HN_SPIKE_REAL_HOME="$HOME" "${probe[@]}" > "$OUT/$label-baseline.json"; echo "baseline exit=$?"
 rm -f ~/hn_spike_written
 
-# 2. Jailed.
+# 2. Jailed. macOS also tries the looser Seatbelt variants b and c, each with its own denial log.
 "$BIN" launch "$PROXY" "${probe[@]}" > "$OUT/$label-jailed.json"; echo "jailed exit=$?"
 if [ "$(uname -s)" = Darwin ]; then
-  log show --last 2m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "Sandbox"' 2>/dev/null \
-    | grep -i "hnjail\|deny" | tail -60 > "$OUT/$label-sandbox-denials.txt" || true
+  log show --last 1m --style compact --predicate 'eventMessage CONTAINS "hnjail-spike"' 2>/dev/null | tail -40 > "$OUT/$label-denials-a.txt" || true
+  for v in b c; do
+    HN_SPIKE_SB_VARIANT=$v "$BIN" launch "$PROXY" "${probe[@]}" > "$OUT/$label-jailed-$v.json"; echo "jailed-$v exit=$?"
+    [ -f ~/hn_spike_written ] && echo '{"leak": "child wrote to home"}' >> "$OUT/$label-jailed-$v.json"
+    log show --last 1m --style compact --predicate 'eventMessage CONTAINS "hnjail-spike"' 2>/dev/null | tail -40 > "$OUT/$label-denials-$v.txt" || true
+  done
 fi
 [ -f ~/hn_spike_written ] && echo '{"leak": "child wrote to home"}' >> "$OUT/$label-jailed.json"
 

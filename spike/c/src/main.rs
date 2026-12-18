@@ -113,6 +113,29 @@ fn launch(proxy: &str, child: &[String]) -> i32 {
     }
     let proxy = Path::new(proxy).canonicalize().expect("proxy path");
     let exe = self_exe();
+    let home = env::var("HOME").unwrap_or_default();
+    // Variants, strictest first: (a) system reads + file-map-executable, (b) a) plus process-info and
+    // user-preference reads, (c) all reads except the home directory (the srt-style shape).
+    let variant = env::var("HN_SPIKE_SB_VARIANT").unwrap_or_else(|_| "a".into());
+    let reads = match variant.as_str() {
+        // The runner keeps the binary under $HOME, so re-allow it after the deny (later rules win).
+        "c" => format!(
+            "(allow file-read*)\n(deny file-read* (subpath \"{home}\"))\n(allow file-read* (literal \"{}\"))",
+            exe.display()
+        ),
+        _ => format!(
+            r#"(allow file-read-metadata)
+(allow file-read* (literal "{exe}") (literal "/") (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System")
+  (subpath "/private/var/db/dyld") (subpath "/Library/Apple/System/Library") (literal "/dev/null") (literal "/dev/urandom")
+  (literal "/private/etc/localtime") (subpath "/private/var/db/timezone"))"#,
+            exe = exe.display()
+        ),
+    };
+    let extra = if variant == "b" {
+        "(allow process-info* (target self))\n(allow user-preference-read)\n(allow mach-lookup (global-name \"com.apple.sysmond\"))"
+    } else {
+        ""
+    };
     let profile = format!(
         r#"(version 1)
 (deny default)
@@ -120,15 +143,18 @@ fn launch(proxy: &str, child: &[String]) -> i32 {
 (allow process-fork)
 (allow signal (target self))
 (allow sysctl-read)
-(allow file-read-metadata)
-(allow file-read* (literal "{exe}") (subpath "/usr/lib") (subpath "/System/Library") (subpath "/System/Cryptexes") (subpath "/System/Volumes/Preboot/Cryptexes")
-  (subpath "/private/var/db/dyld") (subpath "/Library/Apple/System/Library") (literal "/dev/null") (literal "/dev/urandom"))
+{reads}
+(allow file-map-executable (literal "{exe}") (subpath "/usr/lib") (subpath "/System") (subpath "/private/var/db/dyld"))
 (allow file-write* (literal "/dev/null"))
 (allow network-outbound (remote unix-socket (path-literal "{proxy}")))
+{extra}
 "#,
         exe = exe.display(),
         proxy = proxy.display()
     );
+    if env::var("HN_SPIKE_PRINT_PROFILE").is_ok() {
+        eprintln!("{profile}");
+    }
     seatbelt_exec(&profile, child).unwrap_or_else(|e| refuse(&e))
 }
 
