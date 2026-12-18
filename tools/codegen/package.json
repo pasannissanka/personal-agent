@@ -8,9 +8,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "gen": "node src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "lint": "biome check ."
+  },
+  "dependencies": {
+    "@hn/spec-schema": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
