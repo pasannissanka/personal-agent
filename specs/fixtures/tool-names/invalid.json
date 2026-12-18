@@ -1,0 +1,218 @@
+[
+  {
+    "name": "",
+    "why": "empty string (length 0)"
+  },
+  {
+    "name": "weekly_volume_rollup_for_the_synthetic_fitness_pack_example_abcde",
+    "why": "65-char core name (one over the length limit)"
+  },
+  {
+    "name": "mcp__example-server__list_synthetic_items_for_the_weekly_reportsx",
+    "why": "65-char MCP name (one over the length limit)"
+  },
+  {
+    "name": "pack__meal-plan__shopping_list_for_the_synthetic_household_abcdef",
+    "why": "65-char pack name (one over the length limit)"
+  },
+  {
+    "name": "get entity",
+    "why": "space is outside the charset"
+  },
+  {
+    "name": " query",
+    "why": "leading space"
+  },
+  {
+    "name": "query ",
+    "why": "trailing space"
+  },
+  {
+    "name": "query\n",
+    "why": "trailing newline (regex must be anchored at end of input)"
+  },
+  {
+    "name": "\tquery",
+    "why": "leading tab"
+  },
+  {
+    "name": "get.entity",
+    "why": "dot is outside the charset"
+  },
+  {
+    "name": "mcp__notion__search.v2",
+    "why": "dot in MCP tool id"
+  },
+  {
+    "name": "tools/query",
+    "why": "slash is outside the charset"
+  },
+  {
+    "name": "mcp__notion/search__x",
+    "why": "slash in MCP server id"
+  },
+  {
+    "name": "caf\u00e9",
+    "why": "non-ASCII letter (e with acute accent)"
+  },
+  {
+    "name": "query\u200b",
+    "why": "trailing zero-width space"
+  },
+  {
+    "name": "\uff51uery",
+    "why": "fullwidth Latin letter lookalike"
+  },
+  {
+    "name": "query:v2",
+    "why": "colon is outside the charset"
+  },
+  {
+    "name": "Query",
+    "why": "uppercase in a core name"
+  },
+  {
+    "name": "GET_ENTITY",
+    "why": "all-uppercase core name"
+  },
+  {
+    "name": "getEntity",
+    "why": "camelCase core name"
+  },
+  {
+    "name": "1query",
+    "why": "core name starts with a digit"
+  },
+  {
+    "name": "_query",
+    "why": "core name starts with an underscore"
+  },
+  {
+    "name": "query_",
+    "why": "core name ends with an underscore"
+  },
+  {
+    "name": "get__entity",
+    "why": "double underscore in a core name without a tier prefix"
+  },
+  {
+    "name": "get-entity",
+    "why": "hyphen in a core name"
+  },
+  {
+    "name": "-query",
+    "why": "core name starts with a hyphen (charset-valid, grammar-invalid)"
+  },
+  {
+    "name": "_",
+    "why": "lone underscore"
+  },
+  {
+    "name": "-",
+    "why": "lone hyphen"
+  },
+  {
+    "name": "mcp_x__y",
+    "why": "wrong prefix: single underscore after mcp"
+  },
+  {
+    "name": "MCP__a__b",
+    "why": "wrong prefix: uppercase MCP"
+  },
+  {
+    "name": "Pack__a__b",
+    "why": "wrong prefix: capitalised Pack"
+  },
+  {
+    "name": "mcps__a__b",
+    "why": "unknown tier prefix"
+  },
+  {
+    "name": "tool__a__b",
+    "why": "unknown tier prefix"
+  },
+  {
+    "name": "mcp__x",
+    "why": "MCP name missing the tool segment"
+  },
+  {
+    "name": "mcp__notion",
+    "why": "MCP name missing the tool segment"
+  },
+  {
+    "name": "mcp__",
+    "why": "MCP prefix with no segments"
+  },
+  {
+    "name": "mcp__x__",
+    "why": "empty MCP tool id"
+  },
+  {
+    "name": "mcp____y",
+    "why": "empty MCP server id"
+  },
+  {
+    "name": "mcp__a__b__c",
+    "why": "extra segment: tool id contains __"
+  },
+  {
+    "name": "mcp___x__y",
+    "why": "server id starts with an underscore (triple underscore after prefix)"
+  },
+  {
+    "name": "mcp__x___y",
+    "why": "triple underscore between server and tool ids"
+  },
+  {
+    "name": "mcp__x_ __y",
+    "why": "space inside MCP server id"
+  },
+  {
+    "name": "mcp__x__y_",
+    "why": "MCP tool id ends with an underscore"
+  },
+  {
+    "name": "mcp__x___",
+    "why": "MCP tool id is a lone underscore"
+  },
+  {
+    "name": "mcp__no__tion__search",
+    "why": "double underscore inside the server id"
+  },
+  {
+    "name": "pack__fitness",
+    "why": "pack name missing the tool segment"
+  },
+  {
+    "name": "pack____x",
+    "why": "empty pack id"
+  },
+  {
+    "name": "pack__fitness__",
+    "why": "empty pack tool id"
+  },
+  {
+    "name": "pack__fitness__weekly__volume",
+    "why": "extra segment: double underscore in pack tool id"
+  },
+  {
+    "name": "pack___fitness__weekly",
+    "why": "pack id starts with an underscore"
+  },
+  {
+    "name": "pack__fitness___weekly",
+    "why": "pack tool id starts with an underscore"
+  },
+  {
+    "name": "pack__fitness_ __weekly",
+    "why": "space inside pack id"
+  },
+  {
+    "name": "pack__fit.ness__weekly",
+    "why": "dot in pack id"
+  },
+  {
+    "name": "pack__fitness__weekly_",
+    "why": "pack tool id ends with an underscore"
+  }
+]

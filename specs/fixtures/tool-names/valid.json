@@ -1,0 +1,167 @@
+[
+  {
+    "name": "query",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "get_entity",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "search",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "propose",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "solve",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "memory",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "skill",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "run_skill_script",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "ask_user",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "run_subagent",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "propose_pack",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "catalog_search",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "catalog_get",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "validate_pack",
+    "tier": "core",
+    "why": "CoreToolName member (docs/architecture/04 core tools table)"
+  },
+  {
+    "name": "a",
+    "tier": "core",
+    "why": "shortest name: one lowercase letter (length 1 boundary)"
+  },
+  {
+    "name": "x1",
+    "tier": "core",
+    "why": "core name may contain digits after the first letter"
+  },
+  {
+    "name": "step_2_of_3",
+    "tier": "core",
+    "why": "core segments may be all digits after the first"
+  },
+  {
+    "name": "mcp",
+    "tier": "core",
+    "why": "bare 'mcp' has no __ segments, so it is a plain core name"
+  },
+  {
+    "name": "pack",
+    "tier": "core",
+    "why": "bare 'pack' has no __ segments, so it is a plain core name"
+  },
+  {
+    "name": "weekly_volume_rollup_for_the_synthetic_fitness_pack_example_abcd",
+    "tier": "core",
+    "why": "64-char core name (upper length boundary)"
+  },
+  {
+    "name": "mcp__notion__search",
+    "tier": "mcp",
+    "why": "MCP example from docs/architecture/04"
+  },
+  {
+    "name": "mcp__a__b",
+    "tier": "mcp",
+    "why": "shortest MCP name: one-char server and tool ids"
+  },
+  {
+    "name": "mcp__example-server__list_items",
+    "tier": "mcp",
+    "why": "hyphen in server id, single underscore in tool id"
+  },
+  {
+    "name": "mcp__my_server__get-item",
+    "tier": "mcp",
+    "why": "single underscore in server id, hyphen in tool id"
+  },
+  {
+    "name": "mcp__Server2__GetItem",
+    "tier": "mcp",
+    "why": "MCP ids may use upper case and digits"
+  },
+  {
+    "name": "mcp__pack__mcp",
+    "tier": "mcp",
+    "why": "ids may equal the reserved prefixes"
+  },
+  {
+    "name": "mcp__example-server__list_synthetic_items_for_the_weekly_reports",
+    "tier": "mcp",
+    "why": "64-char MCP name (upper length boundary)"
+  },
+  {
+    "name": "pack__fitness__weekly_volume",
+    "tier": "pack",
+    "why": "pack example from docs/architecture/04"
+  },
+  {
+    "name": "pack__p__n",
+    "tier": "pack",
+    "why": "shortest pack name: one-char pack and tool ids"
+  },
+  {
+    "name": "pack__meal-plan__shopping-list",
+    "tier": "pack",
+    "why": "hyphens in pack and tool ids"
+  },
+  {
+    "name": "pack__trip_planner__day_1_summary",
+    "tier": "pack",
+    "why": "single underscores and digits in pack and tool ids"
+  },
+  {
+    "name": "pack__mcp__query",
+    "tier": "pack",
+    "why": "pack id may equal 'mcp'; tool id may equal a core name"
+  },
+  {
+    "name": "pack__meal-plan__shopping_list_for_the_synthetic_household_abcde",
+    "tier": "pack",
+    "why": "64-char pack name (upper length boundary)"
+  }
+]

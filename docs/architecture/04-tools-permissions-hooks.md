@@ -18,21 +18,24 @@ All agents draw from **one tool registry**; each gets an allowlisted subset. Age
 
 ## Core tools
 
-| Tool               | What it does                                                             | Risk                     |
-| ------------------ | ------------------------------------------------------------------------ | ------------------------ |
-| `query`            | Run a registered query or filter entities by type (200 rows max, paged)  | read                     |
-| `get_entity`       | Fetch one record by ID                                                   | read                     |
-| `search`           | Hybrid text and vector search ([03](03-context-and-memory.md))           | read                     |
-| `propose`          | Submit a typed Proposal (plan blocks, tasks, drafts, budget changes)     | the proposal's own risk  |
-| `solve`            | Run a deterministic engine (schedule, budget, routing)                   | read                     |
-| `memory`           | View or edit memory files; writes limited to the caller's own scope      | draft                    |
-| `skill`            | Load a skill body or resource (progressive disclosure)                   | read                     |
-| `run_skill_script` | Run an approved skill script in a sibling sandbox (v1.1)                 | per the skill's manifest |
-| `ask_user`         | Ask the user a question with optional choices                            | read                     |
-| `run_subagent`     | Spawn a subagent with a brief and record IDs; returns Proposal + summary | main agent only in v1    |
-| `propose_pack`     | Ask the pack-architect for a new pack draft                              | approval card            |
+| Tool               | What it does                                                                    | Risk                     |
+| ------------------ | ------------------------------------------------------------------------------- | ------------------------ |
+| `query`            | Run a registered query or filter entities by type (200 rows max, paged)         | read                     |
+| `get_entity`       | Fetch one record by ID                                                          | read                     |
+| `search`           | Hybrid text and vector search ([03](03-context-and-memory.md))                  | read                     |
+| `propose`          | Submit a typed Proposal (plan blocks, tasks, drafts, budget changes)            | the proposal's own risk  |
+| `solve`            | Run a deterministic engine (schedule, budget, routing)                          | read                     |
+| `memory`           | View or edit memory files; writes limited to the caller's own scope             | draft                    |
+| `skill`            | Load a skill body or resource (progressive disclosure)                          | read                     |
+| `run_skill_script` | Run an approved skill script in a sibling sandbox (v1.1)                        | per the skill's manifest |
+| `ask_user`         | Ask the user a question with optional choices                                   | read                     |
+| `run_subagent`     | Spawn a subagent with a brief and record IDs; returns Proposal + summary        | main agent only in v1    |
+| `propose_pack`     | Ask the pack-architect for a new pack draft                                     | approval card            |
+| `catalog_search`   | Search the registry catalog of installed and available objects (pack-architect) | read                     |
+| `catalog_get`      | Fetch one catalog entry with its schema (pack-architect)                        | read                     |
+| `validate_pack`    | Validate a pack draft against the specs and permission rules (pack-architect)   | read                     |
 
-**Open item (WS01):** the sources also reference `schedule` and `render_surface` (example definitions, earlier decisions) and pack-architect tools `catalog_search`, `catalog_get`, `validate_pack`, none of which are in this table. `packages/spec-schema` defines one canonical `CoreToolName` enum; this table is updated to match it. Tracked in [plan/open-questions.md](../plan/open-questions.md).
+This table and the `CoreToolName` enum in `packages/spec-schema` list the same names; a test keeps them in step. Scheduling is the `solve` tool with the schedule engine; there is no `schedule` or `render_surface` core tool ([OQ-10](../plan/open-questions.md#maintainer-answers-2026-12-18)).
 
 ## Generated capabilities
 

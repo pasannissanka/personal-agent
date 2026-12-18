@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS01-P0-01 (codegen: Zod to JSON Schema)
+Current task: WS01-P0-06 (tool-name grammar and CoreToolName)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-18
@@ -62,8 +62,8 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS03-P0-01 | P0-SPK-c hn-jail feasibility                              | done                                |
 | WS10-P0-03 | P0-SPK-d notarize a Bun-compiled binary                   | blocked (Apple Developer account)   |
 | WS00-P0-02 | Record spike outcomes in ADR-0003 and ADR-0005            | waiting (WS02-P0-02, WS10-P0-03)    |
-| WS01-P0-01 | codegen: Zod to JSON Schema                               | in progress                         |
-| WS01-P0-06 | Tool-name grammar and CoreToolName                        | todo                                |
+| WS01-P0-01 | codegen: Zod to JSON Schema                               | done                                |
+| WS01-P0-06 | Tool-name grammar and CoreToolName                        | in progress                         |
 | WS01-P0-03 | spec-schema v0: data model and traits                     | todo                                |
 | WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | todo                                |
 | WS01-P0-02 | typify into hn-specs                                      | todo                                |
@@ -84,6 +84,7 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | 2026-12-18 | P0-SPK-a1 passes on all six targets ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50223333162), `spike/a1/README.md` on `spike/w1-host-runtime`). bun:sqlite ignores `setCustomSQLite` off macOS, so the store needs a `bun:ffi` SQLite binding (R1 is wider than macOS). Run ahead of WS00-P0-01, which is on hold; RSS budgets not yet frozen.                                                                                                              |
 | 2026-12-18 | P0-SPK-a2 passes on macOS, Windows, Linux with libsecret, and headless Docker via the file fallback ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50224298539)). P0-SPK-a3 waits for a Raspberry Pi 4; the arm64 runner stand-in peaks at 41 MB.                                                                                                                                                                                                              |
 | 2026-12-18 | P0-SPK-b passes on Bun and Node, Linux and macOS: one turn with a tool call over a Unix socket, approval interrupt, resume in a new process ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50227024964), `spike/b/README.md`). Tracing off shows no network use; a tracing-on control proves the capture (C-20). Recommends Bun for agentd (ADR-0005, via WS00-P0-02). Resume after a crash re-runs an approved tool: record tool runs by call ID in P1.       |
+| 2026-12-18 | WS01-P0-01 done ([#78](https://github.com/pasannissanka/personal-agent/pull/78)): `pnpm specs:gen` emits JSON Schema 2020-12 from `@hn/spec-schema`; first spec `data-class`.                                                                                                                                                                                                                                                                                                       |
 | 2026-12-18 | gh-bootstrap applied: 60 task-card issues created and Dependabot alerts on. Rulesets (`main` with `ci-ok` as the only required check, `release-tags`), secret scanning, push protection and private vulnerability reporting are refused while the repo is private on GitHub Free (HTTP 403/422/404); they apply with `gh-bootstrap --rulesets --apply` once the repo is public or on Pro. P0-GATE-04 waits on that.                                                                 |
 | 2026-12-18 | Open questions filed as issues #2 to #17 (`open-question`, owner `ws:nn`, decide-by milestone); decided ones closed with a link to the answers. OQ-07 decided: OpenAI-compatible endpoints through the host gateway, no AI SDK adapter. Open: OQ-01, OQ-04, OQ-08, OQ-12, OQ-13. Labels and milestones applied with `gh-bootstrap --only labels,milestones`; task issues and rulesets not yet (the tool cannot parse the workstream front matter).                                  |
 | 2026-12-18 | WS10-P0-01 done. Maintainer answered OQ-02 to OQ-16 except OQ-07, OQ-12 and OQ-13 ([answers](open-questions.md#maintainer-answers-2026-12-18)); Windows arm64 descoped to v1.1 (OQ-09); Windows sandbox gets a spike (OQ-08).                                                                                                                                                                                                                                                       |
