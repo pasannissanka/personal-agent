@@ -145,9 +145,11 @@ fn seatbelt_exec(profile: &str, child: &[String]) -> Result<i32, String> {
         .map_err(|e| format!("sandbox-exec: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if !stdout.trim_start().starts_with('{') {
+        use std::os::unix::process::ExitStatusExt;
         return Err(format!(
-            "sandbox did not start the child (status {:?}): {}",
+            "sandbox did not start the child (status {:?}, signal {:?}): {}",
             out.status.code(),
+            out.status.signal(),
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
@@ -216,10 +218,7 @@ mod linux {
     }
 
     pub fn stage2(proxy: &str, child: &[String]) -> i32 {
-        let abi = env::var("HN_SPIKE_REQUIRE_ABI")
-            .ok()
-            .map(|_| ABI::V6) // fail-closed check: demand an ABI the runner kernel may not have
-            .unwrap_or(ABI_REQUIRED);
+        let abi = ABI_REQUIRED;
         let status = (|| -> Result<RulesetStatus, String> {
             let fs_read = AccessFs::from_read(abi);
             let ruleset = Ruleset::default()

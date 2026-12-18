@@ -27,10 +27,22 @@ rm -f ~/hn_spike_written
 
 # 2. Jailed.
 "$BIN" launch "$PROXY" "${probe[@]}" > "$OUT/$label-jailed.json"; echo "jailed exit=$?"
+if [ "$(uname -s)" = Darwin ]; then
+  log show --last 2m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "Sandbox"' 2>/dev/null \
+    | grep -i "hnjail\|deny" | tail -60 > "$OUT/$label-sandbox-denials.txt" || true
+fi
 [ -f ~/hn_spike_written ] && echo '{"leak": "child wrote to home"}' >> "$OUT/$label-jailed.json"
 
-# 3. Fail closed: a broken profile (macOS) or a Landlock ABI the kernel lacks (Linux) must refuse.
-HN_SPIKE_BREAK_PROFILE=1 HN_SPIKE_REQUIRE_ABI=6 "$BIN" launch "$PROXY" "${probe[@]}" > "$OUT/$label-failclosed.json"
+# 3. Fail closed. macOS: a malformed profile. Linux: a kernel without Landlock, simulated by a seccomp filter
+#    that makes landlock_create_ruleset return ENOSYS (what an old or Landlock-less kernel returns).
+if [ "$(uname -s)" = Darwin ]; then
+  HN_SPIKE_BREAK_PROFILE=1 "$BIN" launch "$PROXY" "${probe[@]}" > "$OUT/$label-failclosed.json"
+else
+  sudo systemd-run --quiet --wait --pipe --collect -p User="$(id -un)" \
+    -p SystemCallFilter='~landlock_create_ruleset' -p SystemCallErrorNumber=ENOSYS \
+    -E HOME="$HOME" -E HN_SPIKE_PARENT_SECRET="$HN_SPIKE_PARENT_SECRET" \
+    "$BIN" launch "$PROXY" "${probe[@]}" > "$OUT/$label-failclosed.json"
+fi
 echo "failclosed exit=$?" | tee "$OUT/$label-failclosed.exit"
 
 for f in baseline jailed failclosed; do echo "== $label-$f"; cat "$OUT/$label-$f.json"; done

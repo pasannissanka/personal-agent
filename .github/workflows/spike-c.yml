@@ -64,7 +64,8 @@ jobs:
           for f in *-baseline.json; do grep -q '"pass": false' "$f" || ok=false; done
           # Every fail-closed run refused with exit 70 and never ran the probe.
           for f in *-failclosed.json; do grep -q '"refused": true' "$f" && ! grep -q '"checks"' "$f" || ok=false; done
-          for f in *-failclosed.exit; do grep -q 'exit=70' "$f" || ok=false; done
+          # macOS: the launcher's own exit code. Linux: systemd-run may remap it, so the refusal JSON is the evidence.
+          [ "$RUNNER_OS" = macOS ] && { grep -q 'exit=70' default-failclosed.exit || ok=false; }
           # Linux as shipped: either refused (AppArmor) or a full pass; never a partial jail.
           if [ "$RUNNER_OS" = Linux ]; then grep -q '"refused": true\|"pass": true' default-jailed.json || ok=false; fi
           $ok
