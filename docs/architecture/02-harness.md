@@ -24,11 +24,11 @@ sequenceDiagram
   K->>K: permission rule by risk class: allow / ask / deny
   alt ask
     K-->>R: interruption (run paused, state persisted by host)
-    Note over K: Approvals inbox; approval bound to hash(tool, args)
+    Note over K: Approvals inbox approval bound to hash(tool, args)
   end
   K->>W: execute (store, engine, MCP client, egress gateway)
   W-->>K: result + taint label
-  K->>K: PostToolUse hooks; raise run's data-class high-water mark
+  K->>K: PostToolUse hooks raise run's data-class high-water mark
   K-->>R: result (untrusted content fenced as data)
 ```
 
@@ -108,7 +108,7 @@ name: fitness
 description: Plans training around shifts and sleep; tracks sets and progression. Use for gym, workouts, recovery.
 model: small
 mode: proposer
-tools: [query, propose, schedule, mcp__strava__*, pack__fitness__weekly_volume]
+tools: [query, propose, solve, mcp__strava__*, pack__fitness__weekly_volume]
 skills: [progressive-overload]
 engines: [schedule.cpsat]
 dataClearance: pseudonymizable

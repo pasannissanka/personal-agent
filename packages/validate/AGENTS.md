@@ -1,6 +1,6 @@
 # @hn/validate — Shared validators over spec-schema
 
-Zone: shared · Workstream: WS01 · Active from: P1 · Status: stub
+Zone: shared · Workstream: WS01 · Active from: P0 · Status: tool-name grammar (C-14) live
 
 ## Purpose
 
@@ -17,6 +17,7 @@ May import: spec-schema. Must not import: node:/bun:, react (C-24). .dependency-
 ## Invariants
 
 - MUST stay platform-neutral (C-24).
+- The C-14 grammar constants are defined once in @hn/spec-schema and re-exported here; `parseToolName` splits a name into tier and parts.
 
 ## Commands
 
@@ -24,7 +25,7 @@ May import: spec-schema. Must not import: node:/bun:, react (C-24). .dependency-
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`. `C-14 tool-name grammar` runs over specs/fixtures/tool-names (loaded through @hn/testkit).
 
 ## Read first
 

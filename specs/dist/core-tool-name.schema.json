@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:core-tool-name",
+  "type": "string",
+  "enum": [
+    "query",
+    "get_entity",
+    "search",
+    "propose",
+    "solve",
+    "memory",
+    "skill",
+    "run_skill_script",
+    "ask_user",
+    "run_subagent",
+    "propose_pack",
+    "catalog_search",
+    "catalog_get",
+    "validate_pack"
+  ]
+}

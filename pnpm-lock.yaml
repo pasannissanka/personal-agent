@@ -275,6 +275,9 @@ importers:
       '@hn/config':
         specifier: workspace:*
         version: link:../config
+      '@hn/testkit':
+        specifier: workspace:*
+        version: link:../testkit
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -322,10 +325,17 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12))
 
   packages/validate:
+    dependencies:
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../spec-schema
     devDependencies:
       '@hn/config':
         specifier: workspace:*
         version: link:../config
+      '@hn/testkit':
+        specifier: workspace:*
+        version: link:../testkit
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

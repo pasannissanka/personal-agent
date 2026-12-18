@@ -4,3 +4,5 @@
  * Architecture: docs/architecture/14-testing-and-evals.md
  */
 export const PACKAGE_NAME = "@hn/testkit" as const;
+
+export { readFixture, readFixtureJson, readRepoFile } from "./fixtures";
