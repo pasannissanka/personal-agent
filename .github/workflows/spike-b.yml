@@ -33,9 +33,9 @@ jobs:
         working-directory: spike/b
     env:
       GH_TOKEN: ${{ github.token }}
-      OUT: ${{ runner.temp }}/b
     steps:
       - uses: actions/checkout@v4
+      - run: echo "OUT=$RUNNER_TEMP/b" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
