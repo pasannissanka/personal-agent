@@ -89,7 +89,7 @@ jobs:
         if: always()
         run: |
           cd "$OUT"
-          sudo pkill tcpdump 2>/dev/null; sleep 1
+          sudo pkill tcpdump 2>/dev/null || true; sleep 1
           url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           ok=true
           grep -q '"pass": true' start.json || ok=false
@@ -101,16 +101,16 @@ jobs:
             echo "proxy log:"; echo '```'; cat proxy.log; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$RUNNER_OS" = Linux ]; then
-            inet=$(grep -h 'sa_family=AF_INET' connect-start.txt connect-resume.txt | grep -v '127.0.0.\|::1' | wc -l | tr -d ' ')
+            inet=$({ grep -h 'sa_family=AF_INET' connect-start.txt connect-resume.txt || true; } | { grep -v '127.0.0.\|::1' || true; } | wc -l | tr -d ' ')
             dns=$(cat dns-openai-before-control.txt)
-            ctl_inet=$(grep 'sa_family=AF_INET' connect-control.txt | grep -vc '127.0.0.\|::1' || true)
+            ctl_inet=$({ grep 'sa_family=AF_INET' connect-control.txt || true; } | { grep -v '127.0.0.\|::1' || true; } | wc -l | tr -d ' ')
             ctl_dns=$(( $(grep -ci 'openai' dns.txt || true) - dns ))
             {
               echo "#### C-20 network capture"
               echo "- tracing off: non-loopback AF_INET connects = $inet, DNS lines mentioning openai = $dns"
-              echo "- AF_UNIX connects (start+resume): $(cat connect-start.txt connect-resume.txt | grep -c 'sa_family=AF_UNIX')"
+              echo "- AF_UNIX connects (start+resume): $(cat connect-start.txt connect-resume.txt | grep -c 'sa_family=AF_UNIX' || true)"
               echo "- negative control (tracing on, fake key): non-loopback AF_INET connects = $ctl_inet, openai DNS lines = $ctl_dns"
-              echo '```'; grep -h 'sa_family=AF_INET' connect-control.txt | head -5; grep -i openai dns.txt | head -5; echo '```'
+              echo '```'; { grep -h 'sa_family=AF_INET' connect-control.txt || true; } | head -5; { grep -i openai dns.txt || true; } | head -5; echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             echo "{\"tracingOff\": {\"nonLoopbackInet\": $inet, \"openaiDns\": $dns}, \"control\": {\"nonLoopbackInet\": $ctl_inet, \"openaiDns\": $ctl_dns}}" > c20.json
             [ "$inet" = 0 ] && [ "$dns" = 0 ] || ok=false
