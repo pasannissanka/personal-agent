@@ -1,0 +1,75 @@
+# P0-SPK-c (WS03-P0-01). Lives only on spike/w1-host-runtime, which is never merged (ADR-0003).
+# workflow_dispatch only lists workflows on the default branch, so the push trigger runs it from the spike branch.
+name: spike-c
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/w1-host-runtime]
+    paths: ["spike/c/**", ".github/workflows/spike-c.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: spike/c
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "OUT=$RUNNER_TEMP/c" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked 2>&1 | tail -3
+      - name: Linux facts and bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq bubblewrap >/dev/null
+          mkdir -p "$OUT"
+          { uname -r; bwrap --version; echo "apparmor_restrict_unprivileged_userns=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo absent)";
+            echo "landlock abi: $(cat /sys/kernel/security/lsm 2>/dev/null)"; } | tee "$OUT/facts.txt"
+      - name: pass 1, runner as shipped
+        run: bash run.sh default
+      - name: pass 2, AppArmor profile granting bwrap user namespaces (the Doctor fix)
+        if: runner.os == 'Linux'
+        run: |
+          sudo tee /etc/apparmor.d/hn-spike-bwrap >/dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile hn-spike-bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/hn-spike-bwrap
+          bash run.sh apparmor-profile
+      - name: evidence
+        if: always()
+        run: |
+          cd "$OUT"
+          url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          { echo "### spike c on ${{ matrix.os }}"; echo "run: $url"; [ -f facts.txt ] && { echo '```'; cat facts.txt; echo '```'; }
+            for f in *.json; do echo "#### $f"; echo '```json'; cat "$f"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
+          ok=true
+          # Jailed pass: on macOS the shipped runner; on Linux the AppArmor-profile pass.
+          jailed=default-jailed.json; [ "$RUNNER_OS" = Linux ] && jailed=apparmor-profile-jailed.json
+          grep -q '"pass": true' "$jailed" || ok=false
+          grep -q leak "$jailed" && ok=false
+          # Baseline must show access (pass false), else the checks are blind.
+          for f in *-baseline.json; do grep -q '"pass": false' "$f" || ok=false; done
+          # Every fail-closed run refused with exit 70 and never ran the probe.
+          for f in *-failclosed.json; do grep -q '"refused": true' "$f" && ! grep -q '"checks"' "$f" || ok=false; done
+          for f in *-failclosed.exit; do grep -q 'exit=70' "$f" || ok=false; done
+          # Linux as shipped: either refused (AppArmor) or a full pass; never a partial jail.
+          if [ "$RUNNER_OS" = Linux ]; then grep -q '"refused": true\|"pass": true' default-jailed.json || ok=false; fi
+          $ok
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c-${{ matrix.os }}
+          path: ${{ runner.temp }}/c/
