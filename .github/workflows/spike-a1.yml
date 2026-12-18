@@ -37,10 +37,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: ./fetch-vendor.sh
+      - run: bash fetch-vendor.sh
       - name: build sqlite (cc)
         if: ${{ !matrix.msvc }}
-        run: ./build.sh
+        run: bash build.sh
       - name: build sqlite (msvc)
         if: ${{ matrix.msvc }}
         shell: cmd
