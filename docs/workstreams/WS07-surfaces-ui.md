@@ -1,33 +1,30 @@
 ---
-
 id: WS07
 title: "Surfaces & UI"
 lead_lens: "Craftsman"
 reviewers: [spec-steward, test-author]
 owns:
-
-- "packages/spec-runtime/**"
-- "packages/spec-renderer/**"
-- "packages/ui-catalog/**"
-- "packages/tokens/**"
-- "packages/widgets/**"
-- "evals/suites/surfaces/**"
-  depends_on: [WS01]
-  phases: [P1, P2, P3, P4, P5, P6, P7]
-  tasks:
-- id: WS07-P1-01
-  title: "Tokens and first 10 catalog entries"
-  phase: P1
-  depends_on: [WS01-P0-05]
-  paths: ["packages/tokens/**", "packages/ui-catalog/**"]
-  acceptance:
-  - "Design tokens for colour, type and spacing in light and dark themes; an AA contrast check over every text/background pair passes"
-  - "10 catalog component specs (props schema, states) validate against fixtures; plain TS, no Expo dependencies until P3"
-  - "Catalog entries are data only, with no executable fields (C-15)"
+  - "packages/spec-runtime/**"
+  - "packages/spec-renderer/**"
+  - "packages/ui-catalog/**"
+  - "packages/tokens/**"
+  - "packages/widgets/**"
+  - "evals/suites/surfaces/**"
+depends_on: [WS01]
+phases: [P1, P2, P3, P4, P5, P6, P7]
+tasks:
+  - id: WS07-P1-01
+    title: "Tokens and first 10 catalog entries"
+    phase: P1
+    depends_on: [WS01-P0-05]
+    paths: ["packages/tokens/**", "packages/ui-catalog/**"]
+    acceptance:
+      - "Design tokens for colour, type and spacing in light and dark themes; an AA contrast check over every text/background pair passes"
+      - "10 catalog component specs (props schema, states) validate against fixtures; plain TS, no Expo dependencies until P3"
+      - "Catalog entries are data only, with no executable fields (C-15)"
     gate: P3-GATE-02
     size: M
     security: false
-
 ---
 
 # WS07 Surfaces & UI

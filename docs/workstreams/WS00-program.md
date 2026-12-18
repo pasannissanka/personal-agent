@@ -1,83 +1,80 @@
 ---
-
 id: WS00
 title: "Program & docs"
 lead_lens: "Strategist (plan), Chronicler (docs and ADRs)"
 reviewers: [spec-steward]
 owns:
-
-- "docs/plan/**"
-- "docs/workstreams/**"
-- "docs/adr/**"
-- "docs/architecture/**"
-- "docs/design/**"
-- "docs/guides/**"
-- "docs/dev/**"
-- "docs/README.md"
-- "docs/glossary.md"
-- "README.md"
-- "AGENTS.md"
-- "CLAUDE.md"
-- "CONTRIBUTING.md"
-- "CODE_OF_CONDUCT.md"
-- "LICENSE"
-- "NOTICE"
-- ".claude/**"
-- "templates/**"
-  depends_on: []
-  phases: [P0, P1, P2, P3, P4, P5, P6, P7]
-  tasks:
-- id: WS00-P0-01
-  title: "Day-1 decisions and ADR-0003 criteria freeze"
-  phase: P0
-  depends_on: [WS10-P0-01]
-  paths: ["docs/adr/0003-*.md", "docs/plan/**", "NOTICE", "LICENSE"]
-  acceptance:
-  - "Copyright holder decided and written into LICENSE and NOTICE, or the TODO in NOTICE kept with a linked open-question issue"
-  - "Every entry in docs/plan/open-questions.md (v1 list) exists as a GitHub issue labelled open-question with its owner workstream"
-  - "ADR-0003 go/no-go table, the six targets and the RSS budgets are committed on main before the first commit on spike/w1-host-runtime (git log shows the order)"
+  - "docs/plan/**"
+  - "docs/workstreams/**"
+  - "docs/adr/**"
+  - "docs/architecture/**"
+  - "docs/design/**"
+  - "docs/guides/**"
+  - "docs/dev/**"
+  - "docs/README.md"
+  - "docs/glossary.md"
+  - "README.md"
+  - "AGENTS.md"
+  - "CLAUDE.md"
+  - "CONTRIBUTING.md"
+  - "CODE_OF_CONDUCT.md"
+  - "LICENSE"
+  - "NOTICE"
+  - ".claude/**"
+  - "templates/**"
+depends_on: []
+phases: [P0, P1, P2, P3, P4, P5, P6, P7]
+tasks:
+  - id: WS00-P0-01
+    title: "Day-1 decisions and ADR-0003 criteria freeze"
+    phase: P0
+    depends_on: [WS10-P0-01]
+    paths: ["docs/adr/0003-*.md", "docs/plan/**", "NOTICE", "LICENSE"]
+    acceptance:
+      - "Copyright holder decided and written into LICENSE and NOTICE, or the TODO in NOTICE kept with a linked open-question issue"
+      - "Every entry in docs/plan/open-questions.md (v1 list) exists as a GitHub issue labelled open-question with its owner workstream"
+      - "ADR-0003 go/no-go table, the six targets and the RSS budgets are committed on main before the first commit on spike/w1-host-runtime (git log shows the order)"
     gate: P0-GATE-01
     size: S
     security: false
-- id: WS00-P0-02
-  title: "Record spike outcomes in ADR-0003 and ADR-0005"
-  phase: P0
-  depends_on: [WS02-P0-01, WS02-P0-02, WS04-P0-01, WS03-P0-01, WS10-P0-03]
-  paths: ["docs/adr/**", "docs/plan/**"]
-  acceptance:
-  - "ADR-0003 has an evidence table with pass/fail, the measured number and the CI run URL for P0-SPK-a1, a2, a3, c and d on each target"
-  - "ADR-0003 status is Accepted (go), Accepted with a recorded target drop signed off by the maintainer (partial), or Rejected with a new Accepted ADR for a Rust host behind the same IPC (no-go)"
-  - "ADR-0005 records the agentd runtime (Bun or Node) chosen by P0-SPK-b"
-  - "On no-go: phases.yml and milestones re-baselined (R1) and pnpm gh:bootstrap re-run"
+  - id: WS00-P0-02
+    title: "Record spike outcomes in ADR-0003 and ADR-0005"
+    phase: P0
+    depends_on: [WS02-P0-01, WS02-P0-02, WS04-P0-01, WS03-P0-01, WS10-P0-03]
+    paths: ["docs/adr/**", "docs/plan/**"]
+    acceptance:
+      - "ADR-0003 has an evidence table with pass/fail, the measured number and the CI run URL for P0-SPK-a1, a2, a3, c and d on each target"
+      - "ADR-0003 status is Accepted (go), Accepted with a recorded target drop signed off by the maintainer (partial), or Rejected with a new Accepted ADR for a Rust host behind the same IPC (no-go)"
+      - "ADR-0005 records the agentd runtime (Bun or Node) chosen by P0-SPK-b"
+      - "On no-go: phases.yml and milestones re-baselined (R1) and pnpm gh:bootstrap re-run"
     gate: P0-GATE-01
     size: S
     security: false
-- id: WS00-P0-03
-  title: "P0 gate review"
-  phase: P0
-  depends_on: [WS00-P0-02, WS01-P0-05, WS03-P0-02, WS10-P0-02, WS10-P0-04, WS10-P0-05, WS10-P0-06, WS11-P0-01, WS11-P0-02, WS11-P0-03]
-  paths: ["docs/plan/**", "docs/workstreams/**"]
-  acceptance:
-  - "/phase-status P0 shows P0-GATE-01 to P0-GATE-07 checked in STATUS.md, each with an evidence link"
-  - "P1 task cards in docs/workstreams refreshed against the spike outcomes; every changed card is noted in the STATUS.md log"
-  - "agent_ready: true set on P1 cards whose dependencies are clear; pnpm gh:bootstrap --apply run and P1 issues carry agent:ready"
-  - "Risk register in milestones-and-risks.md reviewed; fired triggers filed as risk issues"
+  - id: WS00-P0-03
+    title: "P0 gate review"
+    phase: P0
+    depends_on: [WS00-P0-02, WS01-P0-05, WS03-P0-02, WS10-P0-02, WS10-P0-04, WS10-P0-05, WS10-P0-06, WS11-P0-01, WS11-P0-02, WS11-P0-03]
+    paths: ["docs/plan/**", "docs/workstreams/**"]
+    acceptance:
+      - "/phase-status P0 shows P0-GATE-01 to P0-GATE-07 checked in STATUS.md, each with an evidence link"
+      - "P1 task cards in docs/workstreams refreshed against the spike outcomes; every changed card is noted in the STATUS.md log"
+      - "agent_ready: true set on P1 cards whose dependencies are clear; pnpm gh:bootstrap --apply run and P1 issues carry agent:ready"
+      - "Risk register in milestones-and-risks.md reviewed; fired triggers filed as risk issues"
     gate: P0-GATE-08
     size: S
     security: false
-- id: WS00-P1-01
-  title: "P1 gate review and P2 decomposition"
-  phase: P1
-  depends_on: [WS02-P1-12, WS03-P1-07, WS04-P1-03, WS06-P1-02, WS11-P1-03, WS10-P1-01]
-  paths: ["docs/plan/**", "docs/workstreams/**"]
-  acceptance:
-  - "/phase-status P1 shows P1-GATE-01 to P1-GATE-06 checked in STATUS.md with evidence links; M1 demo recorded"
-  - "P2 tasks written into the front matter of WS00, WS02, WS03, WS05, WS07, WS09, WS10 and WS11; node tools/gh-bootstrap/src/main.ts --dry-run parses them; issues created"
-  - "Risk register and watch list reviewed; ADR-0028 decision scheduled before P4 starts"
+  - id: WS00-P1-01
+    title: "P1 gate review and P2 decomposition"
+    phase: P1
+    depends_on: [WS02-P1-12, WS03-P1-07, WS04-P1-03, WS06-P1-02, WS11-P1-03, WS10-P1-01]
+    paths: ["docs/plan/**", "docs/workstreams/**"]
+    acceptance:
+      - "/phase-status P1 shows P1-GATE-01 to P1-GATE-06 checked in STATUS.md with evidence links; M1 demo recorded"
+      - "P2 tasks written into the front matter of WS00, WS02, WS03, WS05, WS07, WS09, WS10 and WS11; node tools/gh-bootstrap/src/main.ts --dry-run parses them; issues created"
+      - "Risk register and watch list reviewed; ADR-0028 decision scheduled before P4 starts"
     gate: P1-GATE-07
     size: M
     security: false
-
 ---
 
 # WS00 Program & docs

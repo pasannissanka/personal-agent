@@ -1,18 +1,15 @@
 ---
-
 id: WS08
 title: "Clients & device"
 lead_lens: "Craftsman"
 reviewers: [boundary-reviewer, sandbox-reviewer, test-author]
 owns:
-
-- "apps/client/**"
-- "packages/client-store/**"
-- "packages/capabilities/**"
-  depends_on: [WS07, WS09]
-  phases: [P3, P4, P5, P6]
-  tasks: []
-
+  - "apps/client/**"
+  - "packages/client-store/**"
+  - "packages/capabilities/**"
+depends_on: [WS07, WS09]
+phases: [P3, P4, P5, P6]
+tasks: []
 ---
 
 # WS08 Clients & device

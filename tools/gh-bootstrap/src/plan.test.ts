@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { Task } from "./plan.ts";
 import {
   addDays,
   buildMilestones,
   issueBody,
   issueLabels,
+  loadPhases,
+  loadTasks,
   normalizePhaseId,
   TASK_MARKER_RE,
 } from "./plan.ts";
@@ -40,4 +43,12 @@ test("issue body carries a dedupe marker that round-trips", () => {
   assert.deepEqual(labels, ["type:task", "ws:04", "agent:ready"]);
   assert.deepEqual(unknown, []);
   assert.equal(normalizePhaseId(1), "P1");
+});
+
+test("every workstream card in the repo parses (front matter not mangled by a formatter)", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const phases = new Set(loadPhases(root).map((p) => p.id));
+  const tasks = loadTasks(root);
+  assert.ok(tasks.length > 0);
+  for (const t of tasks) assert.ok(phases.has(t.phase), `${t.id}: unknown phase ${t.phase}`);
 });
