@@ -375,6 +375,252 @@ export const CoreToolName = z.enum([
 ]);
 export type CoreToolName = z.infer<typeof CoreToolName>;
 
+/** One ID segment of a tool name (server, pack or tool id), C-14. */
+export const TOOL_ID = new RegExp(`^${ID}$`);
+
+// ==== Kernel IPC: agentd <-> hostd (docs/architecture/01, 02; ADR-0019) ===========================
+// JSON-RPC 2.0 shaped, newline-delimited, on the child's own socket. Caller identity is the socket,
+// never a message field (C-09). Every kernel message carries the run-scope handle (C-10).
+
+/** Host-minted, opaque run-scope handle: `rh_` + base64url, at least 128 bits (C-10). Never leaves the node. */
+export const RunHandle = z.string().regex(/^rh_[A-Za-z0-9_-]{22,86}$/);
+
+/** Action risk classes (docs/architecture/04). */
+export const RiskClass = z.enum(["read", "draft", "reversible", "irreversible", "money"]);
+export type RiskClass = z.infer<typeof RiskClass>;
+
+/** Model tiers; code names tiers, never model IDs (C-27). */
+export const ModelTier = z.enum(["local", "small", "large", "inherit"]);
+export type ModelTier = z.infer<typeof ModelTier>;
+
+const JSONRPC = classed(z.literal("2.0"), S);
+const RPC_ID = classed(z.int().min(0), S);
+const handle = classed(RunHandle, L);
+const errorCode = (dc: DataClass) => classed(z.string().regex(/^[A-Z][A-Z0-9_]*$/), dc);
+const opaque = () => classed(z.record(z.string(), z.unknown()), L);
+
+const request = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
+  z
+    .object({
+      jsonrpc: JSONRPC,
+      id: RPC_ID,
+      method: classed(z.literal(method), S),
+      params: classed(z.object({ handle, ...params }).strict(), L),
+    })
+    .strict();
+
+const event = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
+  z
+    .object({
+      jsonrpc: JSONRPC,
+      method: classed(z.literal(method), S),
+      params: classed(z.object({ handle, ...params }).strict(), L),
+    })
+    .strict();
+
+/** Kernel API requests. run.* from the host start, resume and cancel runs; tool.call and run.finish come from agentd. */
+export const IpcRequest = z.discriminatedUnion("method", [
+  request("run.start", {
+    run_id: classed(Ulid, S),
+    agent: classed(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), S),
+    tier: classed(ModelTier, S),
+    tools: classed(z.array(ToolName), S),
+    parent_run_id: classed(Ulid, S).optional(),
+    brief: text(L, 65536),
+  }),
+  request("run.resume", {
+    call_id: classed(Ulid, S),
+    decision: classed(z.enum(["approved", "rejected"]), S),
+  }),
+  request("run.cancel", {
+    reason: classed(z.enum(["user", "budget", "expired", "shutdown"]), S),
+  }),
+  request("tool.call", {
+    call_id: classed(Ulid, S),
+    tool: classed(ToolName, S),
+    args: opaque(),
+  }),
+  request("run.finish", {
+    outcome: classed(z.enum(["completed", "failed"]), S),
+    summary: text(L, 8192).optional(),
+    proposal: opaque().optional(),
+    error_code: errorCode(S).optional(),
+  }),
+]);
+export type IpcRequest = z.infer<typeof IpcRequest>;
+
+/** Kernel API notifications (no id, no reply). */
+export const IpcEvent = z.discriminatedUnion("method", [
+  event("run.usage", {
+    input_tokens: classed(z.int().min(0), S),
+    output_tokens: classed(z.int().min(0), S),
+  }),
+  event("run.expired", { run_id: classed(Ulid, S) }),
+]);
+export type IpcEvent = z.infer<typeof IpcEvent>;
+
+export const KERNEL_REQUEST_METHODS = IpcRequest.options.map((o) => o.shape.method.value);
+export const KERNEL_EVENT_METHODS = IpcEvent.options.map((o) => o.shape.method.value);
+
+/** Successful reply. `ok` content is tool output: untrusted content is fenced as data downstream (C-29). */
+export const IpcResponse = z
+  .object({
+    jsonrpc: JSONRPC,
+    id: RPC_ID,
+    result: classed(
+      z.discriminatedUnion("status", [
+        z.object({ status: classed(z.literal("ack"), S) }).strict(),
+        z
+          .object({
+            status: classed(z.literal("ok"), S),
+            content: classed(z.unknown(), L),
+            taint: classed(DataClass, S),
+            untrusted: classed(z.boolean(), S),
+          })
+          .strict(),
+        z
+          .object({
+            status: classed(z.literal("interrupted"), S),
+            approval_id: classed(Ulid, S),
+          })
+          .strict(),
+        z
+          .object({
+            status: classed(z.literal("denied"), S),
+            code: classed(
+              z.enum([
+                "handle_invalid",
+                "handle_expired",
+                "scope_denied",
+                "hook_denied",
+                "rule_denied",
+                "budget_exceeded",
+                "depth_exceeded",
+              ]),
+              S,
+            ),
+          })
+          .strict(),
+      ]),
+      L,
+    ),
+  })
+  .strict();
+export type IpcResponse = z.infer<typeof IpcResponse>;
+
+/** Protocol-level failure (parse error, unknown method). The message never carries user content (C-26). */
+export const IpcError = z
+  .object({
+    jsonrpc: JSONRPC,
+    id: RPC_ID,
+    error: classed(
+      z
+        .object({
+          code: classed(z.int(), S),
+          message: text(S, 512),
+          hn_code: errorCode(S).optional(),
+        })
+        .strict(),
+      S,
+    ),
+  })
+  .strict();
+export type IpcError = z.infer<typeof IpcError>;
+
+// ==== Capability manifest (docs/architecture/08) ==================================================
+
+const manifestCommon = {
+  id: classed(z.string().min(1).max(48).regex(TOOL_ID), S),
+  sandbox: classed(z.enum(["os", "wasm", "container"]), S),
+  fs: classed(
+    z
+      .object({
+        read: classed(z.array(z.string().min(1).max(256)), S),
+        write: classed(z.array(z.string().min(1).max(256)), S),
+      })
+      .strict(),
+    S,
+  ),
+  network: classed(
+    z.object({ allow: classed(z.array(z.string().regex(/^[a-z0-9.-]+:[0-9]{1,5}$/)), S) }).strict(),
+    S,
+  ),
+  secrets: classed(
+    z.array(
+      z
+        .object({
+          env: classed(z.string().regex(/^[A-Z][A-Z0-9_]*$/), S),
+          vault: text(S, 128),
+        })
+        .strict(),
+    ),
+    S,
+  ),
+  data_in: classed(z.array(DataClass).min(1), S),
+  tools: classed(
+    z
+      .object({
+        pinned: classed(z.string().regex(/^sha256:[0-9a-f]{64}$/), S),
+        default_risk: classed(RiskClass, S),
+        risk: classed(z.record(z.string().regex(TOOL_ID), RiskClass), S),
+      })
+      .strict(),
+    S,
+  ),
+  limits: classed(
+    z
+      .object({
+        mem_mb: classed(z.int().min(16).max(65536), S),
+        pids: classed(z.int().min(1).max(4096), S),
+        cpu_s: classed(z.int().min(1).max(3600), S),
+        call_timeout_s: classed(z.int().min(1).max(3600), S),
+      })
+      .strict(),
+    S,
+  ),
+};
+
+/**
+ * A connector's capability manifest, approved on the install card. Secrets are named, never valued (C-21);
+ * a stdio server without integrity is refused (C-16). Every tool it exposes is `mcp__<id>__<tool>` (C-14).
+ */
+export const CapabilityManifest = z
+  .discriminatedUnion("kind", [
+    z
+      .object({
+        kind: classed(z.literal("mcp-stdio"), S),
+        ...manifestCommon,
+        command: classed(z.array(z.string().min(1).max(1024)).min(1), S),
+        integrity: classed(z.string().regex(/^sha512-[A-Za-z0-9+/]+={0,2}$/), S),
+      })
+      .strict(),
+    z
+      .object({
+        kind: classed(z.literal("mcp-http"), S),
+        ...manifestCommon,
+        url: classed(
+          z
+            .string()
+            .max(2048)
+            .regex(/^https:\/\/[^\s]+$/),
+          S,
+        ),
+      })
+      .strict(),
+  ])
+  .superRefine((m, ctx) => {
+    for (const tool of Object.keys(m.tools.risk)) {
+      if (!ToolName.safeParse(`mcp__${m.id}__${tool}`).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["tools", "risk", tool],
+          message: `mcp__${m.id}__${tool} breaks the C-14 tool-name grammar`,
+        });
+      }
+    }
+  });
+export type CapabilityManifest = z.infer<typeof CapabilityManifest>;
+
 /**
  * Every spec `pnpm specs:gen` emits, by spec id (kebab-case). Each becomes specs/dist/<id>.schema.json,
  * the validator of record (ADR-0009). Add a spec here to publish it.
@@ -384,4 +630,11 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "data-class": DataClass,
   "tool-name": ToolName,
   ...dataModelSpecs,
+  "run-handle": RunHandle,
+  "risk-class": RiskClass,
+  "ipc-request": IpcRequest,
+  "ipc-response": IpcResponse,
+  "ipc-error": IpcError,
+  "ipc-event": IpcEvent,
+  "capability-manifest": CapabilityManifest,
 });

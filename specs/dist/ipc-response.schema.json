@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:ipc-response",
+  "type": "object",
+  "properties": {
+    "jsonrpc": {
+      "type": "string",
+      "const": "2.0",
+      "x-hn-data-class": "shareable"
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "x-hn-data-class": "shareable"
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "ack",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "ok",
+              "x-hn-data-class": "shareable"
+            },
+            "content": {
+              "x-hn-data-class": "local_only"
+            },
+            "taint": {
+              "type": "string",
+              "enum": [
+                "local_only",
+                "pseudonymizable",
+                "shareable"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "untrusted": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "content",
+            "taint",
+            "untrusted"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "interrupted",
+              "x-hn-data-class": "shareable"
+            },
+            "approval_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "approval_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "denied",
+              "x-hn-data-class": "shareable"
+            },
+            "code": {
+              "type": "string",
+              "enum": [
+                "handle_invalid",
+                "handle_expired",
+                "scope_denied",
+                "hook_denied",
+                "rule_denied",
+                "budget_exceeded",
+                "depth_exceeded"
+              ],
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "x-hn-data-class": "local_only"
+    }
+  },
+  "required": [
+    "jsonrpc",
+    "id",
+    "result"
+  ],
+  "additionalProperties": false
+}

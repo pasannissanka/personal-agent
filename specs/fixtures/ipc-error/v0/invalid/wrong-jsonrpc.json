@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "1.0",
+  "id": 0,
+  "error": {
+    "code": -32700,
+    "message": "Parse error"
+  }
+}

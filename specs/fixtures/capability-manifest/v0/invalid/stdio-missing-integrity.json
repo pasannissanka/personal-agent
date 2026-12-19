@@ -1,0 +1,16 @@
+{
+  "id": "notes",
+  "kind": "mcp-stdio",
+  "command": ["npx", "@example/notes-mcp-server@1.0.0"],
+  "sandbox": "os",
+  "fs": { "read": ["$SELF"], "write": ["$SELF", "$TMP"] },
+  "network": { "allow": ["api.notes.example.test:443"] },
+  "secrets": [],
+  "data_in": ["shareable"],
+  "tools": {
+    "pinned": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "default_risk": "irreversible",
+    "risk": { "search": "read" }
+  },
+  "limits": { "mem_mb": 512, "pids": 64, "cpu_s": 30, "call_timeout_s": 60 }
+}

@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "run.start",
+  "params": {
+    "handle": "rh_test-handle-0000000000002",
+    "run_id": "01JD0000000000000000000002",
+    "agent": "researcher",
+    "tier": "inherit",
+    "tools": [],
+    "parent_run_id": "01JD0000000000000000000001",
+    "brief": "Summarise the synthetic notes."
+  }
+}

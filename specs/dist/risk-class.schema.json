@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:risk-class",
+  "type": "string",
+  "enum": [
+    "read",
+    "draft",
+    "reversible",
+    "irreversible",
+    "money"
+  ]
+}
