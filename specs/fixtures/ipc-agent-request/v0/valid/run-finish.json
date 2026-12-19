@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "run.finish",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "outcome": "completed",
+    "summary": "Synthetic plan drafted.",
+    "proposal": { "kind": "plan", "blocks": [] }
+  }
+}

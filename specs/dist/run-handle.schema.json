@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:run-handle",
+  "type": "string",
+  "pattern": "^rh_[A-Za-z0-9_-]{22,86}$"
+}

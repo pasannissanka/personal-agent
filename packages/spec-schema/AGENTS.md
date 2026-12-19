@@ -1,6 +1,6 @@
 # @hn/spec-schema — Zod 4 source of truth for all specs; emits committed JSON Schema; types are z
 
-Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 (`DataClass`, data model, `ToolName`, `CoreToolName`); IPC and capability manifest in WS01-P0-04
+Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 (`DataClass`, data model, `ToolName`, `CoreToolName`, kernel IPC, capability manifest)
 
 ## Purpose
 
@@ -20,6 +20,8 @@ May import: npm zod only. Must not import: any @hn package, node:/bun:, react (C
 - Banned constructs per docs/architecture/11-contracts.md.
 - Every object property is wrapped in `classed(schema, dataClass)` (C-04); a test fails on a property without one.
 - `CORE_ENTITIES` / `CORE_ENTITY_TRAITS` are the closed, shipped entity types (ADR-0008); agent-invented types live in the registry, never here.
+- Kernel IPC has one schema per direction; hostd validates agentd frames only against `IpcAgentRequest` / `IpcAgentEvent`. Every message carries `handle: RunHandle` (C-10); no field names the caller, which is the socket (C-09).
+- A Zod rule JSON Schema cannot express goes in `REFINEMENTS` and is named in the spec's `x-hn-refine`; fixtures only it rejects carry `"refine"` in their `.expect.json`.
 - A spec is published by adding it to the `specs` registry (kebab-case id); `pnpm specs:gen` emits specs/dist/<id>.schema.json.
 
 ## Commands

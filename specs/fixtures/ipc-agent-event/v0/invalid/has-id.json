@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "run.usage",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "input_tokens": 10,
+    "output_tokens": 10
+  }
+}

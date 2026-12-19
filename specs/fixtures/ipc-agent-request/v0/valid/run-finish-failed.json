@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "run.finish",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "outcome": "failed",
+    "error_code": "BUDGET_EXCEEDED"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "run.expired",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "run_id": "01JD0000000000000000000001"
+  }
+}
