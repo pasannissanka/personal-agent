@@ -1,0 +1,24 @@
+{
+  "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2W",
+  "data_class": "local_only",
+  "trust": "system",
+  "provenance": {
+    "source": "connector.calendar",
+    "item_ref": "item-0001.test"
+  },
+  "created_at": "2026-03-02T09:00:00Z",
+  "updated_at": "2026-03-02T10:30:00+01:00",
+  "kind": "campaign",
+  "channel": "newsletter",
+  "draft": "Launch notes for example.com readers.",
+  "scheduled_at": "2026-03-02T17:00:00-05:00",
+  "metrics": {
+    "views": 120,
+    "clicks": 7.5
+  },
+  "author_ref": {
+    "type": "person",
+    "id": "01JF9A0B1C2D3E4F5G6H7J8K9M"
+  },
+  "authored_at": "2026-03-02T10:30:00+01:00"
+}

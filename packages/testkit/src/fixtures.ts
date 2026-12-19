@@ -4,7 +4,7 @@
  * packages read fixtures through here instead of importing node: built-ins themselves (C-24).
  * Paths are repo-relative and confined: absolute paths, drive letters and `..` segments are rejected.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,4 +44,15 @@ export function readFixtureJson<T = unknown>(relPath: string): T {
 /** UTF-8 text of `<repo root>/<relPath>` (e.g. a doc a test keeps in step with code). */
 export function readRepoFile(relPath: string): string {
   return readFileSync(confine(REPO_ROOT, relPath), "utf8");
+}
+
+/**
+ * Sorted names of the regular files directly inside `specs/fixtures/<relDir>` (no subdirectories, no
+ * recursion). A missing directory is an error, like a missing fixture file.
+ */
+export function listFixtures(relDir: string): string[] {
+  return readdirSync(confine(FIXTURES_ROOT, relDir), { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
 }

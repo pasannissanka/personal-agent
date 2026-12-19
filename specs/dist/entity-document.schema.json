@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:entity-document",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "x-hn-data-class": "shareable"
+    },
+    "data_class": {
+      "type": "string",
+      "const": "local_only",
+      "x-hn-data-class": "shareable"
+    },
+    "trust": {
+      "type": "string",
+      "enum": [
+        "user",
+        "system",
+        "untrusted"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "item_ref": {
+          "type": "string",
+          "minLength": 1,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "document",
+        "message"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "subject_stub": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "x-hn-data-class": "local_only"
+    },
+    "body_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "x-hn-data-class": "local_only"
+    },
+    "author_ref": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "authored_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "person_ref": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "x-hn-data-class": "shareable"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "x-hn-data-class": "shareable"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "additionalProperties": false,
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-hn-data-class": "pseudonymizable"
+          }
+        },
+        "required": [
+          "person_ref"
+        ],
+        "additionalProperties": false
+      },
+      "x-hn-data-class": "pseudonymizable"
+    }
+  },
+  "required": [
+    "id",
+    "data_class",
+    "trust",
+    "provenance",
+    "created_at",
+    "updated_at",
+    "kind",
+    "body_ref",
+    "authored_at",
+    "participants"
+  ],
+  "additionalProperties": false
+}

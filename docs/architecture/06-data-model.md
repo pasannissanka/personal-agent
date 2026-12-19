@@ -21,23 +21,23 @@ Every pack reads and writes **one shared personal data model** on the node, so a
 | Metric / Log            | value, unit, time (sets, sleep, weight, followers)                                       | Fitness, social, finance     |
 | Plan block              | type, start, end, ref, locked, reason codes                                              | Main agent and engine output |
 
-Every row carries **provenance** (which connector and item it came from), **trust** (user-written vs untrusted: email, DM, web) and a **data class** set at ingestion ([design/privacy.md](../design/privacy.md)). Every new spec field declares its data class; there is no default.
+Every row carries **provenance** (which connector and item it came from), **trust** (user-written vs untrusted: email, DM, web) and a **data class** set at ingestion ([design/privacy.md](../design/privacy.md)). Every new spec field declares its data class; there is no default. A field's **effective class is the stricter** of the row's `data_class` and the field's own class (`x-hn-data-class` in `specs/dist`). Transaction and Document rows are always `local_only`; their schemas pin it.
 
 ## Traits
 
 A new entity type must implement at least one trait, so the main agent, engines and generic UI can handle types agents invent ([ADR-0008](../adr/README.md#adr-0008)).
 
-| Trait           | Fields                    |
-| --------------- | ------------------------- |
-| `Timed`         | start, end, recurrence    |
-| `Actionable`    | status, due, effort       |
-| `Monetary`      | amount, currency, account |
-| `Located`       | not yet specified         |
-| `Measurable`    | not yet specified         |
-| `Authored`      | not yet specified         |
-| `Participatory` | not yet specified         |
+| Trait           | Fields                            |
+| --------------- | --------------------------------- |
+| `Timed`         | start, end, recurrence            |
+| `Actionable`    | status, due, effort               |
+| `Monetary`      | amount, currency, account         |
+| `Located`       | place_ref, coordinates (lat, lon) |
+| `Measurable`    | value, unit, measured_at          |
+| `Authored`      | author_ref, authored_at           |
+| `Participatory` | participants (person_ref, role)   |
 
-Field lists for `Located`, `Measurable`, `Authored` and `Participatory` are defined in `spec-schema` during WS01 P0/P1; update this table then.
+The Zod definitions in `packages/spec-schema` are canonical: `TRAITS` (the shipped trait set), `CORE_ENTITIES` and `CORE_ENTITY_TRAITS` (the closed core types above and the traits each implements). Agent-invented types are registry `entity_type` objects, not entries there ([05](05-registry.md)). Each core entity spreads its traits' fields in, every field declares its data class as `x-hn-data-class`, and the specs are `trait-<name>`, `entity-<name>` and `log-event` in `specs/dist`.
 
 **Extension rule:** an `entity_type` registry object either defines a new type or extends a core type with extra fields. It activates automatically only if purely additive; it must pass schema and trait conformance ([05](05-registry.md)).
 

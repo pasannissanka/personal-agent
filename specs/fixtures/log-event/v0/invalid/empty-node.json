@@ -1,0 +1,20 @@
+{
+  "id": "01JF8Z3K4M5N6P7Q8R9S0T1V2Y",
+  "clock": {
+    "physical": 1772442000000,
+    "logical": 0,
+    "node": ""
+  },
+  "source": "user",
+  "kind": "task.created",
+  "entity_ref": {
+    "type": "task",
+    "id": "01JF9A0B1C2D3E4F5G6H7J8K9M"
+  },
+  "payload": {},
+  "provenance": {
+    "source": "manual"
+  },
+  "trust": "user",
+  "data_class": "shareable"
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFixture, readFixtureJson, readRepoFile } from "./index";
+import { listFixtures, readFixture, readFixtureJson, readRepoFile } from "./index";
 
 describe("readFixture", () => {
   it("reads a file under specs/fixtures", () => {
@@ -62,6 +62,30 @@ describe("readFixtureJson", () => {
 
   it("applies the same confinement as readFixture", () => {
     expect(() => readFixtureJson("../package.json")).toThrow(/'\.\.' segment refused/);
+  });
+});
+
+describe("listFixtures", () => {
+  it("lists the files directly under a fixtures directory, sorted", () => {
+    expect(listFixtures("tool-names")).toEqual(["invalid.json", "valid.json"]);
+  });
+
+  it("omits subdirectories", () => {
+    const top = listFixtures("packs/day-planner");
+    expect(top).toContain("pack.json");
+    expect(top).not.toContain("agents");
+  });
+
+  it("accepts either separator", () => {
+    expect(listFixtures("packs\\day-planner")).toEqual(listFixtures("packs/day-planner"));
+  });
+
+  it.each(["", "/etc", "C:/Windows", "..", "tool-names/../.."])("refuses %j", (path) => {
+    expect(() => listFixtures(path)).toThrow(/refused|empty path/);
+  });
+
+  it("surfaces a missing directory as an error", () => {
+    expect(() => listFixtures("does-not-exist.test")).toThrow(/ENOENT/);
   });
 });
 
