@@ -2,7 +2,7 @@
   "id": "synthetic-notes-server-for-length-checks",
   "kind": "mcp-stdio",
   "command": ["npx", "@example/notes-mcp-server@1.0.0"],
-  "integrity": "sha512-dGVzdC1vbmx5LXN5bnRoZXRpYy1pbnRlZ3JpdHk=",
+  "integrity": "sha512-2zRkE4jFm0/I+wNqA429lXohUXK55cWm060rjMXAiwbbMhvAxUoeSbPC6XNtYKNq3gfSCs1EHGpLsanCQ3nvJQ==",
   "sandbox": "os",
   "fs": { "read": ["$SELF"], "write": [] },
   "network": { "allow": [] },

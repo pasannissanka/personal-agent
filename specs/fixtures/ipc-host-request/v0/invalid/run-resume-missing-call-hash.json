@@ -4,7 +4,7 @@
   "method": "run.resume",
   "params": {
     "handle": "rh_test-handle-0000000000001",
-    "call_id": "01JD0000000000000000000003",
+    "approval_id": "01JD0000000000000000000005",
     "decision": "approved"
   }
 }

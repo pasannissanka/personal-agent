@@ -4,7 +4,6 @@
   "result": {
     "status": "ok",
     "content": { "items": [{ "title": "Synthetic note" }] },
-    "taint": "shareable",
-    "untrusted": true
+    "taint": "shareable"
   }
 }

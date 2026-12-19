@@ -1,6 +1,7 @@
 {
   "jsonrpc": "2.0",
-  "method": "run.start",
+  "id": 8,
+  "method": "db.query",
   "params": {
     "handle": "rh_test-handle-0000000000001"
   }

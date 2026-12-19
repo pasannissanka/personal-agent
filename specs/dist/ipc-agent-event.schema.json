@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:hn:spec:ipc-event",
+  "$id": "urn:hn:spec:ipc-agent-event",
   "oneOf": [
     {
       "type": "object",
@@ -40,48 +40,6 @@
             "handle",
             "input_tokens",
             "output_tokens"
-          ],
-          "additionalProperties": false,
-          "x-hn-data-class": "local_only"
-        }
-      },
-      "required": [
-        "jsonrpc",
-        "method",
-        "params"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "jsonrpc": {
-          "type": "string",
-          "const": "2.0",
-          "x-hn-data-class": "shareable"
-        },
-        "method": {
-          "type": "string",
-          "const": "run.expired",
-          "x-hn-data-class": "shareable"
-        },
-        "params": {
-          "type": "object",
-          "properties": {
-            "handle": {
-              "type": "string",
-              "pattern": "^rh_[A-Za-z0-9_-]{22,86}$",
-              "x-hn-data-class": "local_only"
-            },
-            "run_id": {
-              "type": "string",
-              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-              "x-hn-data-class": "shareable"
-            }
-          },
-          "required": [
-            "handle",
-            "run_id"
           ],
           "additionalProperties": false,
           "x-hn-data-class": "local_only"

@@ -49,17 +49,12 @@
                 "shareable"
               ],
               "x-hn-data-class": "shareable"
-            },
-            "untrusted": {
-              "type": "boolean",
-              "x-hn-data-class": "shareable"
             }
           },
           "required": [
             "status",
             "content",
-            "taint",
-            "untrusted"
+            "taint"
           ],
           "additionalProperties": false
         },
@@ -75,11 +70,17 @@
               "type": "string",
               "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "x-hn-data-class": "shareable"
+            },
+            "call_hash": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "x-hn-data-class": "shareable"
             }
           },
           "required": [
             "status",
-            "approval_id"
+            "approval_id",
+            "call_hash"
           ],
           "additionalProperties": false
         },

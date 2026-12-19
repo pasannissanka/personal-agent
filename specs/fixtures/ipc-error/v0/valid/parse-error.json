@@ -1,6 +1,6 @@
 {
   "jsonrpc": "2.0",
-  "id": 0,
+  "id": null,
   "error": {
     "code": -32700,
     "message": "Parse error"

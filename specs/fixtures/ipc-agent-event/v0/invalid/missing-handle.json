@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "method": "run.usage",
+  "params": {
+    "input_tokens": 1200,
+    "output_tokens": 0
+  }
+}

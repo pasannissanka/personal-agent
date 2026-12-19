@@ -418,8 +418,16 @@ const event = <M extends string, P extends z.ZodRawShape>(method: M, params: P) 
     })
     .strict();
 
-/** Kernel API requests. run.* from the host start, resume and cancel runs; tool.call and run.finish come from agentd. */
-export const IpcRequest = z.discriminatedUnion("method", [
+/** Hash of a tool call (tool + canonical args), computed by the host; approvals bind to it (C-13). */
+export const CallHash = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+
+/*
+ * Each direction has its own schemas. hostd validates frames read from the agentd socket only against
+ * IpcAgentRequest / IpcAgentEvent, so agentd can never send run.start, run.resume or run.cancel (C-09, C-10).
+ */
+
+/** host -> agentd: start, resume and cancel runs. */
+export const IpcHostRequest = z.discriminatedUnion("method", [
   request("run.start", {
     run_id: classed(Ulid, S),
     agent: classed(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), S),
@@ -429,12 +437,18 @@ export const IpcRequest = z.discriminatedUnion("method", [
     brief: text(L, 65536),
   }),
   request("run.resume", {
-    call_id: classed(Ulid, S),
+    approval_id: classed(Ulid, S),
+    call_hash: classed(CallHash, S),
     decision: classed(z.enum(["approved", "rejected"]), S),
   }),
   request("run.cancel", {
     reason: classed(z.enum(["user", "budget", "expired", "shutdown"]), S),
   }),
+]);
+export type IpcHostRequest = z.infer<typeof IpcHostRequest>;
+
+/** agentd -> host: tool calls and the run's end. */
+export const IpcAgentRequest = z.discriminatedUnion("method", [
   request("tool.call", {
     call_id: classed(Ulid, S),
     tool: classed(ToolName, S),
@@ -447,22 +461,32 @@ export const IpcRequest = z.discriminatedUnion("method", [
     error_code: errorCode(S).optional(),
   }),
 ]);
-export type IpcRequest = z.infer<typeof IpcRequest>;
+export type IpcAgentRequest = z.infer<typeof IpcAgentRequest>;
 
-/** Kernel API notifications (no id, no reply). */
-export const IpcEvent = z.discriminatedUnion("method", [
+/** host -> agentd notifications (no id, no reply). */
+export const IpcHostEvent = z.discriminatedUnion("method", [
+  event("run.expired", { run_id: classed(Ulid, S) }),
+]);
+export type IpcHostEvent = z.infer<typeof IpcHostEvent>;
+
+/** agentd -> host notifications (no id, no reply). */
+export const IpcAgentEvent = z.discriminatedUnion("method", [
   event("run.usage", {
     input_tokens: classed(z.int().min(0), S),
     output_tokens: classed(z.int().min(0), S),
   }),
-  event("run.expired", { run_id: classed(Ulid, S) }),
 ]);
-export type IpcEvent = z.infer<typeof IpcEvent>;
+export type IpcAgentEvent = z.infer<typeof IpcAgentEvent>;
 
-export const KERNEL_REQUEST_METHODS = IpcRequest.options.map((o) => o.shape.method.value);
-export const KERNEL_EVENT_METHODS = IpcEvent.options.map((o) => o.shape.method.value);
+const methods = (...unions: { options: readonly { shape: { method: { value: string } } }[] }[]) =>
+  unions.flatMap((u) => u.options.map((o) => o.shape.method.value));
+export const HOST_TO_AGENT_METHODS = methods(IpcHostRequest, IpcHostEvent);
+export const AGENT_TO_HOST_METHODS = methods(IpcAgentRequest, IpcAgentEvent);
 
-/** Successful reply. `ok` content is tool output: untrusted content is fenced as data downstream (C-29). */
+/**
+ * Successful reply. `ok` content is tool output and always untrusted: it is fenced as data downstream (C-29),
+ * so there is no flag to say otherwise. `interrupted` names the host's approval and the call hash it binds (C-13).
+ */
 export const IpcResponse = z
   .object({
     jsonrpc: JSONRPC,
@@ -475,13 +499,13 @@ export const IpcResponse = z
             status: classed(z.literal("ok"), S),
             content: classed(z.unknown(), L),
             taint: classed(DataClass, S),
-            untrusted: classed(z.boolean(), S),
           })
           .strict(),
         z
           .object({
             status: classed(z.literal("interrupted"), S),
             approval_id: classed(Ulid, S),
+            call_hash: classed(CallHash, S),
           })
           .strict(),
         z
@@ -508,11 +532,14 @@ export const IpcResponse = z
   .strict();
 export type IpcResponse = z.infer<typeof IpcResponse>;
 
-/** Protocol-level failure (parse error, unknown method). The message never carries user content (C-26). */
+/**
+ * Protocol-level failure (parse error, unknown method). `id` is null when the request could not be read
+ * (JSON-RPC 2.0). The message never carries user content (C-26).
+ */
 export const IpcError = z
   .object({
     jsonrpc: JSONRPC,
-    id: RPC_ID,
+    id: classed(z.int().min(0).nullable(), S),
     error: classed(
       z
         .object({
@@ -542,7 +569,20 @@ const manifestCommon = {
     S,
   ),
   network: classed(
-    z.object({ allow: classed(z.array(z.string().regex(/^[a-z0-9.-]+:[0-9]{1,5}$/)), S) }).strict(),
+    z
+      .object({
+        allow: classed(
+          z.array(
+            z
+              .string()
+              .regex(
+                /^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$/,
+              ),
+          ),
+          S,
+        ),
+      })
+      .strict(),
     S,
   ),
   secrets: classed(
@@ -550,7 +590,11 @@ const manifestCommon = {
       z
         .object({
           env: classed(z.string().regex(/^[A-Z][A-Z0-9_]*$/), S),
-          vault: text(S, 128),
+          // A vault reference like "notes/oauth", never a secret value (C-21).
+          vault: classed(
+            z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0,63}){1,3}$/),
+            S,
+          ),
         })
         .strict(),
     ),
@@ -581,6 +625,17 @@ const manifestCommon = {
 };
 
 /**
+ * Rules a spec enforces in Zod that JSON Schema cannot express. specs/dist names them under `x-hn-refine`,
+ * so every other validator (the Rust side) knows it must implement them; a fixture that only a refinement
+ * rejects says so in its `.expect.json` (`"refine": "<id>"`).
+ */
+export const REFINEMENTS = {
+  "c14-mcp-tool-name-length":
+    "Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most.",
+} as const;
+export type RefinementId = keyof typeof REFINEMENTS;
+
+/**
  * A connector's capability manifest, approved on the install card. Secrets are named, never valued (C-21);
  * a stdio server without integrity is refused (C-16). Every tool it exposes is `mcp__<id>__<tool>` (C-14).
  */
@@ -591,7 +646,7 @@ export const CapabilityManifest = z
         kind: classed(z.literal("mcp-stdio"), S),
         ...manifestCommon,
         command: classed(z.array(z.string().min(1).max(1024)).min(1), S),
-        integrity: classed(z.string().regex(/^sha512-[A-Za-z0-9+/]+={0,2}$/), S),
+        integrity: classed(z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/), S),
       })
       .strict(),
     z
@@ -618,6 +673,10 @@ export const CapabilityManifest = z
         });
       }
     }
+  })
+  .meta({
+    "x-hn-refine": ["c14-mcp-tool-name-length"] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["c14-mcp-tool-name-length"]}`,
   });
 export type CapabilityManifest = z.infer<typeof CapabilityManifest>;
 
@@ -632,9 +691,11 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   ...dataModelSpecs,
   "run-handle": RunHandle,
   "risk-class": RiskClass,
-  "ipc-request": IpcRequest,
+  "ipc-host-request": IpcHostRequest,
+  "ipc-agent-request": IpcAgentRequest,
+  "ipc-host-event": IpcHostEvent,
+  "ipc-agent-event": IpcAgentEvent,
   "ipc-response": IpcResponse,
   "ipc-error": IpcError,
-  "ipc-event": IpcEvent,
   "capability-manifest": CapabilityManifest,
 });

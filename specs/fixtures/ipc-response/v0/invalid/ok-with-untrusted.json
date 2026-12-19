@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "result": {
+    "status": "ok",
+    "content": { "items": [] },
+    "taint": "shareable",
+    "untrusted": false
+  }
+}
