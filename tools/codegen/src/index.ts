@@ -64,3 +64,29 @@ export function writeDist(
   for (const name of stale) rmSync(join(dir, name));
   return { written, removed: stale };
 }
+
+/** Runs `cmd args` in `opts.cwd`; returns the exit status, or null when the process could not start. */
+export type RunCommand = (
+  cmd: string,
+  args: readonly string[],
+  opts: { cwd: string },
+) => number | null;
+
+/**
+ * Runs hn-specs-gen (tools/codegen/rust) to write, or with `check` to diff, crates/hn-specs/src/generated from
+ * specs/dist (typify, ADR-0009). Returns the exit status; a process that could not start fails closed with 1.
+ */
+export function runRustGen(opts: { root: string; check: boolean }, run: RunCommand): number {
+  const args = [
+    "run",
+    "--quiet",
+    "--locked",
+    "-p",
+    "hn-specs-gen",
+    "--",
+    "specs/dist",
+    "crates/hn-specs/src/generated",
+  ];
+  if (opts.check) args.push("--check");
+  return run("cargo", args, { cwd: opts.root }) ?? 1;
+}
