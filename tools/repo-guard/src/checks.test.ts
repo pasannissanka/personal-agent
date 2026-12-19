@@ -273,6 +273,22 @@ describe("generated", () => {
     );
     assert.deepEqual(checkGeneratedFiles(["specs/dist/.gitkeep"]), []);
   });
+
+  it("passes when the generator changed (tools/codegen), which specs:check then proves", () => {
+    assert.deepEqual(
+      checkGeneratedFiles([
+        "crates/hn-specs/src/generated/mod.rs",
+        "tools/codegen/rust/src/main.rs",
+      ]),
+      [],
+    );
+    assert.equal(
+      checkGeneratedFiles(["crates/hn-specs/src/generated/mod.rs", "tools/repo-guard/x.ts"]).length,
+      1,
+    );
+    // Generator docs are not a source.
+    assert.equal(checkGeneratedFiles(["specs/dist/a.json", "tools/codegen/README.md"]).length, 1);
+  });
 });
 
 describe("adr-index", () => {

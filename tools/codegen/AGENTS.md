@@ -1,6 +1,6 @@
 # @hn/tool-codegen — Generates specs/dist JSON Schema and committed Rust types (typify) into crates/hn-specs/src/generated
 
-Zone: dev · Workstream: WS01 · Active from: P0 · Status: JSON Schema emit live (Rust typify: WS01-P0-02)
+Zone: dev · Workstream: WS01 · Active from: P0 · Status: JSON Schema emit and Rust typify (`rust/`, crate `hn-specs-gen`) live
 
 ## Purpose
 
@@ -21,7 +21,7 @@ May import: spec-schema, specs (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Commands
 
-- `pnpm specs:gen` writes specs/dist; `node tools/codegen/src/main.ts --check` reports drift without writing
+- `pnpm specs:gen` writes specs/dist, then runs `cargo run -p hn-specs-gen` to write crates/hn-specs/src/generated; `--check` reports drift in both without writing
 - `pnpm --filter @hn/tool-codegen typecheck|test|lint`
 
 ## Tests

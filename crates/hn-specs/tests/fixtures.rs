@@ -1,0 +1,226 @@
+//! Schema conformance (Rust side): every committed valid fixture deserializes into the typify type generated
+//! for its spec (WS01-P0-02, C-18). Fixtures are read from `specs/fixtures/<id>/v0/valid/*.json`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use hn_specs::generated::{ParseError, SPEC_IDS, parse};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn fixtures_dir() -> PathBuf {
+    repo_root().join("specs/fixtures")
+}
+
+/// Sorted `*.json` files in `dir`; empty when the dir does not exist.
+fn json_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .map(|e| e.expect("read_dir entry").path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    files
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+fn ipc_host_request_fixture(name: &str) -> serde_json::Value {
+    let path = fixtures_dir().join("ipc-host-request/v0/valid").join(name);
+    serde_json::from_str(&read(&path)).expect("fixture is JSON")
+}
+
+#[test]
+fn spec_ids_are_sorted_and_unique() {
+    assert!(!SPEC_IDS.is_empty(), "SPEC_IDS is empty");
+    let mut sorted: Vec<&str> = SPEC_IDS.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(SPEC_IDS, sorted.as_slice());
+}
+
+#[test]
+fn spec_ids_match_specs_dist() {
+    let mut dist: Vec<String> = fs::read_dir(repo_root().join("specs/dist"))
+        .expect("specs/dist exists")
+        .map(|e| {
+            e.expect("read_dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter_map(|n| n.strip_suffix(".schema.json").map(str::to_owned))
+        .collect();
+    dist.sort();
+    let ids: Vec<String> = SPEC_IDS.iter().map(|s| (*s).to_owned()).collect();
+    assert_eq!(ids, dist, "generated SPEC_IDS drifted from specs/dist");
+}
+
+#[test]
+fn every_fixture_spec_with_valid_cases_is_generated() {
+    let mut missing = Vec::new();
+    for entry in fs::read_dir(fixtures_dir()).expect("specs/fixtures exists") {
+        let entry = entry.expect("read_dir entry");
+        if !entry.path().join("v0/valid").is_dir() {
+            continue;
+        }
+        let id = entry.file_name().to_string_lossy().into_owned();
+        if !SPEC_IDS.contains(&id.as_str()) {
+            missing.push(id);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "fixture specs with no generated type: {missing:?}"
+    );
+}
+
+#[test]
+fn every_valid_fixture_parses_with_its_generated_type() {
+    let mut failures = Vec::new();
+    let mut parsed = 0usize;
+    for id in SPEC_IDS {
+        for file in json_files(&fixtures_dir().join(id).join("v0/valid")) {
+            match parse(id, &read(&file)) {
+                Ok(()) => parsed += 1,
+                Err(e) => failures.push(format!("{id}: {}: {e:?}", file.display())),
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "valid fixtures rejected:\n{}",
+        failures.join("\n")
+    );
+    // Guard against a vacuous pass (wrong fixtures path, empty SPEC_IDS): every valid fixture on disk was parsed.
+    let on_disk: usize = fs::read_dir(fixtures_dir())
+        .expect("specs/fixtures exists")
+        .map(|e| json_files(&e.expect("read_dir entry").path().join("v0/valid")).len())
+        .sum();
+    assert!(
+        on_disk > 0,
+        "no valid fixtures found under {}",
+        fixtures_dir().display()
+    );
+    assert_eq!(parsed, on_disk, "some valid fixtures were not checked");
+}
+
+#[test]
+fn parse_rejects_an_unknown_spec_id() {
+    assert!(matches!(
+        parse("no-such-spec", "{}"),
+        Err(ParseError::UnknownSpec)
+    ));
+}
+
+#[test]
+fn parse_reports_malformed_json_as_a_json_error() {
+    assert!(SPEC_IDS.contains(&"run-handle"));
+    assert!(matches!(
+        parse("run-handle", "{ not json"),
+        Err(ParseError::Json(_))
+    ));
+}
+
+#[test]
+fn ipc_host_request_run_resume_frame_parses() {
+    let frame = ipc_host_request_fixture("run-resume.json");
+    let r = parse("ipc-host-request", &frame.to_string());
+    assert!(r.is_ok(), "run.resume rejected: {r:?}");
+}
+
+/// Merge-bug guard: if oneOf variants share one typify name, run.resume silently gets run.start params.
+#[test]
+fn ipc_host_request_run_resume_frame_with_run_start_params_is_rejected() {
+    let start = ipc_host_request_fixture("run-start.json");
+    let mut frame = ipc_host_request_fixture("run-resume.json");
+    frame["params"] = start["params"].clone();
+    assert!(matches!(
+        parse("ipc-host-request", &frame.to_string()),
+        Err(ParseError::Json(_))
+    ));
+}
+
+#[test]
+fn ipc_host_request_run_start_frame_with_run_resume_params_is_rejected() {
+    let resume = ipc_host_request_fixture("run-resume.json");
+    let mut frame = ipc_host_request_fixture("run-start.json");
+    frame["params"] = resume["params"].clone();
+    assert!(matches!(
+        parse("ipc-host-request", &frame.to_string()),
+        Err(ParseError::Json(_))
+    ));
+}
+
+#[test]
+fn ipc_host_request_unknown_method_is_rejected() {
+    let mut frame = ipc_host_request_fixture("run-resume.json");
+    frame["method"] = serde_json::Value::from("run.unknown");
+    assert!(matches!(
+        parse("ipc-host-request", &frame.to_string()),
+        Err(ParseError::Json(_))
+    ));
+}
+
+/// Invalid fixtures the generated types still accept. typify drops some JSON Schema keywords: integer
+/// `minimum`/`maximum` (beyond NonZero), `minItems`, and Zod-only refinements (`x-hn-refine`). The generated
+/// types are therefore NOT a validator: Rust consumers range-check these or go through `@hn/validate` (C-18).
+/// This list may only shrink; a new entry needs a reason in the PR.
+const KNOWN_TYPIFY_GAPS: &[&str] = &[
+    "capability-manifest/tool-name-too-long", // x-hn-refine c14-mcp-tool-name-length (Zod only)
+    "entity-person/empty-names",              // minItems
+    "entity-person/importance-too-high",      // maximum
+    "entity-place/lat-out-of-range",          // number minimum/maximum
+    "entity-task/priority-too-high",          // maximum
+    "ipc-agent-event/negative-tokens",        // integer minimum 0 (emitted as i64)
+    "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
+    "log-event/negative-logical",             // integer minimum 0
+    "trait-actionable/negative-effort",       // minimum
+    "trait-located/lat-out-of-range",         // number minimum/maximum
+    "trait-located/lon-out-of-range",         // number minimum/maximum
+];
+
+#[test]
+fn every_invalid_fixture_is_rejected_except_known_typify_gaps() {
+    let mut accepted = Vec::new();
+    for id in SPEC_IDS {
+        for path in json_files(&fixtures_dir().join(id).join("v0/invalid")) {
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with(".expect.json"))
+            {
+                continue;
+            }
+            if parse(id, &read(&path)).is_ok() {
+                let case = path
+                    .file_stem()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
+                accepted.push(format!("{id}/{case}"));
+            }
+        }
+    }
+    let unexpected: Vec<&String> = accepted
+        .iter()
+        .filter(|c| !KNOWN_TYPIFY_GAPS.contains(&c.as_str()))
+        .collect();
+    let fixed: Vec<&&str> = KNOWN_TYPIFY_GAPS
+        .iter()
+        .filter(|g| !accepted.iter().any(|c| c == *g))
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "invalid fixtures accepted by the generated types: {unexpected:?}"
+    );
+    assert!(
+        fixed.is_empty(),
+        "now rejected; remove from KNOWN_TYPIFY_GAPS: {fixed:?}"
+    );
+}

@@ -1,7 +1,7 @@
 # Rust workspace. apps/desktop/src-tauri joins `members` in P2 (Tauri adds ~400 crates to every check).
 [workspace]
 resolver = "3"
-members = ["crates/hn-specs", "crates/hn-jail", "crates/engined"]
+members = ["crates/hn-specs", "crates/hn-jail", "crates/engined", "tools/codegen/rust"]
 
 [workspace.package]
 version = "0.0.0"
