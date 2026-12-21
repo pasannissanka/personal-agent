@@ -5,4 +5,10 @@
  */
 export const PACKAGE_NAME = "@hn/testkit" as const;
 
-export { listFixtures, readFixture, readFixtureJson, readRepoFile } from "./fixtures";
+export {
+  listFixtureDirs,
+  listFixtures,
+  readFixture,
+  readFixtureJson,
+  readRepoFile,
+} from "./fixtures";

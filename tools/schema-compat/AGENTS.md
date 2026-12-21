@@ -1,6 +1,6 @@
 # @hn/tool-schema-compat — Checks schema compatibility and the version-bump rule between spec revisions
 
-Zone: dev · Workstream: WS01 · Active from: P1 · Status: stub
+Zone: dev · Workstream: WS01 · Active from: P0 · Status: stub (reports added and removed fields; bump rule from WS01-P1-01)
 
 ## Purpose
 
@@ -20,11 +20,12 @@ May import: specs (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Commands
 
+- `node tools/schema-compat/src/main.ts <old.schema.json> <new.schema.json>` (from the repo root)
 - `pnpm --filter @hn/tool-schema-compat typecheck|test|lint`
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`: field-path diff over inline and real `specs/dist` schemas, and the CLI.
 
 ## Read first
 
