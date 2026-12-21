@@ -1,5 +1,7 @@
-//! Schema conformance (Rust side): every committed valid fixture deserializes into the typify type generated
-//! for its spec (WS01-P0-02, C-18). Fixtures are read from `specs/fixtures/<id>/v0/valid/*.json`.
+//! Schema conformance (Rust side, WS01-P0-02, WS01-P0-05, C-18): every committed valid fixture deserializes into
+//! the typify type generated for its spec, and every invalid one is rejected except `KNOWN_TYPIFY_GAPS`. Fixtures
+//! are read from each spec's latest version, `specs/fixtures/<id>/v<N>/{valid,invalid}/*.json` (highest N); the
+//! TypeScript twin is `packages/validate/src/conformance.test.ts`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,12 +29,47 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// `specs/fixtures/<id>/v<N>` for the highest N, or None when the spec has no version dirs.
+fn latest_version_dir(spec_dir: &Path) -> Option<PathBuf> {
+    fs::read_dir(spec_dir)
+        .ok()?
+        .filter_map(|e| {
+            let path = e.expect("read_dir entry").path();
+            let n: u32 = path
+                .file_name()?
+                .to_str()?
+                .strip_prefix('v')?
+                .parse()
+                .ok()?;
+            path.is_dir().then_some((n, path))
+        })
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, path)| path)
+}
+
+/// Sorted case files of `<id>`'s latest version, `kind` = "valid" | "invalid"; `.expect.json` siblings excluded.
+fn cases(spec_dir: &Path, kind: &str) -> Vec<PathBuf> {
+    latest_version_dir(spec_dir)
+        .map(|v| json_files(&v.join(kind)))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| {
+            !p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with(".expect.json"))
+        })
+        .collect()
+}
+
 fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
 fn ipc_host_request_fixture(name: &str) -> serde_json::Value {
-    let path = fixtures_dir().join("ipc-host-request/v0/valid").join(name);
+    let path = latest_version_dir(&fixtures_dir().join("ipc-host-request"))
+        .expect("ipc-host-request fixtures")
+        .join("valid")
+        .join(name);
     serde_json::from_str(&read(&path)).expect("fixture is JSON")
 }
 
@@ -67,7 +104,7 @@ fn every_fixture_spec_with_valid_cases_is_generated() {
     let mut missing = Vec::new();
     for entry in fs::read_dir(fixtures_dir()).expect("specs/fixtures exists") {
         let entry = entry.expect("read_dir entry");
-        if !entry.path().join("v0/valid").is_dir() {
+        if cases(&entry.path(), "valid").is_empty() {
             continue;
         }
         let id = entry.file_name().to_string_lossy().into_owned();
@@ -86,7 +123,7 @@ fn every_valid_fixture_parses_with_its_generated_type() {
     let mut failures = Vec::new();
     let mut parsed = 0usize;
     for id in SPEC_IDS {
-        for file in json_files(&fixtures_dir().join(id).join("v0/valid")) {
+        for file in cases(&fixtures_dir().join(id), "valid") {
             match parse(id, &read(&file)) {
                 Ok(()) => parsed += 1,
                 Err(e) => failures.push(format!("{id}: {}: {e:?}", file.display())),
@@ -101,7 +138,7 @@ fn every_valid_fixture_parses_with_its_generated_type() {
     // Guard against a vacuous pass (wrong fixtures path, empty SPEC_IDS): every valid fixture on disk was parsed.
     let on_disk: usize = fs::read_dir(fixtures_dir())
         .expect("specs/fixtures exists")
-        .map(|e| json_files(&e.expect("read_dir entry").path().join("v0/valid")).len())
+        .map(|e| cases(&e.expect("read_dir entry").path(), "valid").len())
         .sum();
     assert!(
         on_disk > 0,
@@ -190,14 +227,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
 fn every_invalid_fixture_is_rejected_except_known_typify_gaps() {
     let mut accepted = Vec::new();
     for id in SPEC_IDS {
-        for path in json_files(&fixtures_dir().join(id).join("v0/invalid")) {
-            if path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with(".expect.json"))
-            {
-                continue;
-            }
+        for path in cases(&fixtures_dir().join(id), "invalid") {
             if parse(id, &read(&path)).is_ok() {
                 let case = path
                     .file_stem()

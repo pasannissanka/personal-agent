@@ -1,10 +1,37 @@
 import {
   TOOL_NAME_CHARSET as SPEC_SCHEMA_TOOL_NAME_CHARSET,
   TOOL_NAME_GRAMMAR as SPEC_SCHEMA_TOOL_NAME_GRAMMAR,
+  specs,
 } from "@hn/spec-schema";
 import { readFixtureJson } from "@hn/testkit";
 import { describe, expect, it } from "vitest";
-import { PACKAGE_NAME, parseToolName, TOOL_NAME_CHARSET, TOOL_NAME_GRAMMAR } from "./index";
+import {
+  PACKAGE_NAME,
+  parseToolName,
+  SPEC_IDS,
+  TOOL_NAME_CHARSET,
+  TOOL_NAME_GRAMMAR,
+  validateSpec,
+} from "./index";
+
+describe("SPEC_IDS and validateSpec", () => {
+  it("SPEC_IDS is the sorted keys of specs", () => {
+    expect(SPEC_IDS.length).toBeGreaterThan(0);
+    expect([...SPEC_IDS]).toEqual(Object.keys(specs).sort());
+  });
+
+  it("validateSpec accepts a valid value and rejects an invalid one with code and path", () => {
+    const ok = readFixtureJson<unknown>("run-handle/v0/valid/typical.json");
+    expect(validateSpec("run-handle", ok)).toEqual({ ok: true, value: ok });
+    const bad = validateSpec("run-handle", "nope");
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.issues[0]).toMatchObject({ code: "invalid_format", path: [] });
+  });
+
+  it("validateSpec throws naming an unknown id", () => {
+    expect(() => validateSpec("no-such-spec", {})).toThrow(/no-such-spec/);
+  });
+});
 
 type Tier = "core" | "mcp" | "pack";
 interface InvalidCase {
