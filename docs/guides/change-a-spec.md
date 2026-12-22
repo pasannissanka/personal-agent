@@ -11,7 +11,7 @@ skill, which delegates to the `spec-steward` subagent. Rules: C-18, C-14, C-17, 
 packages/spec-schema (Zod 4, source of truth)
   → pnpm specs:gen → specs/dist/*.json (JSON Schema 2020-12, committed, validator of record)
                    → crates/hn-specs/src/generated/ (typify output, committed)
-  → pnpm specs:check (drift, spec-lint banned constructs, schema-compat vs previous dist)
+  → pnpm specs:check (drift, spec-lint: data classes, fixture layout, reserved domains)
 ```
 
 Generated files are never edited by hand; the edit hook denies it and CI catches drift.
