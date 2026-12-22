@@ -118,7 +118,7 @@ describe("migrations", () => {
     ["a DROP COLUMN spaced with comments", "ALTER TABLE a/**/DROP/**/COLUMN/**/v/* add x*/"],
     ["a RENAME spaced with comments", "ALTER TABLE a/**/RENAME/**/TO/**/z/* add x*/"],
     ["a DROP COLUMN behind an odd table name", 'ALTER TABLE "a add x" DROP COLUMN v'],
-    ["ADD CONSTRAINT","ALTER TABLE a ADD CONSTRAINT c CHECK (v <> '')"],
+    ["ADD CONSTRAINT", "ALTER TABLE a ADD CONSTRAINT c CHECK (v <> '')"],
     ["ADD CHECK", "ALTER TABLE a ADD CHECK (v <> '')"],
     ["two statements in one string", "CREATE TABLE c (x); DROP TABLE a"],
     ["two allowed statements in one string", "CREATE TABLE c (x); CREATE TABLE d (x)"],
