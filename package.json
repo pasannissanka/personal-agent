@@ -16,7 +16,7 @@
     "test": "turbo run test",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "boundaries": "depcruise apps packages tools evals packs --config .dependency-cruiser.cjs",
+    "boundaries": "depcruise apps packages tools evals packs specs e2e --config .dependency-cruiser.cjs",
     "guard": "node tools/repo-guard/src/main.ts all",
     "docs:check": "node tools/repo-guard/src/main.ts names && node tools/repo-guard/src/main.ts agents-sync && node tools/repo-guard/src/main.ts adr-index && node tools/repo-guard/src/main.ts constraints",
     "specs:gen": "pnpm --filter @hn/tool-codegen gen",

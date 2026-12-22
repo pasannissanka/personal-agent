@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS01-P0-05 (spec-lint, schema-compat, conformance)
+Current task: WS03-P0-02 (boundary rules live with failing fixtures)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-21
@@ -68,7 +68,7 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | done                                |
 | WS01-P0-02 | typify into hn-specs                                      | in progress                         |
 | WS01-P0-05 | spec-lint, schema-compat, conformance                     | done                                |
-| WS03-P0-02 | Boundary rules live with failing fixtures                 | todo                                |
+| WS03-P0-02 | Boundary rules live with failing fixtures                 | in progress                         |
 | WS11-P0-01 | testkit skeleton                                          | todo                                |
 | WS11-P0-03 | repo-guard fixture proof                                  | todo                                |
 | WS10-P0-04 | Nightly six-target matrix                                 | todo                                |

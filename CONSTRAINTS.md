@@ -76,13 +76,22 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 
 `biome.json` (Operator) must carry these overrides. `repo-guard constraints` checks that the rule names are present.
 
-| Rule                  | Paths                                                                                                                               | Setting                     | C-IDs            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------- |
-| `noRestrictedGlobals` | `apps/host/src/**` except `egress/`, `launcher/`, `store/`, `vault/`                                                                | `fetch`, `WebSocket`, `Bun` | C-03, C-06       |
-| `noRestrictedGlobals` | `apps/agentd/**`, `packages/{harness-core,llm,pack-format}/**` except `apps/agentd/src/host-socket/`, `packages/llm/src/transport/` | `fetch`, `WebSocket`, `Bun` | C-01, C-03, C-06 |
-| `noRestrictedGlobals` | `apps/**`, `packages/**`                                                                                                            | `Function`                  | C-15             |
-| `noGlobalEval`        | all                                                                                                                                 | error                       | C-15             |
-| `noConsole`           | `apps/host/**`, `apps/agentd/**`, `packages/{harness-core,llm,pack-format,spec-runtime,validate,protocol}/**` (excluding tests)     | error                       | C-26             |
+| Rule                  | Paths                                                                                                                                                                                                              | Setting                     | C-IDs            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ---------------- |
+| `noRestrictedGlobals` | `apps/host/src/**` except `egress/`                                                                                                                                                                                | `fetch`, `WebSocket`        | C-03             |
+| `noRestrictedGlobals` | `apps/host/src/**` except `egress/`, `launcher/`, `store/`, `vault/`                                                                                                                                               | `Bun`                       | C-01, C-03, C-06 |
+| `noRestrictedGlobals` | `apps/agentd/**`, `packages/{harness-core,llm,pack-format}/**` except `apps/agentd/src/host-socket/`, `packages/llm/src/transport/`                                                                                | `fetch`, `WebSocket`, `Bun` | C-01, C-03, C-06 |
+| `noRestrictedGlobals` | `apps/**`, `packages/**`                                                                                                                                                                                           | `Function`                  | C-15             |
+| `noGlobalEval`        | all                                                                                                                                                                                                                | error                       | C-15             |
+| `noRestrictedImports` | `apps/host/src/**` except `launcher/`                                                                                                                                                                              | `child_process`, `bun`      | C-06             |
+| `noRestrictedImports` | `apps/agentd/**`, `packages/{harness-core,llm,pack-format}/**`                                                                                                                                                     | `bun`                       | C-01, C-03, C-06 |
+| `noConsole`           | `apps/host/src/**`, `apps/agentd/src/**`, `packages/{harness-core,llm,pack-format,spec-runtime,validate,protocol}/src/**` (excluding tests and the two entrypoints apps/host/src/main.ts, apps/agentd/src/main.ts) | error                       | C-26             |
+
+Each fixture under `tools/repo-guard/fixtures/boundaries/` proves one rule fires (or one exemption holds); `boundary-fixtures.test.ts` fails if a depcruise `C-NN-*` rule or a row above has no case. Later overrides in `biome.json` replace earlier options for the same rule, so each override lists its full set.
+
+`bun` modules: dependency-cruiser treats `bun`, `bun:sqlite`, `bun:ffi`, `bun:test` and `bun:jsc` as core (`builtInModules`), so `C-24-shared-no-platform` catches them and `C-01-runtime-no-store-or-vault` catches `bun:sqlite` and `bun:ffi`; any other `bun:` module does not resolve and fails `C-24-no-unresolvable`. No depcruise rule matches a bare `import … from "bun"` in the host or the runtime zone (it carries `Bun.spawn`, `Bun.connect`, `Bun.file`): Biome `noRestrictedImports` above is that enforcement, with `noRestrictedGlobals` for the `Bun` global.
+
+Known gaps, closed by review until a Biome plugin covers them: neither rule sees `globalThis.fetch`, `globalThis.Bun` or a destructured `globalThis` (host: boundary-reviewer only; jailed children: hn-jail and ci `jail`); and the `Bun` global is exempt as a whole in `egress/`, `store/`, `vault/`, `host-socket/` and the llm `transport/`, so `Bun.spawn` there is caught by review, not lint (C-06).
 
 ---
 
@@ -98,6 +107,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
   - depcruise `C-01-runtime-no-store-or-vault`
   - depcruise `C-24-allowed-deps-apps-agentd`
   - biome `noRestrictedGlobals` (runtime zone: `Bun`)
+  - biome `noRestrictedImports` (runtime zone: bare `bun`, which depcruise cannot match)
   - ci `ts`
   - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` (stub P1)
   - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail (stub P1)
@@ -129,7 +139,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 - **Enforced by:**
   - depcruise `C-03-net-only-in-egress`
   - depcruise `C-03-runtime-net-only-in-transport`
-  - biome `noRestrictedGlobals` (`fetch`, `WebSocket`, `Bun` outside the allowed dirs)
+  - biome `noRestrictedGlobals` (host: `fetch`, `WebSocket` outside `egress/`, `Bun` outside `egress/`, `launcher/`, `store/`, `vault/`; runtime zone: all three outside `host-socket/` and the llm `transport/`)
   - ci `ts`
   - ci `jail`
   - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail (stub P1)
@@ -181,6 +191,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 - **Enforced by:**
   - depcruise `C-06-spawn-only-in-launcher`
   - biome `noRestrictedGlobals` (`Bun` outside `launcher/`, `egress/`, `store/`, `vault/`)
+  - biome `noRestrictedImports` (`child_process` and bare `bun` outside `launcher/`; depcruise cannot match bare `bun`)
   - ci `ts`
   - test `C-06 launcher refuses a spawn without a jail profile` in apps/host (stub P1)
 - **Status:** `enforced`

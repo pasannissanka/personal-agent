@@ -436,7 +436,8 @@ module.exports = {
     },
 
     exclude: {
-      path: "(?:^|/)(?:\\.turbo|\\.expo|\\.wrangler|coverage|target|stub-dist)/|^apps/desktop/src-tauri/",
+      // tools/repo-guard/fixtures: deliberate violations, cruised from a temp copy by boundary-fixtures.test.ts.
+      path: "(?:^|/)(?:\\.turbo|\\.expo|\\.wrangler|coverage|target|stub-dist)/|^apps/desktop/src-tauri/|^tools/repo-guard/fixtures/",
     },
 
     moduleSystems: ["es6", "cjs"],
