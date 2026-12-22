@@ -11,6 +11,7 @@ import {
   ciJobs,
   depcruiseRules,
 } from "./checks/constraints.ts";
+import { checkFixtureRefs } from "./checks/fixture-refs.ts";
 import { checkGeneratedFiles } from "./checks/generated.ts";
 import { checkHostDeps } from "./checks/host-deps.ts";
 import { checkNames, parseRetired, scanText } from "./checks/names.ts";
@@ -153,6 +154,32 @@ describe("sensitive-paths", () => {
     } finally {
       t.cleanup();
     }
+  });
+});
+
+describe("fixture-refs", () => {
+  it("fires on code and config outside tools/repo-guard that reference repo-guard/fixtures", () => {
+    const r = checkFixtureRefs({ root: fixture("fixture-refs", "bad") });
+    assert.equal(r.ok, false);
+    const m = messages(r);
+    assert.match(m, /apps\/host\/src\/leak\.ts:2 references tools\/repo-guard\/fixtures/);
+    assert.match(m, /packages\/log\/package\.json:5 references/, "backslash paths count too");
+    assert.equal(r.findings.length, 2, m);
+    assert.ok(r.findings.every((f) => f.cids?.includes("C-24")));
+  });
+
+  it("passes on repo-guard's own files, prose and the configs that exclude the tree", () => {
+    const r = checkFixtureRefs({ root: fixture("fixture-refs", "good") });
+    assert.deepEqual(r.findings, [], messages(r));
+    assert.match(r.notes.join(" "), /[1-9]\d* files scanned/, "the good fixture is not vacuous");
+  });
+
+  it("checks only the given files when a list is passed", () => {
+    const root = fixture("fixture-refs", "bad");
+    assert.equal(
+      checkFixtureRefs({ root, files: ["packages/log/package.json"] }).findings.length,
+      1,
+    );
   });
 });
 

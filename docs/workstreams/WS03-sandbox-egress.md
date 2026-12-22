@@ -44,6 +44,25 @@ tasks:
     security: true
     labels: ["risk:security"]
     agent_ready: true
+  - id: WS03-P0-03
+    title: "Depcruise hardening from the WS03-P0-02 review"
+    phase: P0
+    depends_on: [WS03-P0-02]
+    paths:
+      - ".dependency-cruiser.cjs"
+      - "tools/repo-guard/**"
+      - "CONSTRAINTS.md"
+      - "docs/workstreams/WS03-sandbox-egress.md"
+      - "docs/plan/STATUS.md"
+    acceptance:
+      - "TEST_OR_CONFIG_FILE matches only *.test/*.spec files, __tests__/, and the package-root test/, fixtures/ and *.config.* files; a product file under src/fixtures/, src/test/ or named src/*.config.ts gets no C-05, C-06 or C-30 exemption"
+      - "Violation and control fixtures in tools/repo-guard/fixtures/boundaries/depcruise/tree prove both sides"
+      - "A repo-guard check fails when code or config outside tools/repo-guard references repo-guard/fixtures (the tree that pnpm boundaries and Biome exclude), with bad and good fixtures"
+    gate: P0-GATE-05
+    size: S
+    security: true
+    labels: ["risk:security"]
+    agent_ready: true
   - id: WS03-P1-01
     title: "Jail profiles as data"
     phase: P1

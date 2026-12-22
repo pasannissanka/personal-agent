@@ -15,17 +15,17 @@ The invariants Home Node depends on. Each one names the checks that enforce it. 
 2. a field is missing (Rule, Why, Enforced by, Status, Sensitive paths);
 3. an **Enforced by** target does not exist:
 
-| Kind         | Written as                     | Must exist in                                                                                                                                                      |
-| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `depcruise`  | rule name `C-NN-<slug>`        | `.dependency-cruiser.cjs` (`forbidden[].name`)                                                                                                                     |
-| `repo-guard` | subcommand                     | `tools/repo-guard` command set: `names`, `agents-sync`, `constraints`, `generated`, `sensitive-paths`, `host-deps`, `prompt-guard`, `pii-scan`, `adr-index`, `all` |
-| `ci`         | job id                         | `.github/workflows/ci.yml`: `changes`, `ts`, `rust`, `guard`, `jail`, `secrets`, `ci-ok`                                                                           |
-| `workflow`   | file name                      | `.github/workflows/` (`nightly.yml`, `release.yml`)                                                                                                                |
-| `biome`      | rule name                      | `biome.json` (configured for the stated paths)                                                                                                                     |
-| `hook`       | file name                      | `.claude/hooks/`                                                                                                                                                   |
-| `test`       | test title containing the C-ID | a test file in the named package, **or** the entry is suffixed `(stub Pn)`. Stub tests ship as `it.todo` / `#[ignore]` with that title.                            |
-| `config`     | file                           | the file exists (its content is reviewed, not parsed)                                                                                                              |
-| `review`     | reviewer or owner              | informational; a `review` enforcer alone gives status `review`                                                                                                     |
+| Kind         | Written as                     | Must exist in                                                                                                                                                                      |
+| ------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `depcruise`  | rule name `C-NN-<slug>`        | `.dependency-cruiser.cjs` (`forbidden[].name`)                                                                                                                                     |
+| `repo-guard` | subcommand                     | `tools/repo-guard` command set: `names`, `agents-sync`, `constraints`, `generated`, `sensitive-paths`, `host-deps`, `fixture-refs`, `prompt-guard`, `pii-scan`, `adr-index`, `all` |
+| `ci`         | job id                         | `.github/workflows/ci.yml`: `changes`, `ts`, `rust`, `guard`, `jail`, `secrets`, `ci-ok`                                                                                           |
+| `workflow`   | file name                      | `.github/workflows/` (`nightly.yml`, `release.yml`)                                                                                                                                |
+| `biome`      | rule name                      | `biome.json` (configured for the stated paths)                                                                                                                                     |
+| `hook`       | file name                      | `.claude/hooks/`                                                                                                                                                                   |
+| `test`       | test title containing the C-ID | a test file in the named package, **or** the entry is suffixed `(stub Pn)`. Stub tests ship as `it.todo` / `#[ignore]` with that title.                                            |
+| `config`     | file                           | the file exists (its content is reviewed, not parsed)                                                                                                                              |
+| `review`     | reviewer or owner              | informational; a `review` enforcer alone gives status `review`                                                                                                                     |
 
 **Status** is one of:
 
@@ -464,6 +464,7 @@ Known gaps, closed by review until a Biome plugin covers them: neither rule sees
   - depcruise `C-24-testkit-dev-only`
   - depcruise `C-24-config-presets-only`
   - depcruise `no-circular`
+  - repo-guard `fixture-refs` (nothing outside `tools/repo-guard` references its fixtures tree, which the cruise and Biome exclude)
   - ci `ts`
   - config `packages/config/tsconfig/lib.json` (shared preset: `types: []`, so no platform globals typecheck)
 - `.dependency-cruiser.cjs` also generates one `C-24-allowed-deps-<dir>` rule per package from its `ALLOWED_HN_DEPS` table. That table must match the package table.

@@ -1,0 +1,7 @@
+{
+  "name": "@hn/log",
+  "exports": {
+    ".": "./src/index.ts",
+    "./helpers": "../../tools\\repo-guard\\fixtures/boundaries/depcruise/tree/packages/log/src/host.ts"
+  }
+}
