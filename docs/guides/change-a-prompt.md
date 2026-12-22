@@ -33,8 +33,13 @@ affected recordings miss. That is the point: nothing merges on a replay recorded
 3. Add an entry to `packs/core/CHANGELOG.md` under the file's section:
    `- <version> · <date> · <what> · why: <reason> · eval: <suite>@<score> (baseline <sha>)`
    (`eval: pending` until the maintainer records).
-4. `pnpm guard` — runs `repo-guard prompt-guard` (bump, changelog and cassettes present for a changed
-   prompt) and `pii-scan` over `packs/**`, `evals/**`, `specs/fixtures/**`.
+   Reference packs and model routing have no section there; they need only the version bump.
+4. `pnpm guard` — runs `repo-guard prompt-guard` and `pii-scan` (over `packs/**`, `evals/**`,
+   `specs/fixtures/**`). `prompt-guard` checks the bump, the changelog entry and that cassettes were
+   re-recorded. A file that is `status: draft` before and after the change needs no cassettes, because no
+   suite records it yet. For any other file the cassette finding is expected, and CI stays red, until the
+   maintainer commits the recordings (step 6). Not checked, so reviewers look: tool descriptions, model IDs
+   outside frontmatter, whether the cassettes belong to the changed prompt, `eval:` scores and bump size.
 5. `pnpm eval:replay` — expect misses only in the suites your change affects.
 6. Open the PR. List the suites to re-record. A maintainer runs `pnpm eval:record` locally or via
    `workflow_dispatch` (keys never reach PR CI, and never `pull_request_target`), commits cassettes and

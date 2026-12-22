@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS03-P0-02 (boundary rules live with failing fixtures)
+Current task: WS11-P0-03 (repo-guard fixture proof)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-22
@@ -66,13 +66,13 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS01-P0-06 | Tool-name grammar and CoreToolName                        | done                                |
 | WS01-P0-03 | spec-schema v0: data model and traits                     | done                                |
 | WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | done                                |
-| WS01-P0-02 | typify into hn-specs                                      | in progress                         |
+| WS01-P0-02 | typify into hn-specs                                      | done                                |
 | WS01-P0-05 | spec-lint, schema-compat, conformance                     | done                                |
-| WS03-P0-02 | Boundary rules live with failing fixtures                 | in progress                         |
-| WS03-P0-03 | Depcruise hardening from the WS03-P0-02 review            | in progress                         |
-| WS03-P0-04 | Biome plugins close the boundary lint gaps                | in progress                         |
+| WS03-P0-02 | Boundary rules live with failing fixtures                 | done                                |
+| WS03-P0-03 | Depcruise hardening from the WS03-P0-02 review            | done                                |
+| WS03-P0-04 | Biome plugins close the boundary lint gaps                | done                                |
 | WS11-P0-01 | testkit skeleton                                          | done                                |
-| WS11-P0-03 | repo-guard fixture proof                                  | todo                                |
+| WS11-P0-03 | repo-guard fixture proof                                  | in progress                         |
 | WS10-P0-04 | Nightly six-target matrix                                 | todo                                |
 | WS10-P0-05 | Release dry run with provenance                           | todo                                |
 | WS10-P0-06 | Renovate, ops runbooks, updater key                       | todo                                |

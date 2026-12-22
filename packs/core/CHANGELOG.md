@@ -2,7 +2,8 @@
 
 One section per prompt file. Newest entry first. Every change to a prompt, its frontmatter, or a tool
 description it resolves needs an entry here, a semver bump in that file and re-recorded cassettes
-(C-27; checked by `repo-guard prompt-guard`). See `docs/guides/change-a-prompt.md`.
+(C-27). `repo-guard prompt-guard` checks the prompt files; tool descriptions are left to review. See
+`docs/guides/change-a-prompt.md`.
 
 Entry format:
 `- <version> · <YYYY-MM-DD> · <what changed> · why: <reason> · eval: <suite>@<score> (baseline <sha>) | eval: n/a (draft)`

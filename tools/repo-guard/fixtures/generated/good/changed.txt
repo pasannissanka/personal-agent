@@ -1,0 +1,2 @@
+specs/dist/agent.schema.json
+packages/spec-schema/src/agent.ts

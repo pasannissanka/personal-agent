@@ -39,8 +39,21 @@ export function findRoot(start: string = process.cwd()): string {
 }
 
 export function git(root: string, args: string[]): { ok: boolean; out: string } {
-  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 15_000 });
+  // A git hook exports GIT_DIR, which would win over `root`.
+  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, ...env } = process.env;
+  const r = spawnSync("git", ["-C", root, ...args], {
+    encoding: "utf8",
+    timeout: 15_000,
+    maxBuffer: 64 * 1024 * 1024,
+    env,
+  });
   return { ok: r.status === 0, out: r.stdout ?? "" };
+}
+
+/** Commit where HEAD left `base`; undefined when git cannot resolve the ref or finds no common commit. */
+export function mergeBase(root: string, base: string): string | undefined {
+  const r = git(root, ["merge-base", base, "HEAD"]);
+  return r.ok ? r.out.trim() : undefined;
 }
 
 export function isGitRepo(root: string): boolean {
@@ -71,21 +84,33 @@ export function listFiles(root: string): string[] {
   return out.sort();
 }
 
-/** Files changed relative to a base ref, the index, or the working tree. */
+/**
+ * Files changed relative to a base ref, the index, or the working tree. A moved file is listed at both paths.
+ * Throws when git fails: an empty list would read as "nothing changed" and pass every diff check.
+ */
 export function changedFiles(
   root: string,
   opts: { base?: string; staged?: boolean } = {},
 ): string[] {
   if (!isGitRepo(root)) return [];
-  let r: { ok: boolean; out: string };
-  if (opts.base) r = git(root, ["diff", "--name-only", "-z", `${opts.base}...HEAD`]);
-  else if (opts.staged) r = git(root, ["diff", "--cached", "--name-only", "-z"]);
+  const list = (...args: string[]): string[] => {
+    const r = git(root, args);
+    if (!r.ok) throw new Error(`git ${args.join(" ")} failed`);
+    return r.out.split("\0").filter(Boolean).map(toPosix);
+  };
+  const diff = (...args: string[]): string[] =>
+    list("diff", "--relative", "--no-renames", "--name-only", "-z", ...args);
+  let files: string[];
+  if (opts.base !== undefined) files = diff(`${opts.base}...HEAD`);
+  else if (opts.staged) files = diff("--cached");
   else {
-    const tracked = git(root, ["diff", "HEAD", "--name-only", "-z"]);
-    const untracked = git(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
-    r = { ok: tracked.ok || untracked.ok, out: `${tracked.out}\0${untracked.out}` };
+    const hasCommit = git(root, ["rev-parse", "--verify", "-q", "HEAD"]).ok;
+    files = [
+      ...(hasCommit ? diff("HEAD") : []),
+      ...list("ls-files", "-z", "--others", "--exclude-standard"),
+    ];
   }
-  return [...new Set(r.out.split("\0").filter(Boolean).map(toPosix))].sort();
+  return [...new Set(files)].sort();
 }
 
 /** Read a UTF-8 text file; returns undefined for missing, binary or oversized files. */

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { COMMAND_NAMES } from "./commands.ts";
 import { ALL, FIX, parseArgs, run } from "./main.ts";
-import { fixture, PKG_ROOT, tempRepo } from "./testutil.ts";
+import { fixture, PKG_ROOT, REPO_ROOT, tempRepo } from "./testutil.ts";
 
 describe("repo-guard CLI", () => {
   it("has a fix hint for every check and runs every check in `all`", () => {
@@ -106,6 +106,14 @@ describe("repo-guard CLI", () => {
       ]).code,
       0,
     );
+  });
+
+  it("fails every diff check when git cannot resolve --base", () => {
+    for (const cmd of ["generated", "sensitive-paths", "prompt-guard"]) {
+      const out = run([cmd, "--root", REPO_ROOT, "--base", "no-such-ref"]);
+      assert.equal(out.code, 1, cmd);
+      assert.match(out.stdout, /cannot resolve the base ref "no-such-ref"/);
+    }
   });
 
   it("--json emits machine-readable results", () => {
