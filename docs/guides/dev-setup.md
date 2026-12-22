@@ -5,11 +5,12 @@ From a fresh clone to a green `pnpm verify`. Tooling decisions: [ADR-0023](../ad
 
 ## Prerequisites
 
-| Tool                         | Version source        | Notes                                                                                                       |
-| ---------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [mise](https://mise.jdx.dev) | —                     | installs everything in `mise.toml` (Node 24, pnpm, Bun, lefthook, gitleaks, actionlint, cargo-deny, mprocs) |
-| rustup                       | `rust-toolchain.toml` | the pinned channel, rustfmt, clippy and the six targets install on first `cargo` call                       |
-| git                          | —                     | configure `user.name` and `user.email`; commits need a DCO sign-off ([ADR-0030](../adr/README.md#adr-0030)) |
+| Tool                         | Version source        | Notes                                                                                                                                  |
+| ---------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [mise](https://mise.jdx.dev) | —                     | installs everything in `mise.toml` (Node 24, pnpm, Bun, lefthook, gitleaks, actionlint, cargo-deny, mprocs)                            |
+| rustup                       | `rust-toolchain.toml` | the pinned channel, rustfmt, clippy and the six targets install on first `cargo` call                                                  |
+| git                          | —                     | configure `user.name` and `user.email`; commits need a DCO sign-off ([ADR-0030](../adr/README.md#adr-0030))                            |
+| C compiler                   | —                     | gcc or clang, plus bash, curl and unzip: builds the host's SQLite once ([ADR-0033](../adr/README.md#adr-0033)). Windows: MinGW-w64 gcc |
 
 Windows: use PowerShell or Git Bash; hooks are `.mjs`, so no POSIX shell is required for Claude Code hooks.
 
@@ -47,10 +48,11 @@ committed config. Anything that tests the sandbox (C-01, C-06–C-09) must run j
 
 ## Troubleshooting
 
-| Symptom                                                     | Fix                                                                 |
-| ----------------------------------------------------------- | ------------------------------------------------------------------- |
-| `pnpm install` refuses a version published in the last 24 h | wait, or add it to `minimumReleaseAgeExclude` in a reviewed PR      |
-| A dependency needs an install script                        | it is blocked by `onlyBuiltDependencies` (C-25); justify it in a PR |
-| `specs:check` reports drift                                 | run `pnpm specs:gen` and commit the output with its source change   |
-| A hook blocks an edit                                       | run the command the message names; see [CLAUDE.md](../../CLAUDE.md) |
-| `node` cannot run `tools/repo-guard`                        | Node ≥22.18 needed for type stripping; `mise install` gives 24      |
+| Symptom                                                     | Fix                                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `pnpm install` refuses a version published in the last 24 h | wait, or add it to `minimumReleaseAgeExclude` in a reviewed PR            |
+| A dependency needs an install script                        | it is blocked by `onlyBuiltDependencies` (C-25); justify it in a PR       |
+| `specs:check` reports drift                                 | run `pnpm specs:gen` and commit the output with its source change         |
+| `@hn/host` cannot load `hnsqlite.native`                    | `pnpm --filter @hn/host native`; on Windows run it from Git Bash, not WSL |
+| A hook blocks an edit                                       | run the command the message names; see [CLAUDE.md](../../CLAUDE.md)       |
+| `node` cannot run `tools/repo-guard`                        | Node ≥22.18 needed for type stripping; `mise install` gives 24            |

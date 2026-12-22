@@ -16,6 +16,7 @@
 crates/hn-jail/**  # C-01, C-03, C-06, C-07, C-08
 apps/host/src/egress/**  # C-03, C-04, C-09
 apps/host/src/vault/**  # C-01, C-21
+apps/host/src/store/**  # C-01, C-17, C-21, C-25
 apps/host/src/launcher/**  # C-06, C-07, C-09
 apps/host/src/update/**  # C-22
 apps/host/src/transport/**  # C-23

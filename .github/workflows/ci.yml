@@ -82,6 +82,12 @@ jobs:
         run: |
           if [ -n "$TURBO_SCM_BASE" ]; then affected="--affected"; else affected=""; fi
           pnpm exec turbo run typecheck test build $affected
+      - name: Compiled hostd opens its encrypted store
+        # Run outside the checkout, so that it can only use the SQLite embedded in the binary (ADR-0033).
+        run: |
+          pnpm exec turbo run build --filter=@hn/host
+          cp apps/host/dist/hostd "$RUNNER_TEMP/hostd"
+          cd "$RUNNER_TEMP" && ./hostd self-test
       - name: Boundaries
         run: pnpm boundaries
       - name: Specs drift
