@@ -680,6 +680,72 @@ export const CapabilityManifest = z
   });
 export type CapabilityManifest = z.infer<typeof CapabilityManifest>;
 
+// ==== Registry object envelope (docs/architecture/05-registry.md, ADR-0007) =====================
+
+/** The 14 registry kinds, in ADR-0007 order. */
+export const RegistryKind = z.enum([
+  "pack",
+  "agent",
+  "skill",
+  "tool",
+  "hook",
+  "permission",
+  "mcp_server",
+  "memory",
+  "trigger",
+  "entity_type",
+  "lens",
+  "query",
+  "engine",
+  "surface",
+]);
+export type RegistryKind = z.infer<typeof RegistryKind>;
+
+export const RegistryState = z.enum([
+  "draft",
+  "validated",
+  "shadow",
+  "active",
+  "deprecated",
+  "retired",
+]);
+export type RegistryState = z.infer<typeof RegistryState>;
+
+export const RegistryAuthor = z.enum(["vendor", "pack-architect", "user"]);
+export type RegistryAuthor = z.infer<typeof RegistryAuthor>;
+
+// A tool-name segment (C-14): lower case and never `__`.
+const registryId = () =>
+  classed(
+    z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/),
+    S,
+  );
+
+/**
+ * One envelope for every kind; identity is kind + pack + id. This checks shape only. In a submitted object
+ * `state`, `author` and `content_hash` are claims: the registry (WS02-P1-05) starts it at `draft`, takes the
+ * author from the authenticated source and recomputes the hash (every field except `state` and the hash itself).
+ * `body` is an unchecked stub until P4, so never interpret it or activate an object on this schema alone.
+ */
+export const RegistryObject = z
+  .object({
+    kind: classed(RegistryKind, S),
+    id: registryId(),
+    // The owning pack's id; absent for a pack and for objects the user registered directly.
+    pack: registryId().optional(),
+    version: classed(z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/), S),
+    state: classed(RegistryState, S),
+    author: classed(RegistryAuthor, S),
+    content_hash: classed(z.string().regex(/^sha256:[0-9a-f]{64}$/), P),
+    body: opaque(),
+  })
+  .strict();
+export type RegistryObject = z.infer<typeof RegistryObject>;
+
 /**
  * Every spec `pnpm specs:gen` emits, by spec id (kebab-case). Each becomes specs/dist/<id>.schema.json,
  * the validator of record (ADR-0009). Add a spec here to publish it.
@@ -698,4 +764,5 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "ipc-response": IpcResponse,
   "ipc-error": IpcError,
   "capability-manifest": CapabilityManifest,
+  "registry-object": RegistryObject,
 });

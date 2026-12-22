@@ -1,0 +1,10 @@
+{
+  "kind": "agent",
+  "id": "planner",
+  "pack": "day-planner",
+  "version": "01.0.0",
+  "state": "draft",
+  "author": "user",
+  "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "body": {}
+}

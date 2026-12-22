@@ -1,0 +1,10 @@
+{
+  "kind": "lens",
+  "id": "workout-v1-to-v2",
+  "pack": "work_todos",
+  "version": "0.1.0",
+  "state": "shadow",
+  "author": "pack-architect",
+  "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "body": {}
+}

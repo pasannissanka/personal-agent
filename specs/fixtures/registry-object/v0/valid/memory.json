@@ -1,0 +1,10 @@
+{
+  "kind": "memory",
+  "id": "pack-notes",
+  "pack": "day-planner",
+  "version": "0.2.0",
+  "state": "active",
+  "author": "pack-architect",
+  "content_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+  "body": {}
+}

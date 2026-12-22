@@ -101,6 +101,8 @@ tasks:
       - "Lifecycle transitions are events; illegal transitions are rejected with a typed error"
       - "Objects pass @hn/validate before activation; hostd never parses untrusted pack files in process (C-30)"
       - "Replaying registry events reproduces the state hash"
+      - "A submitted object's state, author and content_hash are claims (WS01-P1-02): it starts at draft, the author comes from the authenticated source, and a content_hash that does not match the recomputed one is refused"
+      - "A tool object without a pack and a pack object with one are refused; the composed pack__<pack>__<id> name is validated as a ToolName, never truncated or used bare (C-14)"
     gate: P1-GATE-06
     size: M
     security: true

@@ -1,0 +1,10 @@
+{
+  "kind": "trigger",
+  "id": "morning_plan",
+  "pack": "day-planner",
+  "version": "1.0.0",
+  "state": "retired",
+  "author": "vendor",
+  "content_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+  "body": {}
+}
