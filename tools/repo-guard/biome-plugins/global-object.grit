@@ -1,0 +1,43 @@
+// hn/global-object (C-03, C-06). Registered for every file in biome.json.
+// noRestrictedGlobals sees only bare `fetch`, `WebSocket` and `Bun`. The plugins that ban
+// `globalThis.fetch` and friends see only the direct `globalThis.<name>` form. So the global
+// object may appear only as the object of a static member (`globalThis.setTimeout`): aliasing,
+// destructuring, computed access, wrapping (`(globalThis as any).fetch`) and passing it on are
+// banned, as is reaching it again through itself (`globalThis.self`). In Bun, `self` and
+// `global` are the global object too.
+language js
+
+or {
+  JsIdentifierExpression() as $id where {
+    $id <: or {
+      `globalThis`,
+      `global`,
+      `self`
+    },
+    not $id <: within JsStaticMemberExpression(object=$o) where { $o <: $id },
+    register_diagnostic(span=$id, message="hn/global-object: C-03/C-06: use the global object only as `globalThis.name`. Aliasing, destructuring, computed access or passing it on hides fetch, WebSocket and Bun from lint.")
+  },
+  JsReferenceIdentifier() as $ref where {
+    $ref <: or {
+      `globalThis`,
+      `global`,
+      `self`
+    },
+    $ref <: within JsShorthandPropertyObjectMember(),
+    register_diagnostic(span=$ref, message="hn/global-object: C-03/C-06: use the global object only as `globalThis.name`. Aliasing, destructuring, computed access or passing it on hides fetch, WebSocket and Bun from lint.")
+  },
+  JsStaticMemberExpression(object=$o, member=$p) as $m where {
+    $o <: or {
+      `globalThis`,
+      `global`,
+      `self`
+    },
+    $p <: or {
+      `globalThis`,
+      `global`,
+      `self`,
+      `window`
+    },
+    register_diagnostic(span=$m, message="hn/global-object: C-03/C-06: do not reach the global object through itself; use `globalThis.name`.")
+  }
+}

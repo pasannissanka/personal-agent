@@ -1,0 +1,20 @@
+// hn/host-global-egress (C-03). Registered in biome.json for apps/host/src/** except egress/,
+// the same scope as the host noRestrictedGlobals ban on `fetch`, `WebSocket`, `XMLHttpRequest`
+// and `EventSource`, which does not see them read off the global object. Other ways to reach
+// the global object are hn/global-object's job.
+language js
+
+JsStaticMemberExpression(object=$g, member=$p) as $m where {
+  $g <: or {
+    `globalThis`,
+    `global`,
+    `self`
+  },
+  $p <: or {
+    `fetch`,
+    `WebSocket`,
+    `XMLHttpRequest`,
+    `EventSource`
+  },
+  register_diagnostic(span=$m, message="hn/host-global-egress: C-03: host network egress only via apps/host/src/egress.")
+}

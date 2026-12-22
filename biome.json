@@ -40,6 +40,7 @@
       "formatEmbeds": false
     }
   },
+  "plugins": ["./tools/repo-guard/biome-plugins/global-object.grit"],
   "assist": {
     "actions": {
       "source": {
@@ -180,6 +181,24 @@
           }
         }
       }
+    },
+    {
+      "includes": ["**", "!apps/host/src/launcher/**"],
+      "plugins": ["./tools/repo-guard/biome-plugins/bun-spawn.grit"]
+    },
+    {
+      "includes": ["apps/host/src/**", "!apps/host/src/egress/**"],
+      "plugins": ["./tools/repo-guard/biome-plugins/host-global-egress.grit"]
+    },
+    {
+      "includes": [
+        "apps/host/src/**",
+        "!apps/host/src/egress/**",
+        "!apps/host/src/launcher/**",
+        "!apps/host/src/store/**",
+        "!apps/host/src/vault/**"
+      ],
+      "plugins": ["./tools/repo-guard/biome-plugins/host-global-bun.grit"]
     },
     {
       "includes": ["apps/host/src/**", "!apps/host/src/launcher/**"],
