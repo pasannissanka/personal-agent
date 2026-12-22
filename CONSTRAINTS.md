@@ -21,7 +21,7 @@ The invariants Home Node depends on. Each one names the checks that enforce it. 
 | `repo-guard` | subcommand                     | `tools/repo-guard` command set: `names`, `agents-sync`, `constraints`, `generated`, `sensitive-paths`, `host-deps`, `fixture-refs`, `prompt-guard`, `pii-scan`, `adr-index`, `all` |
 | `ci`         | job id                         | `.github/workflows/ci.yml`: `changes`, `ts`, `rust`, `guard`, `jail`, `secrets`, `ci-ok`                                                                                           |
 | `workflow`   | file name                      | `.github/workflows/` (`nightly.yml`, `release.yml`)                                                                                                                                |
-| `biome`      | rule name                      | `biome.json` (configured for the stated paths)                                                                                                                                     |
+| `biome`      | rule name or plugin path       | `biome.json` (configured for the stated paths)                                                                                                                                     |
 | `hook`       | file name                      | `.claude/hooks/`                                                                                                                                                                   |
 | `test`       | test title containing the C-ID | a test file in the named package, **or** the entry is suffixed `(stub Pn)`. Stub tests ship as `it.todo` / `#[ignore]` with that title.                                            |
 | `config`     | file                           | the file exists (its content is reviewed, not parsed)                                                                                                                              |
@@ -87,11 +87,24 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 | `noRestrictedImports` | `apps/agentd/**`, `packages/{harness-core,llm,pack-format}/**`                                                                                                                                                     | `bun`                       | C-01, C-03, C-06 |
 | `noConsole`           | `apps/host/src/**`, `apps/agentd/src/**`, `packages/{harness-core,llm,pack-format,spec-runtime,validate,protocol}/src/**` (excluding tests and the two entrypoints apps/host/src/main.ts, apps/agentd/src/main.ts) | error                       | C-26             |
 
-Each fixture under `tools/repo-guard/fixtures/boundaries/` proves one rule fires (or one exemption holds); `boundary-fixtures.test.ts` fails if a depcruise `C-NN-*` rule or a row above has no case. Later overrides in `biome.json` replace earlier options for the same rule, so each override lists its full set.
+The rules above see only bare globals and imports. These GritQL plugins in `tools/repo-guard/biome-plugins/` add the global-object forms and `Bun` process APIs where the `Bun` global is allowed; Known gaps below lists what is still left to review. Each is registered in `biome.json` for exactly the paths shown, and its diagnostics start `hn/<name>:`. Plugin lists from overlapping overrides add up, unlike rule options.
+
+| Plugin                    | Paths                                                                | Bans                                                                                                                                                                                                  | C-IDs            |
+| ------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `global-object.grit`      | all                                                                  | `globalThis`, `global` or `self` used other than as `globalThis.name` (aliased, destructured, indexed, cast, passed on, `{ globalThis }`), and `globalThis.self`-style chains                         | C-03, C-06       |
+| `bun-spawn.grit`          | all except `apps/host/src/launcher/`                                 | `Bun.spawn`, `Bun.spawnSync`, `Bun.$`, `Bun.openInEditor` (also via `globalThis.Bun`); `Bun` used other than as `Bun.name` or `typeof Bun`; importing those, `default` or the whole module from `bun` | C-06             |
+| `host-global-egress.grit` | `apps/host/src/**` except `egress/`                                  | `globalThis.fetch`, `.WebSocket`, `.XMLHttpRequest`, `.EventSource` (also via `global`, `self`)                                                                                                       | C-03             |
+| `host-global-bun.grit`    | `apps/host/src/**` except `egress/`, `launcher/`, `store/`, `vault/` | `globalThis.Bun` (also via `global`, `self`)                                                                                                                                                          | C-01, C-03, C-06 |
+
+Each fixture under `tools/repo-guard/fixtures/boundaries/` proves one rule fires (or one exemption holds); `boundary-fixtures.test.ts` fails if a depcruise `C-NN-*` rule, a row above or a registered plugin has no case, if the plugin table and `biome.json` disagree, or if the two host plugins drift from the host `noRestrictedGlobals` exemptions. Later overrides in `biome.json` replace earlier options for the same rule, so each override lists its full set.
 
 `bun` modules: dependency-cruiser treats `bun`, `bun:sqlite`, `bun:ffi`, `bun:test` and `bun:jsc` as core (`builtInModules`), so `C-24-shared-no-platform` catches them and `C-01-runtime-no-store-or-vault` catches `bun:sqlite` and `bun:ffi`; any other `bun:` module does not resolve and fails `C-24-no-unresolvable`. No depcruise rule matches a bare `import … from "bun"` in the host or the runtime zone (it carries `Bun.spawn`, `Bun.connect`, `Bun.file`): Biome `noRestrictedImports` above is that enforcement, with `noRestrictedGlobals` for the `Bun` global.
 
-Known gaps, closed by review until a Biome plugin covers them: neither rule sees `globalThis.fetch`, `globalThis.Bun` or a destructured `globalThis` (host: boundary-reviewer only; jailed children: hn-jail and ci `jail`); and the `Bun` global is exempt as a whole in `egress/`, `store/`, `vault/`, `host-socket/` and the llm `transport/`, so `Bun.spawn` there is caught by review, not lint (C-06).
+Known gaps, closed by review:
+
+- Where the `Bun` global is allowed in the host (`launcher/`, `store/`, `vault/`), its network APIs (`Bun.connect`, `Bun.listen`, `Bun.serve`, `Bun.udpSocket`) pass lint; only spawning is banned there (C-03).
+- In the runtime zone, `fetch`, `WebSocket` and `Bun` read off the global object (`globalThis.fetch`, `globalThis.Bun.file` in agentd) are left to hn-jail and ci `jail`: no network except the proxy socket, and no DB or keychain paths (C-01, C-03).
+- Lint is syntactic. It does not follow a module name that is computed or not a plain string (`import(name)`, a template literal, `import.meta.require`, `createRequire`, `import B = require("bun")`), code run elsewhere (a `Worker` script), or code built from a string without naming `Function` or `eval` (`[].constructor.constructor`). boundary-reviewer catches these, and for jailed children so do hn-jail and ci `jail`. `child_process` is banned by lint only in `apps/host/src/**` outside `launcher/`; depcruise `C-06-spawn-only-in-launcher` covers product code elsewhere.
 
 ---
 
@@ -108,6 +121,7 @@ Known gaps, closed by review until a Biome plugin covers them: neither rule sees
   - depcruise `C-24-allowed-deps-apps-agentd`
   - biome `noRestrictedGlobals` (runtime zone: `Bun`)
   - biome `noRestrictedImports` (runtime zone: bare `bun`, which depcruise cannot match)
+  - biome `./tools/repo-guard/biome-plugins/host-global-bun.grit` (host: `globalThis.Bun` where `Bun` is banned)
   - ci `ts`
   - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` (stub P1)
   - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail (stub P1)
@@ -140,6 +154,8 @@ Known gaps, closed by review until a Biome plugin covers them: neither rule sees
   - depcruise `C-03-net-only-in-egress`
   - depcruise `C-03-runtime-net-only-in-transport`
   - biome `noRestrictedGlobals` (host: `fetch`, `WebSocket` outside `egress/`, `Bun` outside `egress/`, `launcher/`, `store/`, `vault/`; runtime zone: all three outside `host-socket/` and the llm `transport/`)
+  - biome `./tools/repo-guard/biome-plugins/host-global-egress.grit` (host: the same globals read off `globalThis`, `global` or `self`)
+  - biome `./tools/repo-guard/biome-plugins/global-object.grit` (the global object only as `globalThis.name`)
   - ci `ts`
   - ci `jail`
   - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail (stub P1)
@@ -192,6 +208,8 @@ Known gaps, closed by review until a Biome plugin covers them: neither rule sees
   - depcruise `C-06-spawn-only-in-launcher`
   - biome `noRestrictedGlobals` (`Bun` outside `launcher/`, `egress/`, `store/`, `vault/`)
   - biome `noRestrictedImports` (`child_process` and bare `bun` outside `launcher/`; depcruise cannot match bare `bun`)
+  - biome `./tools/repo-guard/biome-plugins/bun-spawn.grit` (`Bun.spawn`, `Bun.spawnSync`, `Bun.$` everywhere outside `launcher/`, including where the `Bun` global is allowed)
+  - biome `./tools/repo-guard/biome-plugins/global-object.grit` (no route to `Bun` around the plugins through the global object)
   - ci `ts`
   - test `C-06 launcher refuses a spawn without a jail profile` in apps/host (stub P1)
 - **Status:** `enforced`

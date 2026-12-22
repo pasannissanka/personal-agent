@@ -1,0 +1,15 @@
+// hn/host-global-bun (C-01, C-03, C-06). Registered in biome.json for apps/host/src/** except
+// egress/, launcher/, store/ and vault/, the same scope as the host noRestrictedGlobals ban on
+// `Bun`, which does not see `globalThis.Bun`. Other ways to reach the global object are
+// hn/global-object's job.
+language js
+
+JsStaticMemberExpression(object=$g, member=$b) as $m where {
+  $g <: or {
+    `globalThis`,
+    `global`,
+    `self`
+  },
+  $b <: `Bun`,
+  register_diagnostic(span=$m, message="hn/host-global-bun: C-01/C-03/C-06: Bun APIs only in apps/host/src/{launcher,egress,store,vault}.")
+}

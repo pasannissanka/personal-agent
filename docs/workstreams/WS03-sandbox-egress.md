@@ -63,6 +63,26 @@ tasks:
     security: true
     labels: ["risk:security"]
     agent_ready: true
+  - id: WS03-P0-04
+    title: "Biome plugins close the boundary lint gaps"
+    phase: P0
+    depends_on: [WS03-P0-02]
+    paths:
+      - "biome.json"
+      - "tools/repo-guard/biome-plugins/**"
+      - "tools/repo-guard/fixtures/boundaries/**"
+      - "tools/repo-guard/src/boundary-fixtures.test.ts"
+      - "tools/repo-guard/AGENTS.md"
+      - "CONSTRAINTS.md"
+    acceptance:
+      - "Bun.spawn, Bun.spawnSync and Bun.$ fail pnpm lint everywhere outside apps/host/src/launcher, including egress, store, vault, the agentd host socket and the llm transport (C-06)"
+      - "globalThis, global and self access to fetch, WebSocket and Bun in apps/host/src fails pnpm lint with the same exemptions as noRestrictedGlobals, including destructured, indexed and aliased forms (C-01, C-03)"
+      - "Each plugin has violating fixtures and a control in each exempt directory; boundary-fixtures.test.ts fails on an unregistered, erroring or uncovered plugin, and on plugin scopes that drift from CONSTRAINTS.md or the noRestrictedGlobals exemptions"
+      - "The CONSTRAINTS.md Known gaps paragraph lists only what lint still cannot see"
+    gate: P0-GATE-05
+    size: S
+    security: true
+    labels: ["risk:security"]
   - id: WS03-P1-01
     title: "Jail profiles as data"
     phase: P1

@@ -1,0 +1,76 @@
+// hn/bun-spawn (C-06). Registered in biome.json for every file outside apps/host/src/launcher/.
+// Children spawn only via the launcher and hn-jail. The `Bun` global stays allowed where
+// noRestrictedGlobals exempts it (egress, store, vault, the agentd host socket, the llm
+// transport), so this plugin bans the process APIs on it: `Bun.spawn`, `Bun.spawnSync`,
+// Bun Shell `Bun.$` and `Bun.openInEditor`, directly, through the global object, or imported from "bun". `Bun` itself
+// may appear only as `Bun.name` or `typeof Bun`, so it cannot be aliased, destructured or
+// indexed around the ban. Global-object laundering is hn/global-object's job.
+// GritQL reads a regex capture group as a variable binding: keep groups non-capturing.
+language js
+
+or {
+  JsStaticMemberExpression(object=$o, member=$p) as $m where {
+    or {
+      $o <: `Bun`,
+      $o <: JsStaticMemberExpression(object=$g, member=$b) where {
+        $g <: or {
+          `globalThis`,
+          `global`,
+          `self`
+        },
+        $b <: `Bun`
+      }
+    },
+    $p <: r"^(?:spawn|spawnSync|\x24|openInEditor)\z",
+    register_diagnostic(span=$m, message="hn/bun-spawn: C-06: children spawn only via apps/host/src/launcher + hn-jail (no Bun.spawn, Bun.spawnSync or Bun.$).")
+  },
+  JsIdentifierExpression() as $id where {
+    $id <: `Bun`,
+    not $id <: within JsStaticMemberExpression(object=$o) where { $o <: $id },
+    not $id <: within JsUnaryExpression() as $u where { $u <: `typeof Bun` },
+    register_diagnostic(span=$id, message="hn/bun-spawn: C-06: use Bun only as `Bun.name` (or `typeof Bun`). Aliasing, destructuring or indexing it hides Bun.spawn from lint.")
+  },
+  JsStaticMemberExpression(object=$g, member=$b) as $gb where {
+    $g <: or {
+      `globalThis`,
+      `global`,
+      `self`
+    },
+    $b <: `Bun`,
+    not $gb <: within JsStaticMemberExpression(object=$o) where { $o <: $gb },
+    register_diagnostic(span=$gb, message="hn/bun-spawn: C-06: use Bun only as `Bun.name` (or `typeof Bun`). Aliasing, destructuring or indexing it hides Bun.spawn from lint.")
+  },
+  or {
+    JsImport(),
+    JsExport()
+  } as $imp where {
+    $imp <: contains JsModuleSource() as $src where { $src <: r"^[\"']bun[\"']\z" },
+    or {
+      $imp <: contains or {
+        JsImportNamespaceClause(),
+        JsImportDefaultClause(),
+        JsImportCombinedClause(),
+        JsExportFromClause()
+      },
+      $imp <: contains JsNamedImportSpecifier(name=$n) where {
+        $n <: r"^(?:spawn|spawnSync|\x24|openInEditor|default)\z"
+      },
+      $imp <: contains JsShorthandNamedImportSpecifier(local_name=$n) where {
+        $n <: r"^(?:spawn|spawnSync|\x24|openInEditor)\z"
+      },
+      $imp <: contains JsExportNamedFromSpecifier(source_name=$n) where {
+        $n <: r"^(?:spawn|spawnSync|\x24|openInEditor|default)\z"
+      }
+    },
+    register_diagnostic(span=$imp, message="hn/bun-spawn: C-06: children spawn only via apps/host/src/launcher + hn-jail (no spawn, spawnSync, $ or whole-module import from \"bun\").")
+  },
+  JsImportCallExpression() as $call where {
+    $call <: contains JsStringLiteralExpression() as $s where { $s <: r"^[\"']bun[\"']\z" },
+    register_diagnostic(span=$call, message="hn/bun-spawn: C-06: no dynamic import of \"bun\" outside apps/host/src/launcher.")
+  },
+  JsCallExpression(callee=$c) as $call where {
+    $c <: `require`,
+    $call <: contains JsStringLiteralExpression() as $s where { $s <: r"^[\"']bun[\"']\z" },
+    register_diagnostic(span=$call, message="hn/bun-spawn: C-06: no require(\"bun\") outside apps/host/src/launcher.")
+  }
+}

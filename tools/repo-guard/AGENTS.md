@@ -30,7 +30,7 @@ Node built-ins only; no npm runtime deps, no `@hn/*` (C-24, C-25). Relative impo
 
 ## Tests
 
-`node:test` in `src/*.test.ts`; `hooks.test.ts` replays `fixtures/hooks/cases.json` through `.claude/hooks/*.mjs`. `boundary-fixtures.test.ts` runs the real `.dependency-cruiser.cjs` and `biome.json` on a temp copy of `fixtures/boundaries/{depcruise,biome}/tree` (one file per case, first line `// expect: <rules> | none`) and fails on a rule or CONSTRAINTS.md Biome row without a case. New check: `src/checks/<name>.ts`, `src/commands.ts`, `src/main.ts` (with a FIX hint), fixtures, tests.
+`node:test` in `src/*.test.ts`; `hooks.test.ts` replays `fixtures/hooks/cases.json` through `.claude/hooks/*.mjs`. `boundary-fixtures.test.ts` runs the real `.dependency-cruiser.cjs` and `biome.json` on a temp copy of `fixtures/boundaries/{depcruise,biome}/tree` (one file per case, first line `// expect: <rules> | none`) and fails on a rule, CONSTRAINTS.md Biome row or registered GritQL plugin (`biome-plugins/*.grit`, cases name `plugin/<name>`) without a case. New check: `src/checks/<name>.ts`, `src/commands.ts`, `src/main.ts` (with a FIX hint), fixtures, tests.
 
 ## Read first
 
