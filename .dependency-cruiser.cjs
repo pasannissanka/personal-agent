@@ -30,9 +30,21 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Never matches a real module path (paths are never empty). */
 const MATCH_NOTHING = "^$";
 
-/** Test and tool-config files: allowed to import test runners and @hn/config presets. */
+/** A workspace package root: `apps/x/`, `packages/x/`, `tools/x/`, `packs/x/`, `evals/`, `e2e/`, `specs/`. */
+const PACKAGE_ROOT = "^(?:(?:apps|packages|tools|packs)/[^/]+|evals|e2e|specs)/";
+
+/**
+ * Test and tool-config files: allowed to import test runners and @hn/config presets, and exempt from
+ * the product-code rules that cite this pattern (C-05, C-06, C-18, C-24, C-30). Only real test
+ * locations: `*.test.*` / `*.spec.*` files, `__tests__/` dirs, and the package-root `test/` and
+ * `fixtures/` dirs and `*.config.*` files. A `src/fixtures/`, `src/test/` or `src/x.config.ts` is
+ * product code and gets no exemption. Test-named files and `__tests__/` are exempt at any depth, so
+ * a non-test helper placed there is caught by review, not by this file.
+ */
 const TEST_OR_CONFIG_FILE =
-  "(?:\\.(?:test|spec)\\.[cm]?[jt]sx?$|/(?:test|__tests__|fixtures)/|(?:^|/)[^/]+\\.config\\.[cm]?[jt]s$)";
+  "(?:\\.(?:test|spec)\\.[cm]?[jt]sx?$|/__tests__/" +
+  `|${PACKAGE_ROOT}(?:test|fixtures)/` +
+  `|${PACKAGE_ROOT}[^/]+\\.config\\.[cm]?[jt]s$)`;
 
 /** C-05: npm packages the host may import, read from apps/host/deps.allowlist.json. Fails closed. */
 function hostNpmAllowedPattern() {

@@ -69,6 +69,7 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS01-P0-02 | typify into hn-specs                                      | in progress                         |
 | WS01-P0-05 | spec-lint, schema-compat, conformance                     | done                                |
 | WS03-P0-02 | Boundary rules live with failing fixtures                 | in progress                         |
+| WS03-P0-03 | Depcruise hardening from the WS03-P0-02 review            | in progress                         |
 | WS11-P0-01 | testkit skeleton                                          | todo                                |
 | WS11-P0-03 | repo-guard fixture proof                                  | todo                                |
 | WS10-P0-04 | Nightly six-target matrix                                 | todo                                |
