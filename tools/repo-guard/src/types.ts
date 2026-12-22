@@ -27,6 +27,8 @@ export interface CheckContext {
   root: string;
   /** Explicit file list (repo-relative), for checks that work on changed files. */
   files?: string[];
+  /** Git ref to diff against (prompt-guard); default: HEAD against the working tree. */
+  base?: string;
   /** Path to a file holding the PR body (sensitive-paths). */
   prBody?: string;
   /** Regenerate instead of check (adr-index). */

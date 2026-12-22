@@ -123,6 +123,16 @@ jobs:
         run: pnpm guard
       - name: Docs checks
         run: pnpm docs:check
+      - name: Diff checks (generated output, prompt surface)
+        # `pnpm guard` sees no changed files on a clean checkout, so these two need the base. Not `all --base`:
+        # that would narrow the whole-repo checks (names, fixture-refs) to the changed files. Skipped on push:
+        # `main` only receives commits that passed here as a PR.
+        if: github.event_name != 'push'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          node tools/repo-guard/src/main.ts generated --base "$BASE_SHA"
+          node tools/repo-guard/src/main.ts prompt-guard --base "$BASE_SHA"
       - name: Sensitive paths need a completed Security review block
         if: github.event_name == 'pull_request'
         env:

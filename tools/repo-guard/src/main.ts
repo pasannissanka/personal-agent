@@ -12,12 +12,13 @@ import { checkFixtureRefs } from "./checks/fixture-refs.ts";
 import { checkGenerated } from "./checks/generated.ts";
 import { checkHostDeps } from "./checks/host-deps.ts";
 import { checkNames } from "./checks/names.ts";
+import { checkPiiScan } from "./checks/pii-scan.ts";
+import { checkPromptGuard } from "./checks/prompt-guard.ts";
 import { checkSensitivePaths } from "./checks/sensitive-paths.ts";
-import { checkPiiScan, checkPromptGuard } from "./checks/stubs.ts";
 import { COMMAND_NAMES, type CommandName, isCommand } from "./commands.ts";
-import { changedFiles, findRoot, readList } from "./fsutil.ts";
+import { changedFiles, findRoot, mergeBase, readList } from "./fsutil.ts";
 import { toPosix } from "./glob.ts";
-import type { CheckContext, CheckResult } from "./types.ts";
+import { type CheckContext, type CheckResult, result } from "./types.ts";
 
 export const USAGE = `repo-guard: one implementation of the repo's mechanical guardrails (ADR-0031).
 Hooks and lefthook are UX; CI (\`pnpm guard\`, job \`guard\`) is the authority.
@@ -34,8 +35,8 @@ Commands:
   host-deps        apps/host deps are a subset of apps/host/deps.allowlist.json (C-05)
   fixture-refs     nothing outside tools/repo-guard references tools/repo-guard/fixtures (C-24)
   adr-index        docs/adr/README.md lists every ADR with its status (--write regenerates)
-  prompt-guard     prompt surface versioning (C-27)  [stub until P1]
-  pii-scan         no real PII in packs/evals/fixtures (C-28)  [stub until P1]
+  prompt-guard     a changed prompt has a version bump, CHANGELOG entry and re-recorded cassettes (C-27)
+  pii-scan         no real e-mail, phone or national ID number in packs, evals and specs/fixtures (C-28)
   all              every check above (sensitive-paths enforces only with --pr-body)
 
 Options:
@@ -167,7 +168,7 @@ export function parseArgs(argv: readonly string[]): Options {
 function explicitFiles(root: string, o: Options): string[] | undefined {
   if (o.files.length > 0) return o.files;
   if (o.filesFrom) return readList(o.filesFrom);
-  if (o.base) return changedFiles(root, { base: o.base });
+  if (o.base !== undefined) return changedFiles(root, { base: o.base });
   if (o.staged) return changedFiles(root, { staged: true });
   return undefined;
 }
@@ -176,6 +177,11 @@ export function runCheck(name: Exclude<CommandName, "all">, root: string, o: Opt
   const base: CheckContext = { root, write: o.write, strict: o.strict };
   if (o.owner !== undefined) base.owner = o.owner;
   if (o.prBody !== undefined) base.prBody = o.prBody;
+  // Without this, an unresolvable base looks like "no changed files" and every diff check passes.
+  if (o.base !== undefined && mergeBase(root, o.base) === undefined)
+    return result(name, [
+      { message: `cannot resolve the base ref "${o.base}"; nothing was checked` },
+    ]);
   const given = explicitFiles(root, o);
   const changed = (): string[] => given ?? changedFiles(root);
   switch (name) {
@@ -198,7 +204,11 @@ export function runCheck(name: Exclude<CommandName, "all">, root: string, o: Opt
     case "adr-index":
       return checkAdrIndex(base);
     case "prompt-guard":
-      return checkPromptGuard(base);
+      return checkPromptGuard({
+        ...base,
+        ...(o.base !== undefined ? { base: o.base } : {}),
+        ...(given ? { files: given } : {}),
+      });
     case "pii-scan":
       return checkPiiScan(base);
   }

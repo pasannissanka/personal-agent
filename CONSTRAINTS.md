@@ -531,7 +531,7 @@ Known gaps, closed by review:
 
 ### C-27 — prompt surface versioned
 
-- **Rule:** Prompts live only in `packs/core/**` (`agents/*.md`, `system/*.md`). `apps/agentd` and `packages/harness-core` contain no instruction-bearing string literal of more than about 200 characters. Changing the prompt surface (prompt text, tool descriptions generated from spec-schema, model routing) requires a version bump, a `packs/core/CHANGELOG.md` entry and re-recorded cassettes. Code names model tiers (`small`, `large`), never model IDs; model IDs appear only in `apps/host/config/model-routing.default.json`.
+- **Rule:** Prompts live only in `packs/core/**` (`agents/*.md`, `system/*.md`). `apps/agentd` and `packages/harness-core` contain no instruction-bearing string literal of more than about 200 characters. Changing the prompt surface (prompt text, tool descriptions generated from spec-schema, model routing) requires a version bump, a `packs/core/CHANGELOG.md` entry and re-recorded cassettes; a file that is `status: draft` before and after the change needs no cassettes (ADR-0032). Code names model tiers (`small`, `large`), never model IDs; model IDs appear only in `apps/host/config/model-routing.default.json`.
 - **Why:** Without versioning, a prompt edit merges on replay passes recorded against the old prompt, and quality regresses silently.
 - **Enforced by:**
   - repo-guard `prompt-guard`
@@ -540,7 +540,7 @@ Known gaps, closed by review:
   - review `prompt-reviewer`
 - **Status:** `enforced`
 - **Sensitive paths:** `packs/core/agents/**`, `packs/core/system/**`, `apps/host/config/model-routing.default.json`
-- **ADR:** ADR-0025, ADR-0026
+- **ADR:** ADR-0025, ADR-0026, ADR-0032
 
 <a id="c-28"></a>
 
