@@ -1,0 +1,10 @@
+{
+  "kind": "query",
+  "id": "due-today",
+  "pack": "work_todos",
+  "version": "10.20.30",
+  "state": "active",
+  "author": "vendor",
+  "content_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "body": {}
+}

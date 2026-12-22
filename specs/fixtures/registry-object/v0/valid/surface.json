@@ -1,0 +1,10 @@
+{
+  "kind": "surface",
+  "id": "today",
+  "pack": "work_todos",
+  "version": "1.0.0",
+  "state": "draft",
+  "author": "user",
+  "content_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "body": {}
+}

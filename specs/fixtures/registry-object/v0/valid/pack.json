@@ -1,0 +1,11 @@
+{
+  "kind": "pack",
+  "id": "day-planner",
+  "version": "1.0.0",
+  "state": "active",
+  "author": "vendor",
+  "content_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "body": {
+    "title": "Day planner"
+  }
+}
