@@ -15,7 +15,7 @@ export const MIGRATIONS: readonly Migration[] = [];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */
 const EXPANDS =
-  /^\s*(?:create\s+(?:virtual\s+)?table|create\s+(?:unique\s+)?index|alter\s+table\s+"?\w+"?\s+add(?!\s+(?:constraint|check)\b))\s/i;
+  /^\s*(?:create\s+(?:virtual\s+)?table|create\s+(?:unique\s+)?index|alter\s+table\s+(?:\w+|"\w+")\s+add(?!\s+(?:constraint|check)\b))\s/i;
 /** Comments are refused because SQLite reads them as white space, which would let a DROP pass the pattern above. */
 const COMMENT_OR_SECOND_STATEMENT = /--|\/\*|;\s*\S/;
 
