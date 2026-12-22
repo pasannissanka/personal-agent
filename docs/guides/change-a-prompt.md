@@ -36,8 +36,8 @@ affected recordings miss. That is the point: nothing merges on a replay recorded
    Reference packs and model routing have no section there; they need only the version bump.
 4. `pnpm guard` — runs `repo-guard prompt-guard` and `pii-scan` (over `packs/**`, `evals/**`,
    `specs/fixtures/**`). `prompt-guard` checks the bump, the changelog entry and that cassettes were
-   re-recorded. A file that is `status: draft` before and after the change needs no cassettes, because no
-   suite records it yet. For any other file the cassette finding is expected, and CI stays red, until the
+   re-recorded. A file that is `status: draft` before and after the change needs no cassettes
+   ([ADR-0032](../adr/README.md#adr-0032)). For any other file the cassette finding is expected, and CI stays red, until the
    maintainer commits the recordings (step 6). Not checked, so reviewers look: tool descriptions, model IDs
    outside frontmatter, whether the cassettes belong to the changed prompt, `eval:` scores and bump size.
 5. `pnpm eval:replay` — expect misses only in the suites your change affects.

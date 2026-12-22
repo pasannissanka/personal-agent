@@ -75,7 +75,7 @@ function isBump(before: string, after: string): boolean {
 function changelogProblem(file: string, version: string, log: string[]): string | undefined {
   const name = file.slice("packs/core/".length);
   const heading = file === HOME ? `${name} (template)` : name;
-  const s = section(log, new RegExp(`^${heading.replace(/[.()]/g, "\\$&")}$`));
+  const s = section(log, new RegExp(`^${heading.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}$`));
   if (!s) return `${CHANGELOG} has no "## ${heading}" section`;
   const entry = ENTRY.exec(log.slice(s.start, s.end).find((l) => l.startsWith("- ")) ?? "");
   if (!entry)

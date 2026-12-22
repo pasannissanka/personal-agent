@@ -27,7 +27,7 @@ Two kinds of gate, never blurred: **replay** checks code paths (parsing, validat
 - Unit and PR tests use `ReplayProvider` from `@hn/llm` only. Live providers are constructed only when `HN_EVAL_MODE=live`; PR CI has no keys, so fork PRs run every gate.
 - **Prompt surface** = prompt text in `packs/core`, tool descriptions generated from Zod, and model IDs in the routing config. A cassette key is `hash(promptHash, toolSchemaHash, modelId, normalized messages)`, so any prompt-surface change shows up as a replay miss ("prompt surface changed; maintainer runs `pnpm eval:record`"), never a silent pass ([C-27](../../CONSTRAINTS.md#c-27)).
 - Cassettes are never hand-edited, except hand-authored bad responses under `evals/cassettes/synthetic/` (marked `"synthetic": true`) used to exercise the repair loop.
-- `repo-guard prompt-guard` requires a version bump, a `packs/core/CHANGELOG.md` entry and updated cassettes and baselines for any prompt-surface diff.
+- `repo-guard prompt-guard` requires a version bump, a `packs/core/CHANGELOG.md` entry and updated cassettes for a prompt-surface diff; updated baselines are left to review. A file that is `status: draft` before and after the change needs no cassettes ([ADR-0032](../adr/README.md#adr-0032)).
 - No real PII in prompts, fixtures, evals or cassettes; synthetic personas from `@hn/testkit` only; checked by `repo-guard pii-scan` and gitleaks ([C-28](../../CONSTRAINTS.md#c-28)).
 
 ## Eval suites (`@hn/evals`)
