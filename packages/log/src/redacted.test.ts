@@ -3,7 +3,7 @@ import { Redacted, redact } from "./index";
 
 declare const structuredClone: <T>(value: T) => T;
 
-const SECRET = "canary-secret-7f3a9c";
+const SECRET = "canary-secret-7f3a9c"; // gitleaks:allow (made-up test value)
 const INSPECT = Symbol.for("nodejs.util.inspect.custom");
 
 describe("Redacted<T>", () => {

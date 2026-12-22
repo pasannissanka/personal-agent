@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLogger, type LogCode, type LogFields, type Logger, redact } from "./index";
 
-const SECRET = "canary-secret-7f3a9c";
+const SECRET = "canary-secret-7f3a9c"; // gitleaks:allow (made-up test value)
 const CONTENT = "Canary user content: lunch at noon, write to persona@example.test";
 const ULID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const EPOCH = "1970-01-01T00:00:00.000Z";
