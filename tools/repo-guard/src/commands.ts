@@ -7,6 +7,7 @@ export const COMMAND_NAMES = [
   "sensitive-paths",
   "codeowners",
   "host-deps",
+  "fixture-refs",
   "adr-index",
   "prompt-guard",
   "pii-scan",

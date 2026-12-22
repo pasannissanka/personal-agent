@@ -40,6 +40,7 @@
       "formatEmbeds": false
     }
   },
+  "plugins": ["./tools/repo-guard/biome-plugins/global-object.grit"],
   "assist": {
     "actions": {
       "source": {
@@ -67,7 +68,22 @@
   },
   "overrides": [
     {
-      "includes": ["apps/host/src/**", "!apps/host/src/egress/**"],
+      "includes": ["apps/**", "packages/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": { "Function": "C-15: no runtime-minted code (new Function)." }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/host/src/**"],
       "linter": {
         "rules": {
           "style": {
@@ -75,16 +91,114 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "fetch": "C-03: network egress only via apps/host/src/egress.",
-                  "WebSocket": "C-03: network egress only via apps/host/src/egress.",
-                  "XMLHttpRequest": "C-03: network egress only via apps/host/src/egress.",
-                  "EventSource": "C-03: network egress only via apps/host/src/egress."
+                  "fetch": "C-03: host network egress only via apps/host/src/egress.",
+                  "WebSocket": "C-03: host network egress only via apps/host/src/egress.",
+                  "XMLHttpRequest": "C-03: host network egress only via apps/host/src/egress.",
+                  "EventSource": "C-03: host network egress only via apps/host/src/egress.",
+                  "Bun": "C-01/C-03/C-06: Bun APIs only in apps/host/src/{launcher,egress,store,vault}.",
+                  "Function": "C-15: no runtime-minted code (new Function)."
                 }
               }
             }
           }
         }
       }
+    },
+    {
+      "includes": ["apps/host/src/launcher/**", "apps/host/src/store/**", "apps/host/src/vault/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "C-03: host network egress only via apps/host/src/egress.",
+                  "WebSocket": "C-03: host network egress only via apps/host/src/egress.",
+                  "XMLHttpRequest": "C-03: host network egress only via apps/host/src/egress.",
+                  "EventSource": "C-03: host network egress only via apps/host/src/egress.",
+                  "Function": "C-15: no runtime-minted code (new Function)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/host/src/egress/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": { "Function": "C-15: no runtime-minted code (new Function)." }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/agentd/**",
+        "packages/harness-core/**",
+        "packages/llm/**",
+        "packages/pack-format/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "fetch": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
+                  "WebSocket": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
+                  "XMLHttpRequest": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
+                  "EventSource": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
+                  "Bun": "C-01/C-03/C-06: the runtime zone uses no Bun APIs outside apps/agentd/src/host-socket and packages/llm/src/transport.",
+                  "Function": "C-15: no runtime-minted code (new Function)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/agentd/src/host-socket/**", "packages/llm/src/transport/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": { "Function": "C-15: no runtime-minted code (new Function)." }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**", "!apps/host/src/launcher/**"],
+      "plugins": ["./tools/repo-guard/biome-plugins/bun-spawn.grit"]
+    },
+    {
+      "includes": ["apps/host/src/**", "!apps/host/src/egress/**"],
+      "plugins": ["./tools/repo-guard/biome-plugins/host-global-egress.grit"]
+    },
+    {
+      "includes": [
+        "apps/host/src/**",
+        "!apps/host/src/egress/**",
+        "!apps/host/src/launcher/**",
+        "!apps/host/src/store/**",
+        "!apps/host/src/vault/**"
+      ],
+      "plugins": ["./tools/repo-guard/biome-plugins/host-global-bun.grit"]
     },
     {
       "includes": ["apps/host/src/**", "!apps/host/src/launcher/**"],
@@ -96,8 +210,29 @@
               "options": {
                 "paths": {
                   "child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail.",
-                  "node:child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail."
+                  "node:child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail.",
+                  "bun": "C-06: import Bun APIs (Bun.spawn) only in apps/host/src/launcher."
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/agentd/**",
+        "packages/harness-core/**",
+        "packages/llm/**",
+        "packages/pack-format/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": { "bun": "C-01/C-03/C-06: the runtime zone never imports Bun APIs." }
               }
             }
           }
@@ -110,7 +245,12 @@
         "apps/agentd/src/**",
         "packages/harness-core/src/**",
         "packages/llm/src/**",
-        "!**/main.ts",
+        "packages/pack-format/src/**",
+        "packages/spec-runtime/src/**",
+        "packages/validate/src/**",
+        "packages/protocol/src/**",
+        "!apps/host/src/main.ts",
+        "!apps/agentd/src/main.ts",
         "!**/*.test.ts"
       ],
       "linter": {
