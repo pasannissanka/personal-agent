@@ -4,3 +4,13 @@
  * Architecture: docs/architecture/01-trust-zones-and-processes.md
  */
 export const PACKAGE_NAME = "@hn/log" as const;
+
+export {
+  createLogger,
+  type LogCode,
+  type LogFields,
+  type Logger,
+  type LoggerOptions,
+  type LogLevel,
+} from "./logger";
+export { Redacted, redact } from "./redacted";

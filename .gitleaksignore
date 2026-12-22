@@ -1,0 +1,4 @@
+# Exact findings that are not secrets, by fingerprint. In new code, put `gitleaks:allow` on the line instead.
+# WS02-P1-01: a made-up test value, committed before its line had the comment.
+3ba97ab36904c214d0f0cc1089c3a2d79dfc3e82:packages/log/src/logger.test.ts:generic-api-key:4
+3ba97ab36904c214d0f0cc1089c3a2d79dfc3e82:packages/log/src/redacted.test.ts:generic-api-key:6
