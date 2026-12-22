@@ -1,7 +1,7 @@
 # Status
 
-Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS11-P0-03 (repo-guard fixture proof)
+Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
+Current task: WS02-P1-01 (@hn/log and Redacted<T>)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-22
@@ -10,16 +10,16 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 
 ## Phases
 
-| Phase | Title                                   | Weeks | Milestone | Status                         | Gate review |
-| ----- | --------------------------------------- | ----- | --------- | ------------------------------ | ----------- |
-| P0    | Foundations + spike                     | 3     | M0        | in progress (week 1 partial)   | —           |
-| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | not started (tasks decomposed) | —           |
-| P2    | Desktop ship + service                  | 3     | M2        | not started                    | —           |
-| P3    | Clients + surfaces                      | 6     | M3        | not started                    | —           |
-| P4    | Runtime registry + agents               | 5     | M4        | not started                    | —           |
-| P5    | Connectors                              | 4     | M5        | not started                    | —           |
-| P6    | Hardening to v1                         | 4     | M6        | not started                    | —           |
-| P7    | v1.1 skills import                      | 3     | M7        | not started                    | —           |
+| Phase | Title                                   | Weeks | Milestone | Status                       | Gate review |
+| ----- | --------------------------------------- | ----- | --------- | ---------------------------- | ----------- |
+| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial) | —           |
+| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | in progress                  | —           |
+| P2    | Desktop ship + service                  | 3     | M2        | not started                  | —           |
+| P3    | Clients + surfaces                      | 6     | M3        | not started                  | —           |
+| P4    | Runtime registry + agents               | 5     | M4        | not started                  | —           |
+| P5    | Connectors                              | 4     | M5        | not started                  | —           |
+| P6    | Hardening to v1                         | 4     | M6        | not started                  | —           |
+| P7    | v1.1 skills import                      | 3     | M7        | not started                  | —           |
 
 Status values: not started · in progress · gate review · done · re-baselined.
 
@@ -72,23 +72,33 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS03-P0-03 | Depcruise hardening from the WS03-P0-02 review            | done                                |
 | WS03-P0-04 | Biome plugins close the boundary lint gaps                | done                                |
 | WS11-P0-01 | testkit skeleton                                          | done                                |
-| WS11-P0-03 | repo-guard fixture proof                                  | in progress                         |
-| WS10-P0-04 | Nightly six-target matrix                                 | todo                                |
-| WS10-P0-05 | Release dry run with provenance                           | todo                                |
-| WS10-P0-06 | Renovate, ops runbooks, updater key                       | todo                                |
-| WS11-P0-02 | evals skeleton                                            | todo                                |
-| WS00-P0-03 | P0 gate review                                            | todo                                |
+| WS11-P0-03 | repo-guard fixture proof                                  | done                                |
+| WS10-P0-04 | Nightly six-target matrix                                 | deferred                            |
+| WS10-P0-05 | Release dry run with provenance                           | deferred                            |
+| WS10-P0-06 | Renovate, ops runbooks, updater key                       | deferred                            |
+| WS11-P0-02 | evals skeleton                                            | deferred                            |
+| WS00-P0-03 | P0 gate review                                            | deferred                            |
+
+## P1 tasks
+
+Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, so P1 cards that depend on `WS00-P0-03` start before the P0 gate review. No P0 gate is waived. `WS11-P1-03` still needs `WS11-P0-02`. Cards without a row are `todo`.
+
+| Task       | Title                | Status      |
+| ---------- | -------------------- | ----------- |
+| WS02-P1-01 | @hn/log and Redacted | in progress |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-22 | Maintainer deferred P0 week 3 (WS10-P0-04, WS10-P0-05, WS10-P0-06, WS11-P0-02, WS00-P0-03) and started P1 with WS02-P1-01. P0-GATE-01 to P0-GATE-08 stay open.                                                                                                                                                                                                                                                                                                                      |
 | 2026-12-18 | P0-SPK-a1 passes on all six targets ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50223333162), `spike/a1/README.md` on `spike/w1-host-runtime`). bun:sqlite ignores `setCustomSQLite` off macOS, so the store needs a `bun:ffi` SQLite binding (R1 is wider than macOS). Run ahead of WS00-P0-01, which is on hold; RSS budgets not yet frozen.                                                                                                              |
 | 2026-12-18 | P0-SPK-a2 passes on macOS, Windows, Linux with libsecret, and headless Docker via the file fallback ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50224298539)). P0-SPK-a3 waits for a Raspberry Pi 4; the arm64 runner stand-in peaks at 41 MB.                                                                                                                                                                                                              |
 | 2026-12-18 | P0-SPK-b passes on Bun and Node, Linux and macOS: one turn with a tool call over a Unix socket, approval interrupt, resume in a new process ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50227024964), `spike/b/README.md`). Tracing off shows no network use; a tracing-on control proves the capture (C-20). Recommends Bun for agentd (ADR-0005, via WS00-P0-02). Resume after a crash re-runs an approved tool: record tool runs by call ID in P1.       |
 | 2026-12-19 | WS01-P0-03 done ([#80](https://github.com/pasannissanka/personal-agent/pull/80)): data model v0, 7 traits, 11 core entities, `log-event`; every field carries `x-hn-data-class`.                                                                                                                                                                                                                                                                                                    |
 | 2026-12-21 | WS01-P0-04 done ([#82](https://github.com/pasannissanka/personal-agent/pull/82)): kernel IPC envelopes by direction, run-scope handle and capability manifest specs; status row corrected after merge.                                                                                                                                                                                                                                                                              |
 | 2026-12-21 | WS01-P0-05 done (two PRs): TS and Rust fixture conformance with `validateSpec`, `schema-compat` field diff stub, `spec-lint` in `pnpm specs:check` (data classes, fixture layout, reserved domains). Rust keeps 11 `KNOWN_TYPIFY_GAPS` (bounds typify drops).                                                                                                                                                                                                                       |
+| 2026-12-22 | WS11-P0-03 done ([#91](https://github.com/pasannissanka/personal-agent/pull/91)): every `repo-guard` subcommand fails on its fixture; `prompt-guard` and `pii-scan` are real checks. ADR-0032 is Proposed.                                                                                                                                                                                                                                                                          |
 | 2026-12-22 | WS11-P0-01 done: `@hn/testkit` `FakeClock`, seeded `createRng`/`ulid`, synthetic `PERSONAS` (C-28), `makeEntity`/`makeDataset` for the 11 core entities, validated against `@hn/spec-schema`; same seed gives byte-identical data.                                                                                                                                                                                                                                                  |
 | 2026-12-18 | WS01-P0-06 done ([#79](https://github.com/pasannissanka/personal-agent/pull/79)): C-14 `tool-name` grammar and `core-tool-name` (14 core tools) specs; `parseToolName` in `@hn/validate`.                                                                                                                                                                                                                                                                                           |
 | 2026-12-18 | WS01-P0-01 done ([#78](https://github.com/pasannissanka/personal-agent/pull/78)): `pnpm specs:gen` emits JSON Schema 2020-12 from `@hn/spec-schema`; first spec `data-class`.                                                                                                                                                                                                                                                                                                       |
