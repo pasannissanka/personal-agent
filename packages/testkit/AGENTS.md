@@ -1,6 +1,6 @@
 # @hn/testkit — Fakes, fixtures and cassette helpers for tests
 
-Zone: dev · Workstream: WS11 · Active from: P1 · Status: stub
+Zone: dev · Workstream: WS11 · Active from: P0 · Status: skeleton (FakeClock, seeded factories, personas, fixture readers)
 
 ## Purpose
 
@@ -16,7 +16,10 @@ May import: spec-schema, validate, protocol, llm, specs. Production code must no
 
 ## Invariants
 
-- NO real PII in fixtures or cassettes (C-28).
+- NO real PII in fixtures or cassettes (C-28). `PERSONAS` are the only people: reserved e-mail domains, 555-01xx phones.
+- Deterministic: no wall clock (`FakeClock`), no `Math.random` (`createRng(seed)`); the same seed gives byte-identical data.
+- Factories (`makeEntity`, `makeDataset`) validate every row against its `@hn/spec-schema` entity schema; overrides are re-validated.
+- Known dev-only package cycle: testkit depends on spec-schema, whose tests devDepend on testkit for fixture reads. Turbo only warns because no task uses `^` dependencies; adding one needs this cycle broken first.
 
 ## Commands
 
@@ -24,7 +27,7 @@ May import: spec-schema, validate, protocol, llm, specs. Production code must no
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`: clock, rng and ULID, personas (C-28), factory validity and determinism, fixture readers.
 
 ## Read first
 
