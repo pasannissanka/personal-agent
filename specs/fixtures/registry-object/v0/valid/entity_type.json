@@ -1,0 +1,9 @@
+{
+  "kind": "entity_type",
+  "id": "workout",
+  "version": "0.1.0",
+  "state": "validated",
+  "author": "pack-architect",
+  "content_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+  "body": {}
+}

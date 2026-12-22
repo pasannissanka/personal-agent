@@ -1,0 +1,9 @@
+{
+  "kind": "skill",
+  "id": "weekly-review",
+  "version": "0.1.0",
+  "state": "draft",
+  "author": "user",
+  "content_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "body": {}
+}

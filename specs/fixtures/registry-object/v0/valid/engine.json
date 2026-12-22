@@ -1,0 +1,9 @@
+{
+  "kind": "engine",
+  "id": "day-solver",
+  "version": "3.1.4",
+  "state": "active",
+  "author": "vendor",
+  "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "body": {}
+}

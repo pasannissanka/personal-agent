@@ -1,0 +1,10 @@
+{
+  "kind": "hook",
+  "id": "quiet-hours",
+  "pack": "day-planner",
+  "version": "1.0.1",
+  "state": "shadow",
+  "author": "pack-architect",
+  "content_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+  "body": {}
+}

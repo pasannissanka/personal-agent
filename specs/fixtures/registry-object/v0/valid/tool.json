@@ -1,0 +1,12 @@
+{
+  "kind": "tool",
+  "id": "open_tasks",
+  "pack": "day-planner",
+  "version": "1.0.0",
+  "state": "validated",
+  "author": "pack-architect",
+  "content_hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+  "body": {
+    "type": "query"
+  }
+}
