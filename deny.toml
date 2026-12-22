@@ -25,6 +25,11 @@ allow = [
   "Zlib",
 ]
 # P2 note: Tauri's tree needs MPL-2.0 and others. Add them in the P2 PR that adds src-tauri, with the reason.
+# Per-crate exceptions: build-tool only (hn-specs-gen, via typify), never linked into hn-specs or a shipped binary.
+exceptions = [
+  { crate = "borrow-or-share@0.2.4", allow = ["MIT-0"] },   # typify -> jsonschema; MIT without attribution
+  { crate = "version-ranges@0.1.3", allow = ["MPL-2.0"] },  # typify -> typespace -> codespace; file-level copyleft, unmodified
+]
 
 [bans]
 multiple-versions = "warn"
@@ -38,6 +43,17 @@ deny = [
   { crate = "surf" },
   # Only the desktop shell may depend on Tauri.
   { crate = "tauri", wrappers = ["hn-desktop", "tauri-plugin-updater"] },
+  # The typify generator is build-time only; this confines the licence exceptions above to its tree.
+  { crate = "typify", wrappers = ["hn-specs-gen"] },
+  { crate = "typespace", wrappers = ["typify-impl"] },
+  { crate = "codespace", wrappers = ["typespace"] },
+  { crate = "version-ranges", wrappers = ["codespace"] },
+  { crate = "jsonschema", wrappers = ["typespace"] },
+  { crate = "jsonschema-macros", wrappers = ["jsonschema"] },
+  { crate = "jsonschema-macros-core", wrappers = ["jsonschema-macros"] },
+  { crate = "referencing", wrappers = ["jsonschema", "jsonschema-macros-core"] },
+  { crate = "fluent-uri", wrappers = ["referencing"] },
+  { crate = "borrow-or-share", wrappers = ["fluent-uri"] },
 ]
 # hn-jail is a binary the host spawns (C-06); no crate may depend on it. Enforced by review and
 # `repo-guard host-deps`; cargo-deny cannot ban a workspace member from being a dependency root.

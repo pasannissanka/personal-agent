@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS01-P0-04 (spec-schema v0: IPC/kernel API and capability manifest)
+Current task: WS01-P0-02 (typify into hn-specs)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-18
@@ -66,7 +66,7 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS01-P0-06 | Tool-name grammar and CoreToolName                        | done                                |
 | WS01-P0-03 | spec-schema v0: data model and traits                     | done                                |
 | WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | in progress                         |
-| WS01-P0-02 | typify into hn-specs                                      | todo                                |
+| WS01-P0-02 | typify into hn-specs                                      | in progress                         |
 | WS01-P0-05 | spec-lint, schema-compat, conformance                     | todo                                |
 | WS03-P0-02 | Boundary rules live with failing fixtures                 | todo                                |
 | WS11-P0-01 | testkit skeleton                                          | todo                                |

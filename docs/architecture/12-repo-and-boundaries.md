@@ -44,7 +44,7 @@ One repository: pnpm workspaces with Turborepo for TypeScript, a small Cargo wor
 | packages/testkit       | @hn/testkit            | dev          | spec-schema, validate, protocol, llm, specs                                                                           |                                                      |
 | packages/config        | @hn/config             | dev          | —                                                                                                                     | presets only                                         |
 | tools/repo-guard       | @hn/repo-guard         | dev          | — (zero deps)                                                                                                         | real implementation                                  |
-| tools/codegen          | @hn/tool-codegen       | dev          | spec-schema, specs                                                                                                    |                                                      |
+| tools/codegen          | @hn/tool-codegen       | dev          | spec-schema, specs                                                                                                    | `rust/`: crate hn-specs-gen (typify)                 |
 | tools/spec-lint        | @hn/tool-spec-lint     | dev          | specs                                                                                                                 |                                                      |
 | tools/schema-compat    | @hn/tool-schema-compat | dev          | specs                                                                                                                 |                                                      |
 | tools/egress-audit     | @hn/tool-egress-audit  | dev          | spec-schema                                                                                                           |                                                      |
@@ -54,7 +54,7 @@ One repository: pnpm workspaces with Turborepo for TypeScript, a small Cargo wor
 
 Every package may additionally use `@hn/testkit` in tests and `@hn/config` in tool config files.
 
-**Cargo workspace members:** `crates/hn-specs` (committed typify output), `crates/hn-jail` (sandbox launcher), `crates/engined` (`cp_sat` behind feature `cpsat`, off by default so `cargo check` needs no OR-Tools). `apps/desktop/src-tauri` joins in P2.
+**Cargo workspace members:** `crates/hn-specs` (committed typify output), `crates/hn-jail` (sandbox launcher), `crates/engined` (`cp_sat` behind feature `cpsat`, off by default so `cargo check` needs no OR-Tools), `tools/codegen/rust` (`hn-specs-gen`, zone dev: the typify generator `pnpm specs:gen` runs; build-time only, never a dependency of another crate; covered by `tools/codegen/AGENTS.md`). `apps/desktop/src-tauri` joins in P2.
 
 ## apps/host layout
 
