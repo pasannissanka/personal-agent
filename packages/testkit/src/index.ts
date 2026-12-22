@@ -5,6 +5,16 @@
  */
 export const PACKAGE_NAME = "@hn/testkit" as const;
 
+export { FakeClock } from "./clock";
+export {
+  CORE_ENTITY_TYPES,
+  type CoreEntityType,
+  type DatasetOptions,
+  type MakeOptions,
+  makeDataset,
+  makeEntity,
+} from "./factories";
+
 export {
   listFixtureDirs,
   listFixtures,
@@ -12,3 +22,5 @@ export {
   readFixtureJson,
   readRepoFile,
 } from "./fixtures";
+export { PERSONAS, type Persona, persona } from "./personas";
+export { createRng, type Rng, ulid } from "./random";

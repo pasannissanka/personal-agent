@@ -4,7 +4,7 @@ Zone: dev · Workstream: WS00 (P1+ checks: WS11) · Active from: P0 · Status: a
 
 ## Purpose
 
-Mechanical guardrails cited by CONSTRAINTS.md: retired names, AGENTS/CLAUDE sync, constraint enforcers, generated drift (C-18), sensitive paths and CODEOWNERS, host deps (C-05), ADR index, prompt-guard (C-27), pii-scan (C-28).
+Mechanical guardrails cited by CONSTRAINTS.md: retired names, AGENTS/CLAUDE sync, constraint enforcers, generated drift (C-18), sensitive paths and CODEOWNERS, host deps (C-05), fixture-refs (C-24), ADR index, prompt-guard (C-27), pii-scan (C-28).
 
 ## Owns / does not own
 

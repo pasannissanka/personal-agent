@@ -8,6 +8,7 @@ import { checkAdrIndex } from "./checks/adr-index.ts";
 import { checkAgentsSync } from "./checks/agents-sync.ts";
 import { runCodeowners } from "./checks/codeowners.ts";
 import { checkConstraints } from "./checks/constraints.ts";
+import { checkFixtureRefs } from "./checks/fixture-refs.ts";
 import { checkGenerated } from "./checks/generated.ts";
 import { checkHostDeps } from "./checks/host-deps.ts";
 import { checkNames } from "./checks/names.ts";
@@ -31,6 +32,7 @@ Commands:
   sensitive-paths  changed sensitive paths need a "### Security review" block (enforced with --pr-body)
   codeowners       .github/CODEOWNERS matches .github/sensitive-paths.txt (--write regenerates, --print prints)
   host-deps        apps/host deps are a subset of apps/host/deps.allowlist.json (C-05)
+  fixture-refs     nothing outside tools/repo-guard references tools/repo-guard/fixtures (C-24)
   adr-index        docs/adr/README.md lists every ADR with its status (--write regenerates)
   prompt-guard     prompt surface versioning (C-27)  [stub until P1]
   pii-scan         no real PII in packs/evals/fixtures (C-28)  [stub until P1]
@@ -63,6 +65,8 @@ export const FIX: Record<Exclude<CommandName, "all">, string> = {
   codeowners: "run `node tools/repo-guard/src/main.ts codeowners --write`",
   "host-deps":
     "add an entry with range, reason and ADR to apps/host/deps.allowlist.json (sensitive path) or drop the dependency (C-05)",
+  "fixture-refs":
+    "remove the reference: tools/repo-guard/fixtures is excluded from pnpm boundaries and Biome, so code there is never checked; copy what you need into your own package (C-24)",
   "adr-index": "run `node tools/repo-guard/src/main.ts adr-index --write`",
   "prompt-guard":
     "bump the prompt version, add a CHANGELOG entry and re-record cassettes; see docs/guides/change-a-prompt.md (C-27)",
@@ -189,6 +193,8 @@ export function runCheck(name: Exclude<CommandName, "all">, root: string, o: Opt
       return runCodeowners({ ...base, print: o.print });
     case "host-deps":
       return checkHostDeps(base);
+    case "fixture-refs":
+      return checkFixtureRefs(given ? { ...base, files: given } : base);
     case "adr-index":
       return checkAdrIndex(base);
     case "prompt-guard":
