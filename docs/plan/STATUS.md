@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-01 (@hn/log and Redacted<T>)
+Current task: WS01-P1-02 (registry envelope)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-22
@@ -83,14 +83,16 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 
 Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, so P1 cards that depend on `WS00-P0-03` start before the P0 gate review. No P0 gate is waived. `WS11-P1-03` still needs `WS11-P0-02`. Cards without a row are `todo`.
 
-| Task       | Title                | Status      |
-| ---------- | -------------------- | ----------- |
-| WS02-P1-01 | @hn/log and Redacted | in progress |
+| Task       | Title                              | Status      |
+| ---------- | ---------------------------------- | ----------- |
+| WS02-P1-01 | @hn/log and Redacted               | done        |
+| WS01-P1-02 | Registry envelope for the 14 kinds | in progress |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-22 | WS02-P1-01 done ([#92](https://github.com/pasannissanka/personal-agent/pull/92)): `@hn/log` structured logger with a field allowlist and no message field; `Redacted<T>`. The `apps/host` half of the C-26 test is still to come.                                                                                                                                                                                                                                                   |
 | 2026-12-22 | Maintainer deferred P0 week 3 (WS10-P0-04, WS10-P0-05, WS10-P0-06, WS11-P0-02, WS00-P0-03) and started P1 with WS02-P1-01. P0-GATE-01 to P0-GATE-08 stay open.                                                                                                                                                                                                                                                                                                                      |
 | 2026-12-18 | P0-SPK-a1 passes on all six targets ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50223333162), `spike/a1/README.md` on `spike/w1-host-runtime`). bun:sqlite ignores `setCustomSQLite` off macOS, so the store needs a `bun:ffi` SQLite binding (R1 is wider than macOS). Run ahead of WS00-P0-01, which is on hold; RSS budgets not yet frozen.                                                                                                              |
 | 2026-12-18 | P0-SPK-a2 passes on macOS, Windows, Linux with libsecret, and headless Docker via the file fallback ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50224298539)). P0-SPK-a3 waits for a Raspberry Pi 4; the arm64 runner stand-in peaks at 41 MB.                                                                                                                                                                                                              |
