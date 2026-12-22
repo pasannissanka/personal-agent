@@ -72,27 +72,28 @@ Each module `index.ts` starts with a header comment: purpose, owning workstream,
 
 ## Import rules
 
-| Rule (`.dependency-cruiser.cjs`)                         | Forbids                                                                                  | C-ID                              |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------- |
-| `C-01-runtime-no-store-or-vault`                         | Runtime zone importing SQLite/SQLCipher/sqlite-vec/keychain bindings or host store/vault | [C-01](../../CONSTRAINTS.md#c-01) |
-| `C-02-mcp-transports-only-in-host-client`                | MCP client transports outside `apps/host/src/mcp/client`                                 | [C-02](../../CONSTRAINTS.md#c-02) |
-| `C-03-net-only-in-egress`                                | `net`/`http*`/`tls`/`dgram`/`undici`/`ws` in the host outside `src/egress/`              | [C-03](../../CONSTRAINTS.md#c-03) |
-| `C-03-runtime-net-only-in-transport`                     | Network modules in the runtime zone outside its host-socket transport                    | [C-03](../../CONSTRAINTS.md#c-03) |
-| `C-05-host-no-agent-sdk`                                 | Host importing `harness-core`, `llm`, `pack-format`, agent SDKs, AI SDK                  | [C-05](../../CONSTRAINTS.md#c-05) |
-| `C-05-host-deps-allowlist`                               | Host importing an npm package not in `apps/host/deps.allowlist.json`                     | [C-05](../../CONSTRAINTS.md#c-05) |
-| `C-06-spawn-only-in-launcher`                            | `child_process` / spawning outside `apps/host/src/launcher/`                             | [C-06](../../CONSTRAINTS.md#c-06) |
-| `C-15-client-no-webview`                                 | WebView modules in the client zone                                                       | [C-15](../../CONSTRAINTS.md#c-15) |
-| `C-18-spec-schema-only-zod`                              | `spec-schema` importing anything but `zod`                                               | [C-18](../../CONSTRAINTS.md#c-18) |
-| `C-20-no-telemetry-exporters`                            | Trace/telemetry exporter modules                                                         | [C-20](../../CONSTRAINTS.md#c-20) |
-| `C-23-relay-envelope-only`                               | Relay importing beyond `protocol` and `spec-schema`                                      | [C-23](../../CONSTRAINTS.md#c-23) |
-| `C-24-shared-no-platform`, `C-24-shared-no-ui-framework` | `node:`/`bun:` modules, React, React Native, Expo in the shared zone                     | [C-24](../../CONSTRAINTS.md#c-24) |
-| `C-24-no-app-to-app`, `C-24-packages-no-apps`            | An app importing another app; a package importing an app                                 | [C-24](../../CONSTRAINTS.md#c-24) |
-| `C-24-public-entry-only`                                 | Deep imports into another package's `src/` (only `src/index.ts`)                         | [C-24](../../CONSTRAINTS.md#c-24) |
-| `C-24-client-no-runtime-or-host`                         | Client zone importing runtime packages, testkit or the host                              | [C-24](../../CONSTRAINTS.md#c-24) |
-| `C-24-testkit-dev-only`, `C-24-config-presets-only`      | testkit outside tests/evals/e2e/tools; `@hn/config` outside config files                 | [C-24](../../CONSTRAINTS.md#c-24) |
-| `C-24-allowed-deps-<dir>` (generated per package)        | Any `@hn` import not in the package table above                                          | [C-24](../../CONSTRAINTS.md#c-24) |
-| `C-30-host-no-untrusted-parsers`                         | Host importing pack/skill parsers                                                        | [C-30](../../CONSTRAINTS.md#c-30) |
-| `no-circular`                                            | Import cycles                                                                            | —                                 |
+| Rule (`.dependency-cruiser.cjs`)                         | Forbids                                                                                                                             | C-ID                              |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `C-01-runtime-no-store-or-vault`                         | Runtime zone importing SQLite/SQLCipher/sqlite-vec/keychain bindings or host store/vault                                            | [C-01](../../CONSTRAINTS.md#c-01) |
+| `C-01-host-sqlite-only-in-store`                         | `bun:ffi`, `bun:sqlite`, `node:sqlite` or a SQLite package in the host outside `src/store/` ([ADR-0033](../adr/README.md#adr-0033)) | [C-01](../../CONSTRAINTS.md#c-01) |
+| `C-02-mcp-transports-only-in-host-client`                | MCP client transports outside `apps/host/src/mcp/client`                                                                            | [C-02](../../CONSTRAINTS.md#c-02) |
+| `C-03-net-only-in-egress`                                | `net`/`http*`/`tls`/`dgram`/`undici`/`ws` in the host outside `src/egress/`                                                         | [C-03](../../CONSTRAINTS.md#c-03) |
+| `C-03-runtime-net-only-in-transport`                     | Network modules in the runtime zone outside its host-socket transport                                                               | [C-03](../../CONSTRAINTS.md#c-03) |
+| `C-05-host-no-agent-sdk`                                 | Host importing `harness-core`, `llm`, `pack-format`, agent SDKs, AI SDK                                                             | [C-05](../../CONSTRAINTS.md#c-05) |
+| `C-05-host-deps-allowlist`                               | Host importing an npm package not in `apps/host/deps.allowlist.json`                                                                | [C-05](../../CONSTRAINTS.md#c-05) |
+| `C-06-spawn-only-in-launcher`                            | `child_process` / spawning outside `apps/host/src/launcher/`                                                                        | [C-06](../../CONSTRAINTS.md#c-06) |
+| `C-15-client-no-webview`                                 | WebView modules in the client zone                                                                                                  | [C-15](../../CONSTRAINTS.md#c-15) |
+| `C-18-spec-schema-only-zod`                              | `spec-schema` importing anything but `zod`                                                                                          | [C-18](../../CONSTRAINTS.md#c-18) |
+| `C-20-no-telemetry-exporters`                            | Trace/telemetry exporter modules                                                                                                    | [C-20](../../CONSTRAINTS.md#c-20) |
+| `C-23-relay-envelope-only`                               | Relay importing beyond `protocol` and `spec-schema`                                                                                 | [C-23](../../CONSTRAINTS.md#c-23) |
+| `C-24-shared-no-platform`, `C-24-shared-no-ui-framework` | `node:`/`bun:` modules, React, React Native, Expo in the shared zone                                                                | [C-24](../../CONSTRAINTS.md#c-24) |
+| `C-24-no-app-to-app`, `C-24-packages-no-apps`            | An app importing another app; a package importing an app                                                                            | [C-24](../../CONSTRAINTS.md#c-24) |
+| `C-24-public-entry-only`                                 | Deep imports into another package's `src/` (only `src/index.ts`)                                                                    | [C-24](../../CONSTRAINTS.md#c-24) |
+| `C-24-client-no-runtime-or-host`                         | Client zone importing runtime packages, testkit or the host                                                                         | [C-24](../../CONSTRAINTS.md#c-24) |
+| `C-24-testkit-dev-only`, `C-24-config-presets-only`      | testkit outside tests/evals/e2e/tools; `@hn/config` outside config files                                                            | [C-24](../../CONSTRAINTS.md#c-24) |
+| `C-24-allowed-deps-<dir>` (generated per package)        | Any `@hn` import not in the package table above                                                                                     | [C-24](../../CONSTRAINTS.md#c-24) |
+| `C-30-host-no-untrusted-parsers`                         | Host importing pack/skill parsers                                                                                                   | [C-30](../../CONSTRAINTS.md#c-30) |
+| `no-circular`                                            | Import cycles                                                                                                                       | —                                 |
 
 **Complements to dependency-cruiser:**
 
@@ -112,7 +113,7 @@ Each module `index.ts` starts with a header comment: purpose, owning workstream,
 
 ### Gaps
 
-- Inside `apps/host`, SQLite only in `src/store/` and keychain only in `src/vault/` is a module convention with no rule yet. Add one when spike (a) fixes the bindings ([ADR-0003](../adr/README.md#adr-0003), [ADR-0013](../adr/README.md#adr-0013)).
+- Inside `apps/host`, keychain only in `src/vault/` is a module convention with no rule yet. Add one when WS02-P1-04 fixes the binding.
 - Verify in P0 that dependency-cruiser resolves `bun:` built-ins; the `C-01` and `C-24-shared-no-platform` rules also match them by name.
 
 ## TypeScript setup

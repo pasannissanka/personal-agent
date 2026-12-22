@@ -8,9 +8,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "native": "bash src/store/native/build.sh",
+    "build": "bash src/store/native/build.sh && bun build --compile src/main.ts src/store/native/dist/hnsqlite.native --asset-naming=[name].[ext] --outfile dist/hostd",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "bash src/store/native/build.sh && vitest run && bun test .bun.test.ts",
     "lint": "biome check ."
+  },
+  "dependencies": {
+    "@hn/log": "workspace:*"
   },
   "devDependencies": {
     "@hn/config": "workspace:*",

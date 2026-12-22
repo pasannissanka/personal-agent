@@ -11,6 +11,9 @@
 # apps/host/src/vault/** (C-01, C-21)
 /apps/host/src/vault/** @OWNER
 
+# apps/host/src/store/** (C-01, C-17, C-21, C-25)
+/apps/host/src/store/** @OWNER
+
 # apps/host/src/launcher/** (C-06, C-07, C-09)
 /apps/host/src/launcher/** @OWNER
 

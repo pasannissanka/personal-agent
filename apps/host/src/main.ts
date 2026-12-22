@@ -1,2 +1,9 @@
 // Entry stub for @hn/host. Not imported by tests.
-console.log("hostd stub");
+import { selfTest } from "./store/self-test";
+
+if (process.argv[2] === "self-test") {
+  await selfTest();
+  console.log("hostd self-test: ok");
+} else {
+  console.log("hostd stub");
+}

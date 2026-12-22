@@ -82,7 +82,7 @@ Details per OS in [07](07-sandbox-and-egress.md).
 
 ## Host-internal module discipline
 
-Inside `apps/host`, privileged primitives are confined to one module each: network only in `src/egress/` ([C-03](../../CONSTRAINTS.md#c-03)), process spawning only in `src/launcher/` ([C-06](../../CONSTRAINTS.md#c-06)), SQLite only in `src/store/` and keychain only in `src/vault/` (module convention; no mechanical rule yet, see [12](12-repo-and-boundaries.md#gaps)). The host never parses untrusted pack or skill files in-process; those are parsed in a jailed `agentd import` worker and arrive as validated JSON ([C-30](../../CONSTRAINTS.md#c-30)). Module layout: `src/harness/{dispatch,permissions,hooks,approvals,sessions,memory}` and `src/{store,vault,registry,egress,scheduler,launcher,mcp/server,mcp/client,transport,bundle,update,cli,platform}`.
+Inside `apps/host`, privileged primitives are confined to one module each: network only in `src/egress/` ([C-03](../../CONSTRAINTS.md#c-03)), process spawning only in `src/launcher/` ([C-06](../../CONSTRAINTS.md#c-06)), SQLite only in `src/store/` ([C-01](../../CONSTRAINTS.md#c-01)) and keychain only in `src/vault/` (module convention; no mechanical rule yet, see [12](12-repo-and-boundaries.md#gaps)). The host never parses untrusted pack or skill files in-process; those are parsed in a jailed `agentd import` worker and arrive as validated JSON ([C-30](../../CONSTRAINTS.md#c-30)). Module layout: `src/harness/{dispatch,permissions,hooks,approvals,sessions,memory}` and `src/{store,vault,registry,egress,scheduler,launcher,mcp/server,mcp/client,transport,bundle,update,cli,platform}`.
 
 ## Host language gate
 

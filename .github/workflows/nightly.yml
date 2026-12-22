@@ -48,9 +48,10 @@ jobs:
       - name: bun build --compile smoke
         shell: bash
         run: |
+          pnpm --filter @hn/host build
           mkdir -p "$RUNNER_TEMP/out"
-          bun build --compile apps/host/src/main.ts --outfile "$RUNNER_TEMP/out/hostd"
-          "$RUNNER_TEMP/out/hostd" --version || true # stub prints a message; real smoke test arrives with WS02
+          cp apps/host/dist/hostd* "$RUNNER_TEMP/out/"
+          cd "$RUNNER_TEMP/out" && ./hostd self-test
       - name: Boundary and jail tests
         run: |
           pnpm boundaries
