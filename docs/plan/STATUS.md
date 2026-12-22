@@ -1,10 +1,10 @@
 # Status
 
 Current phase: P0 (in progress; week 1 partially complete)
-Current task: WS01-P0-02 (typify into hn-specs)
+Current task: WS01-P0-05 (spec-lint, schema-compat, conformance)
 Last gate review: none
 Scope valves applied: none
-Updated: 2026-12-18
+Updated: 2026-12-21
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -65,9 +65,9 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | WS01-P0-01 | codegen: Zod to JSON Schema                               | done                                |
 | WS01-P0-06 | Tool-name grammar and CoreToolName                        | done                                |
 | WS01-P0-03 | spec-schema v0: data model and traits                     | done                                |
-| WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | in progress                         |
+| WS01-P0-04 | spec-schema v0: IPC/kernel API and capability manifest    | done                                |
 | WS01-P0-02 | typify into hn-specs                                      | in progress                         |
-| WS01-P0-05 | spec-lint, schema-compat, conformance                     | todo                                |
+| WS01-P0-05 | spec-lint, schema-compat, conformance                     | done                                |
 | WS03-P0-02 | Boundary rules live with failing fixtures                 | todo                                |
 | WS11-P0-01 | testkit skeleton                                          | todo                                |
 | WS11-P0-03 | repo-guard fixture proof                                  | todo                                |
@@ -85,6 +85,8 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 | 2026-12-18 | P0-SPK-a2 passes on macOS, Windows, Linux with libsecret, and headless Docker via the file fallback ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50224298539)). P0-SPK-a3 waits for a Raspberry Pi 4; the arm64 runner stand-in peaks at 41 MB.                                                                                                                                                                                                              |
 | 2026-12-18 | P0-SPK-b passes on Bun and Node, Linux and macOS: one turn with a tool call over a Unix socket, approval interrupt, resume in a new process ([run](https://github.com/pasannissanka/personal-agent/actions/runs/50227024964), `spike/b/README.md`). Tracing off shows no network use; a tracing-on control proves the capture (C-20). Recommends Bun for agentd (ADR-0005, via WS00-P0-02). Resume after a crash re-runs an approved tool: record tool runs by call ID in P1.       |
 | 2026-12-19 | WS01-P0-03 done ([#80](https://github.com/pasannissanka/personal-agent/pull/80)): data model v0, 7 traits, 11 core entities, `log-event`; every field carries `x-hn-data-class`.                                                                                                                                                                                                                                                                                                    |
+| 2026-12-21 | WS01-P0-04 done ([#82](https://github.com/pasannissanka/personal-agent/pull/82)): kernel IPC envelopes by direction, run-scope handle and capability manifest specs; status row corrected after merge.                                                                                                                                                                                                                                                                              |
+| 2026-12-21 | WS01-P0-05 done (two PRs): TS and Rust fixture conformance with `validateSpec`, `schema-compat` field diff stub, `spec-lint` in `pnpm specs:check` (data classes, fixture layout, reserved domains). Rust keeps 11 `KNOWN_TYPIFY_GAPS` (bounds typify drops).                                                                                                                                                                                                                       |
 | 2026-12-18 | WS01-P0-06 done ([#79](https://github.com/pasannissanka/personal-agent/pull/79)): C-14 `tool-name` grammar and `core-tool-name` (14 core tools) specs; `parseToolName` in `@hn/validate`.                                                                                                                                                                                                                                                                                           |
 | 2026-12-18 | WS01-P0-01 done ([#78](https://github.com/pasannissanka/personal-agent/pull/78)): `pnpm specs:gen` emits JSON Schema 2020-12 from `@hn/spec-schema`; first spec `data-class`.                                                                                                                                                                                                                                                                                                       |
 | 2026-12-18 | gh-bootstrap applied: 60 task-card issues created and Dependabot alerts on. Rulesets (`main` with `ci-ok` as the only required check, `release-tags`), secret scanning, push protection and private vulnerability reporting are refused while the repo is private on GitHub Free (HTTP 403/422/404); they apply with `gh-bootstrap --rulesets --apply` once the repo is public or on Pro. P0-GATE-04 waits on that.                                                                 |

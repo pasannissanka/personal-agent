@@ -64,11 +64,11 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 | Catalog                                                    | Add-only (semver); never remove a component within a major                           |
 | User data in packs                                         | Through `lens` objects, not spec migrations ([C-17](../../CONSTRAINTS.md#c-17))      |
 
-`tools/schema-compat` compares against the previous committed `specs/dist`; `tools/spec-lint` enforces the banned-construct list.
+`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat` reports the fields added and removed between two schema versions; comparing against the previous committed `specs/dist` and enforcing the bump rule above land with IPC v1 (WS01-P1-01).
 
 ## Contract tests
 
-- **Schema conformance:** every fixture validates (valid) or fails (invalid) in both TypeScript and Rust.
+- **Schema conformance:** every fixture of a spec's latest version validates (valid) or fails (invalid) in both TypeScript (`packages/validate/src/conformance.test.ts`, against the Zod source) and Rust (`crates/hn-specs/tests/fixtures.rs`, against the typify types; `KNOWN_TYPIFY_GAPS` lists the invalid cases typify cannot reject).
 - **IPC contract:** recorded IPC transcripts drive both the real host and the fake host in `@hn/testkit`.
 - **Protocol vectors:** node-to-client Noise and bundle vectors.
 

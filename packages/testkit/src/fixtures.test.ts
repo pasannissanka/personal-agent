@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listFixtures, readFixture, readFixtureJson, readRepoFile } from "./index";
+import { listFixtureDirs, listFixtures, readFixture, readFixtureJson, readRepoFile } from "./index";
 
 describe("readFixture", () => {
   it("reads a file under specs/fixtures", () => {
@@ -86,6 +86,29 @@ describe("listFixtures", () => {
 
   it("surfaces a missing directory as an error", () => {
     expect(() => listFixtures("does-not-exist.test")).toThrow(/ENOENT/);
+  });
+});
+
+describe("listFixtureDirs", () => {
+  it("lists only subdirectories, sorted", () => {
+    expect(listFixtureDirs("run-handle")).toEqual(["v0"]);
+    expect(listFixtureDirs("packs")).toContain("day-planner");
+  });
+
+  it("with no argument lists the fixtures root", () => {
+    const root = listFixtureDirs();
+    expect(root).toContain("run-handle");
+    expect(root).toContain("tool-names");
+    expect(root).not.toContain("README.md");
+    expect([...root].sort()).toEqual(root);
+  });
+
+  it.each(["", "/etc", "..", "run-handle/../.."])("refuses %j", (path) => {
+    expect(() => listFixtureDirs(path)).toThrow(/refused|empty path/);
+  });
+
+  it("surfaces a missing directory as an error", () => {
+    expect(() => listFixtureDirs("does-not-exist.test")).toThrow(/ENOENT/);
   });
 });
 

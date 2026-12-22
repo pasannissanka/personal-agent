@@ -20,7 +20,7 @@
     "guard": "node tools/repo-guard/src/main.ts all",
     "docs:check": "node tools/repo-guard/src/main.ts names && node tools/repo-guard/src/main.ts agents-sync && node tools/repo-guard/src/main.ts adr-index && node tools/repo-guard/src/main.ts constraints",
     "specs:gen": "pnpm --filter @hn/tool-codegen gen",
-    "specs:check": "pnpm specs:gen && node -e \"const{execFileSync:e}=process.getBuiltinModule('node:child_process');try{e('git',['rev-parse','--is-inside-work-tree'],{stdio:'ignore'})}catch{console.log('specs:check: not a git repository, drift check skipped');process.exit(0)}e('git',['diff','--exit-code','--','specs/dist','crates/hn-specs/src/generated'],{stdio:'inherit'})\"",
+    "specs:check": "pnpm specs:gen && pnpm --filter @hn/tool-spec-lint --fail-if-no-match spec-lint && node -e \"const{execFileSync:e}=process.getBuiltinModule('node:child_process');try{e('git',['rev-parse','--is-inside-work-tree'],{stdio:'ignore'})}catch{console.log('specs:check: not a git repository, drift check skipped');process.exit(0)}e('git',['diff','--exit-code','--','specs/dist','crates/hn-specs/src/generated'],{stdio:'inherit'})\"",
     "rust:check": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "eval:replay": "pnpm --filter @hn/evals replay",
     "eval:record": "pnpm --filter @hn/evals record",

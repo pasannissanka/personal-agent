@@ -47,6 +47,18 @@ export function readRepoFile(relPath: string): string {
 }
 
 /**
+ * Sorted names of the subdirectories directly inside `specs/fixtures/<relDir>`; no argument lists the
+ * fixtures root. A missing directory is an error.
+ */
+export function listFixtureDirs(relDir?: string): string[] {
+  const dir = relDir === undefined ? FIXTURES_ROOT : confine(FIXTURES_ROOT, relDir);
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/**
  * Sorted names of the regular files directly inside `specs/fixtures/<relDir>` (no subdirectories, no
  * recursion). A missing directory is an error, like a missing fixture file.
  */
