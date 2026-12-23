@@ -1,6 +1,26 @@
-# Placeholder profile: engined
-# Solver engine; NO network (C-08).
-# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+# engined, the solver (C-08): no network. Input and output go through its stdio pipes.
 name = "engined"
 network = "none"
-status = "placeholder"
+read = ["$EXE"]
+write = ["/dev/null"]
+env = []
+linux_read = ["/usr/lib/**", "/usr/lib64/**"]
+macos_code = [
+  "/usr/lib/**",
+  "/System/Library/**",
+  "/System/Cryptexes/**",
+  "/System/Volumes/Preboot/Cryptexes/**",
+  "/private/var/db/dyld/**",
+]
+macos_read = ["/", "/dev/null", "/dev/urandom"]
+macos_sysctl = [
+  "hw.*",
+  "kern.maxfilesperproc",
+  "kern.osproductversion",
+  "kern.osrelease",
+  "kern.ostype",
+  "kern.osvariant_status",
+  "kern.osversion",
+  "kern.usrstack64",
+  "kern.version",
+]

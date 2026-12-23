@@ -1,6 +1,36 @@
-# Placeholder profile: agentd
-# Runtime process: socket to host only; no secrets (C-01, C-09).
-# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+# agentd, the harness runtime (C-01, C-09). It reads its own binary and the system runtime, writes nothing,
+# and talks only to hostd. The macOS part starts from P0-SPK-c variant a, with these removed: metadata reads
+# everywhere, all sysctls, fork, the socket path, and /System and /usr/share as whole trees.
 name = "agentd"
-network = "host-gateway-only"
-status = "placeholder"
+network = "host-socket"
+read = ["$EXE"]
+write = ["/dev/null"]
+env = ["LANG", "TZ"]
+linux_read = ["/usr/lib/**", "/usr/lib64/**", "/usr/share/zoneinfo/**"]
+macos_code = [
+  "/usr/lib/**",
+  "/System/Library/**",
+  "/System/Cryptexes/**",
+  "/System/Volumes/Preboot/Cryptexes/**",
+  "/private/var/db/dyld/**",
+]
+macos_read = [
+  "/",
+  "/dev/null",
+  "/dev/urandom",
+  "/private/etc/localtime",
+  "/private/var/db/timezone/**",
+  "/usr/share/icu/**",
+  "/usr/share/zoneinfo/**",
+]
+macos_sysctl = [
+  "hw.*",
+  "kern.maxfilesperproc",
+  "kern.osproductversion",
+  "kern.osrelease",
+  "kern.ostype",
+  "kern.osvariant_status",
+  "kern.osversion",
+  "kern.usrstack64",
+  "kern.version",
+]

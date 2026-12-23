@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS11-P1-01 (FakeHost)
+Current task: WS03-P1-01 (jail profiles as data)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -99,11 +99,13 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-11 | Scheduler                                | done   |
 | WS01-P1-04 | ModelRouting schema                      | done   |
 | WS11-P1-01 | FakeHost and contract cassettes          | done   |
+| WS03-P1-01 | Jail profiles as data                    | done   |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | WS03-P1-01 done ([#105](https://github.com/pasannissanka/personal-agent/pull/105)): four jail profiles as data, a strict parser and the macOS Seatbelt renderer, with golden files. Nothing applies a profile yet (WS03-P1-02, WS03-P1-03).                                                                                                                                                                                                                                         |
 | 2026-12-23 | WS11-P1-01 done: `FakeHost` and `FakeAgent` in `@hn/testkit` play either side of an IPC cassette, with a readable diff on a mismatch. The run against the real hostd, and with it P1-GATE-03, moved to WS02-P1-09.                                                                                                                                                                                                                                                                  |
 | 2026-12-23 | WS01-P1-04 done ([#106](https://github.com/pasannissanka/personal-agent/pull/106)): `model-routing` v0; a cloud tier cannot be cleared for `local_only`, and an active file has no placeholders. The default `maxBudget` has no amount yet (OQ-14).                                                                                                                                                                                                                                 |
 | 2026-12-23 | WS02-P1-11 done ([#104](https://github.com/pasannissanka/personal-agent/pull/104)): schedules as events, one firing after a sleep for the latest missed slot, next slots stored so that replay needs no clock (ADR-0040).                                                                                                                                                                                                                                                           |
