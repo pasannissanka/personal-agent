@@ -1,0 +1,76 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "maxBudget": null,
+  "tiers": {
+    "local": {
+      "provider": "local",
+      "models": {
+        "text": "local:example-text",
+        "vision": "local:example-vision",
+        "embedding": "local:example-embedding"
+      },
+      "maxDataClass": "local_only",
+      "pricePerMtokUsd": {
+        "input": 0,
+        "output": 0
+      },
+      "endpoint": "synthetic local proxy"
+    },
+    "small": {
+      "provider": "TODO-cloud-provider",
+      "models": {
+        "text": "cloud:TODO-example-small"
+      },
+      "maxDataClass": "pseudonymizable",
+      "pricePerMtokUsd": {
+        "input": null,
+        "output": null
+      },
+      "todo": "Choose a model."
+    },
+    "large": {
+      "provider": "TODO-cloud-provider",
+      "models": {
+        "text": "cloud:TODO-example-large"
+      },
+      "maxDataClass": "pseudonymizable",
+      "pricePerMtokUsd": {
+        "input": null,
+        "output": null
+      },
+      "todo": "Choose a model."
+    }
+  },
+  "jobs": {
+    "reader_text": {
+      "tier": "local",
+      "maxDataClass": "local_only",
+      "fallback": ["queue"],
+      "source": "plan",
+      "model": "vision",
+      "tools": "none",
+      "output": "json-grammar",
+      "note": "Synthetic."
+    },
+    "main_agent": {
+      "tier": "small",
+      "offlineTier": "local",
+      "maxDataClass": "pseudonymizable",
+      "fallback": ["large", "queue"],
+      "source": "plan"
+    },
+    "compaction": {
+      "tier": "inherit",
+      "fallback": ["queue"],
+      "source": "proposed"
+    }
+  },
+  "fallbackOrder": ["large", "small", "queue"],
+  "fallbackRules": {
+    "localOnlyNeverFallsBackToCloud": true,
+    "childNeverWiderThanParent": true,
+    "source": "plan"
+  },
+  "$comment": "Synthetic draft: placeholders and unknown prices are allowed."
+}

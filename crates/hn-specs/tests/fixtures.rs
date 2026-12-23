@@ -206,7 +206,7 @@ fn ipc_host_request_unknown_method_is_rejected() {
 }
 
 /// Invalid fixtures the generated types still accept. typify drops some JSON Schema keywords: integer
-/// `minimum`/`maximum` (beyond NonZero), `minItems`, and Zod-only refinements (`x-hn-refine`). The generated
+/// `minimum`/`maximum` (beyond NonZero), `minItems`, boolean `const`, and Zod-only refinements (`x-hn-refine`). The generated
 /// types are therefore NOT a validator: Rust consumers range-check these or go through `@hn/validate` (C-18).
 /// This list may only shrink; a new entry needs a reason in the PR.
 const KNOWN_TYPIFY_GAPS: &[&str] = &[
@@ -226,6 +226,11 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/unanswered-request",        // x-hn-refine c09-cassette-frames
     "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
     "log-event/negative-logical",             // integer minimum 0
+    "model-routing/active-with-todo",         // x-hn-refine c27-active-routing-complete
+    "model-routing/cloud-fallback-allowed",   // boolean const (emitted as bool)
+    "model-routing/local-only-job-falls-back-to-cloud", // x-hn-refine c04-routing-clearance
+    "model-routing/local-only-job-on-cloud-tier", // x-hn-refine c04-routing-clearance
+    "model-routing/queue-not-last",           // x-hn-refine c04-routing-clearance
     "trait-actionable/negative-effort",       // minimum
     "trait-located/lat-out-of-range",         // number minimum/maximum
     "trait-located/lon-out-of-range",         // number minimum/maximum

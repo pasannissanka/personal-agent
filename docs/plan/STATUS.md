@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-08 (approvals)
+Current task: WS01-P1-04 (model routing schema)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -95,12 +95,14 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-05 | Registry state machine                   | done        |
 | WS02-P1-06 | Permissions                              | done        |
 | WS02-P1-07 | Hooks                                    | done        |
-| WS02-P1-08 | Approvals                                | in progress |
+| WS02-P1-08 | Approvals                                | done        |
+| WS01-P1-04 | ModelRouting schema                      | in progress |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | WS02-P1-08 done ([#103](https://github.com/pasannissanka/personal-agent/pull/103)): approvals bound to one exact call and used once; ADR-0039 accepted.                                                                                                                                                                                                                                                                                                                             |
 | 2026-12-23 | WS02-P1-07 done ([#102](https://github.com/pasannissanka/personal-agent/pull/102)): built-in hooks on lifecycle events, tighten-only; the list is empty for now.                                                                                                                                                                                                                                                                                                                    |
 | 2026-12-23 | WS02-P1-06 done ([#101](https://github.com/pasannissanka/personal-agent/pull/101)): permission rules (strictest wins) and run scopes; C-12 now says that the class default applies when no rule matches.                                                                                                                                                                                                                                                                            |
 | 2026-12-23 | WS02-P1-05 done ([#100](https://github.com/pasannissanka/personal-agent/pull/100)): registry events and lifecycle, one active version per object (ADR-0038).                                                                                                                                                                                                                                                                                                                        |

@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["jobs", "reader_text", "maxDataClass"],
+  "refine": "c04-routing-clearance"
+}
