@@ -52,7 +52,8 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 - Every new field that can hold user data declares a **data class**; there is no default.
 - Tool schemas shown to models are generated from these Zod sources, never hand-written.
 - All model output is validated with the generated validator; never `JSON.parse` plus a cast.
-- Tool names are validated against the grammar constant exported by `@hn/validate` ([C-14](../../CONSTRAINTS.md#c-14)).
+- Tool names are validated with `validateToolName` from `@hn/validate`: the grammar, then whether the tool exists ([C-14](../../CONSTRAINTS.md#c-14)).
+- A schema that arrives at run time (an `entity_type` object) goes through `validateDataClasses`, since `spec-lint` sees only `specs/dist`.
 - Contract changes that alter the prompt surface (tool descriptions) also follow [guides/change-a-prompt.md](../guides/change-a-prompt.md) ([C-27](../../CONSTRAINTS.md#c-27)).
 
 ## Compatibility and versioning

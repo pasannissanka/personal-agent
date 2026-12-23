@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-02 (encrypted store)
+Current task: WS01-P1-03 (@hn/validate v0)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-22
@@ -87,12 +87,14 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | ---------- | ---------------------------------------- | ----------- |
 | WS02-P1-01 | @hn/log and Redacted                     | done        |
 | WS01-P1-02 | Registry envelope for the 14 kinds       | done        |
-| WS02-P1-02 | Store open, platform port and migrations | in progress |
+| WS02-P1-02 | Store open, platform port and migrations | done        |
+| WS01-P1-03 | @hn/validate v0                          | in progress |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-22 | WS02-P1-02 done ([#94](https://github.com/pasannissanka/personal-agent/pull/94)): encrypted store on its own SQLite build through `bun:ffi` (ADR-0033), expand-only migrations, `PlatformPort` key interface, `hostd self-test`.                                                                                                                                                                                                                                                    |
 | 2026-12-22 | WS01-P1-02 done ([#93](https://github.com/pasannissanka/personal-agent/pull/93)): `registry-object` v0, one envelope for the 14 kinds; bodies are stubs until P4.                                                                                                                                                                                                                                                                                                                   |
 | 2026-12-22 | WS02-P1-01 done ([#92](https://github.com/pasannissanka/personal-agent/pull/92)): `@hn/log` structured logger with a field allowlist and no message field; `Redacted<T>`. The `apps/host` half of the C-26 test is still to come.                                                                                                                                                                                                                                                   |
 | 2026-12-22 | Maintainer deferred P0 week 3 (WS10-P0-04, WS10-P0-05, WS10-P0-06, WS11-P0-02, WS00-P0-03) and started P1 with WS02-P1-01. P0-GATE-01 to P0-GATE-08 stay open.                                                                                                                                                                                                                                                                                                                      |

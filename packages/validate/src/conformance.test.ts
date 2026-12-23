@@ -1,6 +1,6 @@
 import { listFixtureDirs, listFixtures, readFixtureJson } from "@hn/testkit";
 import { describe, expect, it } from "vitest";
-import { SPEC_IDS, validateSpec } from "./index";
+import { SPEC_IDS, validate } from "./index";
 
 // TS side of the fixture conformance test (the Rust side is crates/hn-specs/tests/fixtures.rs).
 const NON_SPEC = ["packs", "tool-names"];
@@ -31,7 +31,7 @@ describe("spec fixture conformance", () => {
       expect(v, id).not.toBe("");
       for (const f of listFixtures(`${id}/${v}/valid`).filter(isCase)) {
         onDisk++;
-        const r = validateSpec(id, readFixtureJson(`${id}/${v}/valid/${f}`));
+        const r = validate(id, readFixtureJson(`${id}/${v}/valid/${f}`));
         expect(r.ok, `${id}/${v}/valid/${f}`).toBe(true);
         checked++;
       }
@@ -39,7 +39,7 @@ describe("spec fixture conformance", () => {
         onDisk++;
         const where = `${id}/${v}/invalid/${f}`;
         const want = readFixtureJson<Expect>(where.replace(/\.json$/, ".expect.json"));
-        const r = validateSpec(id, readFixtureJson(where));
+        const r = validate(id, readFixtureJson(where));
         expect(r.ok, where).toBe(false);
         if (!r.ok) {
           expect(
@@ -52,5 +52,28 @@ describe("spec fixture conformance", () => {
     }
     expect(onDisk).toBeGreaterThan(0);
     expect(checked).toBe(onDisk);
+  });
+
+  const toolNames = (file: "valid" | "invalid") =>
+    readFixtureJson<{ name: string }[]>(`tool-names/${file}.json`).map((c) => c.name);
+
+  it("accepts every valid tool-name fixture", () => {
+    const names = toolNames("valid");
+    expect(names.length).toBeGreaterThan(0);
+    for (const n of names) expect(validate("tool-name", n).ok, JSON.stringify(n)).toBe(true);
+  });
+
+  it("rejects every invalid tool-name fixture at path []", () => {
+    const names = toolNames("invalid");
+    expect(names.length).toBeGreaterThan(0);
+    for (const n of names) {
+      const r = validate("tool-name", n);
+      expect(r.ok, JSON.stringify(n)).toBe(false);
+      if (!r.ok)
+        expect(
+          r.issues.map((i) => i.path),
+          JSON.stringify(n),
+        ).toContainEqual([]);
+    }
   });
 });
