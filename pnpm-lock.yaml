@@ -91,10 +91,19 @@ importers:
       '@hn/log':
         specifier: workspace:*
         version: link:../../packages/log
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../../packages/spec-schema
+      '@hn/validate':
+        specifier: workspace:*
+        version: link:../../packages/validate
     devDependencies:
       '@hn/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@hn/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5

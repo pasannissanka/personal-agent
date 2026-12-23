@@ -15,10 +15,13 @@
     "lint": "biome check ."
   },
   "dependencies": {
-    "@hn/log": "workspace:*"
+    "@hn/log": "workspace:*",
+    "@hn/spec-schema": "workspace:*",
+    "@hn/validate": "workspace:*"
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
+    "@hn/testkit": "workspace:*",
     "@types/bun": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -7,7 +7,10 @@ export type StoreErrorCode =
   | "store.closed"
   | "store.invalid_migration"
   | "store.migration_changed"
-  | "store.schema_newer";
+  | "store.schema_newer"
+  | "store.invalid_event"
+  | "store.event_conflict"
+  | "store.event_refused";
 
 /** Messages never hold bound values or keys (C-21, C-26). */
 export class StoreError extends Error {
