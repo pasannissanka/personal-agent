@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-06 (permissions)
+Current task: WS02-P1-07 (hooks)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -93,12 +93,14 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-03 | Event log, projectors and state hash     | done        |
 | WS02-P1-04 | Vault                                    | done        |
 | WS02-P1-05 | Registry state machine                   | done        |
-| WS02-P1-06 | Permissions                              | in progress |
+| WS02-P1-06 | Permissions                              | done        |
+| WS02-P1-07 | Hooks                                    | in progress |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | WS02-P1-06 done ([#101](https://github.com/pasannissanka/personal-agent/pull/101)): permission rules (strictest wins) and run scopes; C-12 now says that the class default applies when no rule matches.                                                                                                                                                                                                                                                                            |
 | 2026-12-23 | WS02-P1-05 done ([#100](https://github.com/pasannissanka/personal-agent/pull/100)): registry events and lifecycle, one active version per object (ADR-0038).                                                                                                                                                                                                                                                                                                                        |
 | 2026-12-23 | WS02-P1-04 done ([#99](https://github.com/pasannissanka/personal-agent/pull/99)): vault with one node key per database in the OS keychain, secrets sealed in the store (ADR-0037).                                                                                                                                                                                                                                                                                                  |
 | 2026-12-23 | WS02-P1-03 done ([#98](https://github.com/pasannissanka/personal-agent/pull/98)): append-only event log, entity projection and state hash (ADR-0036); `zod` on the host allowlist.                                                                                                                                                                                                                                                                                                  |

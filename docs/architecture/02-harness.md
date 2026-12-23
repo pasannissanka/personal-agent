@@ -20,8 +20,8 @@ sequenceDiagram
   participant W as World (DB, MCP, network)
   R->>K: tool call (run-scope handle, name, args) over node MCP
   K->>K: scope check: tool allowlisted, clearance, risk ceiling, budget, depth
-  K->>K: PreToolUse hooks (CEL, tighten-only, fail closed)
   K->>K: permission rule by risk class: allow / ask / deny
+  K->>K: PreToolUse hooks (tighten-only, fail closed)
   alt ask
     K-->>R: interruption (run paused, state persisted by host)
     R->>K: run.pause (opaque state)

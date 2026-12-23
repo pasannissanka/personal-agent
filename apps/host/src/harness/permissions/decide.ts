@@ -3,8 +3,8 @@ import { parseToolName } from "@hn/validate";
 import { covers, isAbove, isGranted, isPattern, parseScope, type RunScope } from "./scope";
 
 /** From loosest to strictest. */
-const OUTCOMES = ["allow", "ask", "deny"] as const;
-type Outcome = (typeof OUTCOMES)[number];
+export const OUTCOMES = ["allow", "ask", "deny"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
 
 /** The codes are those of a `denied` IPC response. */
 export type Decision =
