@@ -12,7 +12,7 @@ All agents draw from **one tool registry**; each gets an allowlisted subset. Age
 | MCP tools  | `mcp__<server>__<tool>` | The user, by adding a connector        | Host (the only MCP client)     | `mcp__notion__search`              |
 | Pack tools | `pack__<pack>__<name>`  | pack-architect, approved with the pack | Host (declarative interpreter) | `pack__fitness__weekly_volume`     |
 
-- Every name matches `^[a-zA-Z0-9_-]{1,64}$`. IDs (server, pack, tool) may not contain `__`. Over-long names get a short hash suffix. The grammar is defined once in `@hn/spec-schema` (`TOOL_NAME_GRAMMAR`, emitted as the `tool-name` schema) and re-exported by `@hn/validate` with `parseToolName` ([C-14](../../CONSTRAINTS.md#c-14)).
+- Every name matches `^[a-zA-Z0-9_-]{1,64}$`. IDs (server, pack, tool) may not contain `__`. Over-long MCP names get a short hash suffix; a pack tool with an over-long name is refused ([ADR-0038](../adr/README.md#adr-0038)). The grammar is defined once in `@hn/spec-schema` (`TOOL_NAME_GRAMMAR`, emitted as the `tool-name` schema) and re-exported by `@hn/validate` with `parseToolName` ([C-14](../../CONSTRAINTS.md#c-14)).
 - MCP tools load on demand through **tool search**, not all at once.
 - Tool schemas shown to models are generated from Zod (`spec-schema` → `specs/dist`), never hand-written ([11](11-contracts.md)).
 

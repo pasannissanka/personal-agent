@@ -10,10 +10,11 @@ import { loadSqlite } from "./library";
 import { MIGRATIONS, type Migration, migrate } from "./migrations";
 import { Store } from "./sqlite";
 
+export { entityProjector } from "./entities";
 export type { StoreErrorCode } from "./errors";
 export { EventLog } from "./event-log";
 export type { Migration } from "./migrations";
-export type { Projector, StateTable } from "./projector";
+export { canonicalJson, type Projector, type StateTable } from "./projector";
 export type { Row, SqlValue, Store } from "./sqlite";
 export { StoreError };
 
