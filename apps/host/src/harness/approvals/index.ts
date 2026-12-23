@@ -1,6 +1,139 @@
 /**
- * hostd module `harness/approvals`. Owning workstream: WS02. Constraints: C-13.
- * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
- * Stub: implementation lands per docs/plan/implementation-steps.md.
+ * hostd module `harness/approvals`: calls that wait for the user, each approved for one exact call and used once.
+ * Owning workstream: WS02. Constraints: C-13.
+ * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0034, ADR-0039 (see CONSTRAINTS.md for rules).
  */
-export {};
+import type { LogEvent } from "@hn/spec-schema";
+import type { EventLog, Row, Store } from "../../store/index";
+import type { HookDecision } from "../hooks/index";
+import type { ToolCall } from "../permissions/index";
+import {
+  ApprovalError,
+  type ApprovalEventKind,
+  callHash,
+  DECIDED,
+  REQUESTED,
+  TRUST,
+  TYPE,
+  USED,
+} from "./projector";
+
+export { ApprovalError, type ApprovalErrorCode, approvalProjector, callHash } from "./projector";
+
+export interface Call extends ToolCall {
+  runId: string;
+  args: Record<string, unknown>;
+}
+
+export interface Approval extends Call {
+  id: string;
+  callHash: string;
+  state: "pending" | "approved" | "rejected" | "used";
+}
+
+/** The codes are those of the IPC response. */
+export type Resolution =
+  | { outcome: "allow" }
+  | { outcome: "interrupted"; approvalId: string; callHash: string }
+  | Extract<HookDecision, { outcome: "deny" }>
+  | { outcome: "deny"; code: "approval_invalid" };
+
+export interface ApprovalsOptions {
+  store: Store;
+  /** The log of `store`, with `approvalProjector` among its projectors. */
+  log: EventLog;
+  /** A new id and time for each event. */
+  stamp: () => Pick<LogEvent, "id" | "clock">;
+}
+
+const toApproval = (row: Row): Approval => ({
+  id: String(row.id),
+  runId: String(row.run_id),
+  callHash: String(row.call_hash),
+  state: row.state as Approval["state"],
+  ...(JSON.parse(String(row.call)) as Omit<Call, "runId">),
+});
+
+export class Approvals {
+  readonly #options: ApprovalsOptions;
+
+  constructor(options: ApprovalsOptions) {
+    this.#options = options;
+  }
+
+  /**
+   * Turns the decision of permissions and hooks into the answer for this call. The call may run only on `allow`, and
+   * must not run when this throws. An approval that is used here stays used, whatever happens to the call (C-13).
+   */
+  resolve(decision: HookDecision, call: Call, approvalId?: string): Resolution {
+    if (decision?.outcome === "deny") return decision;
+    const canRun = decision?.outcome === "allow" || decision?.outcome === "ask";
+    if (!canRun || call.risk === "money") return { outcome: "deny", code: "rule_denied" };
+    if (approvalId !== undefined) {
+      return this.#use(approvalId, call)
+        ? { outcome: "allow" }
+        : { outcome: "deny", code: "approval_invalid" };
+    }
+    return decision.outcome === "allow" ? { outcome: "allow" } : this.#request(call);
+  }
+
+  /** Records what the user decided. The caller has authenticated the user. */
+  decide(id: string, decision: "approved" | "rejected"): Approval {
+    if (!this.get(id)) {
+      throw new ApprovalError("approval.not_pending", "there is nothing to decide");
+    }
+    this.#append(DECIDED, { decision }, id);
+    return this.get(id) as Approval;
+  }
+
+  get(id: string): Approval | undefined {
+    const row = this.#options.store.get("SELECT * FROM approval WHERE id = ?", id);
+    return row && toApproval(row);
+  }
+
+  /** What waits for the user, oldest first. */
+  pending(): Approval[] {
+    const sql = "SELECT * FROM approval WHERE state = 'pending' ORDER BY id";
+    return this.#options.store.all(sql).map(toApproval);
+  }
+
+  #request({ runId, tool, risk, args }: Call): Resolution {
+    const hash = callHash(tool, args);
+    const payload = { run_id: runId, tool, risk, args, call_hash: hash };
+    return { outcome: "interrupted", approvalId: this.#append(REQUESTED, payload), callHash: hash };
+  }
+
+  /** False for every mismatch, without saying which. Any other failure throws. */
+  #use(id: string, { runId, tool, risk, args }: Call): boolean {
+    // A malformed id is no event reference, so the log would refuse it with another error.
+    if (!this.get(id)) return false;
+    try {
+      this.#append(USED, { run_id: runId, risk, call_hash: callHash(tool, args) }, id);
+      return true;
+    } catch (e) {
+      // invalid_event is a mistake in the host, not in the call.
+      if (e instanceof ApprovalError && e.code !== "approval.invalid_event") return false;
+      throw e;
+    }
+  }
+
+  #append(kind: ApprovalEventKind, payload: LogEvent["payload"], ref?: string): string {
+    const { log, stamp } = this.#options;
+    const at = stamp();
+    const event: LogEvent = {
+      ...at,
+      source: "approvals",
+      kind,
+      entity_ref: { type: TYPE, id: ref ?? at.id },
+      payload,
+      provenance: { source: "approvals" },
+      trust: TRUST[kind],
+      data_class: "local_only",
+    };
+    // The log skips an event that it already has. A used approval would then count twice.
+    if (log.append([event]) !== 1) {
+      throw new ApprovalError("approval.invalid_event", "the stamp was used before");
+    }
+    return at.id;
+  }
+}

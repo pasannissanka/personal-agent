@@ -72,9 +72,11 @@ describe("open and encryption", () => {
     expect((await open(path)).all("SELECT v FROM t")).toEqual([{ v: CANARY }]);
   });
 
-  test("open sets WAL and foreign keys", async () => {
+  test("open sets WAL, full syncing and foreign keys", async () => {
     const store = await open();
     expect(store.get("PRAGMA journal_mode")).toEqual({ journal_mode: "wal" });
+    expect(store.get("PRAGMA synchronous")).toEqual({ synchronous: 2 });
+    expect(store.get("PRAGMA fullfsync")).toEqual({ fullfsync: 1 });
     expect(store.get("PRAGMA foreign_keys")).toEqual({ foreign_keys: 1 });
   });
 

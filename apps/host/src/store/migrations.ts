@@ -38,6 +38,15 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE UNIQUE INDEX registry_object_active ON registry_object (kind, pack, id) WHERE state = 'active'",
     ],
   },
+  {
+    version: 4,
+    name: "approvals",
+    statements: [
+      // `call` is the tool, risk and arguments as canonical JSON (ADR-0039).
+      "CREATE TABLE approval (id TEXT PRIMARY KEY NOT NULL, run_id TEXT NOT NULL, call_hash TEXT NOT NULL, state TEXT NOT NULL, call TEXT NOT NULL) STRICT",
+      "CREATE INDEX approval_pending ON approval (id) WHERE state = 'pending'",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

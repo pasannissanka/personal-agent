@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`)
 
 # 04 — Tools, permissions and hooks
 
@@ -74,7 +74,7 @@ Data classes (`local_only`, `pseudonymizable`, `shareable`) are defined in [desi
 - Replacing or retiring a `permission` object can drop a `deny`. From P4 its approval card must show what gets looser, and its body check must refuse a pattern that no tool name can match.
 - A call above the run's risk ceiling is denied, not sent to Approvals. Money is always denied ([C-13](../../CONSTRAINTS.md#c-13)).
 - Outcome `ask` pauses the run; the host persists the pause state and posts an Approvals card.
-- **Approvals are bound to the exact call**: a hash of tool name and canonical arguments. An approved call cannot be swapped for another ([C-13](../../CONSTRAINTS.md#c-13)).
+- **Approvals are bound to the exact call**: a hash of tool name and canonical arguments. An approved call cannot be swapped for another ([C-13](../../CONSTRAINTS.md#c-13)). When the tool's risk class has changed since, the user is asked again too. An approval is used up before its call runs, so after a crash the user is asked again ([ADR-0039](../adr/README.md#adr-0039)).
 
 ## Hooks
 
