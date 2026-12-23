@@ -11,7 +11,7 @@ skill, which delegates to the `spec-steward` subagent. Rules: C-18, C-14, C-17, 
 packages/spec-schema (Zod 4, source of truth)
   → pnpm specs:gen → specs/dist/*.json (JSON Schema 2020-12, committed, validator of record)
                    → crates/hn-specs/src/generated/ (typify output, committed)
-  → pnpm specs:check (drift, spec-lint: data classes, fixture layout, reserved domains)
+  → pnpm specs:check (drift; spec-lint: data classes, fixture layout, reserved domains; schema-compat: version bumps)
 ```
 
 Generated files are never edited by hand; the edit hook denies it and CI catches drift.
@@ -33,9 +33,10 @@ Unsure? Treat it as major.
 2. `pnpm specs:gen`. Read the generated diff; it must say what you meant.
 3. Fixtures in `specs/fixtures/<spec>/v<N>/`: at least one `valid/` and one `invalid/` case per new rule. Each
    invalid case has an `.expect.json` naming the expected issue. Synthetic values only (C-28).
-4. Major: write the upcaster N → N+1 in `specs/migrations/`; keep the old fixtures and add a test that migrates them
+4. Major: write the upcaster N → N+1 in `specs/migrations/<spec>/v<N+1>.*`, or say "No upcaster" and why in the changelog line; keep the old fixtures and add a test that migrates them
    (C-17: user data migrates only via lenses).
-5. Bump the spec version; add a `specs/CHANGELOG.md` entry.
+5. Major: bump the spec version, which is the highest `v<N>` in its fixtures. Always: add a `specs/CHANGELOG.md` line naming
+   the spec in backticks. `schema-compat` checks both against `main`.
 6. `pnpm specs:check`, `pnpm --filter @hn/spec-schema test`, `cargo test -p hn-specs`.
 7. Consumers (host, agentd, clients) that must change get their own task cards unless this card covers them.
 8. Commit the source, generated output, fixtures and migration together. Scope `spec-schema` or `specs`.

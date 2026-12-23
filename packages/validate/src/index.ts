@@ -1,9 +1,16 @@
 /**
  * @hn/validate: Shared validators over spec-schema.
- * Zone: shared · Workstream: WS01 · Constraints: C-14, C-18, C-24
+ * Zone: shared · Workstream: WS01 · Constraints: C-04, C-14, C-18, C-24
  * Architecture: docs/architecture/11-contracts.md
  */
-import { specs, TOOL_NAME_CHARSET, TOOL_NAME_GRAMMAR } from "@hn/spec-schema";
+import {
+  CoreToolName,
+  DATA_CLASS_KEY,
+  DataClass,
+  specs,
+  TOOL_NAME_CHARSET,
+  TOOL_NAME_GRAMMAR,
+} from "@hn/spec-schema";
 
 export const PACKAGE_NAME = "@hn/validate" as const;
 
@@ -29,20 +36,33 @@ export function parseToolName(name: string): ParsedToolName | null {
 /** Every registered spec id, sorted (the keys of `specs`; specs/dist holds one schema per id). */
 export const SPEC_IDS: readonly string[] = Object.freeze(Object.keys(specs).sort());
 
-export interface SpecIssue {
-  code: string;
+type ZodFailure = NonNullable<ReturnType<(typeof specs)[string]["safeParse"]>["error"]>;
+
+export type IssueCode =
+  | ZodFailure["issues"][number]["code"]
+  | "unknown_spec"
+  | "unknown_tool"
+  | "missing_data_class"
+  | "unknown_data_class"
+  | "unsupported_ref"
+  | "unsupported_keyword"
+  | "too_deep";
+
+/** What is wrong and where. `path` can hold keys from the input, so never log it (C-26). */
+export interface Issue {
+  code: IssueCode;
   path: (string | number)[];
 }
 
-export type SpecResult = { ok: true; value: unknown } | { ok: false; issues: SpecIssue[] };
+export type ValidateResult = { ok: true; value: unknown } | { ok: false; issues: Issue[] };
 
 /**
- * Validate `value` against spec `id` with its Zod source, refinements included (C-18). The one validator for
- * spec-shaped input such as model output and IPC frames; never `JSON.parse` plus a cast. Throws on an unknown id.
+ * Validate parsed JSON against spec `id` with its Zod source, refinements included (C-18). The one validator for
+ * spec-shaped input such as model output and IPC frames; never `JSON.parse` plus a cast.
  */
-export function validateSpec(id: string, value: unknown): SpecResult {
+export function validate(id: string, value: unknown): ValidateResult {
   const schema = Object.hasOwn(specs, id) ? specs[id] : undefined;
-  if (schema === undefined) throw new Error(`validateSpec: unknown spec id ${JSON.stringify(id)}`);
+  if (schema === undefined) return { ok: false, issues: [{ code: "unknown_spec", path: [] }] };
   const r = schema.safeParse(value);
   if (r.success) return { ok: true, value: r.data };
   return {
@@ -52,4 +72,109 @@ export function validateSpec(id: string, value: unknown): SpecResult {
       path: i.path.map((p) => (typeof p === "number" ? p : String(p))),
     })),
   };
+}
+
+/**
+ * Check that a tool name is well formed and that the tool exists (C-14). `known` lists the installed `mcp__` and
+ * `pack__` tools; it cannot add a core tool.
+ */
+export function validateToolName(name: unknown, known: ReadonlySet<string>): Issue[] {
+  const r = validate("tool-name", name);
+  if (!r.ok) return r.issues;
+  const tool = r.value as string;
+  const exists = tool.includes("__") ? known.has(tool) : CoreToolName.safeParse(tool).success;
+  return exists ? [] : [{ code: "unknown_tool", path: [] }];
+}
+
+// Every JSON Schema 2020-12 keyword that can hold an object or a list. Any other one that does is refused, so a
+// field cannot hide under a keyword this file does not know.
+/** Maps from a name to a schema; the first two declare fields. */
+const FIELD_MAPS = ["properties", "patternProperties"];
+const SCHEMA_MAPS = [...FIELD_MAPS, "$defs", "dependentSchemas"];
+/** One schema or a list of them. */
+const SCHEMAS =
+  "items prefixItems contains additionalProperties propertyNames unevaluatedItems unevaluatedProperties allOf anyOf oneOf not if then else contentSchema".split(
+    " ",
+  );
+/** Plain data, never a schema; `x-` annotations are too. */
+const DATA = "enum const default examples type required dependentRequired $vocabulary".split(" ");
+/** Only these targets are sure to be walked. No `%`: a decoded `/` would point somewhere else. */
+const LOCAL_REF = /^#(?:\/\$defs\/[^/%]+)?$/;
+/** Together these bound the memory that issues take, since each holds its whole path. */
+const MAX_ISSUES = 100;
+const MAX_DEPTH = 128;
+
+interface Node {
+  value: unknown;
+  key: string | number;
+  depth: number;
+  parent?: Node;
+}
+
+function pathOf(node: Node): (string | number)[] {
+  const path: (string | number)[] = [];
+  for (let n = node; n.parent; n = n.parent) path.push(n.key);
+  return path.reverse();
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Check that every field a JSON Schema declares has a data class (C-04). For schemas that arrive at run time, such
+ * as an `entity_type` object; tools/spec-lint covers specs/dist. No issues does not mean that all data is classed:
+ * an object that allows additional properties can still hold undeclared ones.
+ */
+export function validateDataClasses(schema: unknown): Issue[] {
+  if (!isObject(schema)) return [{ code: "invalid_type", path: [] }];
+  const issues: Issue[] = [];
+  const report = (code: IssueCode, node: Node) => {
+    if (issues.length < MAX_ISSUES) issues.push({ code, path: pathOf(node) });
+  };
+  const childOf = (parent: Node, key: string | number, value: unknown): Node => ({
+    value,
+    key,
+    depth: parent.depth + 1,
+    parent,
+  });
+  // A loop, not recursion: deep input must not overflow the stack.
+  const queue: Node[] = [{ value: schema, key: "", depth: 0 }];
+  for (const node of queue) {
+    if (issues.length >= MAX_ISSUES) break;
+    if (typeof node.value !== "object" || node.value === null) continue;
+    if (node.depth > MAX_DEPTH) {
+      report("too_deep", node);
+      continue;
+    }
+    if (Array.isArray(node.value)) {
+      for (const [key, value] of node.value.entries()) queue.push(childOf(node, key, value));
+      continue;
+    }
+    for (const [key, value] of Object.entries(node.value)) {
+      const child = childOf(node, key, value);
+      if (key === "$ref") {
+        if (typeof value !== "string" || !LOCAL_REF.test(value)) report("unsupported_ref", child);
+      } else if (key === "$dynamicRef" || key === "$recursiveRef") {
+        report("unsupported_ref", child);
+      } else if (SCHEMA_MAPS.includes(key)) {
+        if (!isObject(value)) {
+          report("invalid_type", child);
+          continue;
+        }
+        for (const [name, definition] of Object.entries(value)) {
+          const entry = childOf(child, name, definition);
+          queue.push(entry);
+          if (!FIELD_MAPS.includes(key)) continue;
+          const dataClass = isObject(definition) ? definition[DATA_CLASS_KEY] : undefined;
+          if (dataClass === undefined) report("missing_data_class", entry);
+          else if (!DataClass.safeParse(dataClass).success) report("unknown_data_class", entry);
+        }
+      } else if (SCHEMAS.includes(key)) {
+        queue.push(child);
+      } else if (typeof value === "object" && value !== null) {
+        if (!DATA.includes(key) && !key.startsWith("x-")) report("unsupported_keyword", child);
+      }
+    }
+  }
+  return issues;
 }

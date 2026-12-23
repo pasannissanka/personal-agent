@@ -52,7 +52,8 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 - Every new field that can hold user data declares a **data class**; there is no default.
 - Tool schemas shown to models are generated from these Zod sources, never hand-written.
 - All model output is validated with the generated validator; never `JSON.parse` plus a cast.
-- Tool names are validated against the grammar constant exported by `@hn/validate` ([C-14](../../CONSTRAINTS.md#c-14)).
+- Tool names are validated with `validateToolName` from `@hn/validate`: the grammar, then whether the tool exists ([C-14](../../CONSTRAINTS.md#c-14)).
+- A schema that arrives at run time (an `entity_type` object) goes through `validateDataClasses`, since `spec-lint` sees only `specs/dist`.
 - Contract changes that alter the prompt surface (tool descriptions) also follow [guides/change-a-prompt.md](../guides/change-a-prompt.md) ([C-27](../../CONSTRAINTS.md#c-27)).
 
 ## Compatibility and versioning
@@ -64,7 +65,7 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 | Catalog                                                    | Add-only (semver); never remove a component within a major                           |
 | User data in packs                                         | Through `lens` objects, not spec migrations ([C-17](../../CONSTRAINTS.md#c-17))      |
 
-`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat` reports the fields added and removed between two schema versions; comparing against the previous committed `specs/dist` and enforcing the bump rule above land with IPC v1 (WS01-P1-01).
+`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat check` runs there too. It compares `specs/dist` with the commit where the branch left `main` and labels each change breaking or additive; what it does not recognise is breaking, and so is a loosened data class. Spec versions are whole numbers (`v<N>`), so a minor bump is a changelog line only. A breaking change needs a new version, its old fixtures, and an upcaster or a changelog line that says "No upcaster" and why.
 
 ## Contract tests
 
