@@ -1,6 +1,35 @@
-# Placeholder profile: mcp-stdio
-# Pinned stdio MCP server children (C-16); network only via host gateway (C-03).
-# Real grants arrive in WS03; see docs/architecture/07-sandbox-and-egress.md.
+# A pinned stdio MCP server (C-16). Its outbound calls go to hostd's gateway over the inherited socket (C-03).
+# This is the ceiling: the launcher must let a manifest narrow it, never widen it.
 name = "mcp-stdio"
-network = "host-gateway-only"
-status = "placeholder"
+network = "host-socket"
+read = ["$EXE", "$SELF/**", "$TMP/**"]
+write = ["$TMP/**", "/dev/null"]
+env = ["LANG", "TMPDIR", "TZ"]
+linux_read = ["/usr/lib/**", "/usr/lib64/**", "/usr/share/zoneinfo/**"]
+macos_code = [
+  "/usr/lib/**",
+  "/System/Library/**",
+  "/System/Cryptexes/**",
+  "/System/Volumes/Preboot/Cryptexes/**",
+  "/private/var/db/dyld/**",
+]
+macos_read = [
+  "/",
+  "/dev/null",
+  "/dev/urandom",
+  "/private/etc/localtime",
+  "/private/var/db/timezone/**",
+  "/usr/share/icu/**",
+  "/usr/share/zoneinfo/**",
+]
+macos_sysctl = [
+  "hw.*",
+  "kern.maxfilesperproc",
+  "kern.osproductversion",
+  "kern.osrelease",
+  "kern.ostype",
+  "kern.osvariant_status",
+  "kern.osversion",
+  "kern.usrstack64",
+  "kern.version",
+]

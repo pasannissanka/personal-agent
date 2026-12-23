@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-08 (approvals)
+Current task: WS03-P1-01 (jail profiles as data)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -95,7 +95,8 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-05 | Registry state machine                   | done        |
 | WS02-P1-06 | Permissions                              | done        |
 | WS02-P1-07 | Hooks                                    | done        |
-| WS02-P1-08 | Approvals                                | in progress |
+| WS02-P1-08 | Approvals                                | done        |
+| WS03-P1-01 | Jail profiles as data                    | in progress |
 
 ## Log
 
