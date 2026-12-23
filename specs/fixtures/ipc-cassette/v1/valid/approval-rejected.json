@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "description": "A call needs approval; the rejected run resumes under a new handle and finishes.",
+  "source": "authored",
+  "frames": [
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "run.start",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "run_id": "01JD0000000000000000000001",
+          "agent": "day_planner",
+          "tier": "small",
+          "tools": ["query", "mcp__notes__create_page"],
+          "brief": "Plan a synthetic test day for the example persona."
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "ack"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tool.call",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000004",
+          "tool": "mcp__notes__create_page",
+          "args": {
+            "title": "Synthetic note"
+          }
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "interrupted",
+          "approval_id": "01JD0000000000000000000005",
+          "call_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "run.pause",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "state": "{\"synthetic\":\"opaque run state\"}"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "status": "ack"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "run.resume",
+        "params": {
+          "handle": "rh_test-handle-0000000000002",
+          "run_id": "01JD0000000000000000000001",
+          "agent": "day_planner",
+          "tier": "small",
+          "tools": ["query", "mcp__notes__create_page"],
+          "approval_id": "01JD0000000000000000000005",
+          "call_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "decision": "rejected",
+          "state": "{\"synthetic\":\"opaque run state\"}"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "status": "ack"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "run.finish",
+        "params": {
+          "handle": "rh_test-handle-0000000000002",
+          "outcome": "completed",
+          "summary": "The synthetic change was not approved."
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "status": "ack"
+        }
+      }
+    }
+  ]
+}

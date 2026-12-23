@@ -37,6 +37,8 @@ pub enum IpcResponseDeniedCode {
     BudgetExceeded,
     #[serde(rename = "depth_exceeded")]
     DepthExceeded,
+    #[serde(rename = "approval_invalid")]
+    ApprovalInvalid,
 }
 impl ::std::convert::TryFrom<&str> for IpcResponseDeniedCode {
     type Error = self::error::ConversionError;
@@ -64,6 +66,7 @@ impl ::std::fmt::Display for IpcResponseDeniedCode {
             Self::RuleDenied => f.write_str("rule_denied"),
             Self::BudgetExceeded => f.write_str("budget_exceeded"),
             Self::DepthExceeded => f.write_str("depth_exceeded"),
+            Self::ApprovalInvalid => f.write_str("approval_invalid"),
         }
     }
 }
@@ -80,6 +83,129 @@ impl ::std::str::FromStr for IpcResponseDeniedCode {
             "rule_denied" => Ok(Self::RuleDenied),
             "budget_exceeded" => Ok(Self::BudgetExceeded),
             "depth_exceeded" => Ok(Self::DepthExceeded),
+            "approval_invalid" => Ok(Self::ApprovalInvalid),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`IpcResponseFailedCode`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum IpcResponseFailedCode {
+    #[serde(rename = "invalid_args")]
+    InvalidArgs,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "timeout")]
+    Timeout,
+    #[serde(rename = "tool_error")]
+    ToolError,
+}
+impl ::std::convert::TryFrom<&str> for IpcResponseFailedCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IpcResponseFailedCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for IpcResponseFailedCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::InvalidArgs => f.write_str("invalid_args"),
+            Self::Unavailable => f.write_str("unavailable"),
+            Self::Timeout => f.write_str("timeout"),
+            Self::ToolError => f.write_str("tool_error"),
+        }
+    }
+}
+impl ::std::str::FromStr for IpcResponseFailedCode {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "invalid_args" => Ok(Self::InvalidArgs),
+            "unavailable" => Ok(Self::Unavailable),
+            "timeout" => Ok(Self::Timeout),
+            "tool_error" => Ok(Self::ToolError),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`IpcResponseFailedTaint`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum IpcResponseFailedTaint {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for IpcResponseFailedTaint {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IpcResponseFailedTaint {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for IpcResponseFailedTaint {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for IpcResponseFailedTaint {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
             _ => Err("invalid value".into()),
         }
     }
@@ -334,6 +460,18 @@ pub enum IpcResponseResult {
     Interrupted {
         approval_id: IpcResponseInterruptedApprovalId,
         call_hash: IpcResponseInterruptedCallHash,
+    },
+    ///IpcResponseFailed
+    #[serde(rename = "failed")]
+    Failed {
+        code: IpcResponseFailedCode,
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        content: ::std::option::Option<::serde_json::Value>,
+        taint: IpcResponseFailedTaint,
     },
     ///IpcResponseDenied
     #[serde(rename = "denied")]

@@ -24,7 +24,10 @@ sequenceDiagram
   K->>K: permission rule by risk class: allow / ask / deny
   alt ask
     K-->>R: interruption (run paused, state persisted by host)
+    R->>K: run.pause (opaque state)
     Note over K: Approvals inbox approval bound to hash(tool, args)
+    K->>R: run.resume (state, decision)
+    R->>K: same tool call + approval id, checked again from the top
   end
   K->>W: execute (store, engine, MCP client, egress gateway)
   W-->>K: result + taint label

@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "run.pause",
+  "params": {
+    "state": "{\"synthetic\":\"opaque run state\"}"
+  }
+}

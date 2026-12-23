@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "run.pause",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "state": "{\"synthetic\":\"opaque run state\"}"
+  }
+}

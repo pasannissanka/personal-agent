@@ -156,7 +156,7 @@ Accepted ADRs are superseded, never edited.
 4. No `.only`, no unexplained `.skip`, no lowered thresholds; goldens, snapshots and cassettes changed only by
    their regenerate command, with the diff explained in the PR.
 5. Spec changed: generated output committed, valid and invalid fixtures, compat check passes, version bumped, upcaster
-   if breaking ([change-a-spec](docs/guides/change-a-spec.md)).
+   (or a changelog reason until schema 1.0) if breaking ([change-a-spec](docs/guides/change-a-spec.md)).
 6. Boundaries hold: a new host dependency has an allowlist entry with reason and ADR; sensitive paths have a reviewer
    pass and a completed Security review block.
 7. Errors are typed (`HnError` codes), none swallowed; no user content or secrets in logs.

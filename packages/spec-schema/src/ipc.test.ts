@@ -9,6 +9,7 @@ import {
   HOST_TO_AGENT_METHODS,
   IpcAgentEvent,
   IpcAgentRequest,
+  IpcCassette,
   IpcError,
   IpcHostEvent,
   IpcHostRequest,
@@ -31,7 +32,7 @@ import {
 const KERNEL: Record<string, { from: "host" | "agent"; methods: string[] }> = {
   "ipc-host-request": { from: "host", methods: ["run.start", "run.resume", "run.cancel"] },
   "ipc-host-event": { from: "host", methods: ["run.expired"] },
-  "ipc-agent-request": { from: "agent", methods: ["tool.call", "run.finish"] },
+  "ipc-agent-request": { from: "agent", methods: ["tool.call", "run.pause", "run.finish"] },
   "ipc-agent-event": { from: "agent", methods: ["run.usage"] },
 };
 
@@ -40,7 +41,7 @@ const HOST_IDS = KERNEL_IDS.filter((id) => KERNEL[id]?.from === "host");
 const AGENT_IDS = KERNEL_IDS.filter((id) => KERNEL[id]?.from === "agent");
 
 const HOST_METHODS = ["run.start", "run.resume", "run.cancel", "run.expired"];
-const AGENT_METHODS = ["tool.call", "run.finish", "run.usage"];
+const AGENT_METHODS = ["tool.call", "run.pause", "run.finish", "run.usage"];
 
 const IPC_IDS = [
   "run-handle",
@@ -48,15 +49,31 @@ const IPC_IDS = [
   ...KERNEL_IDS,
   "ipc-response",
   "ipc-error",
+  "ipc-cassette",
   "capability-manifest",
 ] as const;
 
 /** Specs whose documents are JSON objects (the rest are scalar specs). */
-const OBJECT_IDS = [...KERNEL_IDS, "ipc-response", "ipc-error", "capability-manifest"];
+const OBJECT_IDS = [
+  ...KERNEL_IDS,
+  "ipc-response",
+  "ipc-error",
+  "ipc-cassette",
+  "capability-manifest",
+];
+
+/** Latest fixture version per spec; unlisted specs are v0. */
+const LATEST: Record<string, number> = {
+  "ipc-host-request": 1,
+  "ipc-agent-request": 1,
+  "ipc-response": 1,
+  "ipc-cassette": 1,
+};
+const dirOf = (id: string): string => `${id}/v${LATEST[id] ?? 0}`;
 
 const ENVELOPE_IDS = [...KERNEL_IDS, "ipc-response", "ipc-error"];
 
-const RESULT_STATUSES = ["ack", "ok", "interrupted", "denied"];
+const RESULT_STATUSES = ["ack", "ok", "interrupted", "failed", "denied"];
 
 /** Property-name tokens that would carry a caller identity; identity is the socket (C-09). */
 const IDENTITY_TOKENS = new Set(["caller", "pid", "uid", "peer", "process"]);
@@ -175,17 +192,17 @@ const isCaseFile = (f: string): boolean => f.endsWith(".json") && !f.endsWith(EX
 const expectFileFor = (file: string): string => file.replace(/\.json$/, EXPECT_SUFFIX);
 
 function loadCases(id: string, kind: "valid" | "invalid"): FixtureCase[] {
-  return listFixtures(`${id}/v0/${kind}`)
+  return listFixtures(`${dirOf(id)}/${kind}`)
     .filter(isCaseFile)
-    .map((file) => ({ spec: id, file, doc: readFixtureJson(`${id}/v0/${kind}/${file}`) }));
+    .map((file) => ({ spec: id, file, doc: readFixtureJson(`${dirOf(id)}/${kind}/${file}`) }));
 }
 
 function expectFiles(id: string, kind: "valid" | "invalid"): string[] {
-  return listFixtures(`${id}/v0/${kind}`).filter((f) => f.endsWith(EXPECT_SUFFIX));
+  return listFixtures(`${dirOf(id)}/${kind}`).filter((f) => f.endsWith(EXPECT_SUFFIX));
 }
 
 function expectedIssue(c: FixtureCase): ExpectedIssue {
-  return readFixtureJson<ExpectedIssue>(`${c.spec}/v0/invalid/${expectFileFor(c.file)}`);
+  return readFixtureJson<ExpectedIssue>(`${dirOf(c.spec)}/invalid/${expectFileFor(c.file)}`);
 }
 
 const validCases = IPC_IDS.flatMap((id) => loadCases(id, "valid"));
@@ -201,7 +218,7 @@ const refineCases = (): { c: FixtureCase; refine: string }[] =>
   });
 
 function validDoc(id: string, file: string): JsonObject {
-  const doc = readFixtureJson<unknown>(`${id}/v0/valid/${file}`);
+  const doc = readFixtureJson<unknown>(`${dirOf(id)}/valid/${file}`);
   if (!isObject(doc)) throw new Error(`${id}/${file}: not an object`);
   return structuredClone(doc);
 }
@@ -239,7 +256,7 @@ const b64 = (n: number): string => "Zm9v+/Ab9".repeat(Math.ceil(n / 9)).slice(0,
 
 // --- Tests --------------------------------------------------------------------------------------
 
-describe("IPC and capability fixtures (specs/fixtures/<id>/v0)", () => {
+describe("IPC and capability fixtures (specs/fixtures/<id>, latest version)", () => {
   it.each(IPC_IDS)("%s is registered with at least 1 valid and 2 invalid fixtures", (id) => {
     expect(specs[id], id).toBeDefined();
     expect(validOf(id).length).toBeGreaterThanOrEqual(1);
@@ -279,7 +296,7 @@ describe("IPC and capability fixtures (specs/fixtures/<id>/v0)", () => {
   );
 
   it.each(IPC_IDS)("%s: every invalid case has an .expect.json and none is orphaned", (id) => {
-    const cases = listFixtures(`${id}/v0/invalid`).filter(isCaseFile);
+    const cases = listFixtures(`${dirOf(id)}/invalid`).filter(isCaseFile);
     const expects = expectFiles(id, "invalid");
     expect(expects.sort()).toEqual(cases.map(expectFileFor).sort());
     expect(expectFiles(id, "valid")).toEqual([]);
@@ -306,6 +323,7 @@ describe("IPC and capability fixtures (specs/fixtures/<id>/v0)", () => {
       ["ipc-agent-event", IpcAgentEvent],
       ["ipc-response", IpcResponse],
       ["ipc-error", IpcError],
+      ["ipc-cassette", IpcCassette],
       ["capability-manifest", CapabilityManifest],
     ];
     for (const [id, schema] of pairs) {
@@ -392,7 +410,7 @@ describe("kernel API coverage", () => {
     expect(methods.filter((m) => !covered.has(m))).toEqual([]);
   });
 
-  it("ipc-response has a valid fixture for every result status (ack, ok, interrupted, denied)", () => {
+  it("ipc-response has a valid fixture for every result status (ack, ok, interrupted, failed, denied)", () => {
     const statuses = objectLevels(at(jsonSchema(spec("ipc-response")), "properties", "result"))
       .map((l) => at(l, "properties", "status", "const"))
       .filter((s) => typeof s === "string");
@@ -416,6 +434,52 @@ describe("kernel API coverage", () => {
       code: "unrecognized_keys",
       path: ["result"],
     });
+  });
+
+  it("C-29 failed results require a code and a taint; content is optional", () => {
+    const failed = resultVariant("failed");
+    expect(Object.keys(at(failed, "properties") as JsonObject).sort()).toEqual([
+      "code",
+      "content",
+      "status",
+      "taint",
+    ]);
+    expect([...(failed.required as string[])].sort()).toEqual(["code", "status", "taint"]);
+    expect(at(failed, "properties", "content", DATA_CLASS_KEY)).toBe("local_only");
+  });
+
+  it("run.resume is breaking: the v0 frame lacks the run and its state", () => {
+    const v0 = readFixtureJson<unknown>("ipc-host-request/v0/valid/run-resume.json");
+    for (const field of ["run_id", "agent", "tier", "tools", "state"]) {
+      expect(issuesOf("ipc-host-request", v0).map((i) => i.path)).toContainEqual(["params", field]);
+    }
+  });
+
+  it("state is one definition, local_only, 1..4194304 characters", () => {
+    const resume = at(paramsOf("ipc-host-request", "run.resume"), "properties", "state");
+    const pause = at(paramsOf("ipc-agent-request", "run.pause"), "properties", "state");
+    expect(resume).toEqual(pause);
+    expect(resume).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 4194304,
+      [DATA_CLASS_KEY]: "local_only",
+    });
+    const doc = validDoc("ipc-agent-request", "run-pause.json");
+    for (const [n, ok] of [
+      [4194304, true],
+      [4194305, false],
+    ] as const) {
+      const params = { ...(doc.params as JsonObject), state: "s".repeat(n) };
+      expect({ n, ok: parses("ipc-agent-request", { ...doc, params }) }).toEqual({ n, ok });
+    }
+  });
+
+  it("run.start still carries brief and no state", () => {
+    const start = at(paramsOf("ipc-host-request", "run.start"), "properties") as JsonObject;
+    expect(Object.keys(start).sort()).toEqual(
+      ["agent", "brief", "handle", "parent_run_id", "run_id", "tier", "tools"].sort(),
+    );
   });
 
   it("ipc-error id is a non-negative integer or null (JSON-RPC parse errors reply with id null)", () => {
@@ -551,10 +615,16 @@ describe("approval binding (C-13)", () => {
     expect(hashType.pattern).toEqual(expect.any(String));
     const resume = paramsOf("ipc-host-request", "run.resume");
     expect(Object.keys(at(resume, "properties") as JsonObject).sort()).toEqual([
+      "agent",
       "approval_id",
       "call_hash",
       "decision",
       "handle",
+      "parent_run_id",
+      "run_id",
+      "state",
+      "tier",
+      "tools",
     ]);
     expect(withoutMeta(at(resume, "properties", "call_hash"))).toEqual(hashType);
 

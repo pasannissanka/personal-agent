@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "run.start",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "run_id": "01JD0000000000000000000001",
+    "agent": "day_planner",
+    "tier": "small",
+    "tools": ["query"],
+    "brief": "Plan a synthetic test day for the example persona."
+  }
+}

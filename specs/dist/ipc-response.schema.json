@@ -74,13 +74,51 @@
             "call_hash": {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$",
-              "x-hn-data-class": "shareable"
+              "x-hn-data-class": "local_only"
             }
           },
           "required": [
             "status",
             "approval_id",
             "call_hash"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "failed",
+              "x-hn-data-class": "shareable"
+            },
+            "code": {
+              "type": "string",
+              "enum": [
+                "invalid_args",
+                "unavailable",
+                "timeout",
+                "tool_error"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "content": {
+              "x-hn-data-class": "local_only"
+            },
+            "taint": {
+              "type": "string",
+              "enum": [
+                "local_only",
+                "pseudonymizable",
+                "shareable"
+              ],
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "code",
+            "taint"
           ],
           "additionalProperties": false
         },
@@ -101,7 +139,8 @@
                 "hook_denied",
                 "rule_denied",
                 "budget_exceeded",
-                "depth_exceeded"
+                "depth_exceeded",
+                "approval_invalid"
               ],
               "x-hn-data-class": "shareable"
             }

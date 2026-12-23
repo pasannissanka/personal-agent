@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "tool.call",
+  "params": {
+    "call_id": "01JD0000000000000000000004",
+    "tool": "mcp__notes__search",
+    "args": { "query": "synthetic" }
+  }
+}

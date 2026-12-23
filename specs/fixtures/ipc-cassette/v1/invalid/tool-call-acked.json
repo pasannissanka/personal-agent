@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "description": "A tool call is answered with ack, which carries no tool result.",
+  "source": "authored",
+  "frames": [
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tool.call",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000004",
+          "tool": "mcp__notes__create_page",
+          "args": {
+            "title": "Synthetic note"
+          }
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "ack"
+        }
+      }
+    }
+  ]
+}

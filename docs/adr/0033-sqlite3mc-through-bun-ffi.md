@@ -2,7 +2,7 @@
 
 id: ADR-0033
 title: Build SQLite with SQLite3 Multiple Ciphers and bind it through bun:ffi
-status: Proposed
+status: Accepted
 date: 2026-12-22
 deciders: [maintainer]
 source: WS02-P1-02; spike a1 (WS02-P0-01)

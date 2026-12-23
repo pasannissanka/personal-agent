@@ -418,28 +418,39 @@ const event = <M extends string, P extends z.ZodRawShape>(method: M, params: P) 
     })
     .strict();
 
-/** Hash of a tool call (tool + canonical args), computed by the host; approvals bind to it (C-13). */
+/**
+ * Hash of a tool call (tool + canonical args), computed by the host; approvals bind to it (C-13). Fields that hold
+ * one are local_only: short arguments can be guessed from the hash.
+ */
 export const CallHash = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
+/** What identifies a run; run.start and run.resume both carry it, so a fresh agentd can resume. */
+const runFields = {
+  run_id: classed(Ulid, S),
+  agent: classed(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), S),
+  tier: classed(ModelTier, S),
+  tools: classed(z.array(ToolName), S),
+  parent_run_id: classed(Ulid, S).optional(),
+};
+
+/** A paused run as agentd serialised it. The host stores it with the run and never interprets it. */
+const runState = text(L, 4194304);
+
 /*
- * Each direction has its own schemas. hostd validates frames read from the agentd socket only against
+ * Each direction has its own schemas. hostd validates requests and events read from the agentd socket only against
  * IpcAgentRequest / IpcAgentEvent, so agentd can never send run.start, run.resume or run.cancel (C-09, C-10).
+ * agentd's own replies may only be an `ack` result or an error.
  */
 
 /** host -> agentd: start, resume and cancel runs. */
 export const IpcHostRequest = z.discriminatedUnion("method", [
-  request("run.start", {
-    run_id: classed(Ulid, S),
-    agent: classed(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), S),
-    tier: classed(ModelTier, S),
-    tools: classed(z.array(ToolName), S),
-    parent_run_id: classed(Ulid, S).optional(),
-    brief: text(L, 65536),
-  }),
+  request("run.start", { ...runFields, brief: text(L, 65536) }),
   request("run.resume", {
+    ...runFields,
     approval_id: classed(Ulid, S),
-    call_hash: classed(CallHash, S),
+    call_hash: classed(CallHash, L),
     decision: classed(z.enum(["approved", "rejected"]), S),
+    state: runState,
   }),
   request("run.cancel", {
     reason: classed(z.enum(["user", "budget", "expired", "shutdown"]), S),
@@ -447,13 +458,18 @@ export const IpcHostRequest = z.discriminatedUnion("method", [
 ]);
 export type IpcHostRequest = z.infer<typeof IpcHostRequest>;
 
-/** agentd -> host: tool calls and the run's end. */
+/** agentd -> host: tool calls, the run's pause and its end. */
 export const IpcAgentRequest = z.discriminatedUnion("method", [
   request("tool.call", {
     call_id: classed(Ulid, S),
     tool: classed(ToolName, S),
     args: opaque(),
+    // Set on the repeat of an approved call. The host recomputes the call hash and accepts an approval
+    // once; this only names the approval, it proves nothing (C-13).
+    approval_id: classed(Ulid, S).optional(),
   }),
+  // Sent after an `interrupted` result.
+  request("run.pause", { state: runState }),
   request("run.finish", {
     outcome: classed(z.enum(["completed", "failed"]), S),
     summary: text(L, 8192).optional(),
@@ -484,8 +500,9 @@ export const HOST_TO_AGENT_METHODS = methods(IpcHostRequest, IpcHostEvent);
 export const AGENT_TO_HOST_METHODS = methods(IpcAgentRequest, IpcAgentEvent);
 
 /**
- * Successful reply. `ok` content is tool output and always untrusted: it is fenced as data downstream (C-29),
- * so there is no flag to say otherwise. `interrupted` names the host's approval and the call hash it binds (C-13).
+ * Reply to a request. `ok` and `failed` content is tool output and always untrusted: it is fenced as data
+ * downstream (C-29), so there is no flag to say otherwise. `interrupted` names the host's approval and the
+ * call hash it binds (C-13). `failed` means the tool was allowed but did not succeed.
  */
 export const IpcResponse = z
   .object({
@@ -505,7 +522,15 @@ export const IpcResponse = z
           .object({
             status: classed(z.literal("interrupted"), S),
             approval_id: classed(Ulid, S),
-            call_hash: classed(CallHash, S),
+            call_hash: classed(CallHash, L),
+          })
+          .strict(),
+        z
+          .object({
+            status: classed(z.literal("failed"), S),
+            code: classed(z.enum(["invalid_args", "unavailable", "timeout", "tool_error"]), S),
+            content: classed(z.unknown(), L).optional(),
+            taint: classed(DataClass, S),
           })
           .strict(),
         z
@@ -520,6 +545,8 @@ export const IpcResponse = z
                 "rule_denied",
                 "budget_exceeded",
                 "depth_exceeded",
+                // Wrong, expired or already used approval (C-13).
+                "approval_invalid",
               ]),
               S,
             ),
@@ -632,6 +659,8 @@ const manifestCommon = {
 export const REFINEMENTS = {
   "c14-mcp-tool-name-length":
     "Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most.",
+  "c09-cassette-frames":
+    "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method; none stays unanswered (C-09).",
 } as const;
 export type RefinementId = keyof typeof REFINEMENTS;
 
@@ -679,6 +708,71 @@ export const CapabilityManifest = z
     description: `Also enforced outside JSON Schema: ${REFINEMENTS["c14-mcp-tool-name-length"]}`,
   });
 export type CapabilityManifest = z.infer<typeof CapabilityManifest>;
+
+// ==== IPC contract cassettes ======================================================================
+
+/** The specs each side may send (C-09). */
+const FRAME_SPECS = {
+  host: [IpcHostRequest, IpcHostEvent, IpcResponse, IpcError],
+  agent: [IpcAgentRequest, IpcAgentEvent, IpcResponse, IpcError],
+} as const;
+
+/** A tool call gets a tool result; any other request gets `ack`, or `denied` from the host. */
+const mayAnswer = (from: "host" | "agent", method: string, status: string) =>
+  method === "tool.call"
+    ? status !== "ack"
+    : status === "ack" || (from === "host" && status === "denied");
+
+/** A recorded or authored exchange between hostd and agentd, replayed by both sides' contract tests. */
+export const IpcCassette = z
+  .object({
+    version: classed(z.literal(1), S),
+    description: text(S, 512),
+    source: classed(z.enum(["authored", "recorded"]), S),
+    // `frame` is opaque here and checked by the refinement: typify handles a union of frames badly.
+    frames: classed(
+      z
+        .array(z.object({ from: classed(z.enum(["host", "agent"]), S), frame: opaque() }).strict())
+        .min(1),
+      L,
+    ),
+  })
+  .strict()
+  .superRefine(({ frames }, ctx) => {
+    const open = new Map<string, { i: number; method: string }>();
+    const refuse = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    for (const [i, { from, frame }] of frames.entries()) {
+      if (!FRAME_SPECS[from].some((s) => s.safeParse(frame).success)) {
+        refuse(["frames", i, "frame"], `not a frame the ${from} may send`);
+        continue;
+      }
+      const { id, method, result } = frame as {
+        id?: number | null;
+        method?: string;
+        result?: { status: string };
+      };
+      if (id === undefined || id === null) continue;
+      if (method === undefined) {
+        const key = `${from === "host" ? "agent" : "host"} ${id}`;
+        const request = open.get(key);
+        open.delete(key);
+        if (!request) refuse(["frames", i], "answers no open request");
+        else if (result && !mayAnswer(from, request.method, result.status))
+          refuse(["frames", i], `${result.status} does not answer ${request.method}`);
+      } else if (open.has(`${from} ${id}`)) {
+        refuse(["frames", i], "request id is still open");
+      } else {
+        open.set(`${from} ${id}`, { i, method });
+      }
+    }
+    for (const { i } of open.values()) refuse(["frames", i], "request never answered");
+  })
+  .meta({
+    "x-hn-refine": ["c09-cassette-frames"] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["c09-cassette-frames"]}`,
+  });
+export type IpcCassette = z.infer<typeof IpcCassette>;
 
 // ==== Registry object envelope (docs/architecture/05-registry.md, ADR-0007) =====================
 
@@ -763,6 +857,7 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "ipc-agent-event": IpcAgentEvent,
   "ipc-response": IpcResponse,
   "ipc-error": IpcError,
+  "ipc-cassette": IpcCassette,
   "capability-manifest": CapabilityManifest,
   "registry-object": RegistryObject,
 });

@@ -17,6 +17,7 @@ pub mod entity_transaction;
 pub mod entity_trip;
 pub mod ipc_agent_event;
 pub mod ipc_agent_request;
+pub mod ipc_cassette;
 pub mod ipc_error;
 pub mod ipc_host_event;
 pub mod ipc_host_request;
@@ -52,6 +53,7 @@ pub const SPEC_IDS: &[&str] = &[
     "entity-trip",
     "ipc-agent-event",
     "ipc-agent-request",
+    "ipc-cassette",
     "ipc-error",
     "ipc-host-event",
     "ipc-host-request",
@@ -98,6 +100,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "entity-trip" => ::serde_json::from_str::<entity_trip::EntityTrip>(json).map(drop).map_err(ParseError::Json),
         "ipc-agent-event" => ::serde_json::from_str::<ipc_agent_event::IpcAgentEvent>(json).map(drop).map_err(ParseError::Json),
         "ipc-agent-request" => ::serde_json::from_str::<ipc_agent_request::IpcAgentRequest>(json).map(drop).map_err(ParseError::Json),
+        "ipc-cassette" => ::serde_json::from_str::<ipc_cassette::IpcCassette>(json).map(drop).map_err(ParseError::Json),
         "ipc-error" => ::serde_json::from_str::<ipc_error::IpcError>(json).map(drop).map_err(ParseError::Json),
         "ipc-host-event" => ::serde_json::from_str::<ipc_host_event::IpcHostEvent>(json).map(drop).map_err(ParseError::Json),
         "ipc-host-request" => ::serde_json::from_str::<ipc_host_request::IpcHostRequest>(json).map(drop).map_err(ParseError::Json),

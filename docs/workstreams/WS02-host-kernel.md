@@ -141,6 +141,7 @@ tasks:
       - "An approval binds to hash(tool, canonical args); any argument change invalidates it (C-13)"
       - "Money-class calls always need a fresh approval and can never be auto-approved (C-13)"
       - "The approval interrupt and resume round-trip through an IPC cassette"
+      - "An approval is matched to its run, the recomputed hash and an approved decision, then used up before the call executes; it stays used after a failure or crash. Every mismatch returns the same approval_invalid (WS01-P1-01)"
     gate: P1-GATE-06
     size: M
     security: true
@@ -154,6 +155,8 @@ tasks:
       - "Every tool call passes permissions, hooks and approvals inside hostd before it executes"
       - "Run-scope handles are minted by the host and checked on every call; forged, foreign and expired handles are rejected (C-10)"
       - "Dispatch tests are driven by IPC cassettes"
+      - "A frame's byte length is capped before it is parsed (the 4 MiB state limit counts characters, after parsing); a resumed run's old handle is revoked and its spent budget and depth carry over (WS01-P1-01)"
+      - "From agentd, any result other than ack is refused (WS01-P1-01)"
     gate: P1-GATE-06
     size: M
     security: true
@@ -167,6 +170,8 @@ tasks:
       - "Sessions persist as events and resume after a host restart"
       - "A tainted run writes candidate memory only (C-19)"
       - "Memory rows reach context as fenced data, never as instructions (C-19, C-29)"
+      - "run.pause is accepted only for a run with an open interruption; one state is kept per run, replaced on each pause, never interpreted, and deleted when the run ends (ADR-0034)"
+      - "Tested: an approval that arrives before run.pause, a crash before any state exists, several interrupted calls (a running run is never resumed), and a paused child whose parent did not survive a restart (C-11)"
     gate: P1-GATE-01
     size: M
     security: true
