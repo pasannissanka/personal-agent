@@ -157,6 +157,7 @@ tasks:
       - "Dispatch tests are driven by IPC cassettes"
       - "A frame's byte length is capped before it is parsed (the 4 MiB state limit counts characters, after parsing); a resumed run's old handle is revoked and its spent budget and depth carry over (WS01-P1-01)"
       - "From agentd, any result other than ack is refused (WS01-P1-01)"
+      - "A test with canary vault secrets proves that no response sent by a handler carries one, also after reveal() (C-01, C-21; WS02-P1-04)"
     gate: P1-GATE-06
     size: M
     security: true
@@ -196,6 +197,7 @@ tasks:
       - "hn ask 'gym is at 15:30 on weekdays' completes end to end on Linux with the ReplayProvider (M1 demo script committed)"
       - "hn replay prints the state hash; two replays of the same log match"
       - "The demo script shows the jailed agentd failing to open the database"
+      - "hostd logs a warning at every start when the node key is kept in a file (ADR-0037)"
     gate: P1-GATE-01
     size: M
     security: false

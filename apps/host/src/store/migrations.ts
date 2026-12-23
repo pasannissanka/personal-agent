@@ -21,6 +21,12 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE TABLE entity (type TEXT NOT NULL, id TEXT NOT NULL, body TEXT, PRIMARY KEY (type, id)) STRICT",
     ],
   },
+  {
+    version: 2,
+    name: "vault",
+    // Only src/vault reads or writes it. Not state: replay leaves it alone (ADR-0037).
+    statements: ["CREATE TABLE vault (ref TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT"],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

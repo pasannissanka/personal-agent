@@ -31,7 +31,7 @@ Rules ([C-04](../../CONSTRAINTS.md#c-04), [ADR-0018](../adr/README.md#adr-0018))
 | Backup                              | Encrypted archive to the user's own storage                          | Nightly; recoverable with a 12-word code the vendor never sees                                      |
 | Vendor update endpoint              | Signed release metadata requests; no user content                    | Update checks ([ADR-0024](../adr/README.md#adr-0024))                                               |
 
-All outbound traffic passes the egress gateway, the single choke point ([C-03](../../CONSTRAINTS.md#c-03)); every request is logged locally, and `tools/egress-audit` plants canaries and asserts none leaves. Tokens live in a vault wrapped by an OS keychain key and never sync to phones or the cloud. Children of the host never hold tokens or network access of their own.
+All outbound traffic passes the egress gateway, the single choke point ([C-03](../../CONSTRAINTS.md#c-03)); every request is logged locally, and `tools/egress-audit` plants canaries and asserts none leaves. Tokens live in a vault encrypted with a key from the OS keychain (on a headless node, from an operator credential or a key file) and never sync to phones or the cloud. Children of the host never hold tokens or network access of their own.
 
 Untrusted text (email, DMs, web, notifications, MCP results) reaches the model only through the tool-less local quarantined reader or as fenced data ([C-29](../../CONSTRAINTS.md#c-29)), so injected instructions cannot widen what a tool-using agent may do.
 

@@ -51,12 +51,12 @@ The Zod definitions in `packages/spec-schema` are canonical: `TRAITS` (the shipp
 
 ## Storage
 
-| Store         | Technology                                                            | Holds                                                                    |
-| ------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Database      | SQLite (WAL) encrypted with SQLCipher; key wrapped by the OS keychain | Event log, entity tables, registry, sessions, memory rows, chunks        |
-| Vectors       | sqlite-vec                                                            | Chunk and session-summary embeddings (model ID and dimensions per chunk) |
-| Keyword index | FTS5                                                                  | Same chunks                                                              |
-| Blobs         | Encrypted blob folder with retention limit                            | Raw email bodies, documents, roster files                                |
+| Store         | Technology                                                                                                                                                       | Holds                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Database      | SQLite (WAL) encrypted with SQLCipher; key derived from the node key in the OS keychain, or in a file on a headless node ([ADR-0037](../adr/README.md#adr-0037)) | Event log, entity tables, registry, sessions, memory rows, chunks, sealed vault secrets |
+| Vectors       | sqlite-vec                                                                                                                                                       | Chunk and session-summary embeddings (model ID and dimensions per chunk)                |
+| Keyword index | FTS5                                                                                                                                                             | Same chunks                                                                             |
+| Blobs         | Encrypted blob folder with retention limit                                                                                                                       | Raw email bodies, documents, roster files                                               |
 
 No process but hostd has a DB handle ([C-01](../../CONSTRAINTS.md#c-01)); inside hostd only `src/store/` opens it (module convention, [12](12-repo-and-boundaries.md#gaps)).
 

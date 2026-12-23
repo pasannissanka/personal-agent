@@ -90,7 +90,8 @@ const SQLITE_MODULES =
   "^(?:bun:(?:sqlite|ffi)|(?:node:)?sqlite)$" +
   "|node_modules/(?:better-sqlite3|better-sqlite3-multiple-ciphers|@journeyapps/sqlcipher|sqlite-vec)/";
 
-// Database and keychain access (C-01). Candidate keychain names: update when WS02-P1-04 fixes the binding.
+// Database and keychain access (C-01). The host's keychain binding is the global `Bun.secrets` (ADR-0037), which
+// dependency-cruiser cannot see; the keychain packages here are listed so that nobody adds one.
 const STORE_AND_VAULT_MODULES = `${SQLITE_MODULES}|node_modules/(?:keytar|@napi-rs/keyring)/|^apps/host/src/(?:store|vault)/`;
 
 // Agent SDKs and the runtime zone (C-05). Never in the host.

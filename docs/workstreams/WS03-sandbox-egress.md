@@ -140,6 +140,7 @@ tasks:
       - "One socket per child; the host identifies the caller by socket, never by a claim in the message (C-09)"
       - "Each child gets a pre-connected socketpair fd, not a pathname socket; no directory is bind-mounted for IPC (P0-SPK-c review)"
       - "Child environment is allowlisted; no token or key reaches the child (C-01)"
+      - "A child cannot read <database>.key* (drafts included), /run/secrets or $CREDENTIALS_DIRECTORY, and its OS user is not in the group of hostd (ADR-0037)"
     gate: P1-GATE-02
     size: M
     security: true
