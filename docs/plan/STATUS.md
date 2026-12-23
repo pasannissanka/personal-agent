@@ -86,7 +86,8 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | Task       | Title                              | Status      |
 | ---------- | ---------------------------------- | ----------- |
 | WS02-P1-01 | @hn/log and Redacted               | done        |
-| WS01-P1-02 | Registry envelope for the 14 kinds | in progress |
+| WS01-P1-02 | Registry envelope for the 14 kinds | done        |
+| WS01-P1-03 | @hn/validate v0                    | in progress |
 
 ## Log
 

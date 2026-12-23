@@ -1,6 +1,6 @@
 # @hn/validate — Shared validators over spec-schema
 
-Zone: shared · Workstream: WS01 · Active from: P0 · Status: tool-name grammar (C-14) and `validateSpec` live
+Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 live (specs, tool names, data classes)
 
 ## Purpose
 
@@ -18,7 +18,10 @@ May import: spec-schema. Must not import: node:/bun:, react (C-24). .dependency-
 
 - MUST stay platform-neutral (C-24).
 - The C-14 grammar constants are defined once in @hn/spec-schema and re-exported here; `parseToolName` splits a name into tier and parts.
-- `validateSpec(id, value)` runs the registered Zod spec (refinements included) and returns typed issues; `SPEC_IDS` lists the ids.
+- Validators return `Issue[]` (`code`, JSON `path`) and never throw on input. A path can hold input keys, so never log it (C-26).
+- `validate(id, value)` runs the registered Zod spec, refinements included; `SPEC_IDS` lists the ids.
+- `validateToolName(name, known)` rejects malformed and unknown tools (C-14); only `CoreToolName` defines core tools.
+- `validateDataClasses(schema)` rejects a JSON Schema field without a data class (C-04), and any `$ref` or keyword that could hide one. It covers declared fields only: an open object can still hold others.
 
 ## Commands
 
