@@ -2,7 +2,7 @@
 
 id: ADR-0035
 title: Accept a changelog reason instead of an upcaster until schema 1.0
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [maintainer]
 source: WS01-P1-01
