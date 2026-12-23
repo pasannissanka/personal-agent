@@ -142,7 +142,7 @@ tasks:
       - "Money-class calls always need a fresh approval and can never be auto-approved (C-13)"
       - "The approval interrupt and resume round-trip through an IPC cassette"
       - "An approval is matched to its run, the recomputed hash and an approved decision, then used up before the call executes; it stays used after a failure or crash. Every mismatch returns the same approval_invalid (WS01-P1-01)"
-      - "An approval only lets a call through that permissions answered with ask, never one that they denied (WS02-P1-06)"
+      - "An approval only lets a call through that permissions and hooks together answered with ask, never one that either denied (WS02-P1-06, WS02-P1-07)"
     gate: P1-GATE-06
     size: M
     security: true
@@ -160,6 +160,8 @@ tasks:
       - "From agentd, any result other than ack is refused (WS01-P1-01)"
       - "Dispatch checks what permissions do not: the call's data class, and the turns and budget already spent; a child gets at most its parent's remaining budget (C-11, WS02-P1-06)"
       - "The rule source throws when the registry cannot be read, because an empty list means that the defaults apply; the risk of a call comes from host tables, and for a pack tool it is the highest of its steps (C-12, WS02-P1-06)"
+      - "A denial after the tool ran (PostToolUse) counts the call as executed and is not answered with denied, or the model could repeat a write; hooks run again when an approved call is repeated (WS02-P1-07)"
+      - "The run's data-class mark is raised whatever the hooks say (C-04); calls are refused while an active hook object exists that this build cannot run (C-12, WS02-P1-07)"
       - "A test with canary vault secrets proves that no response sent by a handler carries one, also after reveal() (C-01, C-21; WS02-P1-04)"
     gate: P1-GATE-06
     size: M

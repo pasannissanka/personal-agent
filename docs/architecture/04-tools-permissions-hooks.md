@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`)
 
 # 04 — Tools, permissions and hooks
 
@@ -80,6 +80,8 @@ Data classes (`local_only`, `pseudonymizable`, `shareable`) are defined in [desi
 
 - Lifecycle events (Claude Code names): `SessionStart`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `PreCompact`, `Stop`. `harness-core/hooks` only **emits** them.
 - Enforcement hooks are `hook` registry objects: declarative **CEL** rules evaluated **only in hostd**. They may only tighten, and they **fail closed**: an evaluation error blocks the call ([C-12](../../CONSTRAINTS.md#c-12)).
+- Until CEL hooks arrive in P4 ([ADR-0028](../adr/README.md#adr-0028)), only hooks built into the host run. There are none yet.
+- The strictest of the permission decision and every hook wins. A hook can ask for approval only at `PreToolUse`; at any other event that counts as a denial, because what happened cannot wait.
 - Packs ship hooks as `hooks/hooks.json` using the same event names.
 
 ## Per-run scope
