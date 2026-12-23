@@ -87,6 +87,10 @@ importers:
   apps/desktop: {}
 
   apps/host:
+    dependencies:
+      '@hn/log':
+        specifier: workspace:*
+        version: link:../../packages/log
     devDependencies:
       '@hn/config':
         specifier: workspace:*

@@ -1,0 +1,11 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "native": {
+      "inputs": ["src/store/native/*"],
+      "outputs": ["src/store/native/dist/hnsqlite.native", "src/store/native/dist/stamp"]
+    },
+    "test": { "dependsOn": ["native"] },
+    "build": { "dependsOn": ["native"] }
+  }
+}

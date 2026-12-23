@@ -16,7 +16,7 @@ Owner: WS10. Principle: every deploy is reversible, every migration is backward-
 ## Procedure: updater rollback
 
 1. Edit the manifest source so `latest` points to N-1 (keep the bad version listed as yanked).
-2. Publish the manifest. Nodes on N-1 stay; nodes on N see N-1 is lower, so use the explicit downgrade path: ship N+1 = N-1 code with a higher number. Never rely on a client-side downgrade.
+2. Publish the manifest. Nodes on N-1 stay; nodes on N see N-1 is lower, so use the explicit downgrade path: ship N+1 = N-1 code with a higher number. Never rely on a client-side downgrade. That build must keep N's migration list: the store refuses a database with migrations it does not know (`store.schema_newer`).
 3. Confirm one clean-machine update from N and from N-1.
 
 ## Procedure: snapshot restore

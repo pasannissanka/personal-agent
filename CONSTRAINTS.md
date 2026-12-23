@@ -118,6 +118,7 @@ Known gaps, closed by review:
 - **Why:** agentd runs model-driven code over attacker-influenced text. If it is compromised, the damage must stop at the active run scopes (C-10). It must not reach the user's tokens or the whole store.
 - **Enforced by:**
   - depcruise `C-01-runtime-no-store-or-vault`
+  - depcruise `C-01-host-sqlite-only-in-store` (host: only `src/store` binds SQLite, ADR-0033)
   - depcruise `C-24-allowed-deps-apps-agentd`
   - biome `noRestrictedGlobals` (runtime zone: `Bun`)
   - biome `noRestrictedImports` (runtime zone: bare `bun`, which depcruise cannot match)

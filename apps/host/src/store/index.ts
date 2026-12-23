@@ -1,6 +1,62 @@
 /**
- * hostd module `store`. Owning workstream: WS02. Constraints: C-17, C-21.
- * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
- * Stub: implementation lands per docs/plan/implementation-steps.md.
+ * hostd module `store`: opens the encrypted database. Owning workstream: WS02. Constraints: C-01, C-17, C-21.
+ * Architecture: docs/architecture/06-data-model.md, ADR-0013, ADR-0033 (see CONSTRAINTS.md for rules).
  */
-export {};
+import { closeSync, fchmodSync, fstatSync, openSync, statSync } from "node:fs";
+import type { PlatformPort } from "../platform/index";
+import { StoreError } from "./errors";
+import { loadSqlite } from "./library";
+import { MIGRATIONS, type Migration, migrate } from "./migrations";
+import { Store } from "./sqlite";
+
+export type { StoreErrorCode } from "./errors";
+export type { Migration } from "./migrations";
+export type { Row, SqlValue, Store } from "./sqlite";
+export { StoreError };
+
+const KEY_BYTES = 32;
+
+export interface OpenStoreOptions {
+  /** The database file. Its directory must exist. */
+  path: string;
+  platform: PlatformPort;
+  migrations?: readonly Migration[];
+}
+
+/** Creates the file when missing, readable only by this user. SQLite gives the -wal and -shm files the same mode. */
+function prepareFile(path: string): void {
+  const file = openSync(path, "a", 0o600);
+  try {
+    if (process.platform !== "win32") fchmodSync(file, 0o600);
+    // SQLite would delete the WAL and start a new database, losing what the WAL still holds.
+    const wal = statSync(`${path}-wal`, { throwIfNoEntry: false });
+    if (fstatSync(file).size === 0 && wal && wal.size > 0) {
+      const detail = "the database file is empty but its -wal file is not";
+      throw new StoreError("store.database_damaged", detail);
+    }
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** Opens the database, creating it when missing, and migrates it. Any failure leaves it closed. */
+export async function openStore(options: OpenStoreOptions): Promise<Store> {
+  const key = (await options.platform.databaseKey()).reveal();
+  if (key.length !== KEY_BYTES) {
+    throw new StoreError("store.invalid_key", `the database key must be ${KEY_BYTES} bytes`);
+  }
+  const sqlite = await loadSqlite();
+  prepareFile(options.path);
+  const store = Store.open(sqlite, options.path, key);
+  try {
+    store.run("PRAGMA busy_timeout = 5000");
+    store.run("PRAGMA journal_mode = WAL");
+    store.run("PRAGMA foreign_keys = ON");
+    store.run("PRAGMA trusted_schema = OFF");
+    migrate(store, options.migrations ?? MIGRATIONS);
+    return store;
+  } catch (e) {
+    store.close();
+    throw e;
+  }
+}

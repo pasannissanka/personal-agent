@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store active, other modules stub
 
 ## Purpose
 
@@ -21,14 +21,18 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 - MUST be the only MCP client (C-02).
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12).
 - NEVER parse untrusted pack/skill files in-process (C-30).
+- ONLY `src/store` opens the database; it never falls back to an unencrypted or new one (C-01). Values go in as parameters, never inside SQL text (C-21).
+- Migrations are expand-only and never edited after release (C-17); `bun:ffi` stays in `src/store` (ADR-0033).
 
 ## Commands
 
 - `pnpm --filter @hn/host typecheck|test|lint`
+- `pnpm --filter @hn/host native` builds SQLite (once; needs bash, curl, unzip, a C compiler). `test` and `build` run it.
+- `bun apps/host/src/main.ts self-test` checks encryption, FTS5 and sqlite-vec.
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`. Code that needs `bun:ffi` is tested in `*.bun.test.ts` with `bun test`.
 
 ## Read first
 

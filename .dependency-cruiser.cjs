@@ -85,12 +85,13 @@ const NET_MODULES =
 const SPAWN_MODULES =
   "^(?:node:)?(?:child_process|cluster)$|node_modules/(?:execa|cross-spawn|node-pty|shelljs|zx)/";
 
-// Database and keychain access (C-01). Candidate binding names: update when ADR-0013 and spike (a2)
-// fix the actual SQLCipher and keychain bindings.
-const STORE_AND_VAULT_MODULES =
-  "^bun:(?:sqlite|ffi)$" +
-  "|node_modules/(?:better-sqlite3|better-sqlite3-multiple-ciphers|@journeyapps/sqlcipher|sqlite-vec|keytar|@napi-rs/keyring)/" +
-  "|^apps/host/src/(?:store|vault)/";
+// Ways to open a database (C-01). The host's binding is bun:ffi (ADR-0033); `node:sqlite` is built into Node and Bun.
+const SQLITE_MODULES =
+  "^(?:bun:(?:sqlite|ffi)|(?:node:)?sqlite)$" +
+  "|node_modules/(?:better-sqlite3|better-sqlite3-multiple-ciphers|@journeyapps/sqlcipher|sqlite-vec)/";
+
+// Database and keychain access (C-01). Candidate keychain names: update when WS02-P1-04 fixes the binding.
+const STORE_AND_VAULT_MODULES = `${SQLITE_MODULES}|node_modules/(?:keytar|@napi-rs/keyring)/|^apps/host/src/(?:store|vault)/`;
 
 // Agent SDKs and the runtime zone (C-05). Never in the host.
 const AGENT_SDKS =
@@ -225,6 +226,14 @@ module.exports = {
       severity: "error",
       from: { path: RUNTIME },
       to: { path: STORE_AND_VAULT_MODULES },
+    },
+    {
+      name: "C-01-host-sqlite-only-in-store",
+      comment:
+        "C-01: inside the host, only apps/host/src/store opens the database. Other modules call the store (ADR-0033). See CONSTRAINTS.md#c-01.",
+      severity: "error",
+      from: { path: "^apps/host/", pathNot: "^apps/host/src/store/" },
+      to: { path: SQLITE_MODULES },
     },
 
     // C-02 ----------------------------------------------------------------------------------------
