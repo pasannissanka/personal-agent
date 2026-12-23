@@ -1,7 +1,7 @@
 ---
 id: ADR-0039
 title: Store approvals as requested, decided and used events, and use one up before its call runs
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [maintainer]
 source: WS02-P1-08
