@@ -83,26 +83,29 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 
 Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, so P1 cards that depend on `WS00-P0-03` start before the P0 gate review. No P0 gate is waived. `WS11-P1-03` still needs `WS11-P0-02`. Cards without a row are `todo`.
 
-| Task       | Title                                    | Status      |
-| ---------- | ---------------------------------------- | ----------- |
-| WS02-P1-01 | @hn/log and Redacted                     | done        |
-| WS01-P1-02 | Registry envelope for the 14 kinds       | done        |
-| WS02-P1-02 | Store open, platform port and migrations | done        |
-| WS01-P1-03 | @hn/validate v0                          | done        |
-| WS01-P1-01 | IPC v1 and contract cassettes            | done        |
-| WS02-P1-03 | Event log, projectors and state hash     | done        |
-| WS02-P1-04 | Vault                                    | done        |
-| WS02-P1-05 | Registry state machine                   | done        |
-| WS02-P1-06 | Permissions                              | done        |
-| WS02-P1-07 | Hooks                                    | done        |
-| WS02-P1-08 | Approvals                                | done        |
-| WS01-P1-04 | ModelRouting schema                      | in progress |
+| Task       | Title                                    | Status |
+| ---------- | ---------------------------------------- | ------ |
+| WS02-P1-01 | @hn/log and Redacted                     | done   |
+| WS01-P1-02 | Registry envelope for the 14 kinds       | done   |
+| WS02-P1-02 | Store open, platform port and migrations | done   |
+| WS01-P1-03 | @hn/validate v0                          | done   |
+| WS01-P1-01 | IPC v1 and contract cassettes            | done   |
+| WS02-P1-03 | Event log, projectors and state hash     | done   |
+| WS02-P1-04 | Vault                                    | done   |
+| WS02-P1-05 | Registry state machine                   | done   |
+| WS02-P1-06 | Permissions                              | done   |
+| WS02-P1-07 | Hooks                                    | done   |
+| WS02-P1-08 | Approvals                                | done   |
+| WS02-P1-11 | Scheduler                                | done   |
+| WS01-P1-04 | ModelRouting schema                      | done   |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-23 | WS02-P1-08 done ([#103](https://github.com/pasannissanka/personal-agent/pull/103)): approvals bound to one exact call and used once; ADR-0039 accepted.                                                                                                                                                                                                                                                                                                                             |
+| 2026-12-23 | WS01-P1-04 done: `model-routing` v0; a cloud tier cannot be cleared for `local_only`, and an active file has no placeholders. The default `maxBudget` has no amount yet (OQ-14).                                                                                                                                                                                                                                                                                                    |
+| 2026-12-23 | WS02-P1-11 done: schedules as events, one firing after a sleep for the latest missed slot, next slots stored so that replay needs no clock (ADR-0040).                                                                                                                                                                                                                                                                                                                              |
+| 2026-12-23 | WS02-P1-08 done ([#103](https://github.com/pasannissanka/personal-agent/pull/103)): approvals bound to one call and used once (ADR-0039).                                                                                                                                                                                                                                                                                                                                           |
 | 2026-12-23 | WS02-P1-07 done ([#102](https://github.com/pasannissanka/personal-agent/pull/102)): built-in hooks on lifecycle events, tighten-only; the list is empty for now.                                                                                                                                                                                                                                                                                                                    |
 | 2026-12-23 | WS02-P1-06 done ([#101](https://github.com/pasannissanka/personal-agent/pull/101)): permission rules (strictest wins) and run scopes; C-12 now says that the class default applies when no rule matches.                                                                                                                                                                                                                                                                            |
 | 2026-12-23 | WS02-P1-05 done ([#100](https://github.com/pasannissanka/personal-agent/pull/100)): registry events and lifecycle, one active version per object (ADR-0038).                                                                                                                                                                                                                                                                                                                        |
