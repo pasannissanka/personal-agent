@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-11 (scheduler)
+Current task: WS01-P1-04 (model routing schema)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -97,11 +97,13 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-07 | Hooks                                    | done   |
 | WS02-P1-08 | Approvals                                | done   |
 | WS02-P1-11 | Scheduler                                | done   |
+| WS01-P1-04 | ModelRouting schema                      | done   |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | WS01-P1-04 done: `model-routing` v0; a cloud tier cannot be cleared for `local_only`, and an active file has no placeholders. The default `maxBudget` has no amount yet (OQ-14).                                                                                                                                                                                                                                                                                                    |
 | 2026-12-23 | WS02-P1-11 done: schedules as events, one firing after a sleep for the latest missed slot, next slots stored so that replay needs no clock (ADR-0040).                                                                                                                                                                                                                                                                                                                              |
 | 2026-12-23 | WS02-P1-08 done ([#103](https://github.com/pasannissanka/personal-agent/pull/103)): approvals bound to one call and used once (ADR-0039).                                                                                                                                                                                                                                                                                                                                           |
 | 2026-12-23 | WS02-P1-07 done ([#102](https://github.com/pasannissanka/personal-agent/pull/102)): built-in hooks on lifecycle events, tighten-only; the list is empty for now.                                                                                                                                                                                                                                                                                                                    |

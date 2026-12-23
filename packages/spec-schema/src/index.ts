@@ -661,6 +661,10 @@ export const REFINEMENTS = {
     "Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most.",
   "c09-cassette-frames":
     "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method; none stays unanswered (C-09).",
+  "c04-routing-clearance":
+    "An inherit job has no maxDataClass, model or offlineTier and falls back only to queue. Any other job has a maxDataClass not above that of its tier, offlineTier or any fallback tier (shareable < pseudonymizable < local_only), and its model (default text) exists in each of them. Every fallback list, fallbackOrder included, ends with queue and has no repeats (C-04).",
+  "c27-active-routing-complete":
+    "In an active file maxBudget is a number, every price is a number, and no provider or model ID contains TODO in any case (C-27).",
 } as const;
 export type RefinementId = keyof typeof REFINEMENTS;
 
@@ -808,6 +812,8 @@ export type RegistryState = z.infer<typeof RegistryState>;
 export const RegistryAuthor = z.enum(["vendor", "pack-architect", "user"]);
 export type RegistryAuthor = z.infer<typeof RegistryAuthor>;
 
+const SEMVER = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/;
+
 // A tool-name segment (C-14): lower case and never `__`.
 const registryId = () =>
   classed(
@@ -831,7 +837,7 @@ export const RegistryObject = z
     id: registryId(),
     // The owning pack's id; absent for a pack and for objects the user registered directly.
     pack: registryId().optional(),
-    version: classed(z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/), S),
+    version: classed(z.string().regex(SEMVER), S),
     state: classed(RegistryState, S),
     author: classed(RegistryAuthor, S),
     content_hash: classed(z.string().regex(/^sha256:[0-9a-f]{64}$/), P),
@@ -839,6 +845,182 @@ export const RegistryObject = z
   })
   .strict();
 export type RegistryObject = z.infer<typeof RegistryObject>;
+
+// ==== Model routing (ADR-0025) ====================================================================
+// The host-owned routing file, spelled as shipped (camelCase). Jobs name tiers, never model IDs (C-27).
+
+const CloudClearance = DataClass.exclude(["local_only"]);
+
+const routingTier = <P extends z.ZodType, C extends z.ZodType>(
+  provider: P,
+  prefix: "local" | "cloud",
+  clearance: C,
+) => {
+  const model = () =>
+    classed(
+      z
+        .string()
+        .max(128)
+        .regex(new RegExp(`^${prefix}:\\S+$`)),
+      S,
+    );
+  const price = () => classed(z.number().min(0).nullable(), S);
+  return classed(
+    z
+      .object({
+        provider: classed(provider, S),
+        endpoint: text(S, 256).optional(),
+        models: classed(
+          z
+            .object({ text: model(), vision: model().optional(), embedding: model().optional() })
+            .strict(),
+          S,
+        ),
+        maxDataClass: classed(clearance, S),
+        pricePerMtokUsd: classed(z.object({ input: price(), output: price() }).strict(), S),
+        todo: text(S, 512).optional(),
+      })
+      .strict(),
+    S,
+  );
+};
+const cloudTier = () => routingTier(z.string().min(1).max(64), "cloud", CloudClearance);
+
+const fallbackList = () =>
+  classed(
+    z
+      .array(z.enum(["large", "small", "queue"]))
+      .min(1)
+      .max(3),
+    S,
+  );
+const routingSource = () => classed(z.enum(["plan", "proposed"]), S);
+
+const RoutingJob = z
+  .object({
+    tier: classed(ModelTier, S),
+    offlineTier: classed(z.literal("local"), S).optional(),
+    model: classed(z.enum(["text", "vision", "embedding"]), S).optional(),
+    maxDataClass: classed(DataClass, S).optional(),
+    tools: classed(z.literal("none"), S).optional(),
+    output: classed(z.literal("json-grammar"), S).optional(),
+    fallback: fallbackList(),
+    source: routingSource(),
+    note: text(S, 512).optional(),
+  })
+  .strict();
+
+const CLEARANCE_RANK: Record<DataClass, number> = {
+  shareable: 0,
+  pseudonymizable: 1,
+  local_only: 2,
+};
+
+/**
+ * Which tier and model each job uses, and the highest data class it may carry. That is a ceiling; the taint of a run
+ * decides what leaves the node (C-04). `endpoint` describes the tier and is never an address to call. A valid
+ * `draft` is not fit for use. `maxBudget` is the default total spend in USD per day, split across the agents
+ * (OQ-14); a user setting.
+ */
+export const ModelRouting = z
+  .object({
+    $comment: text(S, 2048).optional(),
+    version: classed(z.string().max(64).regex(SEMVER), S),
+    status: classed(z.enum(["draft", "active"]), S),
+    maxBudget: classed(z.number().min(0).nullable(), P).optional(),
+    tiers: classed(
+      z
+        .object({
+          local: routingTier(z.literal("local"), "local", DataClass),
+          small: cloudTier(),
+          large: cloudTier(),
+        })
+        .strict(),
+      S,
+    ),
+    jobs: classed(
+      z.record(
+        z
+          .string()
+          .max(64)
+          .regex(/^[a-z][a-z0-9_]*$/),
+        RoutingJob,
+      ),
+      S,
+    ),
+    fallbackOrder: fallbackList(),
+    fallbackRules: classed(
+      z
+        .object({
+          localOnlyNeverFallsBackToCloud: classed(z.literal(true), S),
+          childNeverWiderThanParent: classed(z.literal(true), S),
+          source: routingSource(),
+          note: text(S, 512).optional(),
+        })
+        .strict(),
+      S,
+    ),
+  })
+  .strict()
+  .superRefine(({ status, maxBudget, tiers, jobs, fallbackOrder }, ctx) => {
+    const refuse = (path: string[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    const checkList = (list: readonly string[], path: string[]) => {
+      if (list.at(-1) !== "queue" || new Set(list).size !== list.length)
+        refuse(path, "a fallback list ends with queue and has no repeats");
+    };
+
+    checkList(fallbackOrder, ["fallbackOrder"]);
+    for (const [name, job] of Object.entries(jobs)) {
+      const at = (field: string) => ["jobs", name, field];
+      checkList(job.fallback, at("fallback"));
+      if (job.tier === "inherit") {
+        for (const field of ["maxDataClass", "model", "offlineTier"] as const) {
+          if (job[field] !== undefined) refuse(at(field), `an inherit job has no ${field}`);
+        }
+        if (job.fallback.some((f) => f !== "queue"))
+          refuse(at("fallback"), "an inherit job falls back only to queue");
+        continue;
+      }
+      const used = [job.tier, job.offlineTier, ...job.fallback].flatMap((t) =>
+        t === undefined || t === "queue" ? [] : [tiers[t]],
+      );
+      const { maxDataClass, model = "text" } = job;
+      if (maxDataClass === undefined) {
+        refuse(at("maxDataClass"), "a job that does not inherit has a maxDataClass");
+      } else if (
+        used.some((t) => CLEARANCE_RANK[maxDataClass] > CLEARANCE_RANK[t.maxDataClass as DataClass])
+      ) {
+        refuse(at("maxDataClass"), "above the clearance of a tier the job can run on (C-04)");
+      }
+      if (used.some((t) => t.models[model] === undefined))
+        refuse(at("model"), `a tier the job can run on has no ${model} model`);
+    }
+
+    if (status !== "active") return;
+    if (typeof maxBudget !== "number")
+      refuse(["maxBudget"], "an active routing has a budget (C-27)");
+    for (const [name, tier] of Object.entries(tiers)) {
+      const at = (...path: string[]) => ["tiers", name, ...path];
+      const todo = (value: unknown, path: string[]) => {
+        if (/todo/i.test(String(value))) refuse(path, "placeholder in an active routing (C-27)");
+      };
+      todo(tier.provider, at("provider"));
+      for (const [kind, id] of Object.entries(tier.models)) todo(id, at("models", kind));
+      for (const [side, price] of Object.entries(tier.pricePerMtokUsd)) {
+        if (price === null)
+          refuse(at("pricePerMtokUsd", side), "an active routing has every price (C-27)");
+      }
+    }
+  })
+  .meta({
+    "x-hn-refine": [
+      "c04-routing-clearance",
+      "c27-active-routing-complete",
+    ] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["c04-routing-clearance"]} ${REFINEMENTS["c27-active-routing-complete"]}`,
+  });
+export type ModelRouting = z.infer<typeof ModelRouting>;
 
 /**
  * Every spec `pnpm specs:gen` emits, by spec id (kebab-case). Each becomes specs/dist/<id>.schema.json,
@@ -860,4 +1042,5 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "ipc-cassette": IpcCassette,
   "capability-manifest": CapabilityManifest,
   "registry-object": RegistryObject,
+  "model-routing": ModelRouting,
 });

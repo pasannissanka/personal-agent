@@ -23,6 +23,7 @@ pub mod ipc_host_event;
 pub mod ipc_host_request;
 pub mod ipc_response;
 pub mod log_event;
+pub mod model_routing;
 pub mod registry_object;
 pub mod risk_class;
 pub mod run_handle;
@@ -59,6 +60,7 @@ pub const SPEC_IDS: &[&str] = &[
     "ipc-host-request",
     "ipc-response",
     "log-event",
+    "model-routing",
     "registry-object",
     "risk-class",
     "run-handle",
@@ -106,6 +108,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "ipc-host-request" => ::serde_json::from_str::<ipc_host_request::IpcHostRequest>(json).map(drop).map_err(ParseError::Json),
         "ipc-response" => ::serde_json::from_str::<ipc_response::IpcResponse>(json).map(drop).map_err(ParseError::Json),
         "log-event" => ::serde_json::from_str::<log_event::LogEvent>(json).map(drop).map_err(ParseError::Json),
+        "model-routing" => ::serde_json::from_str::<model_routing::ModelRouting>(json).map(drop).map_err(ParseError::Json),
         "registry-object" => ::serde_json::from_str::<registry_object::RegistryObject>(json).map(drop).map_err(ParseError::Json),
         "risk-class" => ::serde_json::from_str::<risk_class::RiskClass>(json).map(drop).map_err(ParseError::Json),
         "run-handle" => ::serde_json::from_str::<run_handle::RunHandle>(json).map(drop).map_err(ParseError::Json),

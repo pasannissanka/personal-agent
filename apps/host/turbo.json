@@ -5,7 +5,7 @@
       "inputs": ["src/store/native/*"],
       "outputs": ["src/store/native/dist/hnsqlite.native", "src/store/native/dist/stamp"]
     },
-    "test": { "dependsOn": ["native"] },
+    "test": { "dependsOn": ["native"], "inputs": ["$TURBO_EXTENDS$", "config/**"] },
     "build": { "dependsOn": ["native"] }
   }
 }
