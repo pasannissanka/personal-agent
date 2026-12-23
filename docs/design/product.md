@@ -92,7 +92,7 @@ A booked trip adds travel blocks, moves gym days around the flights, pauses the 
 
 ### Approval of a risky action
 
-A reply, post or calendar write above the run's risk ceiling stops at the Approvals inbox with its reason. The approval is bound to the exact tool and arguments. Money is never automated: the assistant prepares it and the user completes it in the provider's own app ([04](../architecture/04-tools-permissions-hooks.md)).
+A reply, a post or a write to an outside calendar stops at the Approvals inbox with its reason. A call above the run's risk ceiling is refused. The approval is bound to the exact tool and arguments. Money is never automated: the assistant prepares it and the user completes it in the provider's own app ([04](../architecture/04-tools-permissions-hooks.md)).
 
 ## What v1 proves
 
