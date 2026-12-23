@@ -2,7 +2,7 @@
 
 id: ADR-0037
 title: Keep one node key in the OS keychain and encrypt vault secrets in the database with it
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [maintainer]
 source: WS02-P1-04
