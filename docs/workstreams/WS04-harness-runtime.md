@@ -48,6 +48,7 @@ tasks:
       - "agentd starts only through the launcher under hn-jail; started bare it exits unless HN_DEV_UNJAILED is set outside CI (C-07)"
       - "Its only I/O path is the host socket (C-03); a startup test proves trace export is off (C-20)"
       - "A startup check fails if any secret-shaped variable is in its environment (C-01)"
+      - "Incoming frames are capped in bytes before parsing, and only host-direction methods are accepted (WS01-P1-01)"
     gate: P1-GATE-02
     size: M
     security: true
