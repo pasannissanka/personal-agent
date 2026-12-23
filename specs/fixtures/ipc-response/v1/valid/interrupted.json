@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "result": {
+    "status": "interrupted",
+    "approval_id": "01JD0000000000000000000005",
+    "call_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}

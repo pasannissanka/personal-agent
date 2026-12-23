@@ -165,6 +165,7 @@ tasks:
     acceptance:
       - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
       - "Property test: a local_only canary never appears in any outbound request body"
+      - "Taint is restored from the host's record, never from paused state; failed content counts like ok; whether delivering state raises taint is decided and recorded (ADR-0034)"
     gate: P1-GATE-04
     size: M
     security: true

@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "run.resume",
+  "params": {
+    "handle": "rh_test-handle-0000000000002",
+    "run_id": "01JD0000000000000000000002",
+    "agent": "researcher",
+    "tier": "inherit",
+    "tools": [],
+    "approval_id": "01JD0000000000000000000005",
+    "call_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "decision": "rejected",
+    "state": "{\"synthetic\":\"opaque run state\"}",
+    "parent_run_id": "01JD0000000000000000000001"
+  }
+}

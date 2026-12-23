@@ -1,10 +1,10 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-02 (encrypted store)
+Current task: WS01-P1-01 (IPC v1 and contract cassettes)
 Last gate review: none
 Scope valves applied: none
-Updated: 2026-12-22
+Updated: 2026-12-23
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -87,7 +87,8 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | ---------- | ---------------------------------------- | ----------- |
 | WS02-P1-01 | @hn/log and Redacted                     | done        |
 | WS01-P1-02 | Registry envelope for the 14 kinds       | done        |
-| WS02-P1-02 | Store open, platform port and migrations | in progress |
+| WS02-P1-02 | Store open, platform port and migrations | done        |
+| WS01-P1-01 | IPC v1 and contract cassettes            | in progress |
 
 ## Log
 

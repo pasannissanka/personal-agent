@@ -69,7 +69,7 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 ## Contract tests
 
 - **Schema conformance:** every fixture of a spec's latest version validates (valid) or fails (invalid) in both TypeScript (`packages/validate/src/conformance.test.ts`, against the Zod source) and Rust (`crates/hn-specs/tests/fixtures.rs`, against the typify types; `KNOWN_TYPIFY_GAPS` lists the invalid cases typify cannot reject).
-- **IPC contract:** recorded IPC transcripts drive both the real host and the fake host in `@hn/testkit`.
+- **IPC contract:** cassettes (spec `ipc-cassette`, in `specs/fixtures/ipc-cassette/`) drive both the real host and the fake host in `@hn/testkit`. A replay binds each host-made value (handle, run id, approval id, call hash) when it first appears, then expects the same one. They are `authored` until `hostd` can record them. A valid cassette proves shape and pairing only, not that handles or approvals are checked.
 - **Protocol vectors:** node-to-client Noise and bundle vectors.
 
 Decisions: [ADR-0009](../adr/README.md#adr-0009), [ADR-0004](../adr/README.md#adr-0004) · Constraints: [C-14](../../CONSTRAINTS.md#c-14), [C-17](../../CONSTRAINTS.md#c-17), [C-18](../../CONSTRAINTS.md#c-18), [C-27](../../CONSTRAINTS.md#c-27)

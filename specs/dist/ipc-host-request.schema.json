@@ -118,6 +118,41 @@
               "pattern": "^rh_[A-Za-z0-9_-]{22,86}$",
               "x-hn-data-class": "local_only"
             },
+            "run_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "x-hn-data-class": "shareable"
+            },
+            "tier": {
+              "type": "string",
+              "enum": [
+                "local",
+                "small",
+                "large",
+                "inherit"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|mcp__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*|pack__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)$"
+              },
+              "x-hn-data-class": "shareable"
+            },
+            "parent_run_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
             "approval_id": {
               "type": "string",
               "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -126,7 +161,7 @@
             "call_hash": {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$",
-              "x-hn-data-class": "shareable"
+              "x-hn-data-class": "local_only"
             },
             "decision": {
               "type": "string",
@@ -135,13 +170,24 @@
                 "rejected"
               ],
               "x-hn-data-class": "shareable"
+            },
+            "state": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4194304,
+              "x-hn-data-class": "local_only"
             }
           },
           "required": [
             "handle",
+            "run_id",
+            "agent",
+            "tier",
+            "tools",
             "approval_id",
             "call_hash",
-            "decision"
+            "decision",
+            "state"
           ],
           "additionalProperties": false,
           "x-hn-data-class": "local_only"

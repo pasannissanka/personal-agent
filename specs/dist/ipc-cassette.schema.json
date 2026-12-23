@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:ipc-cassette",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1,
+      "x-hn-data-class": "shareable"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "x-hn-data-class": "shareable"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "authored",
+        "recorded"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "frames": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "enum": [
+              "host",
+              "agent"
+            ],
+            "x-hn-data-class": "shareable"
+          },
+          "frame": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "x-hn-data-class": "local_only"
+          }
+        },
+        "required": [
+          "from",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "x-hn-data-class": "local_only"
+    }
+  },
+  "required": [
+    "version",
+    "description",
+    "source",
+    "frames"
+  ],
+  "additionalProperties": false,
+  "x-hn-refine": [
+    "c09-cassette-frames"
+  ],
+  "description": "Also enforced outside JSON Schema: Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method; none stays unanswered (C-09)."
+}

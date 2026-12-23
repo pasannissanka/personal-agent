@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tool.call",
+  "params": {
+    "handle": "rh_test-handle-0000000000002",
+    "call_id": "01JD0000000000000000000004",
+    "tool": "mcp__notes__create_page",
+    "args": {
+      "title": "Synthetic note"
+    },
+    "approval_id": "01JD0000000000000000000005"
+  }
+}

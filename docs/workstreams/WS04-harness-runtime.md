@@ -62,6 +62,7 @@ tasks:
       - "An approval interrupt pauses the run and the host resumes it"
       - "Tool results enter context only through fenceUntrusted (C-29)"
       - "CI drives the loop with ReplayProvider and the testkit FakeHost"
+      - "Restored state is parsed with a validator and a version check, and a mismatch fails the run; failed content is fenced like ok (C-29, ADR-0034)"
     gate: P1-GATE-03
     size: M
     security: true

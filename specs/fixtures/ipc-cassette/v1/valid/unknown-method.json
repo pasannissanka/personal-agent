@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "description": "A request is answered by a protocol error: the receiver does not know the method.",
+  "source": "authored",
+  "frames": [
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "run.start",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "run_id": "01JD0000000000000000000001",
+          "agent": "day_planner",
+          "tier": "small",
+          "tools": ["query", "mcp__notes__create_page"],
+          "brief": "Plan a synthetic test day for the example persona."
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "ack"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "run.cancel",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "reason": "shutdown"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32601,
+          "message": "Method not found",
+          "hn_code": "IPC_UNKNOWN_METHOD"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "run.finish",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "outcome": "completed",
+          "summary": "Synthetic plan drafted."
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "ack"
+        }
+      }
+    }
+  ]
+}
