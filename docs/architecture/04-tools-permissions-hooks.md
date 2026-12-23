@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`)
 
 # 04 — Tools, permissions and hooks
 
@@ -67,7 +67,12 @@ Data classes (`local_only`, `pseudonymizable`, `shareable`) are defined in [desi
 ## Permission rules
 
 - `permission` registry objects: **allow / ask / deny** keyed on risk class and tool-name globs.
-- Agents and packs may only **tighten** rules; widening needs the user ([C-12](../../CONSTRAINTS.md#c-12)).
+- Body: `{ rules: [{ effect, tools?, risk? }] }`. A rule applies when every selector it has matches. A tool selector is a full name or a prefix ending in `*`.
+- The strictest of the default and every matching rule wins, whoever wrote the rule. So agents and packs can only **tighten** ([C-12](../../CONSTRAINTS.md#c-12)), and until there is a design for it, so can the user: an `allow` rule does not loosen a default.
+- Without a matching rule, the default of the risk class applies. A reversible MCP call needs approval, because the host cannot undo it.
+- A rule that the host cannot read denies every call, because it may have been a `deny`.
+- Replacing or retiring a `permission` object can drop a `deny`. From P4 its approval card must show what gets looser, and its body check must refuse a pattern that no tool name can match.
+- A call above the run's risk ceiling is denied, not sent to Approvals. Money is always denied ([C-13](../../CONSTRAINTS.md#c-13)).
 - Outcome `ask` pauses the run; the host persists the pause state and posts an Approvals card.
 - **Approvals are bound to the exact call**: a hash of tool name and canonical arguments. An approved call cannot be swapped for another ([C-13](../../CONSTRAINTS.md#c-13)).
 

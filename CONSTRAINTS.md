@@ -292,7 +292,7 @@ Known gaps, closed by review:
 
 ### C-12 — hooks/permissions evaluated only in hostd, tighten-only, fail closed
 
-- **Rule:** Permission rules and enforcement hooks (declarative CEL) are evaluated only in hostd, in `apps/host/src/harness/{permissions,hooks}`. Lifecycle events from agentd (`PreToolUse` and the rest) are inputs to that evaluation, never decisions. A rule authored by an agent or a pack can only tighten permissions. An evaluation error, a timeout or a missing rule means deny.
+- **Rule:** Permission rules and enforcement hooks (declarative CEL) are evaluated only in hostd, in `apps/host/src/harness/{permissions,hooks}`. Lifecycle events from agentd (`PreToolUse` and the rest) are inputs to that evaluation, never decisions. A rule authored by an agent or a pack can only tighten permissions. When no rule matches, the default of the call's risk class applies. An evaluation error, a timeout, rules that cannot be loaded or a risk class without a default mean deny.
 - **Why:** Enforcement in the runtime process would disappear the moment the runtime is compromised.
 - **Enforced by:**
   - test `C-12 agent-authored rule never widens` (property) in apps/host (stub P1)

@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault and registry active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry and permissions active, other modules stub
 
 ## Purpose
 
