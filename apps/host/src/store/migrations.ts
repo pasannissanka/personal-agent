@@ -10,8 +10,18 @@ export interface Migration {
   statements: readonly string[];
 }
 
-/** WS02-P1-03 adds the first one. */
-export const MIGRATIONS: readonly Migration[] = [];
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: "event log and entities",
+    statements: [
+      // seq stays within the integers that a JavaScript number holds.
+      "CREATE TABLE event (seq INTEGER PRIMARY KEY CHECK (seq BETWEEN 1 AND 9007199254740991), id TEXT NOT NULL UNIQUE, body TEXT NOT NULL) STRICT",
+      // A NULL body marks a deleted entity, whose id is never used again.
+      "CREATE TABLE entity (type TEXT NOT NULL, id TEXT NOT NULL, body TEXT, PRIMARY KEY (type, id)) STRICT",
+    ],
+  },
+];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */
 const EXPANDS =

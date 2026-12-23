@@ -22,6 +22,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12).
 - NEVER parse untrusted pack/skill files in-process (C-30).
 - ONLY `src/store` opens the database; it never falls back to an unencrypted or new one (C-01). Values go in as parameters, never inside SQL text (C-21).
+- State changes only through `EventLog.append`; projectors read events only, so replay gives the same state hash (ADR-0036).
 - Migrations are expand-only and never edited after release (C-17); `bun:ffi` stays in `src/store` (ADR-0033).
 
 ## Commands

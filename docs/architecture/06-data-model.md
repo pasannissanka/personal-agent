@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: event log, core entity projection, state hash (`apps/host/src/store`)
 
 # 06 — Data model
 
@@ -44,7 +44,8 @@ The Zod definitions in `packages/spec-schema` are canonical: `TRAITS` (the shipp
 ## Event log and projections
 
 - The event log is append-only: ULID IDs, hybrid logical clocks, provenance, trust and data class on every event.
-- Entity tables (with trait columns and indexes) are projections of the log. Replaying the log yields the same state hash; this is a P1 exit gate ([14](14-testing-and-evals.md)).
+- Entities are projections of the log. Core types change through `<type>.created`, `<type>.updated` and `<type>.deleted` events, applied in arrival order ([ADR-0036](../adr/README.md#adr-0036)). Rows live in one `entity` table, where a NULL body marks a deleted entity; trait columns and indexes are added to it when a query needs them.
+- Appending and projecting are one transaction, so an event that does not fit the state never enters the log. Replaying the log yields the same state hash; this is a P1 exit gate ([14](14-testing-and-evals.md)).
 - Phone-originated commands carry ULID + HLC, so replays are idempotent and ordered ([10](10-transport-and-sync.md)).
 - Task status only moves forward; logs are append-only.
 

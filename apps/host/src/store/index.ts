@@ -5,12 +5,15 @@
 import { closeSync, fchmodSync, fstatSync, openSync, statSync } from "node:fs";
 import type { PlatformPort } from "../platform/index";
 import { StoreError } from "./errors";
+import { protectEventLog } from "./event-log";
 import { loadSqlite } from "./library";
 import { MIGRATIONS, type Migration, migrate } from "./migrations";
 import { Store } from "./sqlite";
 
 export type { StoreErrorCode } from "./errors";
+export { EventLog } from "./event-log";
 export type { Migration } from "./migrations";
+export type { Projector, StateTable } from "./projector";
 export type { Row, SqlValue, Store } from "./sqlite";
 export { StoreError };
 
@@ -20,6 +23,7 @@ export interface OpenStoreOptions {
   /** The database file. Its directory must exist. */
   path: string;
   platform: PlatformPort;
+  /** For tests. The event log exists, and is append-only, only with the default migrations. */
   migrations?: readonly Migration[];
 }
 
@@ -54,6 +58,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     store.run("PRAGMA foreign_keys = ON");
     store.run("PRAGMA trusted_schema = OFF");
     migrate(store, options.migrations ?? MIGRATIONS);
+    if (!options.migrations) protectEventLog(store);
     return store;
   } catch (e) {
     store.close();
