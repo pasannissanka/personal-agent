@@ -53,7 +53,7 @@ jobs:
           flag() { if echo "$files" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
-          flag jail '^crates/hn-jail/|^apps/host/src/(launcher|egress)/|^\.github/workflows/'
+          flag jail '^crates/hn-jail/|^Cargo\.lock$|^apps/host/src/(launcher|egress)/|^\.github/workflows/'
 
   ts:
     needs: changes
@@ -189,8 +189,19 @@ jobs:
         shell: bash
         run: |
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - name: Bubblewrap and its AppArmor profile
+        # Ubuntu blocks user namespaces unless a profile allows them. This one keeps bubblewrap's child restricted.
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy bubblewrap apparmor-profiles
+          sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - name: hn-jail profile tests (real OS sandbox)
         run: cargo test -p hn-jail
+      - name: hn-jail Linux backend (a missing primitive fails here)
+        if: runner.os == 'Linux'
+        run: cargo test -p hn-jail --test linux -- --include-ignored
       - name: Host launcher and egress tests
         run: pnpm --filter @hn/host test
 

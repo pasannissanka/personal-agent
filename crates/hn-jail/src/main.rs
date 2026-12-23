@@ -1,6 +1,12 @@
-//! hn-jail binary stub: spawned by hostd launcher only. Fails closed (C-07).
+//! The hn-jail binary: spawned only by hostd's launcher. Fails closed (C-07).
 
+#[cfg(target_os = "linux")]
 fn main() {
-    eprintln!("hn-jail stub: no sandbox implemented; refusing to run");
-    std::process::exit(2);
+    std::process::exit(hn_jail::linux::main());
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("hn-jail: no sandbox for this OS yet; refusing to run");
+    std::process::exit(70);
 }
