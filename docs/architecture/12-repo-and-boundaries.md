@@ -113,7 +113,7 @@ Each module `index.ts` starts with a header comment: purpose, owning workstream,
 
 ### Gaps
 
-- Inside `apps/host`, keychain only in `src/vault/` is a module convention with no rule yet. Add one when WS02-P1-04 fixes the binding.
+- Keychain only in `apps/host/src/vault/` is a convention with no rule of its own yet. The binding is `Bun.secrets` (ADR-0037). Lint bans the `Bun` global in the host and the runtime zone, except in the host's `store/`, `egress/` and `launcher/`, agentd's `host-socket/` and the llm `transport/`. It does not ban it in the relay, the clients or the dev tools.
 - Verify in P0 that dependency-cruiser resolves `bun:` built-ins; the `C-01` and `C-24-shared-no-platform` rules also match them by name.
 
 ## TypeScript setup

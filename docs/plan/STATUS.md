@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-03 (event log, projectors and state hash)
+Current task: WS02-P1-04 (vault)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -90,12 +90,14 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-02 | Store open, platform port and migrations | done        |
 | WS01-P1-03 | @hn/validate v0                          | done        |
 | WS01-P1-01 | IPC v1 and contract cassettes            | done        |
-| WS02-P1-03 | Event log, projectors and state hash     | in progress |
+| WS02-P1-03 | Event log, projectors and state hash     | done        |
+| WS02-P1-04 | Vault                                    | in progress |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | WS02-P1-03 done ([#98](https://github.com/pasannissanka/personal-agent/pull/98)): append-only event log, entity projection and state hash (ADR-0036); `zod` on the host allowlist.                                                                                                                                                                                                                                                                                                  |
 | 2026-12-23 | WS01-P1-01 done ([#96](https://github.com/pasannissanka/personal-agent/pull/96), [#97](https://github.com/pasannissanka/personal-agent/pull/97)): IPC v1 with `run.pause`, approval ids and contract cassettes (ADR-0034, ADR-0035); `schema-compat` refuses a breaking spec change without a version bump.                                                                                                                                                                         |
 | 2026-12-23 | WS01-P1-03 done ([#95](https://github.com/pasannissanka/personal-agent/pull/95)): `validate()`, tool-name and data-class checks in `@hn/validate`.                                                                                                                                                                                                                                                                                                                                  |
 | 2026-12-22 | WS02-P1-02 done ([#94](https://github.com/pasannissanka/personal-agent/pull/94)): encrypted store on its own SQLite build through `bun:ffi` (ADR-0033), expand-only migrations, `PlatformPort` key interface, `hostd self-test`.                                                                                                                                                                                                                                                    |
