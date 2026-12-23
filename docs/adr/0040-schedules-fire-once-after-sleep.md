@@ -1,7 +1,7 @@
 ---
 id: ADR-0040
 title: Store schedules as events, and fire once after a sleep for the latest missed slot
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [maintainer]
 source: WS02-P1-11
