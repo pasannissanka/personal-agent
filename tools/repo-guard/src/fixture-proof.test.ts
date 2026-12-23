@@ -1,6 +1,7 @@
 // WS11-P0-03: every repo-guard command proves itself. It fails on its bad fixture, passes (without
 // skipping) on its good fixture and on this repo, and CI runs it. A new command without a row fails.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -107,6 +108,20 @@ describe("CI wiring", () => {
   it("ci-ok always runs and needs the guard job", () => {
     assert.match(job("ci-ok"), /^ {4}if: always\(\)\s*$/m);
     assert.match(job("ci-ok"), /^ {4}needs: \[[^\]]*\bguard\b[^\]]*\]/m);
+  });
+
+  // GitHub reports a job that never got a runner as "abandoned", so only known good results may pass.
+  it("ci-ok passes only when every needed job succeeded or was skipped", () => {
+    const script = job("ci-ok").split(/^ {8}run: \|\n/m)[1] ?? "";
+    assert.notEqual(script.trim(), "");
+    const exitCode = (results: string): number | null =>
+      spawnSync("bash", ["-e", "-c", script], { env: { ...process.env, RESULTS: results } }).status;
+    const json = (...results: string[]): string => JSON.stringify(results, null, 2);
+    assert.equal(exitCode(json("success", "skipped", "success")), 0);
+    for (const bad of ["failure", "cancelled", "abandoned", "timed_out", "", "not success"]) {
+      assert.equal(exitCode(json("success", bad, "skipped")), 1, `accepted "${bad}"`);
+    }
+    for (const bad of ["", "[]", "null"]) assert.equal(exitCode(bad), 1, `accepted ${bad}`);
   });
 
   for (const cmd of ["generated", "prompt-guard"]) {

@@ -208,7 +208,8 @@ jobs:
         run: gitleaks git --redact --no-banner --verbose
 
   ci-ok:
-    # The single required check. A skipped job counts as a pass; failure or cancellation does not.
+    # The single required check. Only `success` and `skipped` pass. Anything else fails, including results
+    # not listed here: a job that never got a runner is reported as `abandoned`.
     if: always()
     needs: [changes, ts, rust, guard, jail-matrix, jail, secrets]
     runs-on: ubuntu-24.04
@@ -219,4 +220,6 @@ jobs:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
           echo "$RESULTS"
-          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then echo "ci-ok: a required job failed"; exit 1; fi
+          if ! echo "$RESULTS" | tr -d ' \n' | grep -Eqx '\[("(success|skipped)",?)+\]'; then
+            echo "ci-ok: a required job did not succeed"; exit 1
+          fi
