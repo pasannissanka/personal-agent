@@ -2,7 +2,7 @@
 
 id: ADR-0036
 title: Store entity changes as created, updated and deleted events, replayed in arrival order
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [maintainer]
 source: WS02-P1-03
