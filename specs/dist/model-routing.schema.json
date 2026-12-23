@@ -1,0 +1,512 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:model-routing",
+  "type": "object",
+  "properties": {
+    "$comment": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "x-hn-data-class": "shareable"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}$",
+      "x-hn-data-class": "shareable"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "active"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "maxBudget": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "tiers": {
+      "type": "object",
+      "properties": {
+        "local": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "const": "local",
+              "x-hn-data-class": "shareable"
+            },
+            "endpoint": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "x-hn-data-class": "shareable"
+            },
+            "models": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^local:\\S+$",
+                  "x-hn-data-class": "shareable"
+                },
+                "vision": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^local:\\S+$",
+                  "x-hn-data-class": "shareable"
+                },
+                "embedding": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^local:\\S+$",
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "maxDataClass": {
+              "type": "string",
+              "enum": [
+                "local_only",
+                "pseudonymizable",
+                "shareable"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "pricePerMtokUsd": {
+              "type": "object",
+              "properties": {
+                "input": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                },
+                "output": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "input",
+                "output"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "todo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "provider",
+            "models",
+            "maxDataClass",
+            "pricePerMtokUsd"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "shareable"
+        },
+        "small": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "x-hn-data-class": "shareable"
+            },
+            "endpoint": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "x-hn-data-class": "shareable"
+            },
+            "models": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^cloud:\\S+$",
+                  "x-hn-data-class": "shareable"
+                },
+                "vision": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^cloud:\\S+$",
+                  "x-hn-data-class": "shareable"
+                },
+                "embedding": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^cloud:\\S+$",
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "maxDataClass": {
+              "type": "string",
+              "enum": [
+                "pseudonymizable",
+                "shareable"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "pricePerMtokUsd": {
+              "type": "object",
+              "properties": {
+                "input": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                },
+                "output": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "input",
+                "output"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "todo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "provider",
+            "models",
+            "maxDataClass",
+            "pricePerMtokUsd"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "shareable"
+        },
+        "large": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "x-hn-data-class": "shareable"
+            },
+            "endpoint": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "x-hn-data-class": "shareable"
+            },
+            "models": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^cloud:\\S+$",
+                  "x-hn-data-class": "shareable"
+                },
+                "vision": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^cloud:\\S+$",
+                  "x-hn-data-class": "shareable"
+                },
+                "embedding": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^cloud:\\S+$",
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "maxDataClass": {
+              "type": "string",
+              "enum": [
+                "pseudonymizable",
+                "shareable"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "pricePerMtokUsd": {
+              "type": "object",
+              "properties": {
+                "input": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                },
+                "output": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "input",
+                "output"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "todo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "provider",
+            "models",
+            "maxDataClass",
+            "pricePerMtokUsd"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "local",
+        "small",
+        "large"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "shareable"
+    },
+    "jobs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "local",
+              "small",
+              "large",
+              "inherit"
+            ],
+            "x-hn-data-class": "shareable"
+          },
+          "offlineTier": {
+            "type": "string",
+            "const": "local",
+            "x-hn-data-class": "shareable"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "text",
+              "vision",
+              "embedding"
+            ],
+            "x-hn-data-class": "shareable"
+          },
+          "maxDataClass": {
+            "type": "string",
+            "enum": [
+              "local_only",
+              "pseudonymizable",
+              "shareable"
+            ],
+            "x-hn-data-class": "shareable"
+          },
+          "tools": {
+            "type": "string",
+            "const": "none",
+            "x-hn-data-class": "shareable"
+          },
+          "output": {
+            "type": "string",
+            "const": "json-grammar",
+            "x-hn-data-class": "shareable"
+          },
+          "fallback": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "large",
+                "small",
+                "queue"
+              ]
+            },
+            "x-hn-data-class": "shareable"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "proposed"
+            ],
+            "x-hn-data-class": "shareable"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "x-hn-data-class": "shareable"
+          }
+        },
+        "required": [
+          "tier",
+          "fallback",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "fallbackOrder": {
+      "minItems": 1,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "large",
+          "small",
+          "queue"
+        ]
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "fallbackRules": {
+      "type": "object",
+      "properties": {
+        "localOnlyNeverFallsBackToCloud": {
+          "type": "boolean",
+          "const": true,
+          "x-hn-data-class": "shareable"
+        },
+        "childNeverWiderThanParent": {
+          "type": "boolean",
+          "const": true,
+          "x-hn-data-class": "shareable"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "proposed"
+          ],
+          "x-hn-data-class": "shareable"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "localOnlyNeverFallsBackToCloud",
+        "childNeverWiderThanParent",
+        "source"
+      ],
+      "additionalProperties": false,
+      "x-hn-data-class": "shareable"
+    }
+  },
+  "required": [
+    "version",
+    "status",
+    "tiers",
+    "jobs",
+    "fallbackOrder",
+    "fallbackRules"
+  ],
+  "additionalProperties": false,
+  "x-hn-refine": [
+    "c04-routing-clearance",
+    "c27-active-routing-complete"
+  ],
+  "description": "Also enforced outside JSON Schema: An inherit job has no maxDataClass, model or offlineTier and falls back only to queue. Any other job has a maxDataClass not above that of its tier, offlineTier or any fallback tier (shareable < pseudonymizable < local_only), and its model (default text) exists in each of them. Every fallback list, fallbackOrder included, ends with queue and has no repeats (C-04). In an active file maxBudget is a number, every price is a number, and no provider or model ID contains TODO in any case (C-27)."
+}

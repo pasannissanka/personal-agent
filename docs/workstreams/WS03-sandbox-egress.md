@@ -157,6 +157,9 @@ tasks:
       - "/llm/* and /mcp/* routes; no network import or global outside apps/host/src/egress (C-03 rules green)"
       - "Every outbound request is appended to the egress audit log with route, host, byte count and run ID, never the body (C-26)"
       - "Credentials are attached inside the gateway only and never returned to a caller (C-21)"
+      - "Routing is loaded with validate('model-routing') and only the parsed value is used; an invalid, missing or draft file closes every cloud route (WS01-P1-04)"
+      - "The endpoint text of a tier is never dialled: the local tier reaches only the host-managed llama-server; a test with a remote endpoint sees no request (C-04, WS01-P1-04)"
+      - "The tier decides local or cloud and the clearance, never the provider name or the caller; a job's data class can only tighten it; a provider with no configured host and an unknown job, constructor and __proto__ included, are refused (C-04, WS01-P1-04)"
     gate: P1-GATE-04
     size: M
     security: true
@@ -170,6 +173,7 @@ tasks:
       - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
       - "Property test: a local_only canary never appears in any outbound request body"
       - "Taint is restored from the host's record, never from paused state; failed content counts like ok; whether delivering state raises taint is decided and recorded (ADR-0034)"
+      - "Clearance is checked again on every fallback and offline switch, and for an inherit job against the tier of its session (C-04, WS01-P1-04)"
     gate: P1-GATE-04
     size: M
     security: true
