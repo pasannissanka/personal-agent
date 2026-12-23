@@ -64,7 +64,7 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 | Catalog                                                    | Add-only (semver); never remove a component within a major                           |
 | User data in packs                                         | Through `lens` objects, not spec migrations ([C-17](../../CONSTRAINTS.md#c-17))      |
 
-`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat` reports the fields added and removed between two schema versions; comparing against the previous committed `specs/dist` and enforcing the bump rule above land with IPC v1 (WS01-P1-01).
+`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat check` runs there too. It compares `specs/dist` with the commit where the branch left `main` and labels each change breaking or additive; what it does not recognise is breaking, and so is a loosened data class. Spec versions are whole numbers (`v<N>`), so a minor bump is a changelog line only. A breaking change needs a new version, its old fixtures, and an upcaster or a changelog line that says "No upcaster" and why.
 
 ## Contract tests
 
