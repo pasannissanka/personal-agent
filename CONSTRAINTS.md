@@ -139,7 +139,7 @@ Known gaps, closed by review:
 - **Enforced by:**
   - depcruise `C-02-mcp-transports-only-in-host-client`
   - ci `ts`
-  - test `C-02 agentd has no network path to an MCP server` in crates/hn-jail profile tests (stub P1)
+  - test `C-02 agentd has no network path to an MCP server` in crates/hn-jail profile tests
   - test `C-02 MCP server cannot connect to the agentd socket` in apps/host (stub P5)
 - **Status:** `enforced`
 - **Sensitive paths:** `apps/host/src/mcp/client/**`, `apps/host/src/mcp/server/**`
@@ -240,7 +240,7 @@ Known gaps, closed by review:
 - **Why:** Skill scripts and engined only compute. A network path would give a covert exfiltration channel around C-03 and C-04.
 - **Enforced by:**
   - ci `jail`
-  - test `C-08 profile golden files` in crates/hn-jail (stub P1)
+  - test `C-08 profile golden files` in crates/hn-jail
   - test `C-08 child cannot read home directory` in crates/hn-jail (stub P1)
   - test `C-08 skill script cannot open any socket` in crates/hn-jail (stub P7)
   - review `sandbox-reviewer` on every profile diff
