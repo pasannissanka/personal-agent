@@ -2,7 +2,7 @@
 
 id: ADR-0038
 title: Store registry changes as submitted and state-changed events, with one active version per object
-status: Proposed
+status: Accepted
 date: 2026-12-23
 deciders: [maintainer]
 source: WS02-P1-05
