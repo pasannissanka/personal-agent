@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: object states and events (`apps/host/src/registry`); body checks, shadow run and diff card from P4
 
 # 05 — Registry
 
@@ -25,9 +25,9 @@ The app ships **specifications**, not use cases: the core data model, registry o
 
 ## Object model
 
-- **Lifecycle:** `draft` → `validated` → `shadow` → `active` → `deprecated` → `retired`.
+- **Lifecycle:** `draft` → `validated` → `shadow` → `active` → `deprecated` → `retired`. The legal moves and the events are in [ADR-0038](../adr/README.md#adr-0038). One version per object is active; a version's content never changes.
 - **Identity:** content-addressed, semver-versioned, with provenance (`vendor`, `pack-architect`, `user`).
-- **Event-sourced:** every change is an event; rollback re-activates the previous version and re-projects.
+- **Event-sourced:** every change is an event; rollback re-activates the previous, `deprecated` version.
 - **Signed:** packs are signed user data on the node; a pack that fails validation is disabled and never crashes the node ([C-22](../../CONSTRAINTS.md#c-22)).
 - **User data never migrates through agent-written code:** only declarative lenses, shadow-run and shown as a diff first ([C-17](../../CONSTRAINTS.md#c-17)).
 
@@ -36,7 +36,7 @@ The app ships **specifications**, not use cases: the core data model, registry o
 ```mermaid
 flowchart LR
   A[draft] --> B["validate<br/>(@hn/validate, binding in hostd)"]
-  B -- errors --> R["repair hints to author<br/>(pack-architect: ≤2 passes)"]
+  B -- errors --> R["repair hints to author<br/>(pack-architect: ≤2 passes, new version)"]
   R --> A
   B --> C["shadow run<br/>(replay, no side effects)"]
   C --> D["capability diff card<br/>(tools, data access, risk)"]

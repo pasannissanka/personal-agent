@@ -17,19 +17,19 @@ export interface StateTable {
 export interface Projector {
   tables: readonly StateTable[];
   handles(kind: string): boolean;
-  /** Throws `store.event_refused` when the event does not fit the state, or a row would exceed `MAX_BYTES`. */
+  /** Throws a typed error when the event does not fit the state, or a row would exceed `MAX_BYTES`. */
   apply(store: Store, event: LogEvent): void;
 }
 
-/** JSON with sorted keys, so that equal values have equal text. */
+/** Canonical text of a JSON value (RFC 8785), so that equal values have equal text in every program. */
 export function canonicalJson(value: unknown): string {
-  const sort = (v: unknown): unknown => {
-    if (typeof v !== "object" || v === null) return v;
-    if (Array.isArray(v)) return v.map(sort);
-    const entries = Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1));
-    return Object.fromEntries(entries.map(([k, x]) => [k, sort(x)]));
-  };
-  return JSON.stringify(sort(value));
+  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  // Written by hand, because a JavaScript object puts keys such as "9" and "10" in number order.
+  const entries = Object.entries(value)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
 /** The issue codes only: a path can hold keys from the payload (C-26). */

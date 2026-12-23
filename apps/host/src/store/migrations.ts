@@ -27,6 +27,17 @@ export const MIGRATIONS: readonly Migration[] = [
     // Only src/vault reads or writes it. Not state: replay leaves it alone (ADR-0037).
     statements: ["CREATE TABLE vault (ref TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT"],
   },
+  {
+    version: 3,
+    name: "registry",
+    statements: [
+      // pack is empty for an object without one, because SQLite treats NULLs as different in a UNIQUE key.
+      "CREATE TABLE registry_object (ref TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, pack TEXT NOT NULL, id TEXT NOT NULL, version TEXT NOT NULL, author TEXT NOT NULL, state TEXT NOT NULL, object TEXT NOT NULL, UNIQUE (kind, pack, id, author, version)) STRICT",
+      "CREATE INDEX registry_object_pack ON registry_object (pack, state)",
+      // At most one active version of each object (ADR-0038).
+      "CREATE UNIQUE INDEX registry_object_active ON registry_object (kind, pack, id) WHERE state = 'active'",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

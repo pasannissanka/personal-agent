@@ -320,7 +320,7 @@ Known gaps, closed by review:
 
 ### C-14 — tool-name grammar
 
-- **Rule:** Every tool name matches `^[a-zA-Z0-9_-]{1,64}$`. Core tools use bare snake_case, MCP tools `mcp__<server>__<tool>`, pack tools `pack__<pack>__<name>`. Server, pack and tool IDs contain no `__`. A name that is too long gets a short hash suffix.
+- **Rule:** Every tool name matches `^[a-zA-Z0-9_-]{1,64}$`. Core tools use bare snake_case, MCP tools `mcp__<server>__<tool>`, pack tools `pack__<pack>__<name>`. Server, pack and tool IDs contain no `__`. An MCP tool name that is too long gets a short hash suffix; a pack tool with one is refused (ADR-0038).
 - **Why:** The grammar makes provenance unambiguous (which tier, which server) and keeps names inside provider function-name limits.
 - **Enforced by:**
   - test `C-14 tool-name grammar` in packages/validate, with fixtures in specs/fixtures (stub P0)

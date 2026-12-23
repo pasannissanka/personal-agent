@@ -1,6 +1,124 @@
 /**
- * hostd module `registry`. Owning workstream: WS02. Constraints: C-15, C-16, C-17.
- * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
- * Stub: implementation lands per docs/plan/implementation-steps.md.
+ * hostd module `registry`: the runtime objects and their lifecycle. Owning workstream: WS02. Constraints: C-14, C-15,
+ * C-16, C-17, C-30. Architecture: docs/architecture/05-registry.md, ADR-0038 (see CONSTRAINTS.md for rules).
  */
-export {};
+import type {
+  LogEvent,
+  RegistryAuthor,
+  RegistryKind,
+  RegistryObject,
+  RegistryState,
+} from "@hn/spec-schema";
+import type { EventLog, Row, Store } from "../store/index";
+import { RegistryError } from "./errors";
+import { activeVersion, parseObject, STATE_CHANGED, SUBMITTED, TRUST, TYPE } from "./projector";
+
+export { RegistryError, type RegistryErrorCode } from "./errors";
+export { contentHash, registryProjector } from "./projector";
+
+/** What is wrong with the body of one kind of object. Empty when it may be used. */
+export type BodyCheck = (body: RegistryObject["body"]) => readonly { code: string }[];
+
+export interface RegistryOptions {
+  store: Store;
+  /** The log of `store`, with `registryProjector` among its projectors. */
+  log: EventLog;
+  /** A new id and time for each event. */
+  stamp: () => Pick<LogEvent, "id" | "clock">;
+  /** A kind without a check cannot leave `draft`: the object spec does not look into the body. */
+  checks?: Partial<Record<RegistryKind, BodyCheck>>;
+}
+
+/** States that say the host has checked the object. */
+const CHECKED: readonly RegistryState[] = ["validated", "shadow", "active"];
+
+const toObject = (row: Row): RegistryObject => ({
+  ...(JSON.parse(String(row.object)) as RegistryObject),
+  state: row.state as RegistryState,
+});
+
+export class Registry {
+  readonly #options: RegistryOptions;
+
+  constructor(options: RegistryOptions) {
+    this.#options = options;
+  }
+
+  /**
+   * Adds a draft and returns its reference. `author` is who the host authenticated. The claim's own state and author
+   * do not count, and its content_hash must match the content with the real author.
+   */
+  submit(claim: unknown, author: RegistryAuthor): string {
+    const object: RegistryObject = { ...parseObject(claim), state: "draft", author };
+    const event = this.#event(SUBMITTED, object, TRUST[author]);
+    this.#options.log.append([event]);
+    return event.id;
+  }
+
+  /**
+   * Moves an object to another state. Activating a version deprecates the active one. This does not ask for approval:
+   * the caller must have it before it activates an object.
+   */
+  changeState(ref: string, to: RegistryState, by: "user" | "system"): void {
+    const { store, log } = this.#options;
+    const object = this.get(ref);
+    if (!object) throw new RegistryError("registry.not_found", "there is no such object");
+    if (CHECKED.includes(to)) this.#check(object);
+    const before = to === "active" ? activeVersion(store, ref) : undefined;
+    const events: LogEvent[] = [];
+    if (before && before !== ref) {
+      events.push(this.#event(STATE_CHANGED, { state: "deprecated" }, by, before));
+    }
+    events.push(this.#event(STATE_CHANGED, { state: to }, by, ref));
+    log.append(events);
+  }
+
+  get(ref: string): RegistryObject | undefined {
+    const row = this.#options.store.get(
+      "SELECT state, object FROM registry_object WHERE ref = ?",
+      ref,
+    );
+    return row && toObject(row);
+  }
+
+  /** The objects of one kind that are in force, by pack and id. */
+  active(kind: RegistryKind): RegistryObject[] {
+    const sql =
+      "SELECT state, object FROM registry_object WHERE kind = ? AND state = 'active' ORDER BY pack, id";
+    return this.#options.store.all(sql, kind).map(toObject);
+  }
+
+  /** Runs again on every move: a newer build can be stricter than the one that checked before. */
+  #check(object: RegistryObject): void {
+    const { kind, body } = parseObject(object);
+    const checks = this.#options.checks ?? {};
+    const check = Object.hasOwn(checks, kind) ? checks[kind] : undefined;
+    if (!check) {
+      throw new RegistryError("registry.unsupported_kind", "the host cannot check this kind yet");
+    }
+    let passed = false;
+    try {
+      const issues: unknown = check(body);
+      passed = Array.isArray(issues) && issues.length === 0;
+    } catch {
+      // A check that fails has not passed. Its error could hold content.
+    }
+    if (!passed) throw new RegistryError("registry.invalid_object", "the body check failed");
+  }
+
+  #event(kind: string, payload: LogEvent["payload"], trust: LogEvent["trust"], ref?: string) {
+    const stamp = this.#options.stamp();
+    const event: LogEvent = {
+      ...stamp,
+      source: "registry",
+      kind,
+      entity_ref: { type: TYPE, id: ref ?? stamp.id },
+      payload,
+      provenance: { source: "registry" },
+      trust,
+      // A body can hold anything until it has a spec (C-04).
+      data_class: "local_only",
+    };
+    return event;
+  }
+}
