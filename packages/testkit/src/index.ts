@@ -22,5 +22,14 @@ export {
   readFixtureJson,
   readRepoFile,
 } from "./fixtures";
+export {
+  CassetteMismatch,
+  CassettePlayer,
+  FakeAgent,
+  FakeHost,
+  type Frame,
+  ipcCassettes,
+  type Side,
+} from "./ipc";
 export { PERSONAS, type Persona, persona } from "./personas";
 export { createRng, type Rng, ulid } from "./random";
