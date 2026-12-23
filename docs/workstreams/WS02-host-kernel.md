@@ -155,7 +155,7 @@ tasks:
     acceptance:
       - "Every tool call passes permissions, hooks and approvals inside hostd before it executes"
       - "Run-scope handles are minted by the host and checked on every call; forged, foreign and expired handles are rejected (C-10)"
-      - "Dispatch tests are driven by IPC cassettes"
+      - "Every IPC cassette runs against the real hostd in the ts job, driven by FakeAgent from @hn/testkit; this closes P1-GATE-03 (WS11-P1-01)"
       - "A frame's byte length is capped before it is parsed (the 4 MiB state limit counts characters, after parsing); a resumed run's old handle is revoked and its spent budget and depth carry over (WS01-P1-01)"
       - "From agentd, any result other than ack is refused (WS01-P1-01)"
       - "Dispatch checks what permissions do not: the call's data class, and the turns and budget already spent; a child gets at most its parent's remaining budget (C-11, WS02-P1-06)"

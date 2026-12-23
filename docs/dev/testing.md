@@ -47,29 +47,32 @@ Constraint tests put the C-ID in the title, exactly as CONSTRAINTS.md names them
 
 agentd and client tests never hand-mock the host. Use `@hn/testkit`:
 
-| Helper                       | Use                                                                                                                                                |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FakeHost`                   | implements the `HostApi` type generated from the IPC spec; contract tests run the same recordings against it and the real host, so it cannot drift |
-| `FakeClock`                  | all time; no `Date.now()` or timers in assertions                                                                                                  |
-| factories (`makeEntity()` …) | seeded values built from the Zod schemas; always valid by construction                                                                             |
-| synthetic personas           | the only people, emails, phones and messages allowed in tests (C-28)                                                                               |
-| `ReplayProvider` (`@hn/llm`) | the only model provider in unit and PR tests                                                                                                       |
-| hostile corpora              | malicious MCP servers and skills (P5, P7)                                                                                                          |
+| Helper                       | Use                                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FakeHost`, `FakeAgent`      | play one side of an IPC cassette frame by frame; the contract tests run every cassette against the real host with `FakeAgent`, so `FakeHost` cannot drift |
+| `FakeClock`                  | all time; no `Date.now()` or timers in assertions                                                                                                         |
+| factories (`makeEntity()` …) | seeded values built from the Zod schemas; always valid by construction                                                                                    |
+| synthetic personas           | the only people, emails, phones and messages allowed in tests (C-28)                                                                                      |
+| `ReplayProvider` (`@hn/llm`) | the only model provider in unit and PR tests                                                                                                              |
+| hostile corpora              | malicious MCP servers and skills (P5, P7)                                                                                                                 |
 
 ```ts
-import { FakeClock, FakeHost, makeEntity } from "@hn/testkit";
+import { FakeHost, ipcCassettes } from "@hn/testkit";
 
-it("C-13 approval is bound to the call hash", async () => {
-  const host = new FakeHost({ clock: new FakeClock("2026-01-01T06:00:00Z") });
-  const call = host.toolCall("calendar_create", makeEntity("event"));
-  const approval = await host.approve(call);
-  await expect(
-    host.execute({ ...call, args: { ...call.args, title: "changed" } }, approval),
-  ).rejects.toMatchObject({ code: "approvals.hash_mismatch" });
-});
+it.each(Object.entries(ipcCassettes()))(
+  "agentd follows %s",
+  async (_file, cassette) => {
+    const host = new FakeHost(cassette, (frame) => agentd.receive(frame));
+    agentd.onSend((frame) => host.receive(frame));
+    host.start();
+    await agentd.done();
+    host.finish(); // throws the first mismatch, or names the frame that never came
+  },
+);
 ```
 
-(Illustrative: the testkit API lands in `WS11-P0-01` and P1.)
+(`agentd` stands for the code under test.) A side may make its own handles, run, approval and call ids, call hashes,
+run state and request ids; each is bound when it first appears. Everything else must match the cassette.
 
 ## Generated test data: regenerate, never edit
 
