@@ -36,6 +36,7 @@ tasks:
       - "Provider interface over the Agents SDK whose base URL is the host /llm route, never a vendor URL (C-03)"
       - "ReplayProvider replays recorded responses keyed by request hash; a cassette miss fails the test"
       - "Code selects tiers, never model IDs (C-27)"
+      - "A job uses its own fallback list, never the global fallbackOrder, and queue never becomes a cloud call; inherit without a parent is an error; a draft routing is refused outside replay tests (WS01-P1-04)"
     gate: P1-GATE-03
     size: M
     security: false
