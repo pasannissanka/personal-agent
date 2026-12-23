@@ -47,6 +47,14 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX approval_pending ON approval (id) WHERE state = 'pending'",
     ],
   },
+  {
+    version: 5,
+    name: "schedules",
+    statements: [
+      // `timing` is canonical JSON, next_at is in epoch milliseconds (ADR-0040).
+      "CREATE TABLE schedule (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, timing TEXT NOT NULL, next_at INTEGER NOT NULL) STRICT",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */
