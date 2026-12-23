@@ -1,0 +1,50 @@
+Profile {
+    name: "mcp-stdio",
+    network: HostSocket,
+    read: [
+        "$EXE",
+        "$SELF/**",
+        "$TMP/**",
+    ],
+    write: [
+        "$TMP/**",
+        "/dev/null",
+    ],
+    env: [
+        "LANG",
+        "TMPDIR",
+        "TZ",
+    ],
+    linux_read: [
+        "/usr/lib/**",
+        "/usr/lib64/**",
+        "/usr/share/zoneinfo/**",
+    ],
+    macos_code: [
+        "/usr/lib/**",
+        "/System/Library/**",
+        "/System/Cryptexes/**",
+        "/System/Volumes/Preboot/Cryptexes/**",
+        "/private/var/db/dyld/**",
+    ],
+    macos_read: [
+        "/",
+        "/dev/null",
+        "/dev/urandom",
+        "/private/etc/localtime",
+        "/private/var/db/timezone/**",
+        "/usr/share/icu/**",
+        "/usr/share/zoneinfo/**",
+    ],
+    macos_sysctl: [
+        "hw.*",
+        "kern.maxfilesperproc",
+        "kern.osproductversion",
+        "kern.osrelease",
+        "kern.ostype",
+        "kern.osvariant_status",
+        "kern.osversion",
+        "kern.usrstack64",
+        "kern.version",
+    ],
+}

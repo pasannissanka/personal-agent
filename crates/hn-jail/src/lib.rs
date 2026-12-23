@@ -9,6 +9,8 @@ pub mod macos;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+pub mod profile;
+
 /// Names of the v1 jail profiles (see profiles/README.md).
 pub const PROFILES: [&str; 4] = ["agentd", "mcp-stdio", "skill-script", "engined"];
 

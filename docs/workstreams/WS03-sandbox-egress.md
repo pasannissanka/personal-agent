@@ -141,6 +141,9 @@ tasks:
       - "Each child gets a pre-connected socketpair fd, not a pathname socket; no directory is bind-mounted for IPC (P0-SPK-c review)"
       - "Child environment is allowlisted; no token or key reaches the child (C-01)"
       - "A child cannot read <database>.key* (drafts included), /run/secrets or $CREDENTIALS_DIRECTORY, and its OS user is not in the group of hostd (ADR-0037)"
+      - "$SELF and $TMP come only from directories the launcher owns, outside the data directory; any other path (for example ~/.ssh) refuses the launch, with a test (WS03-P1-01 review)"
+      - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"
+      - "A child whose profile has network none gets no socket fd, with a test (C-08)"
     gate: P1-GATE-02
     size: M
     security: true

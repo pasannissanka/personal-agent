@@ -8,27 +8,27 @@ Anything LLM-driven or third-party runs unprivileged: `agentd`, local MCP server
 
 `crates/hn-jail` (Rust) applies the sandbox, then execs the child. It follows the open-source `srt` pattern used by Claude Code and Codex.
 
-| Target                 | Mechanism                                                                          | Network                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| macOS                  | Seatbelt profile generated per child, deny by default                              | Only the host's local proxy socket                            |
-| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                | No network namespace access; proxy over a bind-mounted socket |
-| Windows                | Dedicated sandbox user, write-restricted token, Windows Filtering Platform rules   | Loopback to proxy ports only                                  |
-| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network | Proxy sidecar                                                 |
-| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools        | Host allowlist                                                |
+| Target                 | Mechanism                                                                          | Network                                                |
+| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| macOS                  | Seatbelt profile generated per child, deny by default                              | No socket rule; one inherited host socket              |
+| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                | No network namespace access; one inherited host socket |
+| Windows                | Dedicated sandbox user, write-restricted token, Windows Filtering Platform rules   | Loopback to proxy ports only                           |
+| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network | Proxy sidecar                                          |
+| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools        | Host allowlist                                         |
 
 Platform-specific code is selected with `cfg(target_os)`; Linux-only crates (Landlock, seccomp) are target-gated. `unsafe` is confined and annotated ([C-25](../../CONSTRAINTS.md#c-25)).
 
 ## Profiles per child kind
 
-Profiles are data under `crates/hn-jail/profiles/` with golden-file tests ([C-08](../../CONSTRAINTS.md#c-08)).
+Profiles are data under `crates/hn-jail/profiles/` with golden-file tests ([C-08](../../CONSTRAINTS.md#c-08)). They are compiled in and chosen by name; no file on the node and no environment variable changes one. A profile is a ceiling: the launcher lets a manifest narrow it, never widen it. The launcher picks `$SELF` and `$TMP` from directories it owns.
 
-| Child                         | Filesystem                                                                | Network                                  | Secrets                                    |
-| ----------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
-| `agentd`                      | Home unreadable; exact paths set in its profile                           | Its host socket only                     | None ([C-01](../../CONSTRAINTS.md#c-01))   |
-| Stdio MCP server              | Manifest `fs` (e.g. read `$SELF`, write `$SELF`, `$TMP`); home unreadable | Manifest hosts via the host proxy socket | Manifest `secrets`, injected at spawn only |
-| Skill script (v1.1)           | Per the skill's manifest; home unreadable                                 | **None, no sockets**                     | Per-skill only                             |
-| `engined`                     | Home unreadable                                                           | **None**                                 | None                                       |
-| `agentd import` worker (v1.1) | Per its profile; home unreadable                                          | Host socket only (returns JSON)          | None                                       |
+| Child                         | Filesystem                                                                 | Network                              | Secrets                                    |
+| ----------------------------- | -------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------ |
+| `agentd`                      | Home unreadable; reads its binary and the system runtime, writes nothing   | Its host socket only                 | None ([C-01](../../CONSTRAINTS.md#c-01))   |
+| Stdio MCP server              | Manifest `fs`, at most read `$SELF`, `$TMP`, write `$TMP`; home unreadable | Manifest hosts, over its host socket | Manifest `secrets`, injected at spawn only |
+| Skill script (v1.1)           | Per the skill's manifest; home unreadable                                  | **None, no sockets**                 | Per-skill only                             |
+| `engined`                     | Home unreadable                                                            | **None**                             | None                                       |
+| `agentd import` worker (v1.1) | Per its profile; home unreadable                                           | Host socket only (returns JSON)      | None                                       |
 
 Resource limits come from the manifest (`mem_mb`, `pids`, `cpu_s`, `call_timeout_s`; [08](08-integrations.md)). Environment is scrubbed to an allowlist.
 
@@ -46,7 +46,7 @@ If a required primitive is unavailable, the child does **not** start and Doctor 
 
 ## IPC sockets
 
-One socket per child, 0600, owned by the host user, peer credentials checked; identity = socket ([C-09](../../CONSTRAINTS.md#c-09)). A stdio MCP server cannot connect to agentd's socket and vice versa (boundary test).
+One socket per child, created by the launcher as a connected pair and inherited by the child as an open file descriptor; it has no path that another process could open. Identity = socket ([C-09](../../CONSTRAINTS.md#c-09)). A child whose profile has no network gets none. A stdio MCP server cannot connect to agentd's socket and vice versa (boundary test).
 
 ## Egress gateway
 
