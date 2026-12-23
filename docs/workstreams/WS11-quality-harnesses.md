@@ -61,7 +61,7 @@ tasks:
     paths: ["packages/testkit/**"]
     acceptance:
       - "FakeHost serves IPC v1 from recorded cassettes"
-      - "The same cassettes run against the real hostd in the ts job"
+      - "FakeAgent replays the same cassettes against any host; the run against the real hostd moved to WS02-P1-09, because hostd answers no IPC before dispatch exists"
       - "A cassette that no longer matches fails with a readable diff"
     gate: P1-GATE-03
     size: M
