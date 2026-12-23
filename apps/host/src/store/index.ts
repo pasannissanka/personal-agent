@@ -56,6 +56,9 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   try {
     store.run("PRAGMA busy_timeout = 5000");
     store.run("PRAGMA journal_mode = WAL");
+    // What is committed survives a power cut: a used approval must stay used (ADR-0039). The second is for macOS.
+    store.run("PRAGMA synchronous = FULL");
+    store.run("PRAGMA fullfsync = ON");
     store.run("PRAGMA foreign_keys = ON");
     store.run("PRAGMA trusted_schema = OFF");
     migrate(store, options.migrations ?? MIGRATIONS);

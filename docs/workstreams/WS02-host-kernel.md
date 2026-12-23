@@ -139,7 +139,7 @@ tasks:
     paths: ["apps/host/src/harness/approvals/**"]
     acceptance:
       - "An approval binds to hash(tool, canonical args); any argument change invalidates it (C-13)"
-      - "Money-class calls always need a fresh approval and can never be auto-approved (C-13)"
+      - "A money-class call is always denied, and no approval can be requested or used for one (C-13)"
       - "The approval interrupt and resume round-trip through an IPC cassette"
       - "An approval is matched to its run, the recomputed hash and an approved decision, then used up before the call executes; it stays used after a failure or crash. Every mismatch returns the same approval_invalid (WS01-P1-01)"
       - "An approval only lets a call through that permissions and hooks together answered with ask, never one that either denied (WS02-P1-06, WS02-P1-07)"
@@ -162,6 +162,8 @@ tasks:
       - "The rule source throws when the registry cannot be read, because an empty list means that the defaults apply; the risk of a call comes from host tables, and for a pack tool it is the highest of its steps (C-12, WS02-P1-06)"
       - "A denial after the tool ran (PostToolUse) counts the call as executed and is not answered with denied, or the model could repeat a write; hooks run again when an approved call is repeated (WS02-P1-07)"
       - "The run's data-class mark is raised whatever the hooks say (C-04); calls are refused while an active hook object exists that this build cannot run (C-12, WS02-P1-07)"
+      - "Dispatch runs a call only when approvals answered allow; when they throw, it does not run. No approval is used up before every other check has passed (ADR-0039, WS02-P1-08)"
+      - "The number of open approvals per run is capped; arguments that approvals or the log refuse are answered as a bad call, not as a host fault; the args object that was checked is the one that runs (WS02-P1-08)"
       - "A test with canary vault secrets proves that no response sent by a handler carries one, also after reveal() (C-01, C-21; WS02-P1-04)"
     gate: P1-GATE-06
     size: M
@@ -177,6 +179,7 @@ tasks:
       - "A tainted run writes candidate memory only (C-19)"
       - "Memory rows reach context as fenced data, never as instructions (C-19, C-29)"
       - "run.pause is accepted only for a run with an open interruption; one state is kept per run, replaced on each pause, never interpreted, and deleted when the run ends (ADR-0034)"
+      - "When a run ends, its open approvals are closed and leave the inbox (ADR-0039)"
       - "Tested: an approval that arrives before run.pause, a crash before any state exists, several interrupted calls (a running run is never resumed), and a paused child whose parent did not survive a restart (C-11)"
     gate: P1-GATE-01
     size: M
