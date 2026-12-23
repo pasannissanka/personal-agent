@@ -18,11 +18,11 @@ Generated files are never edited by hand; the edit hook denies it and CI catches
 
 ## Classify first
 
-| Change                                              | Version    | Also needed                                                              |
-| --------------------------------------------------- | ---------- | ------------------------------------------------------------------------ |
-| Additive optional field, new member of an open enum | minor      | new valid fixtures                                                       |
-| Removal, rename, type change, new required field    | major      | upcaster in `specs/migrations/`, old fixtures kept and migrated in tests |
-| Tool description or other model-facing text         | (as above) | [change-a-prompt](change-a-prompt.md) too (C-27)                         |
+| Change                                              | Version    | Also needed                                                                                    |
+| --------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------- |
+| Additive optional field, new member of an open enum | minor      | new valid fixtures                                                                             |
+| Removal, rename, type change, new required field    | major      | upcaster in `specs/migrations/` (or a reason, step 4), old fixtures kept and migrated in tests |
+| Tool description or other model-facing text         | (as above) | [change-a-prompt](change-a-prompt.md) too (C-27)                                               |
 
 Unsure? Treat it as major.
 
@@ -33,7 +33,8 @@ Unsure? Treat it as major.
 2. `pnpm specs:gen`. Read the generated diff; it must say what you meant.
 3. Fixtures in `specs/fixtures/<spec>/v<N>/`: at least one `valid/` and one `invalid/` case per new rule. Each
    invalid case has an `.expect.json` naming the expected issue. Synthetic values only (C-28).
-4. Major: write the upcaster N → N+1 in `specs/migrations/<spec>/v<N+1>.*`, or say "No upcaster" and why in the changelog line; keep the old fixtures and add a test that migrates them
+4. Major: write the upcaster N → N+1 in `specs/migrations/<spec>/v<N+1>.*`, or, until schema 1.0, say
+   "No upcaster" and why in the changelog line ([ADR-0035](../adr/README.md#adr-0035)); keep the old fixtures and add a test that migrates them
    (C-17: user data migrates only via lenses).
 5. Major: bump the spec version, which is the highest `v<N>` in its fixtures. Always: add a `specs/CHANGELOG.md` line naming
    the spec in backticks. `schema-compat` checks both against `main`.

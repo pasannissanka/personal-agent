@@ -58,14 +58,14 @@ Consumers import via the package (`@hn/specs/...`), never by relative path.
 
 ## Compatibility and versioning
 
-| Change                                                     | Required                                                                             |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Additive, optional field or new enum member in an open set | Minor bump; new valid fixtures                                                       |
-| Field removal, rename, type change, new required field     | Major bump; upcaster in `specs/migrations/`; old fixtures kept and migrated in tests |
-| Catalog                                                    | Add-only (semver); never remove a component within a major                           |
-| User data in packs                                         | Through `lens` objects, not spec migrations ([C-17](../../CONSTRAINTS.md#c-17))      |
+| Change                                                     | Required                                                                                                                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Additive, optional field or new enum member in an open set | Minor bump; new valid fixtures                                                                                                                                |
+| Field removal, rename, type change, new required field     | Major bump; upcaster in `specs/migrations/`, or a changelog reason until 1.0 ([ADR-0035](../adr/README.md#adr-0035)); old fixtures kept and migrated in tests |
+| Catalog                                                    | Add-only (semver); never remove a component within a major                                                                                                    |
+| User data in packs                                         | Through `lens` objects, not spec migrations ([C-17](../../CONSTRAINTS.md#c-17))                                                                               |
 
-`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat check` runs there too. It compares `specs/dist` with the commit where the branch left `main` and labels each change breaking or additive; what it does not recognise is breaking, and so is a loosened data class. Spec versions are whole numbers (`v<N>`), so a minor bump is a changelog line only. A breaking change needs a new version, its old fixtures, and an upcaster or a changelog line that says "No upcaster" and why.
+`tools/spec-lint` runs in `pnpm specs:check` and enforces data classes on every field ([C-04](../../CONSTRAINTS.md#c-04)), the fixture layout and reserved-domain-only fixture data ([C-28](../../CONSTRAINTS.md#c-28)). `tools/schema-compat check` runs there too. It compares `specs/dist` with the commit where the branch left `main` and labels each change breaking or additive; what it does not recognise is breaking, and so is a loosened data class. Spec versions are whole numbers (`v<N>`), so a minor bump is a changelog line only. A breaking change needs a new version, its old fixtures, and an upcaster or a changelog line that says "No upcaster" and why; that exception ends with schema 1.0 ([ADR-0035](../adr/README.md#adr-0035)).
 
 ## Contract tests
 
