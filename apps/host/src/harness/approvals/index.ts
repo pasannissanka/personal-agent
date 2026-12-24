@@ -10,6 +10,7 @@ import type { ToolCall } from "../permissions/index";
 import {
   ApprovalError,
   type ApprovalEventKind,
+  CLOSED,
   callHash,
   DECIDED,
   REQUESTED,
@@ -28,7 +29,8 @@ export interface Call extends ToolCall {
 export interface Approval extends Call {
   id: string;
   callHash: string;
-  state: "pending" | "approved" | "rejected" | "used";
+  /** Closed: its run ended before the approval was used. */
+  state: "pending" | "approved" | "rejected" | "used" | "closed";
 }
 
 /** The codes are those of the IPC response. */
@@ -97,6 +99,15 @@ export class Approvals {
     return this.#options.store.all(sql).map(toApproval);
   }
 
+  /** Events that close what a run leaves open. The caller appends them together with the end of the run. */
+  closing(runId: string): LogEvent[] {
+    const sql =
+      "SELECT id FROM approval WHERE run_id = ? AND state IN ('pending', 'approved') ORDER BY id";
+    return this.#options.store
+      .all(sql, runId)
+      .map((row) => this.#event(CLOSED, {}, String(row.id)));
+  }
+
   #request({ runId, tool, risk, args }: Call): Resolution {
     const hash = callHash(tool, args);
     const payload = { run_id: runId, tool, risk, args, call_hash: hash };
@@ -117,10 +128,9 @@ export class Approvals {
     }
   }
 
-  #append(kind: ApprovalEventKind, payload: LogEvent["payload"], ref?: string): string {
-    const { log, stamp } = this.#options;
-    const at = stamp();
-    const event: LogEvent = {
+  #event(kind: ApprovalEventKind, payload: LogEvent["payload"], ref?: string): LogEvent {
+    const at = this.#options.stamp();
+    return {
       ...at,
       source: "approvals",
       kind,
@@ -130,10 +140,14 @@ export class Approvals {
       trust: TRUST[kind],
       data_class: "local_only",
     };
+  }
+
+  #append(kind: ApprovalEventKind, payload: LogEvent["payload"], ref?: string): string {
+    const event = this.#event(kind, payload, ref);
     // The log skips an event that it already has. A used approval would then count twice.
-    if (log.append([event]) !== 1) {
+    if (this.#options.log.append([event]) !== 1) {
       throw new ApprovalError("approval.invalid_event", "the stamp was used before");
     }
-    return at.id;
+    return event.id;
   }
 }

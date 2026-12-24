@@ -1,0 +1,652 @@
+import { describe, expect, test } from "bun:test";
+import type { LogEvent } from "@hn/spec-schema";
+import {
+  ARGS,
+  type Node as Base,
+  type Json,
+  newId,
+  READ,
+  request,
+  type SetupOptions,
+  setup,
+  stamp,
+  type Wire,
+  WRITE,
+} from "../dispatch/setup.bun.test";
+import { runProjector, Sessions } from "./index";
+
+/** One hostd. `down.on` makes Sessions unable to stamp an event, so that nothing of a run can be stored. */
+async function boot(options: SetupOptions = {}, store?: Base["store"]) {
+  const down = { on: false };
+  let sessions!: Sessions;
+  const n = await setup(options, {
+    ...(store && { store }),
+    projectors: [runProjector],
+    dispatch: (all, on) => {
+      const at = () => {
+        if (down.on) throw new Error("synthetic disk failure");
+        return stamp();
+      };
+      sessions = new Sessions({ ...on, stamp: at, dispatch: all });
+      return sessions.dispatch;
+    },
+  });
+  return { ...n, sessions, down };
+}
+type Node = Awaited<ReturnType<typeof boot>>;
+type Run = { wire: Wire; runId: string; handle: string };
+/** hostd stops without a word, and starts again on the same database. */
+async function crash(n: Node) {
+  const next = await boot({}, n.store);
+  const { restored, lost } = next.sessions.recover();
+  return { next, restored: restored.sort(), lost: lost.sort() };
+}
+
+async function ask({ wire, handle }: Run, title = "Synthetic note") {
+  const result = await wire.call(handle, WRITE, { title });
+  expect(result.status).toBe("interrupted");
+  return result.approval_id as string;
+}
+async function pause({ wire, handle }: Run, state = "synthetic state") {
+  expect(await wire.pause(handle, state)).toEqual({ status: "ack" });
+}
+/** A run that waits for one approval. */
+async function waitingRun(n: Node, state?: string) {
+  const run = await n.running();
+  const id = await ask(run);
+  await pause(run, state);
+  return { ...run, id };
+}
+const child = (parent: Run, maxBudget = 1) =>
+  parent.wire
+    .start(request({ parentId: parent.runId }, { maxBudget }))
+    .then((c) => ({ ...c, wire: parent.wire }));
+/** Resumes through Sessions and gives the new handle's run and what agentd was sent. */
+async function deliver(n: Node, runId: string, wire = n.connect()) {
+  const sent = await wire.accept(n.sessions.resume(wire.conn, runId));
+  return { wire, runId, handle: sent.handle as string, sent };
+}
+async function use(run: Run, id: string) {
+  expect((await run.wire.call(run.handle, WRITE, ARGS, id)).status).toBe("ok");
+}
+const stateOf = (n: Node, id: string): string | undefined => n.approvals.get(id)?.state;
+const states = (n: Node) => n.store.all("SELECT run_id, state FROM run_state");
+const events = (n: Node): LogEvent[] =>
+  n.store.all("SELECT body FROM event ORDER BY seq").map((r) => JSON.parse(String(r.body)));
+const eventsOf = (n: Node, runId: string) =>
+  events(n).filter((e) => e.entity_ref.type === "run" && e.entity_ref.id === runId);
+const sorted = (...ids: string[]) => ids.sort();
+
+describe("restart", () => {
+  test("a paused run comes back with its record, and resumes with state and decision", async () => {
+    const n = await boot();
+    const run = await n.running({}, { briefClass: "pseudonymizable" });
+    run.wire.usage(run.handle);
+    await run.wire.call(run.handle, READ);
+    const asked = await run.wire.call(run.handle, WRITE);
+    await pause(run, "synthetic opaque state");
+    const record = n.dispatch.record(run.runId);
+
+    const { next, restored, lost } = await crash(n);
+    expect([restored, lost]).toEqual([[run.runId], []]);
+    expect(next.dispatch.record(run.runId)).toEqual(record as NonNullable<typeof record>);
+    expect(next.sessions.waiting()).toEqual([]);
+    next.approvals.decide(asked.approval_id, "approved");
+    expect(next.sessions.waiting()).toEqual([run.runId]);
+    const resumed = await deliver(next, run.runId);
+    expect(resumed.sent).toMatchObject({
+      run_id: run.runId,
+      state: "synthetic opaque state",
+      approval_id: asked.approval_id,
+      call_hash: asked.call_hash,
+      decision: "approved",
+    });
+    expect(next.sessions.waiting()).toEqual([]);
+    await use(resumed, asked.approval_id);
+  });
+
+  test("C-11 a paused parent and child come back, and the child spends against it", async () => {
+    const n = await boot();
+    const parent = await n.running();
+    const sub = await child(parent);
+    await ask(sub);
+    await pause(sub);
+    await ask(parent);
+    await pause(parent);
+    const records = [parent, sub].map((r) => n.dispatch.record(r.runId));
+
+    const { next, restored } = await crash(n);
+    expect(restored).toEqual(sorted(parent.runId, sub.runId));
+    expect([parent, sub].map((r) => next.dispatch.record(r.runId))).toEqual(records);
+    expect(next.dispatch.record(sub.runId)?.parentId).toBe(parent.runId);
+    next.dispatch.spend(sub.runId, { turns: 1, cost: 0.5 });
+    expect(next.dispatch.record(parent.runId)?.spent).toBe(0.5);
+  });
+
+  test.each([
+    ["paused after the parent, keeps what it spent", true, 0.25],
+    ["was running, takes all it had left", false, 0.5],
+  ])("C-11 a subagent that %s", async (_name, pauses, spent) => {
+    const n = await boot();
+    const parent = await n.running();
+    const sub = await child(parent, 0.5);
+    await ask(parent);
+    await pause(parent);
+    sub.wire.usage(sub.handle);
+    const id = await ask(sub);
+    if (pauses) await pause(sub);
+
+    const { next, lost } = await crash(n);
+    expect(lost).toEqual(pauses ? [] : [sub.runId]);
+    expect(next.dispatch.record(parent.runId)?.spent).toBe(spent);
+    expect(stateOf(next, id)).toBe(pauses ? "pending" : "closed");
+  });
+
+  test("C-11 a paused child whose parent was running is lost, not orphaned", async () => {
+    const n = await boot();
+    const parent = await n.running();
+    const sub = await child(parent);
+    const id = await ask(sub);
+    await pause(sub);
+    const { next, restored, lost } = await crash(n);
+    expect([restored, lost]).toEqual([[], sorted(parent.runId, sub.runId)]);
+    expect(next.dispatch.record(sub.runId)).toBeUndefined();
+    expect(stateOf(next, id)).toBe("closed");
+  });
+
+  test("a run resumed before is running, so it is lost and never resumed twice", async () => {
+    const n = await boot();
+    const run = await waitingRun(n);
+    n.approvals.decide(run.id, "approved");
+    const again = await deliver(n, run.runId, run.wire);
+    const second = await ask(again, "Another synthetic note");
+
+    const { next, restored, lost } = await crash(n);
+    expect([restored, lost]).toEqual([[], [run.runId]]);
+    expect([run.id, second].map((id) => stateOf(next, id))).toEqual(["closed", "closed"]);
+    expect(next.approvals.pending()).toEqual([]);
+    expect(states(next)).toEqual([]);
+    expect(await crash(next)).toMatchObject({ restored: [], lost: [] });
+  });
+
+  /** Every run that comes back after a crash is what it was before. */
+  async function expectKept(n: Node, runs: Run[]) {
+    const records = runs.map((r) => n.dispatch.record(r.runId));
+    const { next, restored } = await crash(n);
+    expect(restored).toEqual(sorted(...runs.map((r) => r.runId)));
+    expect(runs.map((r) => next.dispatch.record(r.runId))).toEqual(records);
+    return records;
+  }
+
+  test("C-11 C-19 what a run did before agentd refused its resume is kept", async () => {
+    const n = await boot();
+    const run = await n.running({}, { briefTrusted: true });
+    const id = await ask(run);
+    await pause(run);
+    n.approvals.decide(id, "rejected");
+    const sent = n.sessions.resume(run.wire.conn, run.runId);
+    const { id: asked, params } = await run.wire.hostRequest();
+    run.wire.usage(params.handle);
+    await run.wire.call(params.handle, READ);
+    run.wire.send({ jsonrpc: "2.0", id: asked, error: { code: -32603, message: "Synthetic" } });
+    await expect(sent).rejects.toMatchObject({ code: "dispatch.refused" });
+    const [record] = await expectKept(n, [run]);
+    expect(record).toMatchObject({ turns: 1, spent: 0.25, untrusted: true });
+  });
+
+  test("C-11 C-19 what arrives after run.pause is kept, also for a paused parent", async () => {
+    const slow = Promise.withResolvers<Json>();
+    const n = await boot({ tools: { [READ]: { run: () => slow.promise } } });
+    const parent = await n.running({}, { briefTrusted: true });
+    const sub = await child(parent);
+    await ask(parent);
+    await ask(sub);
+    sub.wire.post("tool.call", { handle: sub.handle, call_id: newId(), tool: READ, args: {} }, 900);
+    await pause(parent);
+    await pause(sub);
+    sub.wire.usage(sub.handle);
+    slow.resolve({ status: "ok", content: "synthetic", dataClass: "local_only" });
+    expect((await sub.wire.answer()).status).toBe("ok");
+    n.dispatch.spend(parent.runId, { turns: 1, cost: 0.125 });
+    const [first, second] = await expectKept(n, [parent, sub]);
+    expect(first).toMatchObject({ turns: 1, spent: 0.375 });
+    expect(second).toMatchObject({ turns: 1, spent: 0.25, untrusted: true });
+  });
+
+  test("a paused run cannot fill the log with usage", async () => {
+    const n = await boot();
+    const run = await waitingRun(n);
+    for (let i = 0; i < 50; i++) run.wire.usage(run.handle);
+    await run.wire.call(run.handle, READ);
+    expect(eventsOf(n, run.runId).length).toBeLessThan(10);
+    expect(n.dispatch.record(run.runId)).toBeUndefined();
+  });
+
+  test.each([
+    ["turns", { maxTurns: 1 }, true],
+    ["turns", { maxTurns: 1 }, false],
+    ["budget", { maxBudget: 0.25 }, true],
+    ["budget", { maxBudget: 0.25 }, false],
+  ])("C-11 a child over its %s cannot hide spending (%o, paused: %p)", async (_, limit, pauses) => {
+    const n = await boot();
+    const parent = await n.running({ maxBudget: 5 });
+    const started = await parent.wire.start(request({ parentId: parent.runId }, limit));
+    const sub = { ...started, wire: parent.wire };
+    await ask(parent);
+    await pause(parent);
+    await ask(sub);
+    if (pauses) await pause(sub);
+    for (let i = 0; i < 12; i++) sub.wire.usage(sub.handle);
+    expect((await sub.wire.call(sub.handle, READ)).code).toBe("handle_expired");
+    const [record] = await expectKept(n, [parent]);
+    // The turn that goes over the limit still counts, and the next one ends the child.
+    expect(record?.spent).toBe(0.75);
+  });
+
+  test("a run whose usage cannot be stored after run.pause ends", async () => {
+    const faults: unknown[] = [];
+    const n = await boot({ onFault: (error) => faults.push(error) });
+    const run = await waitingRun(n);
+    n.down.on = true;
+    run.wire.usage(run.handle);
+    expect((await run.wire.call(run.handle, READ)).code).toBe("handle_expired");
+    expect(n.dispatch.record(run.runId)).toBeUndefined();
+    expect(faults.length).toBeGreaterThan(0);
+  });
+
+  test("a resume past Sessions is stored too, so the run is lost and not resumed twice", async () => {
+    const n = await boot();
+    const run = await waitingRun(n);
+    await expect(run.wire.resume(run.runId, run.id)).rejects.toThrow("session.invalid_event");
+    n.approvals.decide(run.id, "approved");
+    await run.wire.resume(run.runId, run.id);
+    expect(await crash(n)).toMatchObject({ restored: [], lost: [run.runId] });
+  });
+
+  test("recover is refused once there are runs", async () => {
+    const n = await boot();
+    const run = await n.running();
+    expect(() => n.sessions.recover()).toThrow("session.in_use");
+    expect((await run.wire.call(run.handle, READ)).status).toBe("ok");
+  });
+
+  test.each(["never paused", "without its state row", "with a resume unanswered"])(
+    "a run %s is lost and its approval closed",
+    async (how) => {
+      const n = await boot();
+      const run = await n.running();
+      const id = await ask(run);
+      if (how !== "never paused") await pause(run);
+      if (how === "without its state row") n.store.run("DELETE FROM run_state");
+      if (how === "with a resume unanswered") {
+        n.approvals.decide(id, "approved");
+        void n.sessions.resume(run.wire.conn, run.runId);
+        await run.wire.hostRequest();
+      }
+      const { next, restored, lost } = await crash(n);
+      expect([restored, lost]).toEqual([[], [run.runId]]);
+      expect(stateOf(next, id)).toBe("closed");
+      expect(() => next.approvals.decide(id, "approved")).toThrow("approval.not_pending");
+    },
+  );
+});
+
+describe("pause and resume", () => {
+  const nothing: [string, (n: Node, run: Run) => Promise<Run>][] = [
+    ["no call was interrupted", async (_n, run) => run],
+    ["only another run waits", (n, run) => waitingRun(n).then(() => run)],
+    [
+      "the only approval is used",
+      async (n, run) => {
+        const id = await ask(run);
+        n.approvals.decide(id, "approved");
+        await use(run, id);
+        return run;
+      },
+    ],
+    [
+      "the only decision was delivered",
+      async (n, run) => {
+        const id = await ask(run);
+        await pause(run);
+        n.approvals.decide(id, "approved");
+        return deliver(n, run.runId, run.wire);
+      },
+    ],
+  ];
+  test.each(nothing)("run.pause is refused when %s", async (_name, arrange) => {
+    const n = await boot();
+    const run = await arrange(n, await n.running());
+    const before = [n.paused.length, eventsOf(n, run.runId).length];
+    expect((await run.wire.pause(run.handle)).error?.code).toBe(-32603);
+    expect([n.paused.length, eventsOf(n, run.runId).length]).toEqual(before as [number, number]);
+    expect((await run.wire.call(run.handle, READ)).status).toBe("ok");
+  });
+
+  test.each(["approved", "rejected"] as const)("%s before run.pause arrives", async (decision) => {
+    const n = await boot();
+    const run = await n.running();
+    const id = await ask(run);
+    n.approvals.decide(id, decision);
+    await pause(run);
+    expect(n.sessions.waiting()).toEqual([run.runId]);
+    const { sent } = await deliver(n, run.runId, run.wire);
+    expect(sent).toMatchObject({ approval_id: id, decision });
+  });
+
+  test("several interrupted calls are delivered one pause at a time", async () => {
+    const n = await boot();
+    const run = await n.running();
+    const a = await ask(run);
+    const b = await ask(run, "Another synthetic note");
+    await pause(run);
+    n.approvals.decide(a, "approved");
+    const resumed = await deliver(n, run.runId, run.wire);
+    expect(resumed.sent.approval_id).toBe(a);
+    n.approvals.decide(b, "approved");
+    expect(n.sessions.waiting()).toEqual([]);
+    const early = n.sessions.resume(run.wire.conn, run.runId);
+    await expect(early).rejects.toMatchObject({ code: "session.not_waiting" });
+    await use(resumed, a);
+    await pause(resumed);
+    expect(n.sessions.waiting()).toEqual([run.runId]);
+    expect((await deliver(n, run.runId, run.wire)).sent.approval_id).toBe(b);
+  });
+
+  test("a resume that agentd refuses waits again, also after a restart", async () => {
+    const n = await boot();
+    const run = await waitingRun(n);
+    n.approvals.decide(run.id, "rejected");
+    const sent = n.sessions.resume(run.wire.conn, run.runId);
+    const { id } = await run.wire.hostRequest();
+    run.wire.send({ jsonrpc: "2.0", id, error: { code: -32603, message: "Synthetic refusal" } });
+    await expect(sent).rejects.toMatchObject({ code: "dispatch.refused" });
+    expect(n.sessions.waiting()).toEqual([run.runId]);
+    expect(eventsOf(n, run.runId).at(-1)?.kind).toBe("run.returned");
+
+    const { next, restored } = await crash(n);
+    expect(restored).toEqual([run.runId]);
+    expect(next.sessions.waiting()).toEqual([run.runId]);
+    const again = await deliver(next, run.runId);
+    expect(again.sent).toMatchObject({ approval_id: run.id, decision: "rejected" });
+  });
+
+  test("a run that used its approval and then refuses the resume ends", async () => {
+    const n = await boot();
+    const run = await waitingRun(n);
+    n.approvals.decide(run.id, "approved");
+    const sent = n.sessions.resume(run.wire.conn, run.runId);
+    const { id, params } = await run.wire.hostRequest();
+    await use({ ...run, handle: params.handle }, run.id);
+    run.wire.send({ jsonrpc: "2.0", id, error: { code: -32603, message: "Synthetic refusal" } });
+    await expect(sent).rejects.toMatchObject({ code: "dispatch.refused" });
+    expect(n.dispatch.record(run.runId)).toBeUndefined();
+    expect(await crash(n)).toMatchObject({ restored: [], lost: [] });
+  });
+
+  test("a caller's onPause that throws is a fault, and the run is paused", async () => {
+    const faults: unknown[] = [];
+    const onFault = (error: unknown) => {
+      faults.push(error);
+      throw error;
+    };
+    const n = await boot({ onFault });
+    n.flags.pauseThrows = true;
+    const run = await waitingRun(n);
+    expect(faults).toHaveLength(1);
+    expect((await run.wire.call(run.handle, READ)).code).toBe("handle_expired");
+    expect((await crash(n)).restored).toEqual([run.runId]);
+  });
+
+  test("resume of an unknown, running or undecided run changes nothing", async () => {
+    const n = await boot();
+    const running = await n.running();
+    const undecided = await waitingRun(n);
+    const before = [n.log.stateHash(), events(n).length];
+    for (const runId of [newId(), running.runId, undecided.runId]) {
+      const wire = n.connect();
+      const sent = n.sessions.resume(wire.conn, runId);
+      await expect(sent).rejects.toMatchObject({ code: "session.not_waiting" });
+      expect(wire.received).toEqual([]);
+    }
+    expect([n.log.stateHash(), events(n).length]).toEqual(before as [string, number]);
+  });
+
+  test("one state per run, of up to 4 Mi characters, replaced and never in the log", async () => {
+    const n = await boot();
+    const run = await waitingRun(n, "zzstate-one");
+    n.approvals.decide(run.id, "approved");
+    const resumed = await deliver(n, run.runId, run.wire);
+    const second = await ask(resumed, "Another synthetic note");
+    const large = "z".repeat(4 * 1024 * 1024);
+    await pause(resumed, large);
+    expect(states(n)).toEqual([{ run_id: run.runId, state: large }]);
+    expect(JSON.stringify(events(n))).not.toMatch(/zzstate|zzzz/);
+    const { next } = await crash(n);
+    next.approvals.decide(second, "approved");
+    expect((await deliver(next, run.runId)).sent.state === large).toBe(true);
+  });
+});
+
+describe("the end of a run", () => {
+  test.each(["finish", "expire", "close", "expire while paused"])(
+    "C-13 %s closes its approvals and deletes its state",
+    async (how) => {
+      const n = await boot();
+      const other = await waitingRun(n);
+      let run: Run = await n.running();
+      const used = await ask(run);
+      n.approvals.decide(used, "approved");
+      await use(run, used);
+      const unused = await ask(run);
+      const open = await ask(run, "Another synthetic note");
+      await pause(run);
+      n.approvals.decide(unused, "approved");
+      if (how !== "expire while paused") run = await deliver(n, run.runId, run.wire);
+      if (how === "finish") await run.wire.finish(run.handle);
+      else if (how === "close") run.wire.conn.close();
+      else n.dispatch.expire(run.runId);
+
+      const got = [used, unused, open].map((id) => stateOf(n, id));
+      expect(got).toEqual(["used", "closed", "closed"]);
+      expect(n.approvals.pending().map((a) => a.id)).toEqual([other.id]);
+      expect(() => n.approvals.decide(open, "approved")).toThrow("approval.not_pending");
+      const call = { runId: run.runId, tool: WRITE, risk: "reversible" as const, args: ARGS };
+      expect(n.approvals.resolve({ outcome: "allow" }, call, unused)).toMatchObject({
+        code: "approval_invalid",
+      });
+      expect(states(n).map((r) => r.run_id)).toEqual([other.runId]);
+      expect(n.ended.map(([id]) => id)).toEqual([run.runId]);
+    },
+  );
+
+  test("the log holds the brief and the summary, local_only, and the caller's hooks run", async () => {
+    const n = await boot();
+    const run = await waitingRun(n);
+    n.approvals.decide(run.id, "approved");
+    const resumed = await deliver(n, run.runId, run.wire);
+    await resumed.wire.finish(resumed.handle);
+    const own = eventsOf(n, run.runId);
+    const kinds = ["run.started", "run.paused", "run.resumed", "run.ended"];
+    expect(own.map((e) => e.kind)).toEqual(kinds);
+    expect(own.every((e) => e.data_class === "local_only")).toBe(true);
+    expect(JSON.stringify(own[0])).toContain(request().brief);
+    expect(JSON.stringify(own.at(-1))).toContain("Synthetic plan drafted.");
+    expect(n.started.map(([r]) => r.id)).toEqual([run.runId]);
+    expect(n.paused.map((p) => p.runId)).toEqual([run.runId]);
+    expect(n.ended.map(([id]) => id)).toEqual([run.runId]);
+  });
+
+  test.each([
+    ["a lone surrogate", "\ud800"],
+    ["the longest", "s".repeat(8192)],
+  ])("a summary that is %s still ends the run", async (_name, summary) => {
+    const n = await boot();
+    const run = await n.running();
+    const id = await ask(run);
+    run.wire.post("run.finish", { handle: run.handle, outcome: "completed", summary });
+    await run.wire.answer();
+    expect(stateOf(n, id)).toBe("closed");
+    expect(await crash(n)).toMatchObject({ restored: [], lost: [] });
+  });
+
+  test("onEnd is called and the fault reported when the log cannot take the end", async () => {
+    const faults: unknown[] = [];
+    const n = await boot({ onFault: (error) => faults.push(error) });
+    const run = await n.running();
+    n.down.on = true;
+    expect(await run.wire.finish(run.handle)).toEqual({ status: "ack" });
+    expect(n.ended.map(([id]) => id)).toEqual([run.runId]);
+    expect(faults).toHaveLength(1);
+  });
+
+  test("a start that cannot be stored is refused, and agentd hears nothing", async () => {
+    const n = await boot();
+    const wire = n.connect();
+    n.down.on = true;
+    await expect(wire.conn.start(request())).rejects.toThrow("synthetic disk failure");
+    expect(wire.received).toEqual([]);
+    expect(n.started).toEqual([]);
+    expect(await crash(n)).toMatchObject({ restored: [], lost: [] });
+  });
+});
+
+/** `value` with every leaf passed through `map`, so that a test need not know where a payload keeps it. */
+function edit(value: unknown, map: (leaf: unknown) => unknown): unknown {
+  if (Array.isArray(value)) return value.map((v) => edit(v, map));
+  if (typeof value !== "object" || value === null) return map(value);
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, edit(v, map)]));
+}
+const swap = (from: unknown, to: unknown) => (leaf: unknown) => (leaf === from ? to : leaf);
+
+describe("events", () => {
+  /** `run` is running again after one pause, with one more open approval. `sub` is its subagent. */
+  async function history() {
+    const n = await boot();
+    const run = await n.running();
+    run.wire.usage(run.handle);
+    const a = await ask(run);
+    await ask(run, "Another synthetic note");
+    await pause(run);
+    n.approvals.decide(a, "approved");
+    const resumed = await deliver(n, run.runId, run.wire);
+    const sub = await child(resumed);
+    const real = (kind: string, runId = run.runId) => {
+      const found = eventsOf(n, runId).find((e) => e.kind === kind);
+      if (!found) throw new Error(`no ${kind}`);
+      return found;
+    };
+    return { n, a, run: resumed, sub, real };
+  }
+  type History = Awaited<ReturnType<typeof history>>;
+  const forge = (from: LogEvent, over: Partial<LogEvent> = {}): LogEvent => ({
+    ...from,
+    ...stamp(),
+    ...over,
+  });
+  const about = (from: LogEvent, id: string) => ({ ...from.entity_ref, id });
+  const payload = (from: LogEvent, map: (leaf: unknown) => unknown) => {
+    const changed = edit(from.payload, map) as Json;
+    expect(changed).not.toEqual(from.payload as Json);
+    return changed;
+  };
+
+  const bad: [string, (h: History) => Promise<LogEvent> | LogEvent][] = [
+    [
+      "a pause without an open interruption",
+      async ({ n, real }) => {
+        const idle = await n.running();
+        const paused = real("run.paused");
+        return forge(paused, { entity_ref: about(paused, idle.runId) });
+      },
+    ],
+    ["a resume of a running run", ({ real }) => forge(real("run.resumed"))],
+    [
+      "a resume with another run's approval",
+      async ({ n, a, run, real }) => {
+        await pause(run);
+        const other = await waitingRun(n);
+        n.approvals.decide(other.id, "approved");
+        const resumed = real("run.resumed");
+        return forge(resumed, { payload: payload(resumed, swap(a, other.id)) });
+      },
+    ],
+    [
+      "counters that go down",
+      ({ real }) => {
+        const paused = real("run.paused");
+        const zero = (leaf: unknown) => (typeof leaf === "number" ? 0 : leaf);
+        return forge(paused, { payload: payload(paused, zero) });
+      },
+    ],
+    [
+      "untrusted taken back",
+      ({ real }) => {
+        const paused = real("run.paused");
+        return forge(paused, { payload: payload(paused, swap(true, false)) });
+      },
+    ],
+    [
+      "an unknown run",
+      ({ real }) => {
+        const paused = real("run.paused");
+        return forge(paused, { entity_ref: about(paused, newId()) });
+      },
+    ],
+    ["a second start", ({ real }) => forge(real("run.started"))],
+    ["the wrong trust", ({ real }) => forge(real("run.paused"), { trust: "user" })],
+    ["the wrong class", ({ real }) => forge(real("run.paused"), { data_class: "shareable" })],
+    [
+      "a start under a parent that does not exist",
+      ({ sub, run, real }) => {
+        const started = real("run.started", sub.runId);
+        const id = newId();
+        const moved = payload(started, swap(run.runId, newId()));
+        const entity_ref = about(started, id);
+        return forge(started, { entity_ref, payload: edit(moved, swap(sub.runId, id)) as Json });
+      },
+    ],
+  ];
+  test.each([
+    // What its parent had left.
+    ["budget", swap(0.75, 99)],
+    ["tools", swap(READ, "*")],
+    ["trust", swap(true, false)],
+  ])("C-11 C-19 a start with more %s than its parent is refused", async (_name, change) => {
+    const { n, sub, real } = await history();
+    const first = real("run.started", sub.runId);
+    const copy = (map: (leaf: unknown) => unknown) => {
+      const id = newId();
+      const moved = edit(first.payload, (leaf) => map(swap(sub.runId, id)(leaf))) as Json;
+      return forge(first, { entity_ref: about(first, id), payload: moved });
+    };
+    expect(() => n.log.append([copy(change)])).toThrow(
+      expect.objectContaining({ code: "session.invalid_event" }),
+    );
+    expect(n.log.append([copy((leaf) => leaf)])).toBe(1);
+  });
+
+  test.each(bad)("%s is refused", async (_name, make) => {
+    const h = await history();
+    const event = await make(h);
+    expect(() => h.n.log.append([event])).toThrow(
+      expect.objectContaining({ code: "session.invalid_event" }),
+    );
+  });
+
+  // Without this the cases above could pass for a reason of their own.
+  test("a copy of a real pause fits a run that can pause", async () => {
+    const { n, real } = await history();
+    expect(n.log.append([forge(real("run.paused"))])).toBe(1);
+  });
+
+  test("replay gives the same state hash", async () => {
+    const { n, run, sub } = await history();
+    await sub.wire.finish(sub.handle);
+    await pause(run);
+    const hash = n.log.stateHash();
+    const kept = states(n);
+    expect(n.log.replay()).toBe(hash);
+    expect(states(n)).toEqual(kept);
+  });
+});

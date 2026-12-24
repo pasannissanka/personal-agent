@@ -10,6 +10,7 @@ import {
   MAX_CALL_BYTES,
   MAX_FRAME_BYTES,
   MAX_OPEN_APPROVALS,
+  type RunRecord,
 } from "./index";
 import {
   ARGS,
@@ -630,6 +631,74 @@ describe("protocol", () => {
     const sent = wire.conn.start(request({ agent: "Not A Name", scope: scope() }));
     await expect(sent).rejects.toMatchObject({ code: "dispatch.invalid_request" });
     expect(wire.received).toEqual([]);
+  });
+});
+
+describe("untrusted content and run storage", () => {
+  const trusted = { briefTrusted: true } as const;
+  test.each([
+    ["a brief that nobody vouches for", {}, undefined, true],
+    ["a brief of the user", trusted, undefined, false],
+    ["a trusted subagent of a marked run", {}, trusted, true],
+    ["a trusted subagent of an unmarked run", trusted, trusted, false],
+    ["another subagent of an unmarked run", trusted, {}, true],
+  ])("C-19 the mark at the start: %s", async (_name, own, child, marked) => {
+    const n = await setup();
+    const parent = await n.running({}, own);
+    let runId = parent.runId;
+    if (child) {
+      const sub = request({ parentId: parent.runId, ...child });
+      runId = (await parent.wire.start(sub)).runId;
+    }
+    expect(n.dispatch.record(runId)?.untrusted).toBe(marked);
+  });
+
+  test.each([
+    ["ok", undefined, true],
+    ["ok", true, false],
+    ["failed", undefined, true],
+    ["failed", true, false],
+  ] as const)("C-19 a %s result, trusted %p, marks the run: %p", async (status, trusted, marks) => {
+    let next: Json = { status, code: "tool_error", ...(trusted && { trusted }) };
+    const seen: boolean[] = [];
+    const run = async (_args: Json, context: { run: RunRecord }) => {
+      seen.push(context.run.untrusted);
+      return { content: "synthetic", dataClass: "shareable", ...next };
+    };
+    const n = await setup({ tools: { [READ]: { run } } });
+    const { wire, runId, handle } = await n.running({}, { briefTrusted: true });
+    await wire.call(handle, READ);
+    expect(n.dispatch.record(runId)?.untrusted).toBe(marks);
+    next = { status: "ok", trusted: true };
+    await wire.call(handle, READ);
+    expect(seen).toEqual([false, marks]);
+    expect(n.dispatch.record(runId)?.untrusted).toBe(marks);
+
+    const record = n.dispatch.record(runId) as RunRecord;
+    const restored = new Dispatch(n.options);
+    restored.restore(record);
+    expect(restored.record(runId)?.untrusted).toBe(marks);
+  });
+
+  test.each([false, true])("onStart comes before run.start (it throws: %p)", async (throws) => {
+    const seen: [string, string, number][] = [];
+    let wire: Wire | undefined;
+    const n = await setup({
+      onStart: (run, brief) => {
+        seen.push([run.id, brief, wire?.received.length ?? -1]);
+        if (throws) fail();
+      },
+    });
+    wire = n.connect();
+    if (throws) {
+      // A run.start that goes out is never answered here, so do not wait for it.
+      const sent = wire.conn.start(request()).then(String, (e: Error) => e.message);
+      const got = await Promise.race([sent, settle().then(() => "sent")]);
+      expect(got).toBe("synthetic host failure");
+      expect(wire.received).toEqual([]);
+      expect(n.dispatch.record(seen[0]?.[0] ?? "")).toBeUndefined();
+    } else await wire.start();
+    expect(seen).toEqual([[expect.any(String), request().brief, 0]]);
   });
 });
 

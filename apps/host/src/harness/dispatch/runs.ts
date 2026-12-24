@@ -18,6 +18,7 @@ export interface Run {
   turns: number;
   spent: number;
   mark: DataClass;
+  untrusted: boolean;
   /** Calls are allowed only while it is running. */
   state: "running" | "paused" | "cancelled" | "ended";
   /** The connection that holds the run, and the one handle that is good there. */
@@ -40,14 +41,18 @@ export function raise(run: Run, dataClass: DataClass): void {
 }
 
 export function recordOf(run: Run): RunRecord {
-  const { id, parent, agent, tier, scope, turns, spent, mark } = run;
+  const { id, parent, agent, tier, scope, turns, spent, mark, untrusted } = run;
   const parentId = parent && { parentId: parent.id };
-  return { id, ...parentId, agent, tier, scope, turns, spent, mark };
+  return { id, ...parentId, agent, tier, scope, turns, spent, mark, untrusted };
 }
 
 function* lineage(run: Run): Generator<Run> {
   for (let r: Run | undefined = run; r; r = r.parent) yield r;
 }
+
+/** The outermost paused run among the run and its ancestors. */
+const pausedIn = (run: Run): Run | undefined =>
+  [...lineage(run)].filter((r) => r.state === "paused").at(-1);
 
 /** A call belongs to a turn, whether or not agentd has reported one yet. */
 export const isOverspent = (run: Run): boolean =>
@@ -56,7 +61,7 @@ export const isOverspent = (run: Run): boolean =>
 
 const unknownRun = () => new DispatchError("dispatch.unknown_run", "there is no such run");
 
-type RunsOptions = Pick<DispatchOptions, "newId" | "onEnd" | "onFault">;
+type RunsOptions = Pick<DispatchOptions, "newId" | "onCount" | "onEnd" | "onFault">;
 
 /** Every run that has not ended. */
 export class Runs {
@@ -65,6 +70,10 @@ export class Runs {
 
   constructor(options: RunsOptions) {
     this.#options = options;
+  }
+
+  get size(): number {
+    return this.#runs.size;
   }
 
   has(id: string): boolean {
@@ -82,7 +91,8 @@ export class Runs {
   }
 
   /** A new run. A subagent gets at most what its parent has left (C-11). */
-  add({ parentId, agent, tier, scope, briefClass }: RunRequest, owner: object): Run {
+  add(request: RunRequest, owner: object): Run {
+    const { parentId, agent, tier, scope, briefClass, briefTrusted } = request;
     const parent = parentId === undefined ? undefined : this.get(parentId);
     if (parent && (parent.state !== "running" || parent.owner !== owner)) throw unknownRun();
     return this.#insert({
@@ -95,19 +105,21 @@ export class Runs {
       spent: 0,
       // A brief can carry whatever the parent has seen.
       mark: mostPrivate(parent ? [parent.mark, briefClass] : [briefClass]),
+      untrusted: parent?.untrusted === true || briefTrusted !== true,
       state: "running",
       owner,
       handle: undefined,
     });
   }
 
-  restore({ parentId, scope, turns, spent, mark, ...rest }: RunRecord): void {
+  restore({ parentId, scope, turns, spent, mark, untrusted, ...rest }: RunRecord): void {
     const valid =
       Number.isSafeInteger(turns) &&
       turns >= 0 &&
       Number.isFinite(spent) &&
       spent >= 0 &&
-      CLASSES.includes(mark);
+      CLASSES.includes(mark) &&
+      typeof untrusted === "boolean";
     if (!valid) throw new DispatchError("dispatch.invalid_request", "not the record of a run");
     this.#insert({
       ...rest,
@@ -116,6 +128,7 @@ export class Runs {
       turns,
       spent,
       mark,
+      untrusted,
       state: "paused",
       owner: undefined,
       handle: undefined,
@@ -124,12 +137,28 @@ export class Runs {
 
   /** An amount that makes no sense uses everything up (C-12). The largest numbers survive JSON; Infinity does not. */
   spend(run: Run, turns: number, cost: number): void {
+    const wasOverspent = isOverspent(run);
     const isCount = Number.isSafeInteger(turns) && turns >= 0;
     run.turns = isCount
       ? Math.min(run.turns + turns, Number.MAX_SAFE_INTEGER)
       : Number.MAX_SAFE_INTEGER;
     const amount = Number.isFinite(cost) && cost >= 0 ? cost : Number.MAX_VALUE;
     for (const r of lineage(run)) r.spent = Math.min(r.spent + amount, Number.MAX_VALUE);
+    // Each change is stored while a run is paused. One that goes on after its limit would fill the store without end.
+    if (wasOverspent && pausedIn(run)) this.end(run, { by: "host" });
+    else this.changed(run);
+  }
+
+  /** What the run used or saw has changed. What is stored of a paused run must never fall behind (C-11, C-19). */
+  changed(run: Run): void {
+    const paused = pausedIn(run);
+    if (!paused || run.state === "ended") return;
+    try {
+      this.#options.onCount(run.id);
+    } catch (error) {
+      this.#options.onFault?.(error);
+      this.end(paused, { by: "host" });
+    }
   }
 
   /** From now on no call of the run or its subagents is allowed. */

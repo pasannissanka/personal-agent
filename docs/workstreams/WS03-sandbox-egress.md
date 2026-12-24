@@ -187,6 +187,7 @@ tasks:
       - "A subagent's brief raises its mark to its parent's; whether that may exceed the subagent's clearance is decided and recorded (C-04, C-11, WS02-P1-09)"
       - "Clearance is checked again on every fallback and offline switch, and for an inherit job against the tier of its session (C-04, WS01-P1-04)"
       - "agentd names the job of a call itself, so the data class of a job does not hold back a hostile agentd; only the run's mark and the tier do, or the run gets a fixed list of jobs (C-04, WS03-P1-05 review)"
+      - "A model request that is still open when its run ends is charged to the run's ancestors; Dispatch.spend refuses an ended run today (C-11, WS02-P1-10)"
     gate: P1-GATE-04
     size: M
     security: true

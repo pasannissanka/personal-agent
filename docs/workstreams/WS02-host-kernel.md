@@ -207,6 +207,7 @@ tasks:
       - "hn replay prints the state hash; two replays of the same log match"
       - "The demo script shows the jailed agentd failing to open the database"
       - "hostd logs a warning at every start when the node key is kept in a file (ADR-0037)"
+      - "hostd calls Sessions.recover once at start, before any agentd connects, and only a brief that the user typed is briefTrusted (C-11, C-19, ADR-0043)"
       - "hostd registers every projector with its event log and calls the scheduler's tick at least once a minute; a firing that fails does not stop the others, and an unusable schedule is logged by id (ADR-0040, WS02-P1-11)"
     gate: P1-GATE-01
     size: M
