@@ -1,6 +1,6 @@
 # @hn/evals — eval harness and golden sets for prompts, tool descriptions and model routing
 
-Zone: dev · Workstream: WS11 (suites co-owned with WS04, WS05, WS06) · Active from: P1 · Status: skeleton (no scorers or recorder yet)
+Zone: dev · Workstream: WS11 (suites co-owned with WS04, WS05, WS06) · Active from: P1 · Status: recorder and replay active, no suite uses them yet
 
 ## Purpose
 
@@ -22,6 +22,7 @@ Replay gates on every PR (keyless) and live evals nightly against `thresholds.js
 - NEVER: make an LLM judge a merge gate.
 - MUST: count invented IDs on raw model output, before the validator.
 - MUST: a prompt-surface change (prompt, tool description, model ID) re-records cassettes and updates baselines (C-27).
+- MUST: live calls go through the host `/llm` route only; no key ever reaches this package (C-03, C-21).
 - MUST: live runs respect `EVAL_BUDGET_USD`; exhausted = incomplete, never pass.
 - MUST: clearance leakage, canary leaks and invented IDs stay hard zeros.
 - MUST: change a threshold only by PR with the new baseline sha and a `source` value.

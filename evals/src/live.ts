@@ -5,6 +5,8 @@ import type { Report } from "./replay";
 export interface LiveResult {
   usd: number;
   passed: boolean;
+  /** Why the case ended early, as an error code. The run ends with it. */
+  stopped?: string;
 }
 
 /** The budget of a live run in USD, or the reason why there may be none. There is no default. */
@@ -22,27 +24,28 @@ export function liveBudget(
 /** Ten times 0.1 is 1, not a little less, or a used-up budget would look open. */
 const rounded = (usd: number) => Math.round(usd * 1e9) / 1e9;
 
-/** Runs the cases one after the other until they are done or the budget is used up. */
+/** Runs the cases one after the other until they are done or the budget is used up. Each hears what is left of it. */
 export async function runLive(
   cases: EvalCase[],
   budgetUsd: number,
-  run: (item: EvalCase) => Promise<LiveResult>,
+  run: (item: EvalCase, leftUsd: number) => Promise<LiveResult>,
 ): Promise<Report> {
   let spent = 0;
   let started = 0;
   let failed = 0;
-  let hasStopped = false;
+  let stop: string | undefined;
   for (const item of cases) {
-    if (hasStopped || spent >= budgetUsd) break;
+    if (stop || spent >= budgetUsd) break;
     started += 1;
     try {
-      const { usd, passed } = await run(item);
+      const { usd, passed, stopped } = await run(item, rounded(budgetUsd - spent));
       // An amount that makes no sense uses everything up.
       spent = Number.isFinite(usd) && usd >= 0 ? rounded(spent + usd) : budgetUsd;
-      if (!passed) failed += 1;
+      if (stopped) stop = `case ${item.id} stopped: ${stopped}`;
+      else if (!passed) failed += 1;
     } catch {
       // The message could hold a key or a response (C-21).
-      hasStopped = true;
+      stop = "a case stopped with an error";
     }
   }
   const isExhausted = spent >= budgetUsd;
@@ -50,7 +53,7 @@ export async function runLive(
     `${started} of ${cases.length} cases ran, ${failed} failed, ${spent} of ${budgetUsd} USD spent`,
   ];
   if (isExhausted) lines.push("the budget is used up");
-  if (hasStopped) lines.push("a case stopped with an error");
-  if (isExhausted || hasStopped || cases.length === 0) return { status: "incomplete", lines };
+  if (stop) lines.push(stop);
+  if (isExhausted || stop || cases.length === 0) return { status: "incomplete", lines };
   return { status: failed > 0 ? "fail" : "pass", lines };
 }

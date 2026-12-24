@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { EvalCase, Gate, SuiteId, Threshold } from "./index";
 import { replay } from "./replay";
+import { routing } from "./routing.fixture";
 import { loadSuites, type Suite } from "./suites";
 import { parseThresholds } from "./thresholds";
 
@@ -29,9 +30,15 @@ const suites = (cassettes: string[]): Suite[] => [
 ];
 const thresholds = [threshold("on-pr", ["pr"]), threshold("at-night", ["nightly"])];
 
+const none = {
+  subjects: {},
+  routing: routing("draft"),
+  read: () => expect.unreachable("nothing to read"),
+};
+
 describe("replay", () => {
-  it("passes without cassettes and says that nothing was measured", () => {
-    const report = replay(suites([]), thresholds);
+  it("passes without cassettes and says that nothing was measured", async () => {
+    const report = await replay(suites([]), thresholds, none);
     const text = report.lines.join("\n");
     expect(report.status).toBe("pass");
     expect(report.lines).toContainEqual(expect.stringMatching(/routing.*\b2\b/));
@@ -42,21 +49,22 @@ describe("replay", () => {
     expect(text).not.toContain("at-night");
   });
 
-  it("fails and names a suite that has cassettes, because no scorer can read them", () => {
-    const report = replay(suites(["one.json"]), thresholds);
+  it("fails and names a suite that has cassettes, because no scorer can read them", async () => {
+    const report = await replay(suites(["one.json"]), thresholds, none);
     expect(report.status).toBe("fail");
     expect(report.lines).toContainEqual(expect.stringMatching(/merge.*(cassette|scorer)/i));
   });
 
-  it("works with empty suites", () => {
-    expect(replay([], []).status).toBe("pass");
-    expect(replay([{ id: "skills", cases: [], cassettes: [] }], []).status).toBe("pass");
+  it("works with empty suites", async () => {
+    expect((await replay([], [], none)).status).toBe("pass");
+    const empty = [{ id: "skills" as const, cases: [], cassettes: [] }];
+    expect((await replay(empty, [], none)).status).toBe("pass");
   });
 
-  it("passes over the repository's suites and thresholds", () => {
+  it("passes over the repository's suites and thresholds", async () => {
     const root = fileURLToPath(new URL("..", import.meta.url));
     const json = readFileSync(new URL("../thresholds.json", import.meta.url), "utf8");
     const parsed = parseThresholds(JSON.parse(json) as unknown);
-    expect(replay(loadSuites(root), parsed.thresholds).status).toBe("pass");
+    expect((await replay(loadSuites(root), parsed.thresholds, none)).status).toBe("pass");
   });
 });
