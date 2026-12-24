@@ -1,0 +1,144 @@
+import type { Redacted } from "@hn/log";
+import type {
+  DataClass,
+  IpcAgentRequest,
+  IpcResponse,
+  ModelTier,
+  RiskClass,
+} from "@hn/spec-schema";
+import type { Registry } from "../../registry/index";
+import type { Approvals } from "../approvals/index";
+import type { Hook } from "../hooks/index";
+import type { RunScope } from "../permissions/index";
+
+export type DispatchErrorCode =
+  /** No such run, or it is not one that this operation accepts. */
+  | "dispatch.unknown_run"
+  | "dispatch.not_paused"
+  /** A request to agentd that breaks the IPC spec, or a record that is not one of a run. */
+  | "dispatch.invalid_request"
+  /** agentd answered with an error. */
+  | "dispatch.refused"
+  | "dispatch.closed";
+
+/** Messages never hold anything from a call or a run (C-26). */
+export class DispatchError extends Error {
+  override readonly name = "DispatchError";
+  readonly code: DispatchErrorCode;
+
+  constructor(code: DispatchErrorCode, detail: string) {
+    super(`${code}: ${detail}`);
+    this.code = code;
+  }
+}
+
+/** What a tool gives back. The content is untrusted (C-29). `dataClass` is the most private class in it. */
+export type ToolResult =
+  | { status: "ok"; content: unknown; dataClass: DataClass }
+  | {
+      status: "failed";
+      code: "invalid_args" | "unavailable" | "timeout" | "tool_error";
+      content?: unknown;
+      dataClass: DataClass;
+    };
+
+export interface ToolContext {
+  readonly runId: string;
+  /** A secret for this call. Dispatch withholds a result that contains one it handed out (C-01, C-21). */
+  secret(ref: string): Redacted<string> | undefined;
+}
+
+type RunTool = (args: Record<string, unknown>, context: ToolContext) => Promise<ToolResult>;
+
+/** An entry of the host's own tables or of a connector's manifest. Nothing in it comes from agentd. */
+export type HostTool =
+  | {
+      /** A function when it depends on the arguments, as for `propose`. */
+      readonly risk: RiskClass | ((args: Record<string, unknown>) => RiskClass);
+      /** The most private class that a call can read. */
+      readonly dataClass: DataClass;
+      readonly run: RunTool;
+    }
+  /** A pack tool: as risky and as private as the worst of its steps, and never allowed when one of them is not. */
+  | { readonly steps: readonly string[]; readonly run: RunTool };
+
+export type ToolTable = ReadonlyMap<string, HostTool>;
+
+/** Everything about a run that must survive a restart. */
+export interface RunRecord {
+  readonly id: string;
+  readonly parentId?: string;
+  readonly agent: string;
+  readonly tier: ModelTier;
+  readonly scope: RunScope;
+  readonly turns: number;
+  /** USD, its subagents included. */
+  readonly spent: number;
+  /** The most private data class the run has seen (C-04). */
+  readonly mark: DataClass;
+}
+
+export interface RunRequest {
+  /** The run whose subagent this is. */
+  parentId?: string;
+  agent: string;
+  tier: ModelTier;
+  /** What the definition asks for. The run gets no more than its parent has left (C-11). */
+  scope: RunScope;
+  brief: string;
+  /** The most private data class in the brief. */
+  briefClass: DataClass;
+}
+
+export interface Resume {
+  approvalId: string;
+  callHash: string;
+  decision: "approved" | "rejected";
+  /** What agentd handed over when it paused. */
+  state: string;
+}
+
+export type RunEnd =
+  | (Omit<Extract<IpcAgentRequest, { method: "run.finish" }>["params"], "handle"> & {
+      by: "agent";
+    })
+  /** The host expired it, its parent ended, or agentd went away. */
+  | { by: "host" };
+
+export interface DispatchOptions {
+  registry: Pick<Registry, "active">;
+  approvals: Approvals;
+  tools: ToolTable;
+  secret: (ref: string) => Redacted<string> | undefined;
+  newId: () => string;
+  /** USD for one model turn. */
+  cost: (tier: ModelTier, tokens: { input: number; output: number }) => number;
+  /** Stores the state of a paused run. When it throws, the pause is refused. */
+  onPause: (runId: string, state: string) => void;
+  /** Called once for each run that ends, with its last record, when its handle is dead already. */
+  onEnd: (run: RunRecord, end: RunEnd) => void;
+  /** An error of the host that agentd saw only as "internal error". It can hold content: log its code (C-26). */
+  onFault?: (error: unknown) => void;
+  hooks?: readonly Hook[];
+}
+
+export type CallResult = Exclude<IpcResponse["result"], { status: "ack" }>;
+
+/** One agentd. Every promise is refused with a DispatchError when agentd answers with an error or goes away. */
+export interface AgentConnection {
+  /** Resolves with the run id once agentd has accepted the run. */
+  start(request: RunRequest): Promise<string>;
+  /** Continues a paused run, here or from another connection, under a new handle. The old one is dead. */
+  resume(runId: string, resume: Resume): Promise<void>;
+  /** No call of the run or its subagents is allowed any more, but agentd may still report the end. */
+  cancel(runId: string, reason: "user" | "budget" | "expired" | "shutdown"): Promise<void>;
+  /** Ends every run here that is not paused. The same happens when the socket closes or agentd breaks the protocol. */
+  close(): void;
+}
+
+/** The most open approvals that one run may have. */
+export const MAX_OPEN_APPROVALS = 8;
+/** One line from agentd, in bytes: room for the largest paused state with its escapes. */
+export const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+/** A tool call, in bytes. Copying and hashing a larger one would hold up hostd. */
+export const MAX_CALL_BYTES = 1024 * 1024;

@@ -32,6 +32,12 @@
 # apps/host/src/harness/approvals/** (C-13)
 /apps/host/src/harness/approvals/** @OWNER
 
+# apps/host/src/harness/dispatch/** (C-10, C-11)
+/apps/host/src/harness/dispatch/** @OWNER
+
+# apps/host/src/harness/sessions/** (C-10)
+/apps/host/src/harness/sessions/** @OWNER
+
 # apps/host/deps.allowlist.json (C-05)
 /apps/host/deps.allowlist.json @OWNER
 
