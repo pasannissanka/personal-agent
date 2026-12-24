@@ -14,11 +14,14 @@ use landlock::{
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
-use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::net::Shutdown;
+use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
+use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::thread::{self, JoinHandle};
 use std::{env, fs, io, process};
 
 /// A fixed path: `PATH` must not choose the sandbox.
@@ -54,22 +57,26 @@ fn refuse<T>(code: &str, reason: impl Into<String>) -> Result<T, Refusal> {
     Err(refusal(code, reason))
 }
 
-/// What the launcher asked for: `<profile> <exe> <self> <tmp> <home> -- <child arguments>`.
+/// What the launcher asked for: `<profile> <exe> <self> <tmp> <home> [<item>...] -- <child arguments>`.
 struct Request<'a> {
+    /// Without the grants that the items take away.
     profile: Profile,
     paths: ChildPaths<'a>,
+    /// Names of the secrets the child gets in its environment.
+    secrets: Vec<&'a str>,
     raw: &'a [String],
     args: &'a [String],
 }
 
 impl<'a> Request<'a> {
     fn parse(raw: &'a [String]) -> Result<Self, Refusal> {
-        let [name, exe, own, tmp, home, dashes, args @ ..] = raw else {
+        let [name, exe, own, tmp, home, rest @ ..] = raw else {
             return refuse("bad-request", "wrong number of arguments");
         };
-        if dashes != "--" {
+        let Some(end) = rest.iter().position(|arg| arg == "--") else {
             return refuse("bad-request", "no -- before the child's arguments");
-        }
+        };
+        let (items, args) = (&rest[..end], &rest[end + 1..]);
         let [exe, self_dir, tmp, home] = [exe, own, tmp, home].map(Path::new);
         let paths = ChildPaths {
             exe,
@@ -78,8 +85,23 @@ impl<'a> Request<'a> {
             home,
         };
         let bad = |e: profile::ProfileError| refusal("bad-profile", e.to_string());
-        let profile = profile::load(name).map_err(bad)?;
+        let mut profile = profile::load(name).map_err(bad)?;
         profile::check_paths(&paths).map_err(bad)?;
+        let mut secrets = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if items[..i].contains(item) {
+                return refuse("bad-request", format!("twice: {item:?}"));
+            }
+            match item.strip_prefix("secret:") {
+                Some(secret) => {
+                    check_secret(name, secret)?;
+                    secrets.push(secret);
+                }
+                None => profile
+                    .take_away(item)
+                    .map_err(|e| refusal("bad-request", e.to_string()))?,
+            }
+        }
         for item in profile.read.iter().chain(&profile.write) {
             if !["$EXE", "$SELF/**", "$TMP/**", "/dev/null"].contains(&item.as_str()) {
                 return refuse("bad-profile", format!("not supported on Linux: {item}"));
@@ -91,6 +113,7 @@ impl<'a> Request<'a> {
         let request = Self {
             profile,
             paths,
+            secrets,
             raw,
             args,
         };
@@ -122,19 +145,73 @@ impl<'a> Request<'a> {
     }
 
     /// The child's whole environment.
-    fn environment(&self) -> Vec<(&str, OsString)> {
+    fn environment(&self) -> Vec<(String, OsString)> {
         let value = |name: &str| match name {
             "TMPDIR" => Some(self.paths.tmp.into()),
             _ => env::var_os(name),
         };
-        let names = self.profile.env.iter();
-        names
-            .filter_map(|n| Some((n.as_str(), value(n)?)))
+        let plain = self.profile.env.iter().map(|n| (n.clone(), value(n)));
+        let secrets = self.secrets.iter();
+        let secrets = secrets.map(|n| ((*n).to_owned(), value(&carried(n))));
+        plain
+            .chain(secrets)
+            .filter_map(|(name, value)| Some((name, value?)))
+            .collect()
+    }
+
+    /// What bubblewrap and the inner run get, so that the inner run can make the child's environment. It is not on
+    /// bubblewrap's command line, which every user can read. Under its own name a secret could change what
+    /// these programs do (`LD_PRELOAD`).
+    fn carried_environment(&self) -> Vec<(String, OsString)> {
+        let plain = self.profile.env.iter().cloned();
+        plain
+            .chain(self.secrets.iter().map(|n| carried(n)))
+            .filter_map(|name| env::var_os(&name).map(|value| (name, value)))
             .collect()
     }
 
     fn uses_host_socket(&self) -> bool {
         self.profile.network == Network::HostSocket
+    }
+}
+
+/// The variable that carries a secret up to the child's start.
+fn carried(name: &str) -> String {
+    format!("HN_SECRET_{name}")
+}
+
+fn check_secret(profile: &str, name: &str) -> Result<(), Refusal> {
+    let plain = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    let valid = name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().all(plain);
+    if profile != "mcp-stdio" {
+        return refuse("bad-request", "this kind of child gets no secrets"); // C-01
+    }
+    if !valid || profile::VARIABLES.contains(&name) {
+        return refuse(
+            "bad-request",
+            format!("not a usable name for a secret: {name:?}"),
+        );
+    }
+    if env::var_os(carried(name)).is_none() {
+        return refuse("bad-request", format!("no value for the secret {name}"));
+    }
+    Ok(())
+}
+
+/// The child in its jail, and the threads that copy its output.
+struct Jailed {
+    process: Child,
+    output: Vec<JoinHandle<()>>,
+}
+
+impl Jailed {
+    /// Waits for its end, and until all it wrote has been passed on.
+    fn wait(&mut self) -> io::Result<ExitStatus> {
+        let end = self.process.wait();
+        for thread in self.output.drain(..) {
+            let _ = thread.join();
+        }
+        end
     }
 }
 
@@ -163,7 +240,7 @@ pub fn main() -> i32 {
             drop(status);
             if told.is_err() {
                 // The launcher is gone, so nothing owns this child.
-                let _ = child.kill();
+                let _ = child.process.kill();
             }
             match child.wait() {
                 Ok(end) => end.code().unwrap_or(128 + end.signal().unwrap_or(0)),
@@ -203,7 +280,7 @@ fn status_line(refusal: &Refusal) -> String {
 }
 
 /// Returns once the child is jailed and running.
-fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Child, Refusal> {
+fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Jailed, Refusal> {
     let set = |name| env::var(name).is_ok_and(|v| !v.is_empty());
     if set("HN_DEV_UNJAILED") && env::var("CI").is_ok_and(|v| v == "true") {
         return refuse(
@@ -240,7 +317,7 @@ fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Child, Refusal> {
     }
     let binary = env::current_exe().map_err(system)?;
     let args = bwrap_args(&request, &binary, inner_end.as_raw_fd());
-    let mut child = spawn(Path::new(BWRAP), &args)?;
+    let mut child = spawn(Path::new(BWRAP), &args, request.carried_environment())?;
     // Only the child's side may hold these: the pipe ends when the child starts or fails.
     drop((inner_end, host));
 
@@ -249,7 +326,7 @@ fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Child, Refusal> {
     if read.is_ok() && said == JAILED {
         return Ok(child);
     }
-    let _ = child.kill();
+    let _ = child.process.kill();
     let end = child.wait().map_err(system)?;
     match said.trim_start_matches(JAILED).split_once('\n') {
         Some((code, reason)) => refuse(code, reason),
@@ -296,10 +373,7 @@ fn bwrap_args(request: &Request, binary: &Path, report: RawFd) -> Vec<OsString> 
         add(&[&format!("--unshare-{kind}")]);
     }
     add(&[&"--die-with-parent", &"--new-session"]);
-    add(&[&"--cap-drop", &"ALL", &"--clearenv"]);
-    for (name, value) in request.environment() {
-        add(&[&"--setenv", &name, &value]);
-    }
+    add(&[&"--cap-drop", &"ALL"]);
     for path in request.system() {
         add(&[&"--ro-bind-try", &path, &path]);
     }
@@ -331,10 +405,26 @@ fn bwrap_args(request: &Request, binary: &Path, report: RawFd) -> Vec<OsString> 
     args
 }
 
-fn spawn(bwrap: &Path, args: &[OsString]) -> Result<Child, Refusal> {
-    Command::new(bwrap)
+fn spawn(
+    bwrap: &Path,
+    args: &[OsString],
+    environment: Vec<(String, OsString)>,
+) -> Result<Jailed, Refusal> {
+    let system = |e: io::Error| refusal("system-error", e.to_string());
+    let stdin = socket(io::stdin()).map_err(system)?;
+    let stdout = socket(io::stdout()).map_err(system)?;
+    let stderr = socket(io::stderr()).map_err(system)?;
+    let stdio = |socket: &Option<UnixStream>| match socket {
+        Some(_) => Stdio::piped(),
+        None => Stdio::inherit(),
+    };
+    let mut process = Command::new(bwrap)
         .args(args)
         .env_clear()
+        .envs(environment)
+        .stdin(stdio(&stdin))
+        .stdout(stdio(&stdout))
+        .stderr(stdio(&stderr))
         .spawn()
         .or_else(|e| match e.kind() {
             ErrorKind::NotFound => refuse(
@@ -342,11 +432,60 @@ fn spawn(bwrap: &Path, args: &[OsString]) -> Result<Child, Refusal> {
                 "bubblewrap is not installed at /usr/bin/bwrap; install the bubblewrap package",
             ),
             _ => refuse("bwrap-failed", format!("cannot run bubblewrap: {e}")),
-        })
+        })?;
+    let mut output = Vec::new();
+    if let (Some(from), Some(to)) = (stdin, process.stdin.take()) {
+        // Nobody waits for this one: it may be reading when the child ends.
+        thread::spawn(move || {
+            pump(&from, to);
+            let _ = from.shutdown(Shutdown::Read);
+        });
+    }
+    if let (Some(from), Some(to)) = (process.stdout.take(), stdout) {
+        output.push(pump_output(from, to));
+    }
+    if let (Some(from), Some(to)) = (process.stderr.take(), stderr) {
+        output.push(pump_output(from, to));
+    }
+    Ok(Jailed { process, output })
+}
+
+/// One of this process's own stdio, if it is a socket. A child may have no socket but its host socket (C-09), so it
+/// gets a pipe in its place. bubblewrap holds the pipe too, so its end is seen only when the child is gone.
+fn socket(stdio: impl AsFd) -> io::Result<Option<UnixStream>> {
+    let file = File::from(stdio.as_fd().try_clone_to_owned()?);
+    if !file.metadata()?.file_type().is_socket() {
+        return Ok(None);
+    }
+    let socket = UnixStream::from(OwnedFd::from(file));
+    // The copy waits for data; otherwise "nothing yet" would look like the end.
+    socket.set_nonblocking(false)?;
+    Ok(Some(socket))
+}
+
+fn pump_output(from: impl Read + Send + 'static, to: UnixStream) -> JoinHandle<()> {
+    thread::spawn(move || {
+        pump(from, &to);
+        let _ = to.shutdown(Shutdown::Write);
+    })
+}
+
+/// Copies until one side is closed. Not `io::copy`: from a socket to a pipe that is one `splice`, which holds a
+/// short message back until more follows.
+fn pump(mut from: impl Read, mut to: impl Write) {
+    let mut buffer = [0; 16 * 1024];
+    loop {
+        match from.read(&mut buffer) {
+            Ok(0) => return,
+            Ok(n) if to.write_all(&buffer[..n]).is_ok() => {}
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            _ => return,
+        }
+    }
 }
 
 /// bubblewrap stopped before the inner run could report. Find out whether user namespaces are the reason.
-fn namespaces_failed(end: &str) -> Result<Child, Refusal> {
+fn namespaces_failed(end: &str) -> Result<Jailed, Refusal> {
     let works = Command::new(BWRAP)
         .args(["--unshare-user", "--unshare-net", "--ro-bind", "/", "/"])
         .arg("/usr/bin/true")
@@ -483,7 +622,7 @@ mod tests {
     #[test]
     fn c_07_missing_primitive_refuses_launch_bwrap_missing() {
         let missing = Path::new("/nonexistent/bwrap");
-        assert_eq!(code(spawn(missing, &[])), "bwrap-missing");
+        assert_eq!(code(spawn(missing, &[], vec![])), "bwrap-missing");
         assert_eq!(BWRAP, "/usr/bin/bwrap");
     }
 
@@ -548,7 +687,7 @@ mod tests {
         let args = bwrap_args(&parsed, Path::new("/opt/hn-jail"), 9);
         let args: Vec<_> = args.iter().map(|a| a.to_str().unwrap()).collect();
         let expected = "--unshare-user --unshare-pid --unshare-net --unshare-ipc --unshare-uts \
-            --unshare-cgroup --die-with-parent --new-session --cap-drop ALL --clearenv";
+            --unshare-cgroup --die-with-parent --new-session --cap-drop ALL";
         assert!(args.join(" ").starts_with(expected), "{args:?}");
     }
 

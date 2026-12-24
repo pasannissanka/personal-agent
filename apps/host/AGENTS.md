@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler and launcher (agentd, engined) active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler and launcher (agentd, engined, stdio MCP servers) active, other modules stub
 
 ## Purpose
 
@@ -17,7 +17,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 ## Invariants
 
 - NEVER open sockets outside src/egress/ (C-03).
-- NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07). A child is the socket that `launch()` returned, never what a message says (C-09).
+- NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07). A child is the socket that `launch()` or `launchServer()` returned, never what a message says (C-09).
 - MUST be the only MCP client (C-02).
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12). Every tool call goes through `src/harness/dispatch`; a tool's risk and data class come from the host's tables (C-10, C-13). `Sessions` owns the Dispatch; a tool result is `trusted` only when the user or the host alone wrote it (C-19, ADR-0042).
 - NEVER parse untrusted pack/skill files in-process (C-30).

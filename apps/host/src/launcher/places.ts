@@ -4,6 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -28,13 +29,18 @@ export interface Places {
 export const KILL_MS = 5000;
 const NAME = /^hn-[0-9a-f]+$/;
 
+/** Whether `path` is `dir` or somewhere in it. Both must be real paths. */
+export function isWithin(dir: string, path: string): boolean {
+  const below = relative(dir, path);
+  return below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
+}
+
 /** Names for a new child, recorded but not made. No caller can choose one, so none can point at other files (C-08). */
 export function newPlaces(dataDir: string, parent: string) {
   const base = realpathSync(tmpdir());
   const data = realpathSync(dataDir);
   const home = realpathSync(homedir());
-  const below = relative(data, base);
-  if (below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below)) {
+  if (isWithin(data, base)) {
     throw new Error("the temporary directory is inside the data directory");
   }
   const name = `hn-${randomBytes(8).toString("hex")}`;
@@ -127,9 +133,20 @@ function removeDirectory(path: string): boolean {
   try {
     const found = lstatSync(path, { throwIfNoEntry: false });
     if (found === undefined) return true;
-    return found.isDirectory() && found.uid === process.getuid?.() && remove(path);
+    if (!found.isDirectory() || found.uid !== process.getuid?.()) return false;
+    if (remove(path)) return true;
+    openDirectories(path);
+    return remove(path);
   } catch {
     return false; // It cannot be looked at, so it stays, and its record with it.
+  }
+}
+
+/** Nothing can be deleted from a read-only directory, and a server's files or a child can bring one. */
+function openDirectories(path: string): void {
+  chmodSync(path, 0o700);
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    if (entry.isDirectory()) openDirectories(join(path, entry.name));
   }
 }
 

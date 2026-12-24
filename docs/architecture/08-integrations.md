@@ -29,7 +29,7 @@ kind: mcp-stdio
 command: ["npx", "@notionhq/notion-mcp-server@1.8.2"]
 integrity: sha512-... # unpinned = refused
 sandbox: os # os | wasm | container
-fs: { read: [$SELF], write: [$SELF, $TMP] } # home folder unreadable
+fs: { read: [$SELF], write: [$TMP] } # nothing else can be granted; home folder unreadable
 network: { allow: ["api.notion.com:443"] }
 secrets: [{ env: NOTION_TOKEN, vault: "notion/oauth" }] # injected at spawn only
 data_in: [shareable, pseudonymizable] # local-only data never flows here

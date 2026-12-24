@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: hn-jail on Linux and the launcher for agentd and engined; the rest is a stub
+Status: target design (v1) · Implemented: hn-jail on Linux and the launcher for agentd, engined and stdio MCP servers; the rest is a stub
 
 # 07 — Sandbox and egress
 
@@ -58,11 +58,20 @@ Environment is scrubbed to an allowlist.
 
 On Linux the launcher makes one cgroup v2 group per child, sets its limits and hands it to `hn-jail`, which joins it before it starts anything ([ADR-0041](../adr/README.md#adr-0041)). Stopping a child kills the whole group. When hostd itself is killed, the kernel kills `hn-jail` and with it the jail; the first launch of the next hostd removes the directories and groups that are left, from records in `<data directory>/children`.
 
-| Child            | Memory                                                                                                                  | Processes and threads | Processor time |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------- |
-| `agentd`         | 1 GiB, no swap                                                                                                          | 256                   | one processor  |
-| `engined`        | 1 GiB, no swap                                                                                                          | 64                    | one processor  |
-| Stdio MCP server | From the manifest (`mem_mb`, `pids`, `cpu_s`, `call_timeout_s`; [08](08-integrations.md)). Not started yet (WS03-P1-09) |                       |                |
+| Child            | Memory                            | Processes and threads  | Processor time |
+| ---------------- | --------------------------------- | ---------------------- | -------------- |
+| `agentd`         | 1 GiB, no swap                    | 256                    | one processor  |
+| `engined`        | 1 GiB, no swap                    | 64                     | one processor  |
+| Stdio MCP server | `mem_mb` of its manifest, no swap | `pids` of its manifest | one processor  |
+
+A stdio MCP server also has limits per call. While a call runs, the launcher watches it from outside: over `call_timeout_s` of time or `cpu_s` of processor time, it kills the server. Processor time cannot be split between calls that overlap, so each call counts all that the server uses while it runs.
+
+### Stdio MCP servers
+
+- **Files.** The launcher copies the server's installed files into a directory of its own, which becomes `$SELF`. The server cannot change the original.
+- **Manifest.** It can only take grants away from the profile. `fs.read` may name `$SELF` and `$TMP`, `fs.write` only `$TMP` (which includes reading it), and an empty `network.allow` means no host socket. A manifest that asks for anything else is refused, not trimmed.
+- **Secrets.** Their values reach `hn-jail` in its environment, never on a command line, which every user of the machine can read. Only the environment names in the manifest reach the server.
+- **Stdio.** The server gets pipes for its input and output. Bun gives a child sockets, so `hn-jail` copies between the two. Its error output is dropped: it can hold user content ([C-26](../../CONSTRAINTS.md#c-26)).
 
 ## Fail closed
 

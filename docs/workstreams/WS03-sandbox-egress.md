@@ -127,6 +127,7 @@ tasks:
       - "The profile denies all network-outbound; the child reaches the host only through its inherited socket fd"
       - "jail job green on the macOS runner"
       - "Memory, process and CPU limits are enforced outside the child without cgroups, or the launch is refused (C-07, C-08, ADR-0041)"
+      - "The grants a manifest takes away, the secrets of a server and pipes for its stdio work as on Linux, or the launch is refused (C-07, C-08, WS03-P1-09)"
     gate: P1-GATE-05
     size: M
     security: true
@@ -228,7 +229,7 @@ tasks:
     title: "Launcher: stdio MCP servers and manifests"
     phase: P1
     depends_on: [WS03-P1-08]
-    paths: ["apps/host/src/launcher/**", "apps/host/fixtures/launcher/**", "crates/hn-jail/**"]
+    paths: ["apps/host/src/launcher/**", "apps/host/fixtures/launcher/**", "crates/hn-jail/**", "CONSTRAINTS.md"]
     acceptance:
       - "The launcher starts mcp-stdio children, with $SELF from a directory it owns; a kind whose limits cannot be enforced is refused (C-07, C-08)"
       - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"

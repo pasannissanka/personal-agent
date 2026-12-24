@@ -7,14 +7,26 @@ Status: the Linux backend works (WS03-P1-02). On macOS and Windows the binary re
 ## How the launcher calls it (Linux)
 
 ```
-hn-jail run <profile> <exe> <self> <tmp> <home> -- <child arguments>
+hn-jail run <profile> <exe> <self> <tmp> <home> [<item>...] -- <child arguments>
 ```
 
 The paths are absolute and contain no symlinks. `<home>` is only checked: no child path may be it or contain it.
 
+An item takes a grant of the profile away, or names a secret. None adds a grant. An unknown or repeated one is refused.
+
+| Item            | Effect                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `no-self`       | The child cannot read `<self>`; its binary stays readable                                        |
+| `no-tmp`        | The child has no `<tmp>` and no `TMPDIR`                                                         |
+| `read-only-tmp` | The child can only read `<tmp>`, and has no `TMPDIR`                                             |
+| `no-network`    | The child gets no host socket; descriptor 4 is not needed                                        |
+| `secret:NAME`   | The child gets `NAME` with the value of hn-jail's own variable `HN_SECRET_NAME`. Only `mcp-stdio` |
+
+A secret's value is never on a command line, which every user of the machine can read.
+
 | Descriptor | Direction | Meaning                                                                                   |
 | ---------- | --------- | ----------------------------------------------------------------------------------------- |
-| 0, 1, 2    |           | The child's stdio                                                                         |
+| 0, 1, 2    |           | The child's stdio. In place of a socket the child gets a pipe, and hn-jail copies between the two |
 | 3          | out       | Exactly one status line, then end of file. The child never has it                         |
 | 4          | both      | The child's connected Unix socket to hostd, for a `host-socket` profile. The child gets it as 4 |
 | 5          | out       | The `cgroup.procs` of the child's cgroup, open for writing. hn-jail joins it before it starts anything. The child never has it |
@@ -44,6 +56,8 @@ hn-jail waits for the child and returns its exit code. Killing hn-jail kills a s
 ## What the launcher must do itself
 
 - Call only `run`. `inner` is hn-jail's own second step and refuses to run outside bubblewrap.
-- Give the child pipes or `/dev/null` as stdio, never a terminal or another descriptor of hostd: they pass through unchecked.
+- Give hn-jail sockets, pipes or `/dev/null` as stdio, never a terminal or another descriptor of hostd: all but sockets pass through unchecked. Each socket must be a different one.
+- Read a socket's output to its end, or kill the group: until then hn-jail does not end, even if the child has.
+- Allow for hn-jail's and bubblewrap's own processes and threads in `pids.max`: five with a socket as stdin and stdout.
 - Make the cgroup, check that it is one, and set its limits. hn-jail only joins it.
 - Know that the child keeps the OS user that runs hn-jail (ADR-0041).
