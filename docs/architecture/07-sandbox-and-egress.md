@@ -128,7 +128,8 @@ Egress gateway and vault-attached tokens → macOS and Linux sandboxes (P1) → 
 
 | Test             | Asserts                                                                        | Runs                                                  |
 | ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own             | Every PR (Linux, jailed); nightly all OSes            |
+| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own             | Every PR and nightly (Linux); macOS with its backend  |
+| One layer alone  | What namespaces, Landlock and seccomp each deny without the other two          | Every PR (Linux, jailed)                              |
 | Socket isolation | MCP server cannot reach agentd's socket                                        | Every PR (Linux)                                      |
 | Profile goldens  | Generated profiles match committed goldens; no network for scripts and engined | Every PR touching `crates/hn-jail/**` (`jail` CI job) |
 | Fail-closed      | Each missing primitive refuses launch                                          | Per-backend unit tests                                |

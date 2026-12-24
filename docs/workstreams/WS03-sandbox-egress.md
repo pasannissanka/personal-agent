@@ -128,6 +128,7 @@ tasks:
       - "jail job green on the macOS runner"
       - "Memory, process and CPU limits are enforced outside the child without cgroups, or the launch is refused (C-07, C-08, ADR-0041)"
       - "The grants a manifest takes away, the secrets of a server and pipes for its stdio work as on Linux, or the launch is refused (C-07, C-08, WS03-P1-09)"
+      - "The boundary suite (`apps/host/src/launcher/boundary.bun.test.ts`) passes on macOS with the real children, and nightly runs it there (WS03-P1-07)"
     gate: P1-GATE-05
     size: M
     security: true
@@ -195,12 +196,12 @@ tasks:
     title: "Boundary suite"
     phase: P1
     depends_on: [WS03-P1-04, WS03-P1-09, WS04-P1-02, WS11-P1-02]
-    paths: ["crates/hn-jail/tests/**", "apps/host/src/launcher/**", ".github/workflows/nightly.yml"]
+    paths: ["crates/hn-jail/tests/**", "crates/hn-jail/src/linux.rs", "apps/host/src/launcher/**", "apps/agentd/src/jail.bun.test.ts", ".github/workflows/**", ".github/actions/linux-jail/**"]
     acceptance:
       - "The jailed agentd fails to open the database, the keychain, ~/.ssh and every socket except its own host socket"
-      - "Runs in the PR jail job on Linux and on all OSes nightly"
+      - "Runs in the PR jail job and nightly, on Linux x64 and arm64; nightly on macOS with WS03-P1-03, on Windows in P2"
       - "Each layer has its own negative test (Landlock only, namespaces only); probes also cover UDP, abstract Unix, raw and netlink sockets, bind, exec and /tmp"
-      - "Runs with the real children (Bun agentd, a stdio MCP server) on Linux arm64 and macOS, not only a static test binary"
+      - "Runs with the real children (Bun agentd, a stdio MCP server) on Linux x64 and arm64, not only a static test binary; macOS follows with its backend (WS03-P1-03)"
       - "The probe (`probeBoundary`, WS11-P1-02) also plants its files under the real home and beside the data directory, not only in the temp directory; only the verdict blocked passes"
       - "On Linux the keychain is checked through a connect target for the session bus socket, because the keychain row stays unproven there (WS11-P1-02 review)"
       - "A real outbound route and IPv6 are probed too, not only this machine's own IPv4 address (C-03, WS11-P1-02 review)"

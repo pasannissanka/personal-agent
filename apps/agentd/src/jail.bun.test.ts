@@ -82,7 +82,7 @@ describe("agentd started bare", () => {
   });
 });
 
-// Runs only where HN_JAIL_BIN names the binary, and needs HN_TEST_CGROUP, a cgroup v2 directory. No CI job sets it for agentd yet, so this is run by hand (WS03-P1-07).
+// Runs only where HN_JAIL_BIN names the binary, and needs HN_TEST_CGROUP, a cgroup v2 directory. The `jail` CI job sets both.
 describe.skipIf(!jail)("the built agentd and the real hn-jail", () => {
   let root = "";
   let exe = "";

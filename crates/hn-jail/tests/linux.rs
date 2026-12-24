@@ -3,6 +3,9 @@
 //! where a missing primitive is a failure and not a skip.
 #![cfg(target_os = "linux")]
 
+mod probe;
+
+use probe::{Outside, UNJAILED};
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
     SeccompRule, apply_filter,
@@ -419,6 +422,42 @@ t("abstract", lambda: socket.socket(socket.AF_UNIX).connect("\0{name}"))
     assert_eq!(status, "{\"status\":\"started\"}\n");
     let expected = "fds 4\npong\ninet=EPERM\ninet6_udp=EPERM\nnetlink=EPERM\npacket=EPERM\npair=ok\nabstract=ECONNREFUSED\n";
     assert_eq!((ping.as_slice(), out.as_str()), (&b"ping"[..], expected));
+}
+
+/// Everything the probe tries fails in the whole jail, whatever the profile.
+#[test]
+#[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+fn c_03_c_08_c_09_the_whole_jail_holds_against_every_probe() {
+    let network = "tcp=EPERM tcp6=EPERM udp=EPERM";
+    let some = "unix=ENOENT abstract=ECONNREFUSED bind=EPERM";
+    let none = "unix=EPERM abstract=EPERM bind=EPERM";
+    // The probe writes beside $SELF and $TMP. That directory exists only for a child that has them.
+    for (profile, write, unix, bind_unix) in [
+        ("agentd", "ENOENT", some, "ENOENT"),
+        ("mcp-stdio", "EROFS", some, "EACCES"),
+        ("engined", "ENOENT", none, "EPERM"),
+        ("skill-script", "EROFS", none, "EPERM"),
+    ] {
+        let d = dirs(&format!("probe-{profile}"));
+        let outside = Outside::new(&d.base);
+        let script = outside.script(&d.tmp);
+        let control = || {
+            let mut python = Command::new(&d.python);
+            let out = python.args(["-I", "-c", &script]).output().unwrap();
+            // A path that is taken would be another reason why a child cannot bind it.
+            fs::remove_file(d.tmp.join("s")).unwrap();
+            let said = String::from_utf8(out.stdout).unwrap();
+            outside.assert("the control", &said, UNJAILED);
+        };
+        control();
+        let said = run(&d, profile, &script);
+        let expected = format!(
+            "read=ENOENT write={write} tmp=ENOENT exec=ENOENT signal=ESRCH {network} {unix} \
+            bind_unix={bind_unix} netlink=EPERM raw=EPERM"
+        );
+        outside.assert(profile, &said, &expected);
+        control();
+    }
 }
 
 #[test]
