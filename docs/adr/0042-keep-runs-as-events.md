@@ -1,7 +1,7 @@
 ---
 id: ADR-0042
 title: Keep runs as events, their paused state in a plain table, and end what a restart interrupted
-status: Proposed
+status: Accepted
 date: 2026-12-24
 deciders: [maintainer]
 source: WS02-P1-10
