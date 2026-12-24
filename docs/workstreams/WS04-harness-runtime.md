@@ -65,6 +65,8 @@ tasks:
       - "Tool results enter context only through fenceUntrusted (C-29)"
       - "CI drives the loop with ReplayProvider and the testkit FakeHost"
       - "Restored state is parsed with a validator and a version check, and a mismatch fails the run; failed content is fenced like ok (C-29, ADR-0034)"
+      - "Model calls reach the host over what the launcher gives agentd: one unnamed socket on descriptor 4 that already carries IPC, while @hn/llm asks for a socket path; settle the framing with WS03-P1-05 (C-03, C-09, WS04-P1-02)"
+      - "A second run.start for a run that agentd already has is refused (C-10, WS04-P1-02 review)"
     gate: P1-GATE-03
     size: M
     security: true

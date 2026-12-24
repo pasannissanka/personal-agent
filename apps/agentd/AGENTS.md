@@ -1,6 +1,6 @@
 # @hn/agentd — agentd: the jailed agent runtime process
 
-Zone: runtime · Workstream: WS04 · Active from: P1 · Status: stub
+Zone: runtime · Workstream: WS04 · Active from: P1 · Status: no loop yet
 
 ## Purpose
 
@@ -18,6 +18,8 @@ May import: harness-core, llm, pack-format, validate, spec-schema, log. Must not
 
 - MUST hold no secrets, DB handle or keychain access (C-01).
 - MUST reach the host through its single socket; identity = socket (C-09).
+- MUST check the environment before any other module loads: `main.ts` imports the rest dynamically (C-01, C-07).
+- MUST turn SDK tracing off before serving the host (C-20).
 - NEVER spawn children; subagents are requested via the host (C-06, C-11).
 - import/ runs jailed and emits JSON only (C-30).
 
@@ -27,7 +29,8 @@ May import: harness-core, llm, pack-format, validate, spec-schema, log. Must not
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`; `*.bun.test.ts` starts the real process under `bun test` and needs the Bun of `mise.toml`.
+`HN_JAIL_BIN=<hn-jail binary>` also runs it in the real jail (Linux).
 
 ## Read first
 
