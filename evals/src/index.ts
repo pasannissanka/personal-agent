@@ -1,5 +1,5 @@
 // @hn/evals — eval harness for the LLM-facing surface (WS11; ADR-0026; C-27, C-28).
-// Phase 0 stub: types only. The runner, ReplayProvider wiring, scorers and budget meter land in P1.
+// `main.ts` runs the commands. Scorers and the recorder follow with WS11-P1-03 and the suites' owners.
 // Unit tests never call a live model; live providers exist only when HN_EVAL_MODE=live.
 
 export const PACKAGE_NAME = "@hn/evals";

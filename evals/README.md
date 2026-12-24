@@ -2,7 +2,11 @@
 
 Eval harness for everything a model reads: prompts in `packs/core`, tool descriptions generated from
 `@hn/spec-schema`, and the model routing config. Decision record: ADR-0026 (eval gating and recorded
-responses); tiers and routing: ADR-0025. Status: **stub (P0)**; runner and ReplayProvider wiring land in P1 (WS11).
+responses); tiers and routing: ADR-0025. Status: **skeleton**. The commands, the checks of cases
+and thresholds and the budget stop work. Nothing is recorded or scored yet: the recorder is WS11-P1-03, and each scorer
+comes with its suite. Until then `eval:replay` names the PR thresholds that it did not measure, and it fails when a suite
+has cassettes that no scorer reads. `pnpm test` runs the same check on every PR; CI has no `eval:replay` step of its own
+yet, only the nightly run has.
 
 ## Two gates, never blurred
 
@@ -20,18 +24,20 @@ Never `pull_request_target` with keys. A model ID change in the routing config n
 
 ```
 thresholds.json        suite/metric/op/value/gates/source (plan | council | proposed)
-src/                   types now; runner, scorers, report, budget meter in P1
+src/                   commands (`main.ts`), case and threshold checks, budget stop
 suites/<suite>/        README + *.jsonl cases (all synthetic, C-28)
 cassettes/<suite>/     recorded responses, written only by the recorder
 cassettes/synthetic/   hand-written bad responses to exercise repair ("synthetic": true)
 baselines/<suite>.json last accepted scores, committed with the sha they came from
 ```
+
 Suites: routing, pack-architect, proposals, merge, surfaces, reader (P5), retrieval, compaction, skills (v1.1).
 
 ## Scoring
 
 Deterministic scorers only. No LLM judge is a gate in v1. Invented IDs are counted on raw model output.
-Live runs stop at `EVAL_BUDGET_USD` (default 6, proposed); an exhausted budget reports **incomplete**, never pass.
+A live run starts only with `HN_EVAL_MODE=live` and an `EVAL_BUDGET_USD`; 6 is the usual value, never a default. No
+further case starts once it is spent, so the last case can go over it. The run then reports **incomplete**, never pass.
 
 ## Subjects
 
