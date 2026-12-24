@@ -22,12 +22,14 @@ export const TYPE = "approval";
 export const REQUESTED = "approval.requested";
 export const DECIDED = "approval.decided";
 export const USED = "approval.used";
+export const CLOSED = "approval.closed";
 
 /** Who may cause each event. Only the user approves; the arguments of a request come from a model. */
 export const TRUST = {
   [REQUESTED]: "untrusted",
   [DECIDED]: "user",
   [USED]: "system",
+  [CLOSED]: "system",
 } as const;
 export type ApprovalEventKind = keyof typeof TRUST;
 
@@ -103,7 +105,16 @@ function use(store: Store, event: LogEvent): void {
   store.run("UPDATE approval SET state = 'used' WHERE id = ?", event.entity_ref.id);
 }
 
-const APPLY = { [REQUESTED]: request, [DECIDED]: decide, [USED]: use } as const;
+/** Its run has ended, so nobody can use it any more (ADR-0043). */
+function close(store: Store, event: LogEvent): void {
+  payloadOf(event, []);
+  const { id } = event.entity_ref;
+  const open = "SELECT 1 FROM approval WHERE id = ? AND state IN ('pending', 'approved')";
+  if (!store.get(open, id)) throw invalidEvent("there is nothing to close");
+  store.run("UPDATE approval SET state = 'closed' WHERE id = ?", id);
+}
+
+const APPLY = { [REQUESTED]: request, [DECIDED]: decide, [USED]: use, [CLOSED]: close } as const;
 
 /** Holds every rule of ADR-0039, so that they also cover hand-made events and replay. */
 export const approvalProjector: Projector = {

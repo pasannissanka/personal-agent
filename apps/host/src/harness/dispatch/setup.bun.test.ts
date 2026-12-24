@@ -9,7 +9,7 @@ import type { RegistryKind } from "@hn/spec-schema";
 import { createRng, FakeClock, ulid } from "@hn/testkit";
 import type { PlatformPort } from "../../platform";
 import { contentHash, Registry, registryProjector } from "../../registry/index";
-import { EventLog, entityProjector, openStore, type Store } from "../../store";
+import { EventLog, entityProjector, openStore, type Projector, type Store } from "../../store";
 import { Approvals, approvalProjector } from "../approvals/index";
 import type { RunScope } from "../permissions/index";
 import {
@@ -38,7 +38,7 @@ afterEach(() => {
 const clock = new FakeClock();
 const rng = createRng("dispatch");
 export const newId = () => ulid(rng, clock);
-const stamp = () => {
+export const stamp = () => {
   clock.advance(1000);
   return { id: newId(), clock: { physical: clock.now(), logical: 0, node: "node-test" } };
 };
@@ -74,17 +74,27 @@ export async function tempStore() {
   return store;
 }
 
-export async function setup(
-  options: Omit<Partial<DispatchOptions>, "tools"> & { tools?: Record<string, Json> } = {},
-) {
-  const store = await tempStore();
-  const log = new EventLog(store, [entityProjector, approvalProjector, registryProjector]);
+export type SetupOptions = Omit<Partial<DispatchOptions>, "tools"> & {
+  tools?: Record<string, Json>;
+};
+/** For a module that keeps state: its projectors, who owns the Dispatch, and the store of an earlier hostd. */
+export interface Host {
+  store?: Store;
+  projectors?: Projector[];
+  dispatch?: (options: DispatchOptions, on: { store: Store; log: EventLog }) => Dispatch;
+}
+
+export async function setup(options: SetupOptions = {}, host: Host = {}) {
+  const store = host.store ?? (await tempStore());
+  const own = host.projectors ?? [];
+  const log = new EventLog(store, [entityProjector, approvalProjector, registryProjector, ...own]);
   const approvals = new Approvals({ store, log, stamp });
   const checks = { permission: () => [], hook: () => [] };
   const registry = new Registry({ store, log, stamp, checks });
   const ran: { tool: string; args: Json }[] = [];
   const paused: { runId: string; state: string }[] = [];
   const ended: [string, unknown][] = [];
+  const started: [RunRecord, string][] = [];
   const finals: RunRecord[] = [];
   const flags: { registryThrows?: RegistryKind; pauseThrows?: boolean } = {};
   const tool = (name: string, over: Json): [string, HostTool] => {
@@ -109,10 +119,16 @@ export async function setup(
     secret: () => undefined,
     newId,
     cost: () => 0.25,
+    onStart: (run, brief) => {
+      started.push([run, brief]);
+    },
     onPause: (runId, state) => {
       if (flags.pauseThrows) throw new Error("synthetic disk failure");
       paused.push({ runId, state });
     },
+    onResume: () => {},
+    onReturn: () => {},
+    onCount: () => {},
     onEnd: (run, end) => {
       finals.push(run);
       ended.push([run.id, end]);
@@ -120,7 +136,7 @@ export async function setup(
     ...options,
     tools: new Map(Object.entries(table).map(([name, over]) => tool(name, over))),
   };
-  const dispatch = new Dispatch(all);
+  const dispatch = host.dispatch?.(all, { store, log }) ?? new Dispatch(all);
   /** Puts a `permission` or `hook` object in force. */
   const activate = (kind: "permission" | "hook", body: Json) => {
     const claim = { kind, id: `o${newId().toLowerCase()}`, version: "1.0.0", author: "user", body };
@@ -137,7 +153,7 @@ export async function setup(
     return { wire, ...(await wire.start(request(over, granted))) };
   };
   const node = { dispatch, approvals, activate, connect, running, options: all };
-  return { ...node, ran, paused, ended, finals, flags };
+  return { ...node, store, log, ran, paused, started, ended, finals, flags };
 }
 export type Node = Awaited<ReturnType<typeof setup>>;
 

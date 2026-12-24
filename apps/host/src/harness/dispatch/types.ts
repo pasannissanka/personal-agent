@@ -33,17 +33,26 @@ export class DispatchError extends Error {
 }
 
 /** What a tool gives back. The content is untrusted (C-29). `dataClass` is the most private class in it. */
-export type ToolResult =
-  | { status: "ok"; content: unknown; dataClass: DataClass }
+export type ToolResult = {
+  dataClass: DataClass;
+  /**
+   * Only for content that comes from the user or the host alone. Anything else marks the run: from then on it may
+   * have read instructions of somebody else (C-19). agentd still gets every result as untrusted.
+   */
+  trusted?: true;
+} & (
+  | { status: "ok"; content: unknown }
   | {
       status: "failed";
       code: "invalid_args" | "unavailable" | "timeout" | "tool_error";
       content?: unknown;
-      dataClass: DataClass;
-    };
+    }
+);
 
 export interface ToolContext {
   readonly runId: string;
+  /** The run as it was when the call started. */
+  readonly run: RunRecord;
   /** A secret for this call. Dispatch withholds a result that contains one it handed out (C-01, C-21). */
   secret(ref: string): Redacted<string> | undefined;
 }
@@ -76,6 +85,8 @@ export interface RunRecord {
   readonly spent: number;
   /** The most private data class the run has seen (C-04). */
   readonly mark: DataClass;
+  /** Whether it may have read untrusted content. It then writes only candidate memory (C-19). Never taken back. */
+  readonly untrusted: boolean;
 }
 
 export interface RunRequest {
@@ -88,6 +99,8 @@ export interface RunRequest {
   brief: string;
   /** The most private data class in the brief. */
   briefClass: DataClass;
+  /** Only when the user or the host alone wrote the brief. A subagent of a marked run is marked anyway (C-19). */
+  briefTrusted?: true;
 }
 
 export interface Resume {
@@ -113,8 +126,19 @@ export interface DispatchOptions {
   newId: () => string;
   /** USD for one model turn. */
   cost: (tier: ModelTier, tokens: { input: number; output: number }) => number;
+  /** Stores a new run before agentd hears of it. When it throws, the run does not start. */
+  onStart: (run: RunRecord, brief: string) => void;
   /** Stores the state of a paused run. When it throws, the pause is refused. */
   onPause: (runId: string, state: string) => void;
+  /** Stores that a paused run runs again, before agentd hears of it. When it throws, the run stays paused. */
+  onResume: (runId: string, approvalId: string) => void;
+  /** Stores that agentd refused to resume the run, so that it is paused again. When it throws, the run ends. */
+  onReturn: (runId: string, approvalId: string) => void;
+  /**
+   * Stores what the run and its ancestors have used and seen, when that changed while one of them is paused: only a
+   * paused run comes back after a restart. When it throws, the paused run ends.
+   */
+  onCount: (runId: string) => void;
   /** Called once for each run that ends, with its last record, when its handle is dead already. */
   onEnd: (run: RunRecord, end: RunEnd) => void;
   /** An error of the host that agentd saw only as "internal error". It can hold content: log its code (C-26). */

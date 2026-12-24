@@ -37,6 +37,15 @@ export class Dispatch {
     return this.#runs.has(runId) ? recordOf(this.#runs.get(runId)) : undefined;
   }
 
+  /** How many runs have not ended. */
+  get size(): number {
+    return this.#runs.size;
+  }
+
+  isPaused(runId: string): boolean {
+    return this.#runs.has(runId) && this.#runs.get(runId).state === "paused";
+  }
+
   /** Brings back a paused run after a restart. Its parent must be back first. */
   restore(record: RunRecord): void {
     this.#runs.restore(record);
