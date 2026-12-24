@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: hn-jail on Linux; the rest is a stub
+Status: target design (v1) · Implemented: hn-jail on Linux and the launcher for agentd and engined; the rest is a stub
 
 # 07 — Sandbox and egress
 
@@ -99,7 +99,7 @@ Egress gateway and vault-attached tokens → macOS and Linux sandboxes (P1) → 
 
 - macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
 - Ubuntu 24.04+ needs an AppArmor profile for user namespaces: `bwrap-userns-restrict` from the `apparmor-profiles` package. It lets bubblewrap make the namespace and keeps its child restricted.
-- Bun 1.4.4 aborts at startup without `/proc/self/maps`, and no profile grants `/proc` (WS03-P1-04).
+- Bun must start without `/proc`, which no profile grants. 1.4.4 aborts there; the pin is 1.5.0, and a launcher test starts it in the real jail.
 - The Windows path is the least mature (`srt` Windows is alpha; some HTTPS stacks fail inside it). If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
 
 ## Boundary tests

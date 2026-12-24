@@ -134,25 +134,22 @@ tasks:
     title: "Launcher and per-child sockets"
     phase: P1
     depends_on: [WS03-P1-02, WS01-P1-01]
-    paths: ["apps/host/src/launcher/**"]
+    paths: ["apps/host/src/launcher/**", "mise.toml", ".github/workflows/ci.yml"]
     acceptance:
       - "Children spawn only through the launcher and hn-jail (C-06; dependency-cruiser rule passes)"
       - "One socket per child; the host identifies the caller by socket, never by a claim in the message (C-09)"
       - "Each child gets a pre-connected socketpair fd, not a pathname socket; no directory is bind-mounted for IPC (P0-SPK-c review)"
       - "Child environment is allowlisted; no token or key reaches the child (C-01)"
-      - "A child cannot read <database>.key* (drafts included), /run/secrets or $CREDENTIALS_DIRECTORY, and its OS user is not in the group of hostd (ADR-0037)"
       - "$SELF and $TMP come only from directories the launcher owns, outside the data directory; any other path (for example ~/.ssh) refuses the launch, with a test (WS03-P1-01 review)"
-      - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"
       - "A child whose profile has network none gets no socket fd, with a test (C-08)"
       - "A child counts as started only after the status line on descriptor 3 says so; no line, a refusal or an unknown line means that the launch failed, and the exit code is never used for this (crates/hn-jail/README.md, C-07)"
       - "The pinned Bun starts inside the jail. Bun 1.4.4 aborts without /proc/self/maps, which no profile grants; Bun 1.5.0 does not need it. Either move the pin or widen the profile with an ADR (C-08, WS03-P1-02)"
-      - "The launcher waits for the status line with a timeout; on timeout it kills the child's whole cgroup (a started child leaves the process group) and closes its socket end, and no child stays running (C-06, C-07)"
-      - "Manifest limits (mem_mb, pids, cpu_s, call_timeout_s) are enforced outside the child, with a fork bomb test; hn-jail sets none (C-08)"
-      - "agentd runs as a separate OS user on Linux, or an ADR changes C-01; hn-jail keeps the user that runs it"
       - "$SELF and $TMP have parents with mode 0700 that no child can write, and hold no socket; hostd never follows a symlink a child left in $TMP (C-08)"
       - "Child stdio is pipes or /dev/null, never a terminal, a socket or another hostd descriptor (C-03, C-09)"
+      - "A child cannot read <database>.key* (drafts included), /run/secrets or $CREDENTIALS_DIRECTORY, tested in the real jail (ADR-0037)"
+      - "The launcher waits for the status line with a timeout; on timeout it kills the process group, closes its socket end and removes the directories (C-06, C-07)"
+      - "Only agentd and engined can be launched; the kinds with a manifest come with their limits in WS03-P1-08"
       - "No token or user content in child arguments, which the host's process list shows; the launcher calls only `hn-jail run`, never `inner` (C-01, C-07, C-21)"
-      - "CONSTRAINTS.md no longer calls the hn-jail tests for C-01, C-03 and C-08 stubs on Linux; C-07 stays a stub until macOS and Windows have a backend (WS03-P1-02 review)"
     gate: P1-GATE-02
     size: M
     security: true
@@ -192,7 +189,7 @@ tasks:
   - id: WS03-P1-07
     title: "Boundary suite"
     phase: P1
-    depends_on: [WS03-P1-04, WS04-P1-02, WS11-P1-02]
+    depends_on: [WS03-P1-04, WS03-P1-08, WS04-P1-02, WS11-P1-02]
     paths: ["crates/hn-jail/tests/**", "apps/host/src/launcher/**", ".github/workflows/nightly.yml"]
     acceptance:
       - "The jailed agentd fails to open the database, the keychain, ~/.ssh and every socket except its own host socket"
@@ -203,6 +200,25 @@ tasks:
       - "On Linux the keychain is checked through a connect target for the session bus socket, because the keychain row stays unproven there (WS11-P1-02 review)"
       - "A real outbound route and IPv6 are probed too, not only this machine's own IPv4 address (C-03, WS11-P1-02 review)"
       - "From P1 exit, any PR touching apps/agentd/** or apps/host/src/mcp/** must pass this suite before merge"
+    gate: P1-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS03-P1-08
+    title: "Launcher: manifests, resource limits and OS user"
+    phase: P1
+    depends_on: [WS03-P1-04]
+    paths: ["apps/host/src/launcher/**", "CONSTRAINTS.md", "docs/adr/**", "crates/hn-jail/**"]
+    acceptance:
+      - "When hostd is killed with SIGKILL, no child stays running, with a test; directories that a crash left are removed at the next start (C-06, WS03-P1-04 review)"
+      - "A kill that fails for lack of permission is an error, not taken for a process that is gone; the launch does not hang (C-06, C-07, WS03-P1-04 review)"
+      - "The launcher starts mcp-stdio children, with $SELF from a directory it owns; a kind whose limits cannot be enforced is refused (C-07, C-08)"
+      - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"
+      - "The child's OS user is not in the group of hostd (ADR-0037)"
+      - "Manifest limits (mem_mb, pids, cpu_s, call_timeout_s) are enforced outside the child, with a fork bomb test; hn-jail sets none (C-08)"
+      - "agentd runs as a separate OS user on Linux, or an ADR changes C-01; hn-jail keeps the user that runs it"
+      - "The launcher waits for the status line with a timeout; on timeout it kills the child's whole cgroup (a started child leaves the process group) and closes its socket end, and no child stays running (C-06, C-07)"
+      - "CONSTRAINTS.md no longer calls the hn-jail tests for C-01, C-03 and C-08 stubs on Linux; C-07 stays a stub until macOS and Windows have a backend (WS03-P1-02 review)"
     gate: P1-GATE-02
     size: M
     security: true
