@@ -199,6 +199,9 @@ tasks:
       - "Runs in the PR jail job on Linux and on all OSes nightly"
       - "Each layer has its own negative test (Landlock only, namespaces only); probes also cover UDP, abstract Unix, raw and netlink sockets, bind, exec and /tmp"
       - "Runs with the real children (Bun agentd, a stdio MCP server) on Linux arm64 and macOS, not only a static test binary"
+      - "The probe (`probeBoundary`, WS11-P1-02) also plants its files under the real home and beside the data directory, not only in the temp directory; only the verdict blocked passes"
+      - "On Linux the keychain is checked through a connect target for the session bus socket, because the keychain row stays unproven there (WS11-P1-02 review)"
+      - "A real outbound route and IPv6 are probed too, not only this machine's own IPv4 address (C-03, WS11-P1-02 review)"
       - "From P1 exit, any PR touching apps/agentd/** or apps/host/src/mcp/** must pass this suite before merge"
     gate: P1-GATE-02
     size: M
