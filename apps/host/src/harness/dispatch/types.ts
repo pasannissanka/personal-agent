@@ -20,6 +20,8 @@ export type DispatchErrorCode =
   | "dispatch.invalid_request"
   /** agentd answered with an error. */
   | "dispatch.refused"
+  /** The run has MAX_SUBAGENTS already. */
+  | "dispatch.too_many_subagents"
   | "dispatch.closed";
 
 /** Messages never hold anything from a call or a run (C-26). */
@@ -56,6 +58,17 @@ export interface ToolContext {
   readonly run: RunRecord;
   /** A secret for this call. Dispatch withholds a result that contains one it handed out (C-01, C-21). */
   secret(ref: string): Redacted<string> | undefined;
+  /**
+   * Starts a subagent of this run in the same agentd, and resolves when it is over, however that came about: also when
+   * agentd refused it. Rejects only when there was no run.
+   */
+  spawn(request: Omit<RunRequest, "parentId">): Promise<Over>;
+}
+
+/** What `onEnd` got. When it could not store that, the end is `by: "host"`. */
+export interface Over {
+  readonly run: RunRecord;
+  readonly end: RunEnd;
 }
 
 type RunTool = (args: Record<string, unknown>, context: ToolContext) => Promise<ToolResult>;
@@ -164,8 +177,10 @@ export interface AgentConnection {
   close(): void;
 }
 
-/** The most open approvals that one run may have. */
+/** The most open approvals that a run and all its subagents may have together. */
 export const MAX_OPEN_APPROVALS = 8;
+/** The most subagents that one run may have at a time. */
+export const MAX_SUBAGENTS = 8;
 /** The most open model calls of one agentd. Each can hold a prompt of several megabytes. */
 export const MAX_MODEL_CALLS = 8;
 /** One line from agentd, in bytes: room for the largest paused state with its escapes. */

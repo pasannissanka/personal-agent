@@ -22,3 +22,4 @@ All notable spec changes. Format: Keep a Changelog; versions follow the compatib
   - `ipc-host-event` v0: new method `model.chunk` (handle, call_id, data: local_only untrusted model output of 1..16384 characters), sent only for a 2xx answer.
   - `ipc-response` v1: new result status `answered` (http_status 200..599), which ends a model call. Only a 2xx says that the pieces before it are the whole answer.
   - `ipc-cassette` v1: `c09-cassette-frames` also covers model calls: `answered` or a host `denied` answers `model.call`, `answered` answers nothing else, open model calls do not share a call_id, and a `model.chunk` names one of them.
+- Added `tool-args-memory` and `tool-args-run-subagent` v0 (WS06-P1-01): the arguments of the `memory` and `run_subagent` core tools, which hostd validates and the model sees as the input schema. Each is one flat object; which fields a `memory` action needs is checked by the host, which answers `invalid_args`.

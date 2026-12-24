@@ -19,6 +19,7 @@ import {
   MAX_CALL_BYTES,
   MAX_FRAME_BYTES,
   MAX_MODEL_CALLS,
+  type Over,
   type Resume,
   type RunRequest,
 } from "./types";
@@ -87,22 +88,38 @@ export class Connection implements AgentConnection {
   async start(request: RunRequest): Promise<string> {
     if (this.#closed) throw closed();
     const run = this.#runs.add(request, this);
+    await this.#launch(run, request.brief);
+    return run.id;
+  }
+
+  /** Waits for a subagent, however long it is paused. It ends at the latest with its parent. */
+  async #spawn(request: RunRequest): Promise<Over> {
+    const { promise, resolve } = Promise.withResolvers<Over>();
+    const run = this.#runs.add(request, this, resolve);
+    this.#launch(run, request.brief).catch((error: unknown) => {
+      if (!(error instanceof DispatchError)) this.#options.onFault?.(error);
+      // Its handle was good before agentd refused it, so it can have read something. The end says what (C-04, C-19).
+      if (run.owner === this) this.#runs.end(run, { by: "host" });
+    });
+    return promise;
+  }
+
+  async #launch(run: Run, brief: string): Promise<void> {
     try {
-      this.#options.onStart(recordOf(run), request.brief);
+      this.#options.onStart(recordOf(run), brief);
     } catch (e) {
       this.#runs.end(run, { by: "host" });
       throw e;
     }
     const params = this.#attach(run);
     try {
-      await this.#request("run.start", { ...params, brief: request.brief });
+      await this.#request("run.start", { ...params, brief });
     } catch (e) {
       // It can have been paused in the meantime, and then even run elsewhere (C-09).
       const isOurs = run.handle === params.handle && run.state !== "paused";
       if (isOurs) this.#runs.end(run, { by: "host" });
       throw e;
     }
-    return run.id;
   }
 
   async resume(runId: string, resume: Resume): Promise<void> {
@@ -386,7 +403,11 @@ export class Connection implements AgentConnection {
     const run = this.#find(handle);
     if ("status" in run) return run;
     if (run.state !== "running") return EXPIRED;
-    return callTool(this.#options, run, params, () => this.#runs.changed(run));
+    return callTool(this.#options, run, params, {
+      onSeen: () => this.#runs.changed(run),
+      isKin: (runId) => this.#runs.isKin(run, runId),
+      spawn: (request) => this.#spawn({ ...request, parentId: run.id }),
+    });
   }
 
   /** agentd can only make itself poorer with this. An event gets no answer, so a bad handle changes nothing. */

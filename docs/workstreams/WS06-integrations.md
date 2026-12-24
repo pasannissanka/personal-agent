@@ -13,7 +13,7 @@ tasks:
     title: "Node MCP server"
     phase: P1
     depends_on: [WS02-P1-09]
-    paths: ["apps/host/src/mcp/server/**"]
+    paths: ["apps/host/src/mcp/server/**", "apps/host/src/harness/dispatch/**", "packages/spec-schema/**", "specs/**"]
     acceptance:
       - "hostd exposes kernel tools to agentd as an MCP server over the host socket; every tool name passes C-14"
       - "Every call goes through host dispatch (permissions, hooks, approvals, run-scope handle)"

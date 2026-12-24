@@ -11,6 +11,7 @@ import {
   type HostTool,
   MAX_FRAME_BYTES,
   MAX_OPEN_APPROVALS,
+  type ToolContext,
   type ToolResult,
 } from "./types";
 
@@ -18,6 +19,15 @@ export interface CallParams {
   tool: string;
   args: Record<string, unknown>;
   approval_id?: string | undefined;
+}
+
+/** What a call needs of the other runs. */
+interface Surroundings {
+  /** Called when a result has raised the run's marks, before anyone gets it. */
+  onSeen: () => void;
+  /** Whether that run is this one, or belongs to the same main agent. */
+  isKin: (runId: string) => boolean;
+  spawn: ToolContext["spawn"];
 }
 
 type Failure = Extract<CallResult, { status: "failed" }>;
@@ -95,13 +105,12 @@ function hasUnknownHooks(registry: DispatchOptions["registry"]): boolean {
 /**
  * One tool call of a run whose handle is good. Everything up to the start of the tool happens in one go, so nothing
  * can change between a check and the call. Throws only when the host itself fails; the tool has not run then.
- * `onSeen` is called when a result has raised the run's marks, before anyone gets it.
  */
 export async function callTool(
   options: DispatchOptions,
   run: Run,
   { tool: name, args: given, approval_id: approvalId }: CallParams,
-  onSeen: () => void,
+  { onSeen, isKin, spawn }: Surroundings,
 ): Promise<CallResult> {
   const { registry, approvals, tools } = options;
   const tool = tools.get(name);
@@ -142,7 +151,7 @@ export async function callTool(
   decision = runHooks(decision, { name: "PreToolUse", ...call, args }, options.hooks);
 
   if (decision.outcome === "ask" && approvalId === undefined) {
-    const open = approvals.pending().filter(({ runId }) => runId === run.id);
+    const open = approvals.pending().filter(({ runId }) => isKin(runId));
     if (open.length >= MAX_OPEN_APPROVALS) return denied("budget_exceeded");
   }
   // Last, because it can use up an approval (ADR-0039).
@@ -179,7 +188,8 @@ export async function callTool(
   let result: ToolResult;
   let text: string;
   try {
-    result = { ...(await tool.run(args, { runId: run.id, run: recordOf(run), secret })) };
+    const context = { runId: run.id, run: recordOf(run), secret, spawn };
+    result = { ...(await tool.run(args, context)) };
     text = JSON.stringify(result.content ?? null, exact);
   } catch {
     // Its error can hold content or a secret (C-21, C-26).
