@@ -161,6 +161,24 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS01-P1-06
+    title: "IPC: the agent's definition for a run"
+    phase: P1
+    depends_on: [WS04-P1-03, WS06-P1-01]
+    paths: ["packages/spec-schema/src/**", "specs/**", "crates/hn-specs/**", "packages/testkit/src/**", "packages/harness-core/src/loop/**", "apps/host/src/harness/dispatch/**", "apps/host/src/harness/sessions/**", "apps/agentd/src/**", "docs/architecture/**"]
+    acceptance:
+      - "run.start and run.resume give agentd all that the loop needs: the agent's prompt, its job in the model routing, its turn limit, and each tool's name, description and argument schema"
+      - "agentd gets the model routing from the host; a draft routing is refused outside replay tests (C-27, WS04-P1-01)"
+      - "The definition comes from an active registry object of the host; agentd never names or changes it, and code in agentd holds no prompt (C-12, C-27, ADR-0038)"
+      - "The tools in it are only those of the run's scope; the host still checks every call, so a changed list in agentd gains nothing (C-10, C-11)"
+      - "The message says whether the brief can be trusted, and a brief that cannot enters the context only through fenceUntrusted (C-29, WS04-P1-03 review)"
+      - "A resumed run gets the definition that it started with, or fails with a code when that one is no longer active; which of the two is decided and recorded (ADR-0034)"
+      - "agentd's main.ts serves runs instead of refusing them; contract cassettes for a start and a resume run against the real hostd code and the real agentd code"
+      - "Additive change or version bump as schema-compat asks, with valid and invalid fixtures and a changelog entry (C-18)"
+    gate: P1-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts
