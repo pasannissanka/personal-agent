@@ -195,9 +195,9 @@ fn list(value: &str, allowed: impl Fn(&str) -> bool) -> Result<Vec<String>, Prof
     inner.split(',').map(item).collect()
 }
 
-/// Renders the macOS Seatbelt profile. Deny by default. It has no rule for sockets, because the only one a
-/// child may have is inherited already connected.
-pub fn seatbelt(profile: &Profile, paths: &ChildPaths) -> Result<String, ProfileError> {
+/// Refuses paths that would give the child its user's home, or let it write its own code. Every backend calls
+/// this. Returns `$EXE`, `$SELF` and `$TMP` as text.
+pub fn check_paths<'a>(paths: &ChildPaths<'a>) -> Result<[&'a str; 3], ProfileError> {
     let exe = checked(paths.exe)?;
     let own = checked(paths.self_dir)?;
     let tmp = checked(paths.tmp)?;
@@ -212,7 +212,13 @@ pub fn seatbelt(profile: &Profile, paths: &ChildPaths) -> Result<String, Profile
     if contains(tmp, exe) || contains(tmp, own) {
         return err("the child's own files are inside its writable directory".to_owned());
     }
+    Ok([exe, own, tmp])
+}
 
+/// Renders the macOS Seatbelt profile. Deny by default. It has no rule for sockets, because the only one a
+/// child may have is inherited already connected.
+pub fn seatbelt(profile: &Profile, paths: &ChildPaths) -> Result<String, ProfileError> {
+    let [exe, own, tmp] = check_paths(paths)?;
     let resolve = |list: &[String]| -> Vec<String> {
         list.iter()
             .map(|p| {

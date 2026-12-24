@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS04-P1-01 (@hn/llm)
+Current task: WS03-P1-02 (Linux jail backend)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-23
@@ -101,11 +101,13 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS11-P1-01 | FakeHost and contract cassettes          | done   |
 | WS04-P1-01 | @hn/llm and ReplayProvider               | done   |
 | WS03-P1-01 | Jail profiles as data                    | done   |
+| WS03-P1-02 | Linux backend, fail closed               | done   |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | WS03-P1-02 done: `hn-jail` runs a child on Linux under bubblewrap, Landlock (ABI 4 floor) and seccomp, or refuses with a typed reason. Raspberry Pi OS kernels have no Landlock, so children are refused there; Bun 1.4.4 needs `/proc/self/maps`, which no profile grants (on the WS03-P1-04 card).                                                                                                                                                                                |
 | 2026-12-23 | WS04-P1-01 done: `@hn/llm` calls models through the host `/llm` route only, with a job's own fallback list, and `ReplayProvider` replays cassettes by request hash. Tested against a fake host; the real route is WS03-P1-05.                                                                                                                                                                                                                                                       |
 | 2026-12-23 | WS03-P1-01 done ([#105](https://github.com/pasannissanka/personal-agent/pull/105)): four jail profiles as data, a strict parser and the macOS Seatbelt renderer, with golden files. Nothing applies a profile yet (WS03-P1-02, WS03-P1-03).                                                                                                                                                                                                                                         |
 | 2026-12-23 | WS11-P1-01 done ([#107](https://github.com/pasannissanka/personal-agent/pull/107)): `FakeHost` and `FakeAgent` in `@hn/testkit` play either side of an IPC cassette, with a readable diff on a mismatch. The run against the real hostd, and with it P1-GATE-03, moved to WS02-P1-09.                                                                                                                                                                                               |

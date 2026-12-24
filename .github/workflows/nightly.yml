@@ -56,6 +56,17 @@ jobs:
         run: |
           pnpm boundaries
           cargo test -p hn-jail
+      - name: Bubblewrap and its AppArmor profile
+        # The same two steps as the jail job in ci.yml.
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy bubblewrap apparmor-profiles
+          sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+      - name: hn-jail Linux backend (a missing primitive fails here)
+        if: runner.os == 'Linux'
+        run: cargo test -p hn-jail --test linux -- --include-ignored
 
   slow:
     # E2E and live-model evals. Informational: continue-on-error until they are stable (WS11).

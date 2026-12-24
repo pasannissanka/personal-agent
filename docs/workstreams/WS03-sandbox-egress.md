@@ -144,6 +144,15 @@ tasks:
       - "$SELF and $TMP come only from directories the launcher owns, outside the data directory; any other path (for example ~/.ssh) refuses the launch, with a test (WS03-P1-01 review)"
       - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"
       - "A child whose profile has network none gets no socket fd, with a test (C-08)"
+      - "A child counts as started only after the status line on descriptor 3 says so; no line, a refusal or an unknown line means that the launch failed, and the exit code is never used for this (crates/hn-jail/README.md, C-07)"
+      - "The pinned Bun starts inside the jail. Bun 1.4.4 aborts without /proc/self/maps, which no profile grants; Bun 1.5.0 does not need it. Either move the pin or widen the profile with an ADR (C-08, WS03-P1-02)"
+      - "The launcher waits for the status line with a timeout; on timeout it kills the child's whole cgroup (a started child leaves the process group) and closes its socket end, and no child stays running (C-06, C-07)"
+      - "Manifest limits (mem_mb, pids, cpu_s, call_timeout_s) are enforced outside the child, with a fork bomb test; hn-jail sets none (C-08)"
+      - "agentd runs as a separate OS user on Linux, or an ADR changes C-01; hn-jail keeps the user that runs it"
+      - "$SELF and $TMP have parents with mode 0700 that no child can write, and hold no socket; hostd never follows a symlink a child left in $TMP (C-08)"
+      - "Child stdio is pipes or /dev/null, never a terminal, a socket or another hostd descriptor (C-03, C-09)"
+      - "No token or user content in child arguments, which the host's process list shows; the launcher calls only `hn-jail run`, never `inner` (C-01, C-07, C-21)"
+      - "CONSTRAINTS.md no longer calls the hn-jail tests for C-01, C-03 and C-08 stubs on Linux; C-07 stays a stub until macOS and Windows have a backend (WS03-P1-02 review)"
     gate: P1-GATE-02
     size: M
     security: true

@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: hn-jail on Linux; the rest is a stub
 
 # 07 — Sandbox and egress
 
@@ -17,6 +17,28 @@ Anything LLM-driven or third-party runs unprivileged: `agentd`, local MCP server
 | All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools        | Host allowlist                                         |
 
 Platform-specific code is selected with `cfg(target_os)`; Linux-only crates (Landlock, seccomp) are target-gated. `unsafe` is confined and annotated ([C-25](../../CONSTRAINTS.md#c-25)).
+
+### Linux layers
+
+`hn-jail` starts bubblewrap, which runs `hn-jail` again inside the new namespaces. That inner run adds Landlock and seccomp, then becomes the child. How the launcher calls it: [crates/hn-jail/README.md](../../crates/hn-jail/README.md).
+
+| Layer      | What it does                                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Namespaces | New user, process, network, IPC, host-name and cgroup namespaces. Only the paths of the profile are mounted, everything but `$TMP` read-only. No `/proc`, no `/etc`, and `/dev/null` as the only device |
+| Landlock   | The same paths again. The child cannot execute other files directly or create a socket file. No TCP                                                                                                     |
+| seccomp    | `socket` and `socketpair` only for `AF_UNIX`, or not at all when the profile has no network. A deny list (below) for the rest                                                                           |
+
+**Linux system calls.** Denied: `io_uring_*`; `ptrace`, `process_vm_*`, `pidfd_getfd`, `kcmp`; `unshare`, `setns`, `clone` with a namespace flag, and all mount calls; `execveat`, `name_to_handle_at`, `open_by_handle_at`; `bpf`, `perf_event_open`, `userfaultfd` and the keyring; module, kexec, reboot, swap, quota, clock and log administration; the `TIOCSTI` and `TIOCLINUX` ioctls. `clone3` returns `ENOSYS`, because a filter cannot read its flags and the C library then uses `clone`. The list is in `crates/hn-jail/src/seccomp.rs`. It is a deny list because a JavaScript runtime needs too many calls for an allow list to stay correct.
+
+The execution rule is hardening and not a boundary: a child can still run code of its choice inside its jail, for example through the program loader. That code has the same restrictions.
+
+**Landlock floor: ABI 4** (Linux 6.7), the first with network rules. ABI 6 adds scoping of signals and abstract sockets, which the process and network namespaces already give. Kernels checked on 2026-12-23:
+
+| Kernel                                             | Landlock                                                                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Ubuntu 24.04 (x86-64 and arm64)                    | ABI 4 or later; run by the `jail` CI job                                                                   |
+| Raspberry Pi OS (`rpi-6.6.y`, `rpi-6.12.y` config) | **Not built in**: the config does not set `CONFIG_SECURITY_LANDLOCK`, so children are refused at any floor |
+| WSL 2, 5.15                                        | ABI 1: refused                                                                                             |
 
 ## Profiles per child kind
 
@@ -76,7 +98,8 @@ Egress gateway and vault-attached tokens → macOS and Linux sandboxes (P1) → 
 ## Known caveats
 
 - macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
-- Ubuntu 24.04+ needs an AppArmor profile for user namespaces.
+- Ubuntu 24.04+ needs an AppArmor profile for user namespaces: `bwrap-userns-restrict` from the `apparmor-profiles` package. It lets bubblewrap make the namespace and keeps its child restricted.
+- Bun 1.4.4 aborts at startup without `/proc/self/maps`, and no profile grants `/proc` (WS03-P1-04).
 - The Windows path is the least mature (`srt` Windows is alpha; some HTTPS stacks fail inside it). If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
 
 ## Boundary tests
