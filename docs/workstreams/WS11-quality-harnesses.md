@@ -85,11 +85,30 @@ tasks:
     depends_on: [WS11-P0-02, WS04-P1-01]
     paths: ["evals/src/**", "evals/cassettes/**"]
     acceptance:
-      - "pnpm eval:record records cassettes through the host /llm route within the budget cap; no key or token is written (C-21)"
+      - "The recorder records cassettes through the host /llm route within the budget cap, tested against a stand-in for that route; no key or token is written (C-21). The run against the real hostd moved to WS11-P1-04, because hostd has no way in for evals yet"
       - "Recorded cassettes pass repo-guard pii-scan (C-28)"
       - "pnpm eval:replay replays them with no key"
     gate: P1-GATE-03
     size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS11-P1-04
+    title: "eval:record through the real hostd"
+    phase: P1
+    depends_on: [WS11-P1-03, WS02-P1-12]
+    paths: ["evals/**", "apps/host/src/cli/**", "apps/host/src/main.ts", "apps/host/src/egress/**", "apps/host/src/harness/dispatch/**", "apps/host/config/model-routing.default.json", "apps/host/src/launcher/**", ".github/workflows/ci.yml", "biome.json", "docs/adr/**"]
+    acceptance:
+      - "An ADR settles how evals reach the /llm route of hostd: over a socket of their own that names the caller, and who may connect to it (C-09)"
+      - "A maintainer starts hostd for a recording, and pnpm eval:record uses a run handle that hostd gave out and that ends with the recording (C-10)"
+      - "Tests show that the route is refused without the recording mode, with a wrong or ended handle, and after the recording (C-03)"
+      - "hostd itself limits what the recording may spend, and the run sees no user data and no local_only data (C-04)"
+      - "The key stays in the vault and hostd adds it: evals, the cassettes and the output never hold it (C-21)"
+      - "The routing file is active, with the models and prices that the maintainer chose (C-27)"
+      - "At least one suite has code that runs its cases; its cassettes are recorded within EVAL_BUDGET_USD, pass repo-guard pii-scan (C-28) and replay with no key"
+      - "CI runs pnpm eval:replay on every PR, outside Turbo's cache and --affected, before the first suite is recorded (ADR-0026)"
+      - "Biome leaves recorded cassettes as they were written"
+    gate: P4-GATE-01
+    size: M
     security: true
     labels: ["risk:security"]
 ---

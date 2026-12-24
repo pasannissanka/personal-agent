@@ -1,5 +1,5 @@
 // @hn/evals — eval harness for the LLM-facing surface (WS11; ADR-0026; C-27, C-28).
-// `main.ts` runs the commands. Scorers and the recorder follow with WS11-P1-03 and the suites' owners.
+// `main.ts` runs the commands. Each suite's owner adds the code that runs its cases.
 // Unit tests never call a live model; live providers exist only when HN_EVAL_MODE=live.
 
 export const PACKAGE_NAME = "@hn/evals";
