@@ -8,12 +8,20 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main.ts --outfile dist/agentd",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run && bun test .bun.test.ts",
     "lint": "biome check ."
+  },
+  "dependencies": {
+    "@hn/llm": "workspace:*",
+    "@hn/spec-schema": "workspace:*",
+    "@hn/validate": "workspace:*"
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
+    "@hn/testkit": "workspace:*",
+    "@openai/agents-core": "catalog:",
     "@types/bun": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -36,9 +36,10 @@ drift check, the docs checks and the Rust checks. If it is red on a clean clone,
 ## HN_DEV_UNJAILED (dev only)
 
 `pnpm dev` sets `HN_DEV_UNJAILED=1` for agentd so you can iterate without a working sandbox on your machine. It
-prints a loud banner, is refused when `CI=true`, and is inert in release builds (C-07,
+prints a loud banner, is refused when `CI=true`, and will be inert in release builds (P2) (C-07,
 [07-sandbox-and-egress](../architecture/07-sandbox-and-egress.md)). Never set it in CI, scripts, tests or
-committed config. Anything that tests the sandbox (C-01, C-06–C-09) must run jailed.
+committed config. agentd also refuses to start while a variable looks like a secret or leads to a keychain or an SSH
+agent (C-01); it names the variable, so start `pnpm dev` with `env -u SSH_AUTH_SOCK -u DBUS_SESSION_BUS_ADDRESS` if needed. Anything that tests the sandbox (C-01, C-06–C-09) must run jailed.
 
 ## Coding agents
 
