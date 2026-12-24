@@ -1,6 +1,6 @@
 # @hn/harness-core — Harness runtime library: loop, context, tool-name grammar, subagents, hook event emission
 
-Zone: runtime · Workstream: WS04 · Active from: P1 · Status: stub
+Zone: runtime · Workstream: WS04 · Active from: P1 · Status: loop v0; context layers, compaction, subagents and hook events are stubs
 
 ## Purpose
 
@@ -20,13 +20,17 @@ May import: spec-schema, validate, llm, log. Must not import: protocol, bun:sqli
 - Subagents flat; maxSpawnDepth=1 (C-11).
 - Untrusted text enters context via fenceUntrusted only (C-29).
 
+- A run pauses with our version around the SDK's own state; raise it with every change that an older state breaks (ADR-0034).
+- `runLoop` never rejects and gives error codes only, never a message (C-26).
+- NEVER put a prompt here: `AgentProfile` brings it (C-27).
+
 ## Commands
 
 - `pnpm --filter @hn/harness-core typecheck|test|lint`
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`. The loop runs against `ScriptedModel`; agentd's tests add FakeHost and ReplayProvider.
 
 ## Read first
 

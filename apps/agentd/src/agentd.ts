@@ -1,17 +1,25 @@
 import type { Duplex } from "node:stream";
-import { silenceSdk } from "@hn/llm";
+import { type ModelFetch, silenceSdk } from "@hn/llm";
 import { HostConnection, HostSocketError } from "./host-socket/index";
+import { type Harness, RunTable } from "./loop/index";
 
 /**
- * Turns the SDK's tracing off (C-20) and serves the host. There is no loop yet (WS04-P1-03), so every run request is
- * answered with IPC_UNKNOWN_METHOD.
+ * Turns the SDK's tracing off (C-20) and serves the host. `connect` gives what the runs need; `modelFetch` is the only
+ * way to a model. Without it every run request is answered with IPC_UNKNOWN_METHOD.
  */
-export function startAgentd(stream: Duplex): HostConnection {
+export function startAgentd(
+  stream: Duplex,
+  connect?: (modelFetch: ModelFetch) => Harness,
+): HostConnection {
   silenceSdk();
-  return new HostConnection(stream, {
-    request: () => {
-      throw new HostSocketError("host.unknown_method");
+  let runs: RunTable | undefined;
+  const host = new HostConnection(stream, {
+    request: (frame) => {
+      if (!runs) throw new HostSocketError("host.unknown_method");
+      runs.request(frame);
     },
-    event: () => {},
+    event: ({ params }) => runs?.stop(params.handle, "expired"),
   });
+  if (connect) runs = new RunTable(host, connect(host.modelFetch));
+  return host;
 }

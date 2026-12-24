@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the kernel's permissions, hooks, approvals and dispatch; the rest is a stub
+Status: target design (v1) · Implemented: the kernel's permissions, hooks, approvals and dispatch; the runtime's loop (one run, with pause and resume). The rest is a stub
 
 # 02 — Harness
 
