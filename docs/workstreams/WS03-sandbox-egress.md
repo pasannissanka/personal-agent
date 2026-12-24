@@ -127,6 +127,7 @@ tasks:
       - "The profile denies all network-outbound; the child reaches the host only through its inherited socket fd"
       - "jail job green on the macOS runner"
       - "Memory, process and CPU limits are enforced outside the child without cgroups, or the launch is refused (C-07, C-08, ADR-0041)"
+      - "The grants a manifest takes away, the secrets of a server and pipes for its stdio work as on Linux, or the launch is refused (C-07, C-08, WS03-P1-09)"
     gate: P1-GATE-05
     size: M
     security: true
@@ -228,13 +229,13 @@ tasks:
     title: "Launcher: stdio MCP servers and manifests"
     phase: P1
     depends_on: [WS03-P1-08]
-    paths: ["apps/host/src/launcher/**", "apps/host/fixtures/launcher/**", "crates/hn-jail/**"]
+    paths: ["apps/host/src/launcher/**", "apps/host/fixtures/launcher/**", "crates/hn-jail/**", "CONSTRAINTS.md"]
     acceptance:
       - "The launcher starts mcp-stdio children, with $SELF from a directory it owns; a kind whose limits cannot be enforced is refused (C-07, C-08)"
       - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"
       - "Manifest limits (mem_mb, pids, cpu_s, call_timeout_s) are enforced outside the child; cpu_s and call_timeout_s count per call (C-08)"
       - "The child's stdio is pipes, not sockets, and stderr is never logged as it is (C-09, C-26)"
-      - "How a stdio server's own HTTP reaches the gateway, limited to its manifest hosts, is decided and recorded, or split off as its own card (C-03, WS03-P1-05 review)"
+      - "How a stdio server's own HTTP reaches the gateway, limited to its manifest hosts, is split off: WS03-P5 (C-03, WS03-P1-05 review)"
     gate: P1-GATE-02
     size: M
     security: true
@@ -259,15 +260,15 @@ After P1 exits, no agentd or connector work merges unjailed in CI. A PR touching
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                  | Acceptance                               |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                      | `P0-GATE-01`, `P0-GATE-05`               |
-| WS03-P1     | Profiles as data, Linux and macOS backends, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05` |
-| WS03-P2     | Windows sandbox user, restricted token and WFP rules; boundary tests on Windows                                                          | `P2-GATE-04` (red applies scope valve 2) |
-| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                           | `P4-GATE-03`                             |
-| WS03-P5     | stdio MCP servers under hn-jail; egress audit with canary corpus                                                                         | `P5-GATE-03`                             |
-| WS03-P6     | Release egress audit                                                                                                                     | `P6-GATE-01`                             |
-| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                  | `P7-GATE-05`                             |
+| Deliverable | Content                                                                                                                                                                              | Acceptance                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                  | `P0-GATE-01`, `P0-GATE-05`               |
+| WS03-P1     | Profiles as data, Linux and macOS backends, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                             | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05` |
+| WS03-P2     | Windows sandbox user, restricted token and WFP rules; boundary tests on Windows                                                                                                      | `P2-GATE-04` (red applies scope valve 2) |
+| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                       | `P4-GATE-03`                             |
+| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus | `P5-GATE-03`                             |
+| WS03-P6     | Release egress audit                                                                                                                                                                 | `P6-GATE-01`                             |
+| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                              | `P7-GATE-05`                             |
 
 ## Constraints touched
 

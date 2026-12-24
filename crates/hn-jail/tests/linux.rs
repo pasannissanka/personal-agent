@@ -57,28 +57,48 @@ struct Jail {
 /// `cgroup.procs` of `HN_TEST_CGROUP`, a cgroup v2 directory this user may move processes into. Without the
 /// variable fd 5 is /dev/null, which no jail accepts.
 fn start(d: &Dirs, profile: &str, script: &str, env: &[(&str, &str)]) -> Jail {
-    let status = d.base.join("status");
-    let (host, child) = UnixStream::pair().unwrap();
-    host.set_read_timeout(Some(Duration::from_secs(10)))
-        .unwrap();
+    start_with(d, profile, &[], script, env)
+}
+
+/// The launcher's command line, with `redirect` setting up the descriptors. The status goes to `<base>/status`.
+fn command(
+    d: &Dirs,
+    profile: &str,
+    items: &[&str],
+    script: &str,
+    env: &[(&str, &str)],
+    redirect: &str,
+) -> Command {
     let home = std::env::var("HOME").unwrap();
     let cgroup = std::env::var("HN_TEST_CGROUP").map(|dir| dir + "/cgroup.procs");
-    let process = Command::new("/bin/sh")
+    let mut command = Command::new("/bin/sh");
+    command
         .arg("-c")
-        .arg("s=$1 c=$2; shift 2; exec \"$@\" 3>\"$s\" 4<&0 5>\"$c\" 7</etc/passwd 0</dev/null")
+        .arg(format!("s=$1 c=$2; shift 2; exec \"$@\" {redirect}"))
         .arg("sh")
-        .arg(&status)
+        .arg(d.base.join("status"))
         .arg(cgroup.unwrap_or("/dev/null".to_owned()))
         .arg(env!("CARGO_BIN_EXE_hn-jail"))
         .args(["run", profile])
         .args([&d.python, &d.own, &d.tmp, Path::new(&home)])
+        .args(items)
         .args(["--", "-I", "-c", script])
         .arg(&d.base)
         .env_remove("CI")
         .env_remove("HN_DEV_UNJAILED")
         .env("HN_TEST_SECRET", "x")
         .env("LANG", "C.UTF-8")
-        .envs(env.iter().copied())
+        .envs(env.iter().copied());
+    command
+}
+
+fn start_with(d: &Dirs, profile: &str, items: &[&str], script: &str, env: &[(&str, &str)]) -> Jail {
+    let status = d.base.join("status");
+    let (host, child) = UnixStream::pair().unwrap();
+    host.set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let redirect = "3>\"$s\" 4<&0 5>\"$c\" 7</etc/passwd 0</dev/null";
+    let process = command(d, profile, items, script, env, redirect)
         .stdin(Stdio::from(OwnedFd::from(child)))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -496,4 +516,188 @@ fn c_06_killing_hn_jail_kills_the_child() {
     assert_eq!(jail.host.read(&mut up).unwrap(), 0);
     assert!(killed.elapsed() < Duration::from_secs(5));
     jail.process.wait().unwrap();
+}
+
+#[test]
+fn c_08_items_and_secrets_are_checked_before_anything_starts() {
+    let mut d = dirs("items");
+    let env = [
+        ("HN_SECRET_A", "v"),
+        ("HN_SECRET_a", "v"),
+        ("HN_SECRET_1A", "v"),
+        ("HN_SECRET_A-B", "v"),
+        ("HN_SECRET_", "v"),
+        ("HN_SECRET_LANG", "v"),
+        ("HN_SECRET_TMPDIR", "v"),
+        ("HN_SECRET_TZ", "v"),
+    ];
+    let refused = |d: &Dirs, profile: &str, items: &[&str]| {
+        finish(start_with(d, profile, items, "print('ran')", &env))
+    };
+    let bad: [&[&str]; 12] = [
+        &["no-home"],
+        &["self"],
+        &["secret:MISSING"],
+        &["secret:a"],
+        &["secret:1A"],
+        &["secret:A-B"],
+        &["secret:"],
+        &["secret:LANG"],
+        &["secret:TMPDIR"],
+        &["secret:TZ"],
+        &["secret:A", "secret:A"],
+        &["no-self", "no-self"],
+    ];
+    for items in bad {
+        let status = assert_refused(refused(&d, "mcp-stdio", items), "bad-request");
+        assert!(!status.contains("no -- before"), "{items:?}: {status}");
+    }
+    for profile in ["agentd", "engined", "skill-script"] {
+        let status = assert_refused(refused(&d, profile, &["secret:A"]), "bad-request");
+        assert!(!status.contains("no -- before"), "{profile}: {status}");
+    }
+    // The control: a request with good items gets as far as looking at its paths.
+    d.python = PathBuf::from("/proc/self/exe");
+    let good = [
+        "no-self",
+        "no-tmp",
+        "read-only-tmp",
+        "no-network",
+        "secret:A",
+    ];
+    for item in good {
+        assert_refused(refused(&d, "mcp-stdio", &[item]), "bad-path");
+    }
+}
+
+#[test]
+#[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+fn c_08_each_item_takes_only_its_grant_away() {
+    let d = dirs("narrow");
+    fs::write(d.tmp.join("data"), "tmp").unwrap();
+    let script = format!(
+        r#"{PRELUDE}
+t("own", lambda: read(base + "/self/data"))
+t("tmp", lambda: read(base + "/tmp/data"))
+t("tmp_write", lambda: write(base + "/tmp/x"))
+print("tmpdir", "TMPDIR" in os.environ)
+t("host", lambda: os.fstat(4))
+t("unix", lambda: socket.socket(socket.AF_UNIX))
+"#
+    );
+    // own, tmp, tmp_write, TMPDIR, host, unix
+    let cases: [(&[&str], [&str; 6]); 6] = [
+        (&[], ["ok", "ok", "ok", "True", "ok", "ok"]),
+        (&["no-self"], ["ENOENT", "ok", "ok", "True", "ok", "ok"]),
+        (&["no-tmp"], ["ok", "ENOENT", "ENOENT", "False", "ok", "ok"]),
+        (
+            &["read-only-tmp"],
+            ["ok", "ok", "EROFS", "False", "ok", "ok"],
+        ),
+        (
+            &["no-network"],
+            ["ok", "ok", "ok", "True", "EBADF", "EPERM"],
+        ),
+        (
+            &["no-self", "no-tmp", "no-network"],
+            ["ENOENT", "ENOENT", "ENOENT", "False", "EBADF", "EPERM"],
+        ),
+    ];
+    for (items, [own, tmp, tmp_write, tmpdir, host, unix]) in cases {
+        let (status, out, _) = finish(start_with(&d, "mcp-stdio", items, &script, &[]));
+        assert_eq!(status, "{\"status\":\"started\"}\n", "{items:?}: {NEEDS}");
+        let expected = format!(
+            "own={own}\ntmp={tmp}\ntmp_write={tmp_write}\ntmpdir {tmpdir}\nhost={host}\nunix={unix}\n"
+        );
+        assert_eq!(out, expected, "{items:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+fn c_21_a_secret_reaches_the_child_and_no_command_line() {
+    let d = dirs("secret");
+    let value = "synthetic-notes-token";
+    let script = r#"
+import os, socket
+print(os.environ.get("NOTES_TOKEN"), sorted(set(os.environ) - {"LC_CTYPE"}), flush=True)
+s = socket.socket(fileno=4)
+s.sendall(b"up")
+s.recv(1)
+"#;
+    let env = [
+        ("HN_SECRET_NOTES_TOKEN", value),
+        ("HN_SECRET_UNDECLARED", "synthetic-other"),
+    ];
+    let items = ["secret:NOTES_TOKEN"];
+    let mut jail = start_with(&d, "mcp-stdio", &items, script, &env);
+    let mut up = [0; 2];
+    if jail.host.read_exact(&mut up).is_err() {
+        panic!("the child did not run: {}", finish(jail).0);
+    }
+    let lines: Vec<String> = fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|p| fs::read(p.ok()?.path().join("cmdline")).ok())
+        .map(|line| String::from_utf8_lossy(&line).into_owned())
+        .collect();
+    jail.host.write_all(b"x").unwrap();
+    let (status, out, _) = finish(jail);
+    assert_eq!(status, "{\"status\":\"started\"}\n");
+    assert_eq!(out, format!("{value} ['LANG', 'NOTES_TOKEN', 'TMPDIR']\n"));
+    // hn-jail and bubblewrap were looked at, and none of them shows the value.
+    assert!(lines.iter().any(|l| l.contains("secret:NOTES_TOKEN")));
+    assert!(!lines.iter().any(|l| l.contains(value)));
+}
+
+/// The launcher's pipes are sockets under Bun, and a child may have no socket but its own.
+#[test]
+#[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+fn c_09_a_socket_as_stdio_reaches_the_child_as_a_pipe() {
+    let script = r#"
+import os, stat, sys
+print(*["fifo" if stat.S_ISFIFO(os.fstat(n).st_mode) else "sock" for n in (0, 1, 2)], flush=True)
+print(sys.stdin.readline(), end="")
+sys.stdout.write("o" * 4_000_000)
+sys.stdout.flush()
+rest = sys.stdin.read()
+sys.stderr.write("e" * 1_000_000 + "eof:" + rest)
+sys.stderr.flush()
+os._exit(0)
+"#;
+    let cases: [(&str, &[&str]); 2] = [("engined", &[]), ("mcp-stdio", &["no-network"])];
+    for (profile, items) in cases {
+        let d = dirs(&format!("stdio-{profile}"));
+        let pair = || {
+            let (host, child) = UnixStream::pair().unwrap();
+            let limit = Some(Duration::from_secs(10));
+            host.set_read_timeout(limit).unwrap();
+            host.set_write_timeout(limit).unwrap();
+            (host, Stdio::from(OwnedFd::from(child)))
+        };
+        let ((mut input, stdin), (mut output, stdout), (mut errors, stderr)) =
+            (pair(), pair(), pair());
+        let redirect = "3>\"$s\" 5>\"$c\"";
+        // The command is dropped at once, and with it this process's copies of the child's ends.
+        let mut process = command(&d, profile, items, script, &[], redirect)
+            .stdin(stdin)
+            .stdout(stdout)
+            .stderr(stderr)
+            .spawn()
+            .unwrap();
+        input.write_all(b"ping\n").unwrap();
+        let mut kinds = [0; 15];
+        output.read_exact(&mut kinds).unwrap();
+        assert_eq!(&kinds, b"fifo fifo fifo\n", "{profile}: {NEEDS}");
+        let mut said = vec![0; 5 + 4_000_000];
+        output.read_exact(&mut said).unwrap();
+        assert!(said.starts_with(b"ping\no"), "{profile}");
+        input.write_all(b"more").unwrap();
+        input.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut last = Vec::new();
+        errors.read_to_end(&mut last).unwrap();
+        assert_eq!(last.len(), 1_000_000 + 8, "{profile}");
+        assert!(last.ends_with(b"eof:more"), "{profile}");
+        assert_eq!(output.read(&mut [0]).unwrap(), 0, "{profile}");
+        assert_eq!(process.wait().unwrap().code(), Some(0), "{profile}");
+    }
 }

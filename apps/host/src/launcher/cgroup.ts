@@ -60,6 +60,16 @@ function requireCgroup2(path: string): void {
   if (fs.statfsSync(path).type !== CGROUP2) throw new Error("not a cgroup v2 directory");
 }
 
+/** The processor time that the group has used, in microseconds. NaN if the kernel does not say. */
+export function cpuTime(group: string): number {
+  try {
+    const stat = fs.readFileSync(join(group, "cpu.stat"), "utf8");
+    return Number(/^usage_usec (\d+)$/m.exec(stat)?.[1] ?? Number.NaN);
+  } catch {
+    return Number.NaN;
+  }
+}
+
 /** Kills everything in the group. Whether that worked is what `emptied` says. */
 export function killCgroup(group: string): void {
   try {

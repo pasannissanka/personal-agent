@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { redact } from "@hn/log";
+import * as launcher from "./index";
 import { type LaunchedChild, launch } from "./index";
 
 const jail = process.env.HN_JAIL_BIN;
@@ -52,9 +54,9 @@ function hostProcess(options: object) {
   host.stdout?.on("data", (chunk) => {
     text += String(chunk);
   });
-  const answer = async () => {
-    await until(() => text.includes("\n"));
-    return JSON.parse(text.split("\n")[0] ?? "");
+  const answer = async (n = 0) => {
+    await until(() => text.split("\n").length > n + 1);
+    return JSON.parse(text.split("\n")[n] ?? "");
   };
   return { host, say: () => host.stdin?.write("go\n"), answer };
 }
@@ -197,6 +199,62 @@ describe.skipIf(!jail)("launcher with the real hn-jail", () => {
     expect(fs.readdirSync(join(given.dataDir, "children"))).toHaveLength(1);
   }, 120_000);
 
+  test("C-09 a stdio server has pipes, its secret and its files, and a call has a CPU limit", async () => {
+    const files = join(root, "server-files");
+    fs.mkdirSync(files);
+    fs.writeFileSync(join(files, "data"), "synthetic file of the server");
+    const source = join(import.meta.dir, "../../fixtures/launcher/mcp-server.ts");
+    const out = join(files, "server");
+    const built = Bun.spawnSync([process.execPath, "build", "--compile", source, "--outfile", out]);
+    expect(built.exitCode).toBe(0);
+    const { dataDir } = options("server");
+    const server = await launcher.launchServer({
+      jail: jail ?? "",
+      dataDir,
+      cgroup,
+      timeoutMs: 20_000,
+      exe: "$SELF/server",
+      args: ["$SELF"],
+      files,
+      manifest: {
+        kind: "mcp-stdio",
+        sandbox: "os",
+        fs: { read: ["$SELF"], write: ["$TMP"] },
+        network: { allow: ["api.notes.example.test:443"] },
+        secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],
+        limits: { mem_mb: 512, pids: 64, cpu_s: 1, call_timeout_s: 30 },
+      },
+      secrets: { NOTES_TOKEN: redact("synthetic-notes-token") },
+    });
+    child = server;
+    let text = "";
+    server.stdout.on("data", (chunk) => {
+      text += String(chunk);
+    });
+    const { root: made } = recorded(dataDir);
+    const echo = "p".repeat(2_000_000); // more than any buffer on the way holds
+    const answer = await server.call(async () => {
+      server.stdin.write(`${JSON.stringify({ echo })}\n`);
+      await until(() => text.includes("\n"));
+      return JSON.parse(text);
+    });
+    expect(answer).toEqual({
+      echo,
+      stdio: ["fifo", "fifo"],
+      secret: "synthetic-notes-token",
+      file: "synthetic file of the server",
+    });
+    const copy = join(made, "self", "server");
+    expect(running(copy)).not.toEqual([]);
+    const spun = server.call(() => {
+      server.stdin.write(`${JSON.stringify({ spin: true })}\n`);
+      return new Promise<never>(() => {});
+    });
+    await expect(spun).rejects.toMatchObject({ code: "launcher.call_cpu" });
+    await until(() => running(copy).length === 0);
+    expect(await server.exited).toEqual({ removed: true });
+  }, 60_000);
+
   test.each([
     ["alone in it", false, { started: true }],
     ["sharing it", true, { code: "launcher.no_limits" }],
@@ -212,7 +270,13 @@ describe.skipIf(!jail)("launcher with the real hn-jail", () => {
         }
         say();
         expect(await answer()).toEqual(expected);
-        say();
+        say(); // stops the child, or after a refusal launches once more
+        if (shared) {
+          expect(await answer(1)).toEqual(expected);
+          // The first launch moved hostd into a leaf; the second must not go a level further.
+          expect(fs.existsSync(join(own, "hostd"))).toBe(true);
+          expect(fs.existsSync(join(own, "hostd", "hostd"))).toBe(false);
+        }
         await until(() => host.exitCode !== null);
       } finally {
         other?.kill("SIGKILL");

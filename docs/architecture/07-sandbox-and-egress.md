@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: hn-jail on Linux, the launcher for agentd and engined, and the egress gateway as a module that nothing calls yet; the rest is a stub
+Status: target design (v1) · Implemented: hn-jail on Linux, the launcher for agentd, engined and stdio MCP servers, and the egress gateway as a module that nothing calls yet; the rest is a stub
 
 # 07 — Sandbox and egress
 
@@ -58,11 +58,20 @@ Environment is scrubbed to an allowlist.
 
 On Linux the launcher makes one cgroup v2 group per child, sets its limits and hands it to `hn-jail`, which joins it before it starts anything ([ADR-0041](../adr/README.md#adr-0041)). Stopping a child kills the whole group. When hostd itself is killed, the kernel kills `hn-jail` and with it the jail; the first launch of the next hostd removes the directories and groups that are left, from records in `<data directory>/children`.
 
-| Child            | Memory                                                                                                                  | Processes and threads | Processor time |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------- |
-| `agentd`         | 1 GiB, no swap                                                                                                          | 256                   | one processor  |
-| `engined`        | 1 GiB, no swap                                                                                                          | 64                    | one processor  |
-| Stdio MCP server | From the manifest (`mem_mb`, `pids`, `cpu_s`, `call_timeout_s`; [08](08-integrations.md)). Not started yet (WS03-P1-09) |                       |                |
+| Child            | Memory                            | Processes and threads  | Processor time |
+| ---------------- | --------------------------------- | ---------------------- | -------------- |
+| `agentd`         | 1 GiB, no swap                    | 256                    | one processor  |
+| `engined`        | 1 GiB, no swap                    | 64                     | one processor  |
+| Stdio MCP server | `mem_mb` of its manifest, no swap | `pids` of its manifest | one processor  |
+
+A stdio MCP server also has limits per call. While a call runs, the launcher watches it from outside: over `call_timeout_s` of time or `cpu_s` of processor time, it kills the server. Processor time cannot be split between calls that overlap, so each call counts all that the server uses while it runs.
+
+### Stdio MCP servers
+
+- **Files.** The launcher copies the server's installed files into a directory of its own, which becomes `$SELF`. The server cannot change the original.
+- **Manifest.** It can only take grants away from the profile. `fs.read` may name `$SELF` and `$TMP`, `fs.write` only `$TMP` (which includes reading it), and an empty `network.allow` means no host socket. A manifest that asks for anything else is refused, not trimmed.
+- **Secrets.** Their values reach `hn-jail` in its environment, never on a command line, which every user of the machine can read. Only the environment names in the manifest reach the server.
+- **Stdio.** The server gets pipes for its input and output. Bun gives a child sockets, so `hn-jail` copies between the two. Its error output is dropped: it can hold user content ([C-26](../../CONSTRAINTS.md#c-26)).
 
 ## Fail closed
 
@@ -88,7 +97,7 @@ One socket per child, created by the launcher as a connected pair and inherited 
 | Function               | Detail                                                                                                                                                                                                                     |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Reverse proxy          | `/llm/*` (model providers, llama-server) for children, over their one socket ([ADR-0042](../adr/README.md#adr-0042)); `/mcp/*` (remote MCP servers) for the host's own MCP client                                          |
-| Allowlist              | Only the configured model providers and remote MCP servers. Manifest hosts per connector follow with WS03-P1-09                                                                                                            |
+| Allowlist              | Only the configured model providers and remote MCP servers. Manifest hosts per connector follow with WS03-P5                                                                                                               |
 | Denylist               | https to a host name only. Every address of the name must be public, and the connection goes to the address that was checked (SSRF, DNS rebinding). Redirects are not followed                                             |
 | Token attachment       | Each server gets its own bearer token and no other; attached only here, and children never see it. Resource indicators (RFC 8707) come with OAuth                                                                          |
 | Data-class enforcement | A model call is refused when the run's mark is more private than the tier or the job allows ([C-04](../../CONSTRAINTS.md#c-04)). For MCP the host's client checks it, which knows what the server may receive (WS06-P1-02) |

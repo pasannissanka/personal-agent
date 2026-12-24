@@ -246,8 +246,12 @@ Known gaps, closed by review:
   - test `C-08 skill script cannot open any socket` in crates/hn-jail, on Linux
   - test `C-08 a fork bomb in the child stops at pids.max` in apps/host, run by ci `jail` on Linux
   - test `C-08 a child that takes more memory than its limit is killed whole` in apps/host, run by ci `jail` on Linux
+  - test `C-08 a manifest narrows the profile` in apps/host
+  - test `C-08 a manifest that asks for more than the profile is refused` in apps/host
+  - test `C-08 each item takes only its grant away` in crates/hn-jail, on Linux
+  - test `C-08 a call over a limit ends the server` in apps/host
   - review `sandbox-reviewer` on every profile diff
-- **Status:** `enforced` (Linux). macOS, and children with a manifest, are `stub (P1)`.
+- **Status:** `enforced` (Linux). macOS is `stub (P1)`.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `crates/engined/Cargo.toml`
 - **ADR:** ADR-0017, ADR-0029, ADR-0041
 

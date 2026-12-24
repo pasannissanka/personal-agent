@@ -28,6 +28,26 @@ pub struct Profile {
     pub macos_sysctl: Vec<String>,
 }
 
+impl Profile {
+    /// Takes one grant away, for a manifest that asks for less than the profile. No item adds a grant (C-08).
+    pub fn take_away(&mut self, item: &str) -> Result<(), ProfileError> {
+        let without = |list: &mut Vec<String>, path: &str| list.retain(|p| !p.starts_with(path));
+        match item {
+            "no-self" => without(&mut self.read, "$SELF"),
+            "no-network" => self.network = Network::None,
+            "no-tmp" | "read-only-tmp" => {
+                without(&mut self.write, "$TMP");
+                without(&mut self.env, "TMPDIR");
+                if item == "no-tmp" {
+                    without(&mut self.read, "$TMP");
+                }
+            }
+            _ => return err(format!("unknown item {item:?}")),
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProfileError(pub String);
 
@@ -63,7 +83,7 @@ const MACOS: [&str; 10] = [
     "/usr/lib/",
     "/usr/share/",
 ];
-const VARIABLES: [&str; 3] = ["LANG", "TMPDIR", "TZ"];
+pub const VARIABLES: [&str; 3] = ["LANG", "TMPDIR", "TZ"];
 /// Besides `hw.`. Others in `kern.` expose more, such as other processes' arguments (`kern.procargs2`).
 const KERNEL: [&str; 8] = [
     "kern.maxfilesperproc",
