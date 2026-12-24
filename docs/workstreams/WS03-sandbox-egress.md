@@ -185,6 +185,7 @@ tasks:
       - "The gateway checks the run's handle, turns and budget before each model request and counts them itself; run.usage from agentd is no longer what limits a run (C-10, WS02-P1-09)"
       - "A subagent's brief raises its mark to its parent's; whether that may exceed the subagent's clearance is decided and recorded (C-04, C-11, WS02-P1-09)"
       - "Clearance is checked again on every fallback and offline switch, and for an inherit job against the tier of its session (C-04, WS01-P1-04)"
+      - "A model request that is still open when its run ends is charged to the run's ancestors; Dispatch.spend refuses an ended run today (C-11, WS02-P1-10)"
     gate: P1-GATE-04
     size: M
     security: true

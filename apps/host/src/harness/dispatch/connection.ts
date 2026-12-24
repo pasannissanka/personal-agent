@@ -9,7 +9,7 @@ import {
 import { validate } from "@hn/validate";
 import { isGranted } from "../permissions/scope";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
-import type { Run, Runs } from "./runs";
+import { type Run, type Runs, recordOf } from "./runs";
 import {
   type AgentConnection,
   type CallResult,
@@ -78,6 +78,12 @@ export class Connection implements AgentConnection {
   async start(request: RunRequest): Promise<string> {
     if (this.#closed) throw closed();
     const run = this.#runs.add(request, this);
+    try {
+      this.#options.onStart(recordOf(run), request.brief);
+    } catch (e) {
+      this.#runs.end(run, { by: "host" });
+      throw e;
+    }
     const params = this.#attach(run);
     try {
       await this.#request("run.start", { ...params, brief: request.brief });
@@ -98,6 +104,7 @@ export class Connection implements AgentConnection {
     }
     // A parent that waits for this run can be paused itself. One that runs elsewhere would never get the result.
     if (run.parent?.state === "running" && run.parent.owner !== this) throw unknownRun();
+    this.#options.onResume(run.id, resume.approvalId);
     const params = this.#attach(run);
     try {
       await this.#request("run.resume", {
@@ -108,14 +115,21 @@ export class Connection implements AgentConnection {
         state: resume.state,
       });
     } catch (e) {
-      this.#detach(run, params.handle);
+      this.#detach(run, params.handle, resume.approvalId);
       throw e;
     }
   }
 
   /** agentd did not take the run back, so it still waits, unless it runs elsewhere by now (C-09). */
-  #detach(run: Run, handle: string): void {
+  #detach(run: Run, handle: string, approvalId: string): void {
     if (run.state !== "running" || run.handle !== handle) return;
+    try {
+      this.#options.onReturn(run.id, approvalId);
+    } catch (error) {
+      this.#options.onFault?.(error);
+      this.#runs.end(run, { by: "host" });
+      return;
+    }
     run.state = "paused";
     run.handle = undefined;
   }
@@ -295,7 +309,8 @@ export class Connection implements AgentConnection {
   async call({ handle, ...params }: CallParams & { handle: string }): Promise<CallResult> {
     const run = this.#find(handle);
     if ("status" in run) return run;
-    return run.state === "running" ? callTool(this.#options, run, params) : EXPIRED;
+    if (run.state !== "running") return EXPIRED;
+    return callTool(this.#options, run, params, () => this.#runs.changed(run));
   }
 
   /** agentd can only make itself poorer with this. An event gets no answer, so a bad handle changes nothing. */

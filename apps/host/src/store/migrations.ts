@@ -55,6 +55,20 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE TABLE schedule (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, timing TEXT NOT NULL, next_at INTEGER NOT NULL) STRICT",
     ],
   },
+  {
+    version: 6,
+    name: "runs and memory",
+    statements: [
+      // `scope` is canonical JSON, `delivered` a JSON array of approval ids (ADR-0042).
+      "CREATE TABLE run (id TEXT PRIMARY KEY NOT NULL, parent_id TEXT, agent TEXT NOT NULL, tier TEXT NOT NULL, scope TEXT NOT NULL, turns INTEGER NOT NULL, spent REAL NOT NULL, mark TEXT NOT NULL, untrusted INTEGER NOT NULL, state TEXT NOT NULL, delivered TEXT NOT NULL) STRICT",
+      "CREATE INDEX run_open ON run (id) WHERE state <> 'ended'",
+      // Not state: replay leaves it alone, and it goes when the run ends (ADR-0034).
+      "CREATE TABLE run_state (run_id TEXT PRIMARY KEY NOT NULL, state TEXT NOT NULL) STRICT",
+      "CREATE INDEX approval_run ON approval (run_id)",
+      // An empty owner is global memory.
+      "CREATE TABLE memory_entry (id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, state TEXT NOT NULL, text TEXT NOT NULL, data_class TEXT NOT NULL) STRICT",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

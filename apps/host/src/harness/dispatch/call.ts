@@ -4,7 +4,7 @@ import { StoreError } from "../../store/index";
 import { ApprovalError, callHash, type Resolution } from "../approvals/index";
 import { type HookDecision, runHooks } from "../hooks/index";
 import { type Decision, decide, OUTCOMES } from "../permissions/index";
-import { isMorePrivate, isOverspent, mostPrivate, type Run, raise } from "./runs";
+import { isMorePrivate, isOverspent, mostPrivate, type Run, raise, recordOf } from "./runs";
 import {
   type CallResult,
   type DispatchOptions,
@@ -95,11 +95,13 @@ function hasUnknownHooks(registry: DispatchOptions["registry"]): boolean {
 /**
  * One tool call of a run whose handle is good. Everything up to the start of the tool happens in one go, so nothing
  * can change between a check and the call. Throws only when the host itself fails; the tool has not run then.
+ * `onSeen` is called when a result has raised the run's marks, before anyone gets it.
  */
 export async function callTool(
   options: DispatchOptions,
   run: Run,
   { tool: name, args: given, approval_id: approvalId }: CallParams,
+  onSeen: () => void,
 ): Promise<CallResult> {
   const { registry, approvals, tools } = options;
   const tool = tools.get(name);
@@ -177,7 +179,7 @@ export async function callTool(
   let result: ToolResult;
   let text: string;
   try {
-    result = { ...(await tool.run(args, { runId: run.id, secret })) };
+    result = { ...(await tool.run(args, { runId: run.id, run: recordOf(run), secret })) };
     text = JSON.stringify(result.content ?? null, exact);
   } catch {
     // Its error can hold content or a secret (C-21, C-26).
@@ -185,7 +187,10 @@ export async function callTool(
   }
   const taint = DataClass.safeParse(result.dataClass).data ?? "local_only";
   // Before the hooks, whatever they say (C-04).
+  const { mark, untrusted } = run;
   raise(run, taint);
+  if (result.trusted !== true) run.untrusted = true;
+  if (run.mark !== mark || run.untrusted !== untrusted) onSeen();
   const verdict = runHooks(
     { outcome: "allow" },
     { name: "PostToolUse", ...call, dataClass: taint },

@@ -317,6 +317,8 @@ describe("approvalProjector with hand-made events", () => {
     const payload = { run_id: RUN, risk: call().risk, call_hash: hash, ...over };
     return later("approval.used", id, payload, { trust: "system", ...extra });
   };
+  const closed = (id: string, over: Json = {}, extra: Partial<LogEvent> = {}) =>
+    later("approval.closed", id, over, { trust: "system", ...extra });
   // Each bad event is wrong in one way only, so that no other check hides the one under test.
   const elsewhere = (id: string) => ({ entity_ref: { type: "registry_object", id } });
   const own = newId();
@@ -331,6 +333,16 @@ describe("approvalProjector with hand-made events", () => {
     const first = requested();
     expect(n.log.append([first, decided(first.id), used(first.id)])).toBe(3);
     expect(n.approvals.get(first.id)?.state).toBe("used");
+  });
+
+  test.each<State>(["pending", "approved"])("C-13 a closed %s approval is over", async (state) => {
+    const n = await setup();
+    const id = approvalIn(n, state, call({ args: { note: CANARY } }));
+    expect(n.log.append([closed(id)])).toBe(1);
+    expect(n.approvals.pending()).toEqual([]);
+    for (const event of [closed(id), decided(id), used(id)]) {
+      expect(() => n.log.append([event])).toThrow(ApprovalError);
+    }
   });
 
   // biome-ignore format: compact table of payload and envelope changes
@@ -382,6 +394,11 @@ describe("approvalProjector with hand-made events", () => {
     ["a use with another run", "approved", (id) => used(id, { run_id: newId() })],
     ["a use with another hash", "approved", (id) => used(id, { call_hash: sha(CANARY) })],
     ["a use with another risk", "approved", (id) => used(id, { risk: "draft" })],
+    ["a closing with trust user", "pending", (id) => closed(id, {}, { trust: "user" })],
+    ["a closing with trust untrusted", "pending", (id) => closed(id, {}, { trust: "untrusted" })],
+    ["a closing with an extra key", "pending", (id) => closed(id, { [CANARY]: CANARY })],
+    ["a closing of a rejected approval", "rejected", (id) => closed(id)],
+    ["a closing of a used approval", "used", (id) => closed(id)],
   ])("refuses %s", async (_name, state, make) => {
     const n = await setup();
     const id = approvalIn(n, state, call({ args: { note: CANARY } }));
