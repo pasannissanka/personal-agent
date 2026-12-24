@@ -159,6 +159,8 @@ export function chatBody(
 ): { bytes: Uint8Array; isStream: boolean } | undefined {
   try {
     const body = chat(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(given))) as Json;
+    // Without this a streamed answer does not say what it cost.
+    if (body.stream === true) body.stream_options = { include_usage: true };
     const bytes = new TextEncoder().encode(JSON.stringify({ model, ...body }));
     // Numbers can get longer on the way.
     return bytes.length > MAX_BODY_BYTES ? undefined : { bytes, isStream: body.stream === true };

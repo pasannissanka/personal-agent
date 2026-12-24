@@ -4,13 +4,7 @@
  * Constraints: C-02, C-04, C-11, C-14, C-19.
  * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0006, ADR-0043 (see CONSTRAINTS.md for rules).
  */
-import {
-  type CoreToolName,
-  DataClass,
-  type MemoryToolArgs,
-  type ModelTier,
-  type RunSubagentToolArgs,
-} from "@hn/spec-schema";
+import type { CoreToolName, MemoryToolArgs, ModelTier, RunSubagentToolArgs } from "@hn/spec-schema";
 import { validate } from "@hn/validate";
 import {
   DispatchError,
@@ -66,9 +60,6 @@ function useMemory(memory: Memory, args: unknown, { run }: ToolContext): ToolRes
   }
 }
 
-const isMorePrivate = (a: DataClass, b: DataClass) =>
-  DataClass.options.indexOf(a) < DataClass.options.indexOf(b);
-
 async function runSubagent(
   agentOf: NodeToolsOptions["agent"],
   args: unknown,
@@ -80,8 +71,6 @@ async function runSubagent(
   const definition = agentOf(agent);
   if (!definition) return badArgs("unknown_agent");
   const { scope, tier } = definition;
-  // The brief can carry whatever the run has seen (C-04).
-  if (isMorePrivate(run.mark, scope.dataClearance)) return badArgs("above_clearance");
   let over: Over;
   try {
     over = await spawn({
@@ -89,11 +78,16 @@ async function runSubagent(
       tier: tier === "inherit" ? run.tier : tier,
       scope,
       brief,
+      // It can carry whatever the run has seen (C-04).
       briefClass: run.mark,
     });
   } catch (e) {
-    if (!(e instanceof DispatchError) || e.code !== "dispatch.too_many_subagents") throw e;
-    const content = { error: "too_many_subagents" };
+    const refused = e instanceof DispatchError ? e.code : undefined;
+    if (refused === "dispatch.above_clearance") return badArgs("above_clearance");
+    const isLimit =
+      refused === "dispatch.too_many_subagents" || refused === "dispatch.out_of_turns";
+    if (!isLimit) throw e;
+    const content = { error: refused.slice("dispatch.".length) };
     return { ...own, status: "failed", code: "unavailable", content };
   }
   const { run: last, end } = over;

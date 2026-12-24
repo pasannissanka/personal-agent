@@ -22,6 +22,10 @@ export type DispatchErrorCode =
   | "dispatch.refused"
   /** The run has MAX_SUBAGENTS already. */
   | "dispatch.too_many_subagents"
+  /** The run has no turn left to start a subagent with. */
+  | "dispatch.out_of_turns"
+  /** The brief of a new run is more private than its scope allows (C-04). */
+  | "dispatch.above_clearance"
   | "dispatch.closed";
 
 /** Messages never hold anything from a call or a run (C-26). */
@@ -136,12 +140,10 @@ export interface DispatchOptions {
   registry: Pick<Registry, "active">;
   approvals: Approvals;
   tools: ToolTable;
-  /** The way out for model calls. It decides where a call may go; Dispatch only passes it on (C-03). */
+  /** The way out for model calls. It decides where a call may go and what it costs (C-03, ADR-0045). */
   egress: Pick<Egress, "llm">;
   secret: (ref: string) => Redacted<string> | undefined;
   newId: () => string;
-  /** USD for one model turn. */
-  cost: (tier: ModelTier, tokens: { input: number; output: number }) => number;
   /** Stores a new run before agentd hears of it. When it throws, the run does not start. */
   onStart: (run: RunRecord, brief: string) => void;
   /** Stores the state of a paused run. When it throws, the pause is refused. */

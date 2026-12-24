@@ -179,7 +179,7 @@ tasks:
     title: "Per-run taint"
     phase: P1
     depends_on: [WS03-P1-05, WS02-P1-09]
-    paths: ["apps/host/src/egress/**", "apps/host/src/harness/dispatch/**"]
+    paths: ["apps/host/src/egress/**", "apps/host/src/harness/dispatch/**", "apps/host/src/harness/sessions/**", "apps/host/src/mcp/server/**"]
     acceptance:
       - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
       - "Property test: a local_only canary never appears in any outbound request body"

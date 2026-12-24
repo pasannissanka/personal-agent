@@ -269,7 +269,8 @@ describe("who may call a model", () => {
     const { wire, runId, handle } = await n.running();
     const other = await n.running();
     const { child } = await open(g, wire, handle);
-    expect(child.run(handle)).toEqual({ id: runId, tier: "small", mark: "shareable" });
+    expect(child.run(handle)).toMatchObject({ id: runId, tier: "small", mark: "shareable" });
+    expect(child.run(handle)?.begin).toBeFunction();
     expect(child.run(other.handle)).toBeUndefined();
     expect(child.run(FORGED)).toBeUndefined();
     await nothingBut(wire, handle);
@@ -378,6 +379,24 @@ describe("stopping a model call", () => {
     await call.cancelled;
     expect(call.request.signal.aborted).toBe(true);
   });
+
+  test.each(["finishes", "is expired"])(
+    "C-11 the last record of a subagent that %s has the charge of its open call",
+    async (how) => {
+      const { g, n, wire, runId } = await start();
+      const child = await wire.start(request({ parentId: runId }));
+      const call = await open(g, wire, child.handle);
+      const charge = call.child.run(child.handle)?.begin(true);
+      expect(charge).toBeFunction();
+      // As the gateway does it: charged during the abort, which comes before the run is over.
+      call.request.signal.addEventListener("abort", () => charge?.(0.5));
+      if (how === "finishes") wire.post("run.finish", done(child.handle));
+      else n.dispatch.expire(child.runId);
+      await call.cancelled;
+      expect(n.finals).toMatchObject([{ id: child.runId, turns: 1, spent: 0.5 }]);
+      expect(n.dispatch.record(runId)).toMatchObject({ turns: 1, spent: 0.5 });
+    },
+  );
 
   test("a connection that closes stops its open calls", async () => {
     const { g, wire, handle } = await start();

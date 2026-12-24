@@ -16,6 +16,7 @@ import {
   type Outbound,
   type Remote,
 } from "./types";
+import { costOf, UsageReader } from "./usage";
 
 export * from "./types";
 
@@ -94,22 +95,25 @@ export class Egress {
       const accept = chat.isStream ? "text/event-stream" : "application/json";
       const sent = { accept, "content-type": "application/json" };
       const out = { method: "POST", headers: sent, body: chat.bytes, signal };
+      const send = (dial: Dial, to: Pick<Outbound, "url" | "headers">) => {
+        const charge = run.begin(route.price.input + route.price.output > 0);
+        if (!charge) return fail(402);
+        const usage = new UsageReader(chat.isStream);
+        const onEnd = (outcome: Outcome | undefined, bytesIn: number) =>
+          charge(costOf(route, outcome, usage.tokens(), chat.bytes.length, bytesIn));
+        return this.#send(entry, dial, { ...out, ...to }, CHAT_RETURNED, { usage, onEnd });
+      };
       if (route.isLocal) {
         const { llamaServerPort: port } = this.#options;
         if (port === undefined) return fail(503);
         const url = new URL(`http://127.0.0.1:${port}/v1/chat/completions`);
-        return this.#send(entry, localDial(port), { ...out, url }, CHAT_RETURNED);
+        return send(localDial(port), { url, headers: sent });
       }
       const remote = this.#options.providers.get(route.provider);
       const authorized = remote && this.#authorize(remote, out.headers);
       if (!authorized) return fail(403);
       const url = new URL(`${remote.url.replace(/\/$/, "")}/chat/completions`);
-      return this.#send(
-        entry,
-        this.#dialRemote,
-        { ...out, url, headers: authorized },
-        CHAT_RETURNED,
-      );
+      return send(this.#dialRemote, { url, headers: authorized });
     });
   }
 
@@ -157,30 +161,37 @@ export class Egress {
     dial: Dial,
     out: Outbound,
     returned: readonly string[],
+    meter?: Meter,
   ): Promise<Response> {
     let seq: number;
     try {
       seq = this.#log.begin({ ...entry, url: out.url, bytesOut: out.body?.length ?? 0 });
     } catch (error) {
       this.#fault(error);
+      meter?.onEnd(undefined, 0);
       return fail(503);
     }
-    const seen: Seen = { status: null, bytes: 0 };
+    const seen: Seen = { status: null, bytes: 0, usage: meter?.usage };
     let isOpen = true;
-    const end = (outcome: Outcome) => {
+    const end = (reason: Outcome) => {
       if (!isOpen) return;
       isOpen = false;
       out.signal?.removeEventListener("abort", onAbort);
-      const isStopped = outcome !== "complete" && out.signal?.aborted;
+      const outcome = reason !== "complete" && out.signal?.aborted ? "cancelled" : reason;
       try {
-        this.#log.end(seq, isStopped ? "cancelled" : outcome, seen.status, seen.bytes);
+        this.#log.end(seq, outcome, seen.status, seen.bytes);
       } catch (error) {
         this.#fault(error);
       }
+      meter?.onEnd(outcome, seen.bytes);
     };
     // Also when nobody reads the answer any more.
     const onAbort = () => end("cancelled");
     out.signal?.addEventListener("abort", onAbort);
+    if (out.signal?.aborted) {
+      onAbort();
+      return fail(502);
+    }
 
     let response: Response;
     try {
@@ -216,6 +227,14 @@ export class Egress {
 interface Seen {
   status: number | null;
   bytes: number;
+  usage: UsageReader | undefined;
+}
+
+/** What a model call needs to know of its answer. */
+interface Meter {
+  usage: UsageReader;
+  /** Called once. No outcome: nothing went out, because it could not be logged. */
+  onEnd: (outcome: Outcome | undefined, bytesIn: number) => void;
 }
 
 /** The same bytes, no faster than they are read, counted in `seen`. */
@@ -233,6 +252,7 @@ function watched(
         const next = await reader.read().catch(() => undefined);
         if (next?.value) {
           seen.bytes += next.value.length;
+          seen.usage?.add(next.value);
           controller.enqueue(next.value);
           return;
         }

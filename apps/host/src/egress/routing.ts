@@ -20,6 +20,8 @@ export interface Route {
   isLocal: boolean;
   provider: string;
   model: string;
+  /** USD for a million tokens. */
+  price: { input: number; output: number };
 }
 
 const isMorePrivate = (a: DataClass, b: DataClass): boolean =>
@@ -43,11 +45,13 @@ export function routeOf(
   if (![own, job.offlineTier, ...job.fallback].includes(tier)) return;
 
   const isLocal = tier === "local";
-  // A draft has placeholders for the cloud models.
-  if (!isLocal && routing.status !== "active") return;
-  const { provider, models, maxDataClass } = routing.tiers[tier];
+  // A draft has placeholders for the cloud models. A run on the local tier stays on this node under any job.
+  if (!isLocal && (routing.status !== "active" || run.tier === "local")) return;
+  const { provider, models, maxDataClass, pricePerMtokUsd } = routing.tiers[tier];
   const limits = [maxDataClass, job.maxDataClass ?? maxDataClass];
   if (limits.some((limit) => isMorePrivate(run.mark, limit))) return;
   const model = models[job.model ?? "text"];
-  return model === undefined ? undefined : { isLocal, provider, model };
+  // Only a draft lacks prices, and a draft reaches the local tier alone.
+  const price = { input: pricePerMtokUsd.input ?? 0, output: pricePerMtokUsd.output ?? 0 };
+  return model === undefined ? undefined : { isLocal, provider, model, price };
 }
