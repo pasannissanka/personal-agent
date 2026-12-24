@@ -1,0 +1,329 @@
+import { randomBytes } from "node:crypto";
+import type { Duplex } from "node:stream";
+import {
+  AGENT_TO_HOST_METHODS,
+  type IpcAgentEvent,
+  type IpcAgentRequest,
+  type IpcResponse,
+} from "@hn/spec-schema";
+import { validate } from "@hn/validate";
+import { isGranted } from "../permissions/scope";
+import { BAD_ARGS, type CallParams, callTool } from "./call";
+import type { Run, Runs } from "./runs";
+import {
+  type AgentConnection,
+  type CallResult,
+  DispatchError,
+  type DispatchOptions,
+  MAX_CALL_BYTES,
+  MAX_FRAME_BYTES,
+  type Resume,
+  type RunRequest,
+} from "./types";
+
+const MAX_OPEN_REQUESTS = 64;
+/** When agentd stops reading, answers pile up in hostd. */
+const MAX_UNREAD_BYTES = 4 * MAX_FRAME_BYTES;
+const NEWLINE = 0x0a;
+
+/** Fixed texts: nothing from a frame goes back in an error (C-26). */
+const ERRORS = {
+  IPC_PARSE_ERROR: [-32700, "Parse error"],
+  IPC_INVALID_REQUEST: [-32600, "Invalid request"],
+  IPC_UNKNOWN_METHOD: [-32601, "Method not found"],
+  IPC_INVALID_PARAMS: [-32602, "Invalid params"],
+  IPC_INTERNAL: [-32603, "Internal error"],
+  IPC_BUSY: [-32000, "Too many open requests"],
+} as const;
+
+type Handled = Exclude<CallResult, { status: "ok" | "interrupted" | "failed" }>;
+interface Waiting {
+  resolve: () => void;
+  reject: (error: DispatchError) => void;
+}
+
+const closed = () => new DispatchError("dispatch.closed", "agentd is gone");
+const unknownRun = () => new DispatchError("dispatch.unknown_run", "this agentd has no such run");
+const ACK = { status: "ack" } as const;
+const EXPIRED: Handled = { status: "denied", code: "handle_expired" };
+
+export class Connection implements AgentConnection {
+  readonly #options: DispatchOptions;
+  readonly #runs: Runs;
+  readonly #socket: Duplex;
+  /** Every handle that this agentd ever got. Another agentd's handle is not among them, so it is just unknown (C-09). */
+  readonly #handles = new Map<string, Run>();
+  /** Our requests that agentd has not answered, and the ids of its requests that we have not. */
+  readonly #sent = new Map<number, Waiting>();
+  readonly #received = new Set<number>();
+  #lastId = 0;
+  #closed = false;
+  /** The start of a line whose end has not arrived. */
+  #buffer = Buffer.alloc(0);
+  #size = 0;
+
+  constructor(options: DispatchOptions, runs: Runs, socket: Duplex) {
+    this.#options = options;
+    this.#runs = runs;
+    this.#socket = socket;
+    const close = () => this.close();
+    socket.on("data", (chunk: Buffer) => this.#read(chunk));
+    socket.on("end", close);
+    socket.on("close", close);
+    socket.on("error", close);
+    // One that is closed already tells nobody.
+    if (socket.destroyed) this.close();
+  }
+
+  async start(request: RunRequest): Promise<string> {
+    if (this.#closed) throw closed();
+    const run = this.#runs.add(request, this);
+    const params = this.#attach(run);
+    try {
+      await this.#request("run.start", { ...params, brief: request.brief });
+    } catch (e) {
+      // It can have been paused in the meantime, and then even run elsewhere (C-09).
+      const isOurs = run.handle === params.handle && run.state !== "paused";
+      if (isOurs) this.#runs.end(run, { by: "host" });
+      throw e;
+    }
+    return run.id;
+  }
+
+  async resume(runId: string, resume: Resume): Promise<void> {
+    if (this.#closed) throw closed();
+    const run = this.#runs.get(runId);
+    if (run.state !== "paused") {
+      throw new DispatchError("dispatch.not_paused", "only a paused run can be resumed");
+    }
+    // A parent that waits for this run can be paused itself. One that runs elsewhere would never get the result.
+    if (run.parent?.state === "running" && run.parent.owner !== this) throw unknownRun();
+    const params = this.#attach(run);
+    try {
+      await this.#request("run.resume", {
+        ...params,
+        approval_id: resume.approvalId,
+        call_hash: resume.callHash,
+        decision: resume.decision,
+        state: resume.state,
+      });
+    } catch (e) {
+      this.#detach(run, params.handle);
+      throw e;
+    }
+  }
+
+  /** agentd did not take the run back, so it still waits, unless it runs elsewhere by now (C-09). */
+  #detach(run: Run, handle: string): void {
+    if (run.state !== "running" || run.handle !== handle) return;
+    run.state = "paused";
+    run.handle = undefined;
+  }
+
+  async cancel(runId: string, reason: "user" | "budget" | "expired" | "shutdown"): Promise<void> {
+    if (this.#closed) throw closed();
+    const run = this.#runs.get(runId);
+    if (run.owner !== this || run.state === "paused") throw unknownRun();
+    this.#runs.cancel(run);
+    await this.#request("run.cancel", { handle: run.handle, reason });
+  }
+
+  close(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#socket.destroy();
+    this.#buffer = Buffer.alloc(0);
+    for (const { reject } of this.#sent.values()) reject(closed());
+    this.#sent.clear();
+    for (const run of this.#runs.ownedBy(this)) {
+      if (run.state === "paused") run.owner = undefined;
+      else this.#runs.end(run, { by: "host" });
+    }
+  }
+
+  /** Tells agentd that a run is over. */
+  expired(run: Run): void {
+    const params = { handle: run.handle, run_id: run.id };
+    if (run.handle) this.#send({ method: "run.expired", params });
+  }
+
+  /** A fresh handle for a run; the one it had is dead. Returns what agentd must know about the run. */
+  #attach(run: Run) {
+    const handle = `rh_${randomBytes(32).toString("base64url")}`;
+    run.handle = handle;
+    run.owner = this;
+    run.state = "running";
+    this.#handles.set(handle, run);
+    return {
+      handle,
+      run_id: run.id,
+      agent: run.agent,
+      tier: run.tier,
+      tools: [...this.#options.tools.keys()].filter((name) => isGranted(run.scope, name)),
+      ...(run.parent && { parent_run_id: run.parent.id }),
+    };
+  }
+
+  #find(handle: string): Run | Handled {
+    const run = this.#handles.get(handle);
+    if (!run) return { status: "denied", code: "handle_invalid" };
+    return run.handle === handle && run.state !== "ended" ? run : EXPIRED;
+  }
+
+  #request(method: string, params: object): Promise<void> {
+    const id = ++this.#lastId;
+    if (!validate("ipc-host-request", { jsonrpc: "2.0", id, method, params }).ok) {
+      throw new DispatchError("dispatch.invalid_request", "agentd would not understand this");
+    }
+    return new Promise((resolve, reject) => {
+      this.#sent.set(id, { resolve, reject });
+      this.#send({ id, method, params });
+    });
+  }
+
+  #send(frame: object): void {
+    if (this.#closed) return;
+    this.#socket.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`);
+    if (this.#socket.writableLength > MAX_UNREAD_BYTES) this.close();
+  }
+
+  #sendError(id: number | null, hn_code: keyof typeof ERRORS): void {
+    const [code, message] = ERRORS[hn_code];
+    this.#send({ id, error: { code, message, hn_code } });
+  }
+
+  #read(chunk: Buffer): void {
+    let rest = chunk;
+    while (!this.#closed) {
+      const end = rest.indexOf(NEWLINE);
+      const part = end < 0 ? rest : rest.subarray(0, end);
+      // Counted before anything is parsed. What follows a line that is too long makes no sense either.
+      if (this.#size + part.length > MAX_FRAME_BYTES) {
+        this.close();
+        return;
+      }
+      this.#append(part);
+      if (end < 0) return;
+      const line = this.#buffer.subarray(0, this.#size);
+      this.#buffer = Buffer.alloc(0);
+      this.#size = 0;
+      this.#receive(line);
+      rest = rest.subarray(end + 1);
+    }
+  }
+
+  /** Doubles the buffer when it is full, so that many small chunks stay cheap. */
+  #append(part: Buffer): void {
+    const size = this.#size + part.length;
+    if (size > this.#buffer.length) {
+      const larger = Buffer.alloc(Math.max(size, 2 * this.#buffer.length));
+      this.#buffer.copy(larger, 0, 0, this.#size);
+      this.#buffer = larger;
+    }
+    part.copy(this.#buffer, this.#size);
+    this.#size = size;
+  }
+
+  #receive(line: Buffer): void {
+    let frame: unknown;
+    try {
+      frame = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(line));
+    } catch {
+      this.#sendError(null, "IPC_PARSE_ERROR");
+      return;
+    }
+    const isObject = typeof frame === "object" && frame !== null && !Array.isArray(frame);
+    const { id: claimed, method } = (isObject ? frame : {}) as Record<string, unknown>;
+    if (isObject && method === undefined) {
+      this.#settle(frame as object);
+      return;
+    }
+    const id =
+      Number.isSafeInteger(claimed) && (claimed as number) >= 0 ? (claimed as number) : null;
+    if (id !== null && this.#received.has(id)) {
+      // Not with the id: agentd would take the error for the answer that it still waits for.
+      this.#sendError(null, "IPC_INVALID_REQUEST");
+    } else if (typeof method !== "string") {
+      this.#sendError(id, "IPC_INVALID_REQUEST");
+    } else if (!AGENT_TO_HOST_METHODS.includes(method)) {
+      this.#sendError(id, "IPC_UNKNOWN_METHOD");
+    } else if (claimed === undefined) {
+      const event = validate("ipc-agent-event", frame);
+      if (event.ok) this.#usage((event.value as IpcAgentEvent).params);
+      else this.#sendError(null, "IPC_INVALID_PARAMS");
+    } else {
+      const request = validate("ipc-agent-request", frame);
+      if (!request.ok || id === null) this.#sendError(id, "IPC_INVALID_PARAMS");
+      else if (this.#received.size >= MAX_OPEN_REQUESTS) this.#sendError(id, "IPC_BUSY");
+      else this.#answer(id, request.value as IpcAgentRequest, line.length);
+    }
+  }
+
+  #answer(id: number, request: IpcAgentRequest, bytes: number): void {
+    this.#received.add(id);
+    this.#handle(request, bytes).then(
+      (result) => {
+        this.#received.delete(id);
+        this.#send({ id, result });
+      },
+      (error: unknown) => {
+        this.#received.delete(id);
+        this.#sendError(id, "IPC_INTERNAL");
+        this.#options.onFault?.(error);
+      },
+    );
+  }
+
+  async #handle(
+    { method, params }: IpcAgentRequest,
+    bytes: number,
+  ): Promise<IpcResponse["result"]> {
+    const run = this.#find(params.handle);
+    if ("status" in run) return run;
+    if (method === "tool.call") return bytes > MAX_CALL_BYTES ? BAD_ARGS : this.call(params);
+    if (method === "run.finish") {
+      const { handle: _, ...end } = params;
+      this.#runs.end(run, { by: "agent", ...end });
+      return ACK;
+    }
+    if (run.state !== "running") return EXPIRED;
+    this.#options.onPause(run.id, params.state);
+    run.state = "paused";
+    return ACK;
+  }
+
+  async call({ handle, ...params }: CallParams & { handle: string }): Promise<CallResult> {
+    const run = this.#find(handle);
+    if ("status" in run) return run;
+    return run.state === "running" ? callTool(this.#options, run, params) : EXPIRED;
+  }
+
+  /** agentd can only make itself poorer with this. An event gets no answer, so a bad handle changes nothing. */
+  #usage({ handle, input_tokens: input, output_tokens: output }: IpcAgentEvent["params"]): void {
+    const run = this.#find(handle);
+    if ("status" in run) return;
+    let cost = Number.NaN;
+    try {
+      cost = this.#options.cost(run.tier, { input, output });
+    } catch (error) {
+      this.#options.onFault?.(error);
+    }
+    this.#runs.spend(run, 1, cost);
+  }
+
+  /** An answer from agentd. It decides nothing, so it can only say yes or that it failed. */
+  #settle(frame: object): void {
+    const response = validate("ipc-response", frame);
+    const isAck = response.ok && (response.value as IpcResponse).result.status === "ack";
+    const isError = validate("ipc-error", frame).ok;
+    const { id } = frame as { id: number };
+    const waiting = this.#sent.get(id);
+    if (!waiting || !(isAck || isError)) {
+      this.close();
+      return;
+    }
+    this.#sent.delete(id);
+    if (isAck) waiting.resolve();
+    else waiting.reject(new DispatchError("dispatch.refused", "agentd answered with an error"));
+  }
+}

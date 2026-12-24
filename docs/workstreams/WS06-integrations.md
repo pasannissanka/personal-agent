@@ -18,6 +18,7 @@ tasks:
       - "hostd exposes kernel tools to agentd as an MCP server over the host socket; every tool name passes C-14"
       - "Every call goes through host dispatch (permissions, hooks, approvals, run-scope handle)"
       - "The M1 demo write lands in the event log"
+      - "A subagent's summary goes back to its parent with the final data-class mark that Dispatch gives to onEnd (C-04, WS02-P1-09)"
     gate: P1-GATE-06
     size: M
     security: true
@@ -31,6 +32,8 @@ tasks:
       - "MCP client transports are imported only in apps/host/src/mcp/client (C-02 rule green)"
       - "HTTP servers are reached only through the egress gateway /mcp route (C-03)"
       - "stdio servers start only through the launcher (C-06); P1 tests use a local fake server"
+      - "A call is refused when the run's mark is more private than what the server may receive, also for a read tool: its arguments leave the node (C-04, WS02-P1-09)"
+      - "A result that holds one of the server's secrets is withheld, also when the secret was handed out in an earlier call or comes back encoded (C-01, C-21, WS02-P1-09)"
     gate: P1-GATE-04
     size: M
     security: true

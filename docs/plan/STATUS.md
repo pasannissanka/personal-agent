@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS04-P1-02 (agentd skeleton)
+Current task: WS02-P1-09 (dispatch)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -96,6 +96,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-06 | Permissions                              | done   |
 | WS02-P1-07 | Hooks                                    | done   |
 | WS02-P1-08 | Approvals                                | done   |
+| WS02-P1-09 | Dispatch and run-scope handles           | done   |
 | WS02-P1-11 | Scheduler                                | done   |
 | WS01-P1-04 | ModelRouting schema                      | done   |
 | WS11-P1-01 | FakeHost and contract cassettes          | done   |
@@ -111,6 +112,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-24 | WS02-P1-09 done: hostd answers agentd. Each tool call passes its handle, budget, rules, hooks and approvals before it runs, and every IPC cassette runs against the real host (P1-GATE-03). Tools, stored sessions and the count of model turns at the gateway follow in WS06-P1-01, WS02-P1-10 and WS03-P1-06.                                                                                                                                                                                                                      |
 | 2026-12-24 | WS04-P1-02 done: agentd starts only in a jail (or with `HN_DEV_UNJAILED=1` outside CI), refuses an environment with a secret in it, turns SDK tracing off and speaks the host-direction IPC on descriptor 4. No loop yet, so every run is refused. Its test in the real jail ran by hand; the CI `jail` job does not run it yet (WS03-P1-07). `@hn/llm` wants a socket path, but the launcher gives agentd an unnamed socket: on the WS04-P1-03 card.                                                                                |
 | 2026-12-24 | WS11-P1-02 done ([#111](https://github.com/pasannissanka/personal-agent/pull/111)): `probeBoundary` in `@hn/testkit` tries a database, `~/.ssh`, a foreign socket, the network and the keychain from inside a child, and counts only an OS denial of a target that unjailed control runs reached before and after. Run by hand as a compiled Bun 1.5.0 child through the launcher in the real Linux jail (`agentd`): all blocked except the keychain, which is `unproven` on a machine without one. The committed run is WS03-P1-07. |
 | 2026-12-24 | WS05-P1-02 done ([#113](https://github.com/pasannissanka/personal-agent/pull/113)): `@hn/pack-format` reads and writes packs without loss and compiles the core pack to draft registry objects. Nothing writes that JSON for the host yet: `tools/codegen` has no step for it, and no card names one.                                                                                                                                                                                                                                |

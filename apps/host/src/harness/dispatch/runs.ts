@@ -1,0 +1,177 @@
+import { DataClass } from "@hn/spec-schema";
+import { childScope, mintScope } from "../permissions/index";
+import { parseScope, type RunScope } from "../permissions/scope";
+import {
+  DispatchError,
+  type DispatchOptions,
+  type RunEnd,
+  type RunRecord,
+  type RunRequest,
+} from "./types";
+
+export interface Run {
+  readonly id: string;
+  readonly parent: Run | undefined;
+  readonly agent: string;
+  readonly tier: RunRecord["tier"];
+  readonly scope: RunScope;
+  turns: number;
+  spent: number;
+  mark: DataClass;
+  /** Calls are allowed only while it is running. */
+  state: "running" | "paused" | "cancelled" | "ended";
+  /** The connection that holds the run, and the one handle that is good there. */
+  owner: object | undefined;
+  handle: string | undefined;
+}
+
+/** From most to least private. */
+const CLASSES = DataClass.options;
+
+export const isMorePrivate = (a: DataClass, b: DataClass): boolean =>
+  CLASSES.indexOf(a) < CLASSES.indexOf(b);
+
+export const mostPrivate = (classes: readonly DataClass[]): DataClass =>
+  classes.reduce((a, b) => (isMorePrivate(b, a) ? b : a));
+
+/** A mark only ever rises (C-04). */
+export function raise(run: Run, dataClass: DataClass): void {
+  run.mark = mostPrivate([run.mark, dataClass]);
+}
+
+export function recordOf(run: Run): RunRecord {
+  const { id, parent, agent, tier, scope, turns, spent, mark } = run;
+  const parentId = parent && { parentId: parent.id };
+  return { id, ...parentId, agent, tier, scope, turns, spent, mark };
+}
+
+function* lineage(run: Run): Generator<Run> {
+  for (let r: Run | undefined = run; r; r = r.parent) yield r;
+}
+
+/** A call belongs to a turn, whether or not agentd has reported one yet. */
+export const isOverspent = (run: Run): boolean =>
+  Math.max(1, run.turns) > run.scope.maxTurns ||
+  [...lineage(run)].some((r) => r.spent > r.scope.maxBudget);
+
+const unknownRun = () => new DispatchError("dispatch.unknown_run", "there is no such run");
+
+type RunsOptions = Pick<DispatchOptions, "newId" | "onEnd" | "onFault">;
+
+/** Every run that has not ended. */
+export class Runs {
+  readonly #runs = new Map<string, Run>();
+  readonly #options: RunsOptions;
+
+  constructor(options: RunsOptions) {
+    this.#options = options;
+  }
+
+  has(id: string): boolean {
+    return this.#runs.has(id);
+  }
+
+  get(id: string): Run {
+    const run = this.#runs.get(id);
+    if (!run) throw unknownRun();
+    return run;
+  }
+
+  ownedBy(owner: object): Run[] {
+    return [...this.#runs.values()].filter((run) => run.owner === owner);
+  }
+
+  /** A new run. A subagent gets at most what its parent has left (C-11). */
+  add({ parentId, agent, tier, scope, briefClass }: RunRequest, owner: object): Run {
+    const parent = parentId === undefined ? undefined : this.get(parentId);
+    if (parent && (parent.state !== "running" || parent.owner !== owner)) throw unknownRun();
+    return this.#insert({
+      id: this.#options.newId(),
+      parent,
+      agent,
+      tier,
+      scope: parent ? childScope(this.#left(parent), scope) : mintScope(scope),
+      turns: 0,
+      spent: 0,
+      // A brief can carry whatever the parent has seen.
+      mark: mostPrivate(parent ? [parent.mark, briefClass] : [briefClass]),
+      state: "running",
+      owner,
+      handle: undefined,
+    });
+  }
+
+  restore({ parentId, scope, turns, spent, mark, ...rest }: RunRecord): void {
+    const valid =
+      Number.isSafeInteger(turns) &&
+      turns >= 0 &&
+      Number.isFinite(spent) &&
+      spent >= 0 &&
+      CLASSES.includes(mark);
+    if (!valid) throw new DispatchError("dispatch.invalid_request", "not the record of a run");
+    this.#insert({
+      ...rest,
+      parent: parentId === undefined ? undefined : this.get(parentId),
+      scope: parseScope(scope),
+      turns,
+      spent,
+      mark,
+      state: "paused",
+      owner: undefined,
+      handle: undefined,
+    });
+  }
+
+  /** An amount that makes no sense uses everything up (C-12). The largest numbers survive JSON; Infinity does not. */
+  spend(run: Run, turns: number, cost: number): void {
+    const isCount = Number.isSafeInteger(turns) && turns >= 0;
+    run.turns = isCount
+      ? Math.min(run.turns + turns, Number.MAX_SAFE_INTEGER)
+      : Number.MAX_SAFE_INTEGER;
+    const amount = Number.isFinite(cost) && cost >= 0 ? cost : Number.MAX_VALUE;
+    for (const r of lineage(run)) r.spent = Math.min(r.spent + amount, Number.MAX_VALUE);
+  }
+
+  /** From now on no call of the run or its subagents is allowed. */
+  cancel(run: Run): void {
+    for (const r of this.#withChildren(run)) r.state = "cancelled";
+  }
+
+  /** The run and its subagents are over. All of them are dead before anyone hears of it. */
+  end(run: Run, end: RunEnd): void {
+    if (run.state === "ended") return;
+    const over = this.#withChildren(run);
+    for (const r of over) {
+      r.state = "ended";
+      this.#runs.delete(r.id);
+    }
+    for (const r of over) {
+      try {
+        this.#options.onEnd(recordOf(r), r === run ? end : { by: "host" });
+      } catch (error) {
+        // The others are over too, and have to be reported.
+        this.#options.onFault?.(error);
+      }
+    }
+  }
+
+  #insert(run: Run): Run {
+    if (this.#runs.has(run.id)) {
+      throw new DispatchError("dispatch.invalid_request", "the run exists already");
+    }
+    this.#runs.set(run.id, run);
+    return run;
+  }
+
+  #withChildren(run: Run): Run[] {
+    return [...this.#runs.values()].filter((r) => [...lineage(r)].includes(run));
+  }
+
+  #left({ scope, turns, spent }: Run): RunScope {
+    return {
+      ...scope,
+      maxTurns: Math.max(0, scope.maxTurns - turns),
+      maxBudget: Math.max(0, scope.maxBudget - spent),
+    };
+  }
+}

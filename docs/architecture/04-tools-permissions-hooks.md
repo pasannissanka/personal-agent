@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`)
 
 # 04 — Tools, permissions and hooks
 
@@ -95,6 +95,12 @@ The host mints a scope for each run and checks it on every call ([C-10](../../CO
 | risk ceiling   | `AgentDefinition.riskCeiling`                                                                           | child ≤ parent |
 | budget         | `maxBudget`, `maxTurns`                                                                                 | child ≤ parent |
 | spawn depth    | `maxSpawnDepth` = 1                                                                                     | host ceiling 2 |
+
+- A handle belongs to the connection it was minted for. Pausing or cancelling a run stops its calls, resuming gives it a new handle, and a run ends with its parent. A result that arrives after the run ended or got a new handle is withheld.
+- A run may make a call while its turns and budget are not exceeded. What a subagent spends also counts against its parent.
+- A pack tool is checked as itself and once more for each step, so a rule against a step also stops the pack tool.
+- A run has at most 8 open approvals.
+- When a call has run, a problem with its result is answered as `failed`, never as `denied`, or the model could repeat a write.
 
 ## Taint tracking
 
