@@ -11,6 +11,7 @@ async function node(tools: Record<string, Json> = {}) {
 const run = (over: Partial<RunRecord> = {}): RunRecord => ({
   id: newId(),
   agent: "day_planner",
+  definition: "",
   tier: "small",
   scope: scope(),
   turns: 0,

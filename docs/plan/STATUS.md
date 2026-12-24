@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: none in progress; next WS01-P1-06 (agent definition over IPC)
+Current task: none in progress; next WS02-P1-12 (`hn ask`, `hn replay`)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -100,6 +100,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-11 | Scheduler                                | done   |
 | WS01-P1-04 | ModelRouting schema                      | done   |
 | WS01-P1-05 | IPC: model calls on the child's socket   | done   |
+| WS01-P1-06 | Agent definition over IPC                | done   |
 | WS11-P1-01 | FakeHost and contract cassettes          | done   |
 | WS04-P1-01 | @hn/llm and ReplayProvider               | done   |
 | WS03-P1-01 | Jail profiles as data                    | done   |
@@ -120,6 +121,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-24 | WS01-P1-06 done: `run.start` and `run.resume` carry the agent's prompt, job, turn limit, tools with their schemas, and the model routing (`ipc-host-request` v2, ADR-0044). The prompt comes from the active registry object, and a paused run ends when that has changed. A brief that cannot be trusted is fenced (C-29). agentd now serves runs. The shipped routing is a draft, so a live model still needs an active one.                                                                                                                                            |
 | 2026-12-24 | WS06-P1-01 done: the first two core tools run behind Dispatch, over the child's one socket. `memory` writes notes to the event log (the M1 demo write) and `run_subagent` gives the summary back with the subagent's last data-class mark. Their arguments are specs. The other core tools are not built, and WS02-P1-12 connects the table to hostd.                                                                                                                                                                                                                     |
 | 2026-12-24 | WS04-P1-03 done: one run goes from the user's message through model and tool calls to an answer, pauses for an approval and resumes in a fresh agentd (ADR-0034). Tool content reaches the model only inside `fenceUntrusted` (C-29). `main.ts` still refuses every run: no IPC message gives agentd an agent's prompt, tool descriptions and turn limit, nor the model routing. The new card WS01-P1-06 adds that, and `hn ask` (WS02-P1-12) waits for it. A final answer is the run's summary, at most 8,192 characters, and there is no `core.TurnResult` yet (OQ-12). |
 | 2026-12-24 | WS01-P1-05 done: agentd calls models over its one socket (ADR-0042). hostd hands a call to `Egress` only for a live run of that connection, sends the answer in pieces as fast as agentd reads, and stops it with the run. `@hn/llm` has no network of its own any more. Fixed on the way: an answer cut by the time limit or a broken connection was logged as complete. The turn and budget check before a model call is WS03-P1-06.                                                                                                                                    |

@@ -1,6 +1,7 @@
 import { DataClass } from "@hn/spec-schema";
 import { childScope, mintScope } from "../permissions/index";
 import { parseScope, type RunScope } from "../permissions/scope";
+import type { Definition } from "./definition";
 import {
   DispatchError,
   type DispatchOptions,
@@ -15,6 +16,7 @@ export interface Run {
   readonly id: string;
   readonly parent: Run | undefined;
   readonly agent: string;
+  readonly definition: string;
   readonly tier: RunRecord["tier"];
   readonly scope: RunScope;
   turns: number;
@@ -53,9 +55,9 @@ export function raise(run: Run, dataClass: DataClass): void {
 }
 
 export function recordOf(run: Run): RunRecord {
-  const { id, parent, agent, tier, scope, turns, spent, mark, untrusted } = run;
+  const { id, parent, agent, definition, tier, scope, turns, spent, mark, untrusted } = run;
   const parentId = parent && { parentId: parent.id };
-  return { id, ...parentId, agent, tier, scope, turns, spent, mark, untrusted };
+  return { id, ...parentId, agent, definition, tier, scope, turns, spent, mark, untrusted };
 }
 
 function* lineage(run: Run): Generator<Run> {
@@ -109,7 +111,12 @@ export class Runs {
   }
 
   /** A new run. A subagent gets at most what its parent has left (C-11). */
-  add(request: RunRequest, owner: object, onOver?: Run["onOver"]): Run {
+  add(
+    request: RunRequest,
+    { hash: definition, dataClass }: Definition,
+    owner: object,
+    onOver?: Run["onOver"],
+  ): Run {
     const { parentId, agent, tier, scope, briefClass, briefTrusted } = request;
     const parent = parentId === undefined ? undefined : this.get(parentId);
     if (parent && (parent.state !== "running" || parent.owner !== owner)) throw unknownRun();
@@ -121,12 +128,13 @@ export class Runs {
       id: this.#options.newId(),
       parent,
       agent,
+      definition,
       tier,
       scope: parent ? childScope(this.#left(parent), scope) : mintScope(scope),
       turns: 0,
       spent: 0,
       // A brief can carry whatever the parent has seen.
-      mark: mostPrivate(parent ? [parent.mark, briefClass] : [briefClass]),
+      mark: mostPrivate([dataClass, briefClass, ...(parent ? [parent.mark] : [])]),
       untrusted: parent?.untrusted === true || briefTrusted !== true,
       state: "running",
       owner,

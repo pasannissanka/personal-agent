@@ -78,6 +78,12 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE TABLE memory_entry (id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, state TEXT NOT NULL, text TEXT NOT NULL, data_class TEXT NOT NULL) STRICT",
     ],
   },
+  {
+    version: 8,
+    name: "definition of a run",
+    // A content hash. NULL for a run from before, which then matches no definition (ADR-0044).
+    statements: ["ALTER TABLE run ADD COLUMN definition TEXT"],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

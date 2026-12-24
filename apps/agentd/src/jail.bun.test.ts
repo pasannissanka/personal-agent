@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { readFixtureJson } from "@hn/testkit";
 import pkg from "../package.json";
 
 const jail = process.env.HN_JAIL_BIN;
@@ -41,23 +42,24 @@ function start(
   return { child, output, code, socket: child.stdio[4] as Duplex };
 }
 
-/** Sends run.start and gives what came back: a line, or all there was when the process ended. */
+/** Sends run.start and gives what came back: two frames, or all there was when the process ended or said no. */
 async function runStart({ socket, output, child }: ReturnType<typeof start>) {
-  const params = {
-    handle: "rh_test-handle-0000000000001",
-    run_id: "01JD0000000000000000000001",
-    agent: "day_planner",
-    tier: "small",
-    tools: [],
-    brief: "Synthetic brief.",
-  };
-  socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "run.start", params })}\n`);
+  const request = readFixtureJson("ipc-host-request/v2/valid/run-start.json");
+  socket.write(`${JSON.stringify(request)}\n`);
+  const isOver = () => output.socket.split("\n").length > 2 || output.socket.includes('"error"');
   await new Promise((resolve) => {
-    socket.on("data", () => output.socket.includes("\n") && resolve(undefined));
+    socket.on("data", () => isOver() && resolve(undefined));
     child.on("close", resolve);
   });
-  return output.socket;
+  const lines = output.socket.split("\n").filter(Boolean);
+  return lines.map((line) => JSON.parse(line) as object);
 }
+
+/** The run is taken, and its first model call goes to the host (ADR-0042). */
+const SERVES = [
+  { id: 1, result: { status: "ack" } },
+  { method: "model.call", params: { job: "main_agent", tier: "small" } },
+];
 
 describe("agentd started bare", () => {
   test.each<[string, Record<string, string>, boolean, string]>([
@@ -75,7 +77,7 @@ describe("agentd started bare", () => {
 
   test("C-07 with HN_DEV_UNJAILED=1 it says so, serves descriptor 4 and ends with the host", async () => {
     const agentd = start(process.execPath, [main], dev);
-    expect(await runStart(agentd)).toContain("IPC_UNKNOWN_METHOD");
+    expect(await runStart(agentd)).toMatchObject(SERVES);
     expect(agentd.output.out + agentd.output.err).toMatch(/without a sandbox/i);
     agentd.socket.end();
     expect(await agentd.code).toBe(0);
@@ -106,7 +108,7 @@ describe.skipIf(!jail)("the built agentd and the real hn-jail", () => {
     const group = fs.openSync(join(process.env.HN_TEST_CGROUP ?? "", "cgroup.procs"), "w");
     const agentd = start(jail ?? "", ["run", "agentd", exe, ...dirs, "--"], {}, true, [group]);
     fs.closeSync(group);
-    expect(await runStart(agentd)).toContain("IPC_UNKNOWN_METHOD");
+    expect(await runStart(agentd)).toMatchObject(SERVES);
     expect(agentd.output.status).toBe('{"status":"started"}\n');
     agentd.socket.end();
     expect(await agentd.code).toBe(0);

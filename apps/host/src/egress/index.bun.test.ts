@@ -121,12 +121,29 @@ async function setup({ file, tier = "small", mark = "shareable", reply, ...over 
   const mcp = (path = "/mcp/notes", init: RequestInit = { method: "POST", body: MARKER }) =>
     egress.mcp(new Request(`http://host.test${path}`, init), "run-mcp");
   const sent = (at = 0): Json => JSON.parse(new TextDecoder().decode(dialled[at]?.body));
-  return { llm, mcp, dialled, rowsAtDial, rows, sent, faults, store, clock, live };
+  return { egress, llm, mcp, dialled, rowsAtDial, rows, sent, faults, store, clock, live };
 }
 
 it("C-03 the entry gives no way to send without the audit log", async () => {
   const names = Object.keys(await import("./index")).sort();
   expect(names).toEqual(["Egress", "EgressError", "MAX_BODY_BYTES"]);
+});
+
+describe("Egress.routing", () => {
+  it.each(["active", "draft"])("is the validated %s routing of the file", async (name) => {
+    const node = await setup({ file: fixture(name) });
+    expect(node.egress.routing as unknown).toEqual(fixture(name));
+  });
+
+  it.each<[string, Json | string | null]>([
+    ["missing", null],
+    ["not JSON", "{"],
+    ["invalid", { status: "active" }],
+  ])("is undefined when the file is %s", async (_, file) => {
+    const node = await setup({ file });
+    expect("routing" in node.egress).toBe(true);
+    expect(node.egress.routing).toBeUndefined();
+  });
 });
 
 const status = async (response: Promise<Response>) => {
