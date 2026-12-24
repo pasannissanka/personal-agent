@@ -55,6 +55,15 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE TABLE schedule (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, timing TEXT NOT NULL, next_at INTEGER NOT NULL) STRICT",
     ],
   },
+  {
+    version: 6,
+    name: "egress log",
+    statements: [
+      // Written before the request is sent. The last three follow when it is over; without an outcome it is still open,
+      // or hostd stopped first. Only src/egress uses it (C-03).
+      "CREATE TABLE egress_log (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, run_id TEXT NOT NULL, route TEXT NOT NULL, host TEXT NOT NULL, bytes_out INTEGER NOT NULL, outcome TEXT, status INTEGER, bytes_in INTEGER) STRICT",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

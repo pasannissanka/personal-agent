@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: hn-jail on Linux and the launcher for agentd and engined; the rest is a stub
+Status: target design (v1) · Implemented: hn-jail on Linux, the launcher for agentd and engined, and the egress gateway as a module that nothing calls yet; the rest is a stub
 
 # 07 — Sandbox and egress
 
@@ -85,14 +85,16 @@ One socket per child, created by the launcher as a connected pair and inherited 
 
 `apps/host/src/egress` is the **single choke point** for outbound traffic ([C-03](../../CONSTRAINTS.md#c-03)). No other module, and no child, reaches the network directly.
 
-| Function               | Detail                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Reverse proxy          | `/llm/*` (model providers, llama-server) and `/mcp/*` (connector traffic) over local sockets                                   |
-| Allowlist              | host:port per caller (manifest hosts for connectors; configured providers for `/llm`)                                          |
-| Denylist               | Private IP ranges and DNS-rebinding checks (SSRF)                                                                              |
-| Token attachment       | Tokens are bound to their server (RFC 8707 resource indicators) and attached only here; children never see them                |
-| Data-class enforcement | Blocks a request whose run's taint high-water mark exceeds the destination's allowed class ([C-04](../../CONSTRAINTS.md#c-04)) |
-| Audit log              | Every outbound request recorded locally; input to `tools/egress-audit`                                                         |
+| Function               | Detail                                                                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reverse proxy          | `/llm/*` (model providers, llama-server) for children, over their one socket ([ADR-0042](../adr/README.md#adr-0042), proposed); `/mcp/*` (remote MCP servers) for the host's own MCP client                                |
+| Allowlist              | Only the configured model providers and remote MCP servers. Manifest hosts per connector follow with WS03-P1-09                                                                                                            |
+| Denylist               | https to a host name only. Every address of the name must be public, and the connection goes to the address that was checked (SSRF, DNS rebinding). Redirects are not followed                                             |
+| Token attachment       | Each server gets its own bearer token and no other; attached only here, and children never see it. Resource indicators (RFC 8707) come with OAuth                                                                          |
+| Data-class enforcement | A model call is refused when the run's mark is more private than the tier or the job allows ([C-04](../../CONSTRAINTS.md#c-04)). For MCP the host's client checks it, which knows what the server may receive (WS06-P1-02) |
+| Request contents       | A model request is built anew from known fields, at every level. Only function tools and inline images pass, so that a provider has nothing to fetch or run                                                                |
+| Time limits            | A response must begin within 5 minutes, name lookup included, and end within 30                                                                                                                                            |
+| Audit log              | Table `egress_log`: a row with run, route, host and size before the request goes out; how it ended, status and answer size after it. No row, no request. Input to `tools/egress-audit`                                     |
 
 **Egress audit.** `tools/egress-audit` runs a canary corpus through the node and asserts that no email or DM text, and no `local_only` field, leaves. It runs on PRs and is a release gate ([14](14-testing-and-evals.md)).
 

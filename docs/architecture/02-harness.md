@@ -158,7 +158,7 @@ Fallback order: cloud strong → cloud fast → queue. `local_only` data never f
 ## SDK setup
 
 - OpenAI Agents SDK behind `@hn/llm`; llama-server via the SDK's custom base URL; other providers via the AI SDK adapter (beta). Claude Agent SDK is not the core ([ADR-0005](../adr/README.md#adr-0005)).
-- All model and MCP traffic goes to the host proxy (`/llm/*`, `/mcp/*`) over the local socket via base URL plus custom fetch.
+- Model calls go to the host over the one local socket, through a custom fetch ([ADR-0042](../adr/README.md#adr-0042), proposed). MCP calls are tool calls: only the host talks to MCP servers ([C-02](../../CONSTRAINTS.md#c-02)).
 - The SDK's trace export is disabled at construction; traces stay in the host store ([C-20](../../CONSTRAINTS.md#c-20)).
 - Model output is validated by the generated validator, never `JSON.parse` plus cast.
 
