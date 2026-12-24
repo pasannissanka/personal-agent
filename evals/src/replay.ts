@@ -1,7 +1,7 @@
 import { ReplayProvider } from "@hn/llm";
 import type { SuiteId, Threshold } from "./index";
-import { codeOf, type Routing, type Subject, type Subjects } from "./record";
-import type { Suite } from "./suites";
+import { codeOf, Recorder, type Routing, runCase, type Subject, type Subjects } from "./record";
+import { isObject, type Suite } from "./suites";
 
 export interface Report {
   /** `incomplete` is never a pass: the run stopped early or measured nothing that it should have. */
@@ -52,27 +52,44 @@ async function failuresOf(
   { routing, read }: ReplayRun,
 ): Promise<string[]> {
   const failures: string[] = [];
-  for (const file of files) {
-    const fail = (why: string) => failures.push(`${id}/${file}: ${why}`);
-    const item = cases.find((c) => `${c.id}.json` === file);
-    if (!item) {
-      fail("no case has this name");
+  const fail = (file: string, why: string) => failures.push(`${id}/${file}: ${why}`);
+  for (const file of files)
+    if (!cases.some((c) => `${c.id}.json` === file)) fail(file, "no case has this name");
+  for (const item of cases) {
+    const file = `${item.id}.json`;
+    // Else a case that fails would pass once its file is deleted.
+    if (!files.includes(file)) {
+      fail(file, "the case is not recorded");
       continue;
     }
     try {
       const cassettes = read(id, file);
       if (!Array.isArray(cassettes)) {
-        fail("not a list of cassettes");
+        fail(file, "not a list of cassettes");
         continue;
       }
-      const models = new ReplayProvider({ routing, cassettes });
-      const passed = await subject(item, models, "replay");
-      models.finish();
-      if (!passed) fail("the case failed");
+      if (!cassettes.every((c) => isObject(c) && c.suite === id && c.caseId === item.id))
+        fail(file, "holds a call of another case");
+      const open = (used: Routing) => new ReplayProvider({ routing: used, cassettes });
+      const calls = new Recorder({
+        routing,
+        open,
+        run: "replay",
+        budgetUsd: undefined,
+        now: () => new Date(0),
+      });
+      if (!(await runCase(subject, item, calls))) {
+        fail(file, "the case failed");
+        continue;
+      }
+      const made = new Set(calls.cassettes.map((c) => c.key));
+      if (made.size === 0) fail(file, "the case made no call");
+      const unused = cassettes.filter((c) => !made.has(c.key)).length;
+      if (unused > 0) fail(file, `recorded calls that were not made: ${unused}`);
     } catch (error) {
       const code = codeOf(error);
       const isMiss = code === "llm.cassette_miss";
-      fail(isMiss ? "prompt surface changed; a maintainer runs `pnpm eval:record`" : code);
+      fail(file, isMiss ? "prompt surface changed; a maintainer runs `pnpm eval:record`" : code);
     }
   }
   return failures;

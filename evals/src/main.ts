@@ -1,25 +1,9 @@
 // The commands behind `pnpm eval:replay` and `pnpm eval:record`. Runs with Bun, because `@hn/llm` needs a bundler or Bun.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { validate } from "@hn/validate";
 import { liveBudget } from "./live";
-import { type Routing, record, type Subjects } from "./record";
-import { type Report, replay } from "./replay";
+import { record } from "./record";
+import type { Report } from "./replay";
+import { ROOT, replayAll, routing, SUBJECTS } from "./repository";
 import { loadSuites } from "./suites";
-import { parseThresholds } from "./thresholds";
-
-const ROOT = join(import.meta.dirname, "..");
-const json = (path: string): unknown => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
-
-/** The code that runs a suite's cases. Each suite's owner adds its own. */
-const SUBJECTS: Subjects = {};
-
-/** The host's own file, so that evals use the models that the node uses (ADR-0025). */
-function routing(): Routing {
-  const result = validate("model-routing", json("../apps/host/config/model-routing.default.json"));
-  if (!result.ok) throw new Error("the model routing file is not valid");
-  return result.value as Routing;
-}
 
 async function recordAll(): Promise<Report> {
   const budget = liveBudget(process.env);
@@ -33,14 +17,6 @@ async function recordAll(): Promise<Report> {
     route: undefined,
     budgetUsd: budget.usd,
     now: () => new Date(),
-  });
-}
-
-function replayAll(): Promise<Report> {
-  return replay(loadSuites(ROOT), parseThresholds(json("thresholds.json")).thresholds, {
-    subjects: SUBJECTS,
-    routing: routing(),
-    read: (suite, file) => json(join("cassettes", suite, file)),
   });
 }
 

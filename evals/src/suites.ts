@@ -75,7 +75,8 @@ function isCase(row: object, suite: SuiteId): row is EvalCase {
   const { id, suite: named, synthetic, tags, input, expect } = row as Partial<EvalCase>;
   return (
     typeof id === "string" &&
-    id !== "" &&
+    // It names a file and is printed.
+    /^[\w-]+$/.test(id) &&
     named === suite &&
     synthetic === true &&
     Array.isArray(tags) &&

@@ -32,7 +32,7 @@ export async function runLive(
 ): Promise<Report> {
   let spent = 0;
   let started = 0;
-  let failed = 0;
+  const failed: string[] = [];
   let stop: string | undefined;
   for (const item of cases) {
     if (stop || spent >= budgetUsd) break;
@@ -42,7 +42,7 @@ export async function runLive(
       // An amount that makes no sense uses everything up.
       spent = Number.isFinite(usd) && usd >= 0 ? rounded(spent + usd) : budgetUsd;
       if (stopped) stop = `case ${item.id} stopped: ${stopped}`;
-      else if (!passed) failed += 1;
+      else if (!passed) failed.push(item.id);
     } catch {
       // The message could hold a key or a response (C-21).
       stop = "a case stopped with an error";
@@ -50,10 +50,11 @@ export async function runLive(
   }
   const isExhausted = spent >= budgetUsd;
   const lines = [
-    `${started} of ${cases.length} cases ran, ${failed} failed, ${spent} of ${budgetUsd} USD spent`,
+    `${started} of ${cases.length} cases ran, ${failed.length} failed, ${spent} of ${budgetUsd} USD spent`,
   ];
+  if (failed.length > 0) lines.push(`failed: ${failed.join(", ")}`);
   if (isExhausted) lines.push("the budget is used up");
   if (stop) lines.push(stop);
   if (isExhausted || stop || cases.length === 0) return { status: "incomplete", lines };
-  return { status: failed > 0 ? "fail" : "pass", lines };
+  return { status: failed.length > 0 ? "fail" : "pass", lines };
 }

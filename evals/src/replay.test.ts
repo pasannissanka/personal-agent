@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { EvalCase, Gate, SuiteId, Threshold } from "./index";
 import { replay } from "./replay";
+import { replayAll } from "./repository";
 import { routing } from "./routing.fixture";
-import { loadSuites, type Suite } from "./suites";
-import { parseThresholds } from "./thresholds";
+import type { Suite } from "./suites";
 
 const item = (suite: SuiteId, id: string): EvalCase => ({
   id,
@@ -62,9 +60,6 @@ describe("replay", () => {
   });
 
   it("passes over the repository's suites and thresholds", async () => {
-    const root = fileURLToPath(new URL("..", import.meta.url));
-    const json = readFileSync(new URL("../thresholds.json", import.meta.url), "utf8");
-    const parsed = parseThresholds(JSON.parse(json) as unknown);
-    expect((await replay(loadSuites(root), parsed.thresholds, none)).status).toBe("pass");
+    expect((await replayAll()).status).toBe("pass");
   });
 });

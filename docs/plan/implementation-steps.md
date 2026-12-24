@@ -53,7 +53,8 @@ Days 2–4: spike code lives on branch `spike/w1-host-runtime`, is **never merge
 7. `WS03-P0-01` **P0-SPK-c** hn-jail feasibility: minimal Seatbelt and bwrap+Landlock profiles; the child cannot read `~/.ssh` or open any socket but the proxy's.
 8. `WS10-P0-03` **P0-SPK-d** `codesign --options runtime` plus notarytool on a Bun-compiled binary with the JIT entitlement. A failure here means P2 fails.
 
-Day 5 9. `WS00-P0-02` Record outcomes: evidence table into ADR-0003, then flip it. **Go:** Accepted. **No-go:** Rejected, plus a new Accepted ADR "Host in Rust behind the same IPC", and re-baseline milestones with `gh:bootstrap` (R1). **Partial:** Accepted with a recorded target drop, signed off by the maintainer. Spike b's runtime goes into ADR-0005 (`WS04-P0-01`).
+Day 5
+9. `WS00-P0-02` Record outcomes: evidence table into ADR-0003, then flip it. **Go:** Accepted. **No-go:** Rejected, plus a new Accepted ADR "Host in Rust behind the same IPC", and re-baseline milestones with `gh:bootstrap` (R1). **Partial:** Accepted with a recorded target drop, signed off by the maintainer. Spike b's runtime goes into ADR-0005 (`WS04-P0-01`).
 
 ### Week 2: specs and boundaries
 
