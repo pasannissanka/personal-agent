@@ -4,3 +4,17 @@
  * Architecture: docs/architecture/05-registry.md
  */
 export const PACKAGE_NAME = "@hn/pack-format" as const;
+
+export {
+  decodePack,
+  encodePack,
+  type Json,
+  type JsonObject,
+  OBJECT_DIRS,
+  type ObjectDir,
+  type Pack,
+  type PackDoc,
+  type PackFiles,
+} from "./codec";
+export { type CompileOptions, compilePack } from "./compile";
+export { PackError, type PackErrorCode } from "./errors";

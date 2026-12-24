@@ -25,6 +25,8 @@ catalog:
   "@openai/agents-core": ^0.25.0
   "@openai/agents-openai": ^0.25.0
   openai: ^7.79.0
+  # Pack frontmatter (ADR-0016). Only @hn/pack-format uses it; the host never parses packs (C-30).
+  yaml: ^2.9.1
   # react / react-native / expo are NOT cataloged: Expo's SDK decides (P3, `expo install --check`).
 
 catalogMode: strict
