@@ -121,8 +121,9 @@ export class HostConnection {
     return new Promise((resolve, reject) => {
       if (this.#ended) return reject(new HostSocketError("host.closed"));
       const id = this.#nextId++;
-      this.#send({ id, method, params });
+      // Before sending: an in-memory stream can bring the answer at once.
       this.#calls.set(id, { method, resolve, reject });
+      this.#send({ id, method, params });
     });
   }
 
