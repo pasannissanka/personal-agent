@@ -1,7 +1,7 @@
 ---
 id: ADR-0042
 title: Send model calls as IPC messages on the child's one socket
-status: Proposed
+status: Accepted
 date: 2026-12-24
 deciders: [maintainer]
 source: WS03-P1-05
