@@ -145,17 +145,63 @@ function send(
   });
 }
 
+type Resolve = NonNullable<RemoteDialOptions["resolve"]>;
+type Waiter = ReturnType<typeof Promise.withResolvers<LookupAddress[]>>;
+
+/**
+ * One lookup at a time for each name, shared by the requests that need it. A lookup cannot be stopped and may hang:
+ * so stopped requests cannot pile lookups up, and a name that hangs holds up no other. The names come from the
+ * host's configuration.
+ */
+class Lookups {
+  readonly #resolve: Resolve;
+  readonly #waiting = new Map<string, Set<Waiter>>();
+
+  constructor(resolve: Resolve) {
+    this.#resolve = resolve;
+  }
+
+  /** The addresses, or a rejection as soon as the signal aborts. A stopped request leaves nothing behind. */
+  get(host: string, signal: AbortSignal | undefined): Promise<LookupAddress[]> {
+    const waiter: Waiter = Promise.withResolvers();
+    const running = this.#waiting.get(host);
+    const waiters = running ?? new Set();
+    waiters.add(waiter);
+    if (!running) {
+      this.#waiting.set(host, waiters);
+      void this.#run(host, waiters);
+    }
+    const abort = () => {
+      waiters.delete(waiter);
+      waiter.reject(unreachable());
+    };
+    if (signal?.aborted) abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    return waiter.promise.finally(() => signal?.removeEventListener("abort", abort));
+  }
+
+  /** Apart from `get`, because it lives as long as the lookup and must not hold on to a request. */
+  async #run(host: string, waiters: Set<Waiter>): Promise<void> {
+    try {
+      const addresses = await this.#resolve(host);
+      for (const waiter of waiters) waiter.resolve(addresses);
+    } catch {
+      for (const waiter of waiters) waiter.reject(unreachable());
+    } finally {
+      this.#waiting.delete(host);
+    }
+  }
+}
+
 /** Reaches https servers by name. It connects to an address that it has checked itself, on a fresh connection. */
 export function remoteDial(options: RemoteDialOptions = {}): Dial {
   const { resolve = (host) => dns.lookup(host, { all: true }), isAllowed = isPublic, ca } = options;
+  const lookups = new Lookups(resolve);
   return limited(options.limits ?? LIMITS, async (out, onClose) => {
     const { protocol, hostname, port, username, password } = out.url;
     const isName = hostname !== "" && isIP(hostname) === 0 && !hostname.startsWith("[");
     if (protocol !== "https:" || !isName || username || password) throw refused();
-    const addresses = await resolve(hostname).catch(() => {
-      throw unreachable();
-    });
-    // The caller has its answer already when the lookup took too long.
+    const addresses = await lookups.get(hostname, out.signal);
     if (out.signal?.aborted) throw unreachable();
     const [first] = addresses;
     if (!first || !addresses.every(({ address }) => isAllowed(address))) throw refused();

@@ -123,6 +123,11 @@ async function setup({ file, tier = "small", mark = "shareable", reply, ...over 
   return { llm, mcp, dialled, rowsAtDial, rows, sent, faults, store, clock, live };
 }
 
+it("C-03 the entry gives no way to send without the audit log", async () => {
+  const names = Object.keys(await import("./index")).sort();
+  expect(names).toEqual(["Egress", "EgressError", "MAX_BODY_BYTES"]);
+});
+
 const status = async (response: Promise<Response>) => {
   const got = await response;
   await got.text();
