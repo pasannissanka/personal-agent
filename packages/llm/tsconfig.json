@@ -1,4 +1,4 @@
 {
-  "extends": "@hn/config/tsconfig/node.json",
+  "extends": "@hn/config/tsconfig/bun.json",
   "include": ["src"]
 }

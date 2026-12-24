@@ -9,12 +9,19 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run && bun test .bun.test.ts",
     "lint": "biome check ."
+  },
+  "dependencies": {
+    "@hn/spec-schema": "workspace:*",
+    "@openai/agents-core": "catalog:",
+    "@openai/agents-openai": "catalog:",
+    "openai": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
-    "@types/node": "catalog:",
+    "@types/bun": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

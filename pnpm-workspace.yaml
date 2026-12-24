@@ -20,6 +20,11 @@ catalog:
   # Node types track the CI/mise Node major (24), not the newest major.
   "@types/node": ^24.19.5
   "@types/bun": ^1.4.5
+  # The Agents SDK by its parts (ADR-0005): importing the `@openai/agents` umbrella registers a
+  # trace exporter to the vendor (C-20). agents-core registers a console one, which @hn/llm clears.
+  "@openai/agents-core": ^0.25.0
+  "@openai/agents-openai": ^0.25.0
+  openai: ^7.79.0
   # react / react-native / expo are NOT cataloged: Expo's SDK decides (P3, `expo install --check`).
 
 catalogMode: strict

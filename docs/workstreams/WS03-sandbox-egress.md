@@ -169,6 +169,8 @@ tasks:
       - "Routing is loaded with validate('model-routing') and only the parsed value is used; an invalid, missing or draft file closes every cloud route (WS01-P1-04)"
       - "The endpoint text of a tier is never dialled: the local tier reaches only the host-managed llama-server; a test with a remote endpoint sees no request (C-04, WS01-P1-04)"
       - "The tier decides local or cloud and the clearance, never the provider name or the caller; a job's data class can only tighten it; a provider with no configured host and an unknown job, constructor and __proto__ included, are refused (C-04, WS01-P1-04)"
+      - "/llm/v1/chat/completions takes what @hn/llm sends: x-hn-job, x-hn-tier and x-hn-run, none of which goes on to a provider; 408, 429 and 5xx mean try the next tier, any other 4xx is final; redirects are never passed back (WS04-P1-01)"
+      - "The gateway sets the body's model from the tier's routing entry, whatever the caller sent; x-hn-run must be a live handle of the calling socket's child, and a missing or foreign one is refused (C-09, C-10, WS04-P1-01)"
     gate: P1-GATE-04
     size: M
     security: true
