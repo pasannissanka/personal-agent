@@ -88,6 +88,21 @@ describe("runLive", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("tells each case what is left of the budget", async () => {
+    const run = vi.fn(async (_item: EvalCase, _leftUsd: number) => ok(0.1));
+    await runLive(cases, 0.3, run);
+    expect(run.mock.calls.map(([, left]) => left)).toEqual([0.3, 0.2, 0.1]);
+  });
+
+  it("ends with a case that stopped, counts its cost and names its code", async () => {
+    const run = vi.fn(async () => ({ usd: 0.5, passed: false, stopped: "llm.refused" }));
+    const report = await runLive(cases, 6, run);
+    expect(report.status).toBe("incomplete");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(report.lines[0]).toMatch(/1 of 3 cases ran, 0 failed, 0\.5 of 6 USD/);
+    expect(report.lines).toContain("case r-1 stopped: llm.refused");
+  });
+
   it("stops at a thrown error and does not repeat its message (C-21)", async () => {
     const run = vi.fn(async (): Promise<LiveResult> => {
       throw new Error("SENTINEL-secret");

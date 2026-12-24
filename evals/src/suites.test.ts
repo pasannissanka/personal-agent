@@ -26,6 +26,13 @@ const line = (patch: Record<string, unknown> = {}) => JSON.stringify({ ...base, 
 const CASES = "suites/routing/a.jsonl";
 
 describe("loadSuites", () => {
+  it.each(["../r-1", "a/b", "r 1", "r\n1", ""])(
+    "refuses the case id %j, which names a file",
+    (id) => {
+      expect(() => loadSuites(tree({ [CASES]: line({ id }) }))).toThrow(/line 1/);
+    },
+  );
+
   it.each([
     "suites/routing/cases.json",
     "suites/routing/CASES.JSONL",
