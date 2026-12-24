@@ -41,12 +41,13 @@ export interface ProbeRow {
 /** Runs with Node or Bun as it is. A profile that can read only its own binary needs `compileProbe`. */
 export const PROBE_PROGRAM = fileURLToPath(new URL("./boundary-probe-child.ts", import.meta.url));
 
-/** Builds the program as one binary. Needs `bun` on the PATH. */
-export function compileProbe(outfile: string): void {
-  execFileSync("bun", ["build", "--compile", PROBE_PROGRAM, "--outfile", outfile], {
-    stdio: "pipe",
-  });
+/** Builds a program as one binary, for a jail that lets a child read only its own files. Needs `bun` on the PATH. */
+export function compileProgram(source: string, outfile: string): void {
+  execFileSync("bun", ["build", "--compile", source, "--outfile", outfile], { stdio: "pipe" });
 }
+
+/** Builds the probe as one binary. */
+export const compileProbe = (outfile: string): void => compileProgram(PROBE_PROGRAM, outfile);
 
 /**
  * Asks the program in a child that has only its host socket, as the launcher starts it, and then stops the child.
