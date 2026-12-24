@@ -180,6 +180,7 @@ tasks:
       - "Memory rows reach context as fenced data, never as instructions (C-19, C-29)"
       - "run.pause is accepted only for a run with an open interruption; one state is kept per run, replaced on each pause, never interpreted, and deleted when the run ends (ADR-0034)"
       - "When a run ends, its open approvals are closed and leave the inbox (ADR-0039)"
+      - "Dispatch.record and restore carry a paused run over a restart with its turns, budget, mark, depth and parent; the store never drops the parent id, or a child would escape its parent's budget (C-11, WS02-P1-09)"
       - "Tested: an approval that arrives before run.pause, a crash before any state exists, several interrupted calls (a running run is never resumed), and a paused child whose parent did not survive a restart (C-11)"
     gate: P1-GATE-01
     size: M

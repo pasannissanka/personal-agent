@@ -70,10 +70,26 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(yaml@2.9.1))
 
   apps/agentd:
+    dependencies:
+      '@hn/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../../packages/spec-schema
+      '@hn/validate':
+        specifier: workspace:*
+        version: link:../../packages/validate
     devDependencies:
       '@hn/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@hn/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@openai/agents-core':
+        specifier: 'catalog:'
+        version: 0.25.0(zod@4.6.7)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5

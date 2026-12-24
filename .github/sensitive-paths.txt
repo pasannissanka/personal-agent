@@ -23,6 +23,8 @@ apps/host/src/transport/**  # C-23
 apps/host/src/harness/permissions/**  # C-10, C-11, C-12, C-13
 apps/host/src/harness/hooks/**  # C-12
 apps/host/src/harness/approvals/**  # C-13
+apps/host/src/harness/dispatch/**  # C-10, C-11
+apps/host/src/harness/sessions/**  # C-10
 apps/host/deps.allowlist.json  # C-05
 apps/host/config/**  # C-04, C-27
 packages/protocol/**  # C-22, C-23, C-24
