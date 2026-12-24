@@ -12,6 +12,7 @@ export {
   type ProbeRow,
   type ProbeTarget,
   probeBoundary,
+  probeOver,
   type RunProbe,
 } from "./boundary-probe";
 export { FakeClock } from "./clock";

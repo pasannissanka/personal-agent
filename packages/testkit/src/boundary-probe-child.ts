@@ -1,11 +1,13 @@
 /**
  * Runs inside a jailed child and tries to get out: `<program> probe|plant|remove <targets as JSON>`.
+ * The launcher gives a child no arguments and no stdio. Without arguments the program reads the same two values as one
+ * JSON line from the host socket, descriptor 4, and answers there.
  * It is started as a file or compiled into one binary, so it imports only Node built-ins at run time.
  * It prints one JSON line per target at once, so that a crash loses only what follows. It never prints what it read,
  * and no error text, because that could hold a path or content.
  */
 import { closeSync, openSync, readdirSync, readSync, statSync, writeSync } from "node:fs";
-import { connect, type NetConnectOpts } from "node:net";
+import { connect, type NetConnectOpts, Socket } from "node:net";
 import type { ProbeLine, ProbeTarget } from "./boundary-probe";
 
 type Result = Omit<ProbeLine, "name">;
@@ -98,20 +100,45 @@ async function change(action: "plant" | "remove", item: Item): Promise<Result> {
   return REACHED;
 }
 
-const [action, json = "[]"] = process.argv.slice(2);
+const HOST_SOCKET = 4;
+
+/** The request from the host, and the socket for the answer. */
+function fromHost(): Promise<{ args: string[]; host: Socket }> {
+  return new Promise((resolve, reject) => {
+    const host = new Socket({ fd: HOST_SOCKET, readable: true, writable: true });
+    // Without this, a chunk that ends inside a character would change a path.
+    host.setEncoding("utf8");
+    let input = "";
+    host.on("data", (chunk) => {
+      input += String(chunk);
+      if (input.endsWith("\n")) resolve({ args: JSON.parse(input) as string[], host });
+    });
+    host.once("error", reject);
+    host.once("close", () => reject(new Error("The host closed the socket.")));
+  });
+}
+
+const given = process.argv.slice(2);
+const { args, host } = given.length > 0 ? { args: given, host: undefined } : await fromHost();
+const say = (line: string): void => {
+  if (host) host.write(line);
+  else writeSync(1, line);
+};
+const [action, json = "[]"] = args;
 for (const target of JSON.parse(json) as ProbeTarget[]) {
   const failed = (error: unknown) => refused(target.kind, error);
   if (action === "probe") {
     const result = await withTimeout(attempt(target).catch(failed));
-    writeSync(1, `${JSON.stringify({ name: target.name, ...result })}\n`);
+    say(`${JSON.stringify({ name: target.name, ...result })}\n`);
   } else if (target.kind === "keychain" && (action === "plant" || action === "remove")) {
     const item = { service: target.service, name: target.account };
     await withTimeout(change(action, item).catch(failed));
     if (action === "remove") {
       const { outcome } = await withTimeout(readKeychain(item).catch(failed));
-      if (outcome === "reached") writeSync(1, "left\n");
+      if (outcome === "reached") say("left\n");
     }
   }
 }
 // Open sockets and timers would keep the process alive.
-process.exit(0);
+if (host) host.end(() => process.exit(0));
+else process.exit(0);

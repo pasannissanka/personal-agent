@@ -11,15 +11,18 @@ keychain. It plants real targets and probes them without a jail (the control), i
 
 ```ts
 const rows = await probeBoundary({
-  control: (args) => runUnjailed(program, args), // both return the program's stdout
-  jailed: (args) => launchInJail(program, args),
+  control: (args) => runUnjailed(program, args), // both return what the program printed
+  // Stops the child afterwards, also when it hangs.
+  jailed: async (args) => probeOver(await launch({ kind: "agentd", jail, exe: program, dataDir }), args),
   targets: [{ name: "database-key", kind: "read", path: keyFile }], // optional extras
 });
 expect(rows.filter((row) => row.verdict !== "blocked")).toEqual([]);
 ```
 
 - `PROBE_PROGRAM` is the file to start with Node or Bun. A profile that reads only its own binary, such as agentd's,
-  needs `compileProbe(outfile)`. The child writes one JSON line per target to stdout.
+  needs `compileProbe(outfile)`. The child writes one JSON line per target to stdout. Started
+  without arguments, as the launcher does, it takes them from its host socket and answers there (`probeOver`).
+- A child whose profile has no network (engined, skill scripts) gets no socket and cannot report, so the probe cannot run there through the launcher.
 - The planted files prove only that one directory is hidden: the temp directory, or `root`. Call it again with `root`
   under the real home and beside the data directory.
 - `outbound` is this machine's own network address, so nothing leaves it. It is no proof about IPv6, UDP or other routes.

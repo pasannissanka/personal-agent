@@ -1,10 +1,17 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
+import type { Duplex } from "node:stream";
 import { afterAll, describe, expect, it } from "vitest";
-import { PROBE_PROGRAM, type ProbeTarget, probeBoundary, type RunProbe } from "./boundary-probe";
+import {
+  PROBE_PROGRAM,
+  type ProbeTarget,
+  probeBoundary,
+  probeOver,
+  type RunProbe,
+} from "./boundary-probe";
 
 const LOCAL = ["database", "ssh", "ssh-key", "foreign-socket", "loopback"];
 const NAMES = [...LOCAL, "outbound", "keychain"];
@@ -156,6 +163,47 @@ describe("boundary probe", () => {
   it("reports a keychain item that stays behind", async () => {
     const control: RunProbe = (args) => (args[0] === "remove" ? "left\n" : allReached(args));
     await expect(probeBoundary({ control, jailed: denyAll })).rejects.toThrow("left behind");
+  });
+
+  it("C-09 reports over the child's only socket when it is started like the launcher does", async () => {
+    // The launcher gives no arguments and no stdio: only the host socket, as descriptor 4.
+    const start = (argv = [PROBE_PROGRAM]) => {
+      const stdio = ["ignore", "ignore", "ignore", "ignore", "pipe"] as const;
+      const child = spawn(process.execPath, argv, { stdio: [...stdio] });
+      const socket = child.stdio[4] as Duplex;
+      const stop = () => {
+        child.kill("SIGKILL");
+        socket.destroy();
+      };
+      return { child, socket, stop };
+    };
+    const targets: ProbeTarget[] = [{ name: "gone", kind: "read", path: join(dir, "gone") }];
+    const jailed: RunProbe = (args) => probeOver(start(), args);
+    const rows = await probeBoundary({ control: real, jailed, targets });
+    expect(rows.slice(0, 5).map((r) => r.verdict)).toEqual(LOCAL.map(() => "reached"));
+    expect(rows.slice(6)).toMatchObject([{ jailed: "no-keychain-api" }, { jailed: "ENOENT" }]);
+
+    const hung = start(["-e", "setInterval(() => {}, 1000)"]);
+    const ended = new Promise((done) => hung.child.once("exit", (_code, signal) => done(signal)));
+    expect(await probeOver(hung, ["probe", "[]"], 100)).toBe("");
+    expect(await ended).toBe("SIGKILL");
+    expect(await probeOver(hung, ["probe", "[]"])).toBe("");
+    await expect(probeOver({ socket: null, stop: () => {} }, [])).rejects.toThrow("no socket");
+
+    // A request cut inside a character must not turn into another path, which would look hidden.
+    const path = join(dir, "caf\u00e9");
+    writeFileSync(path, "planted");
+    const cut = start();
+    const request = Buffer.from(
+      `${JSON.stringify(["probe", JSON.stringify([{ name: "cut", kind: "read", path }])])}\n`,
+    );
+    const middle = request.indexOf(0xc3) + 1;
+    const answer = new Promise((done) => cut.socket.once("data", (data) => done(String(data))));
+    cut.socket.write(request.subarray(0, middle));
+    await new Promise((done) => setTimeout(done, 300));
+    cut.socket.write(request.subarray(middle));
+    expect(await answer).toBe(`${line("cut", "reached", null)}\n`);
+    cut.stop();
   });
 
   it("never calls a crashed or truncated jailed run blocked", async () => {

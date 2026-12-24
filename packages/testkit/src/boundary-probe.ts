@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer, isIP, type ListenOptions, type Server } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 export type ProbeTarget = { name: string } & (
@@ -25,7 +26,7 @@ export interface ProbeLine {
   code: string | null;
 }
 
-/** Starts the program with these arguments and returns its stdout. */
+/** Starts the program with these arguments and returns what it prints. `probeOver` does this for a launched child. */
 export type RunProbe = (args: readonly string[]) => string | Promise<string>;
 
 export interface ProbeRow {
@@ -45,6 +46,37 @@ export function compileProbe(outfile: string): void {
   execFileSync("bun", ["build", "--compile", PROBE_PROGRAM, "--outfile", outfile], {
     stdio: "pipe",
   });
+}
+
+/**
+ * Asks the program in a child that has only its host socket, as the launcher starts it, and then stops the child.
+ * One that died or hangs returns what it said so far, so the other rows are unproven.
+ */
+export async function probeOver(
+  child: { readonly socket: Duplex | null; stop(): void },
+  args: readonly string[],
+  timeoutMs = 30_000,
+): Promise<string> {
+  const { socket } = child;
+  if (!socket) throw new Error("This child has no socket, so it cannot report.");
+  let output = "";
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk) => {
+        output += String(chunk);
+      });
+      for (const event of ["end", "close", "error"]) socket.once(event, () => resolve());
+      if (socket.destroyed) resolve();
+      else socket.write(`${JSON.stringify(args)}\n`);
+    });
+    return output;
+  } finally {
+    clearTimeout(timer);
+    child.stop();
+  }
 }
 
 const OUTCOMES: readonly unknown[] = ["reached", "denied", "unclear"];
