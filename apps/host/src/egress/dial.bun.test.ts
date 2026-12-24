@@ -471,6 +471,55 @@ describe("remoteDial with a lookup that never settles", () => {
     abort.abort();
     await expect(soon(work)).rejects.toMatchObject(isUnreachable);
   });
+
+  it("shares one lookup among the requests for a name, and holds up no other name", async () => {
+    const pending: ReturnType<typeof Promise.withResolvers<LookupAddress[]>>[] = [];
+    const asked: string[] = [];
+    const resolve = (host: string) => {
+      asked.push(host);
+      const lookup = Promise.withResolvers<LookupAddress[]>();
+      pending.push(lookup);
+      return lookup.promise;
+    };
+    const dial = dialer({ resolve });
+    for (let i = 0; i < 50; i++) {
+      const abort = new AbortController();
+      const work = get(dial, url, abort.signal);
+      abort.abort();
+      await expect(soon(work)).rejects.toMatchObject(isUnreachable);
+    }
+    const code = (work: Promise<Response>) =>
+      work.then(
+        () => "ok",
+        (error: EgressError) => error.code,
+      );
+    const waiting = Promise.all([code(get(dial, url)), code(get(dial, url))]);
+    const other = get(dial, "https://other.example.com/");
+    expect(asked).toEqual([HOST, "other.example.com"]);
+
+    pending[1]?.resolve(v4("10.0.0.1"));
+    await expect(soon(other)).rejects.toMatchObject({ code: "egress.address_refused" });
+    // Each request checks the shared answer itself.
+    pending[0]?.resolve(v4("10.0.0.1"));
+    expect(await soon(waiting)).toEqual(["egress.address_refused", "egress.address_refused"]);
+    const next = get(dial, url);
+    expect(asked).toHaveLength(3);
+    pending[2]?.reject(new Error("synthetic"));
+    await expect(soon(next)).rejects.toMatchObject(isUnreachable);
+  });
+
+  it("looks a name up again after a resolver that throws at once", async () => {
+    let calls = 0;
+    const resolve = () => {
+      calls++;
+      throw new Error("synthetic");
+    };
+    const dial = dialer({ resolve });
+    for (let i = 0; i < 2; i++) {
+      await expect(soon(get(dial, url))).rejects.toMatchObject(isUnreachable);
+    }
+    expect(calls).toBe(2);
+  });
 });
 
 describe("localDial with the default limits", () => {
