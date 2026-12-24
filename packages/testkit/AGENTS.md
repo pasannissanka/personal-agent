@@ -1,6 +1,6 @@
 # @hn/testkit — Fakes, fixtures and cassette helpers for tests
 
-Zone: dev · Workstream: WS11 · Active from: P0 · Status: FakeClock, seeded factories, personas, fixture readers, FakeHost and FakeAgent (IPC cassettes)
+Zone: dev · Workstream: WS11 · Active from: P0 · Status: FakeClock, seeded factories, personas, fixture readers, FakeHost and FakeAgent (IPC cassettes), boundary probe
 
 ## Purpose
 
@@ -20,6 +20,8 @@ May import: spec-schema, validate, protocol, llm, specs. Production code must no
 - Deterministic: no wall clock (`FakeClock`), no `Math.random` (`createRng(seed)`); the same seed gives byte-identical data.
 - Factories (`makeEntity`, `makeDataset`) validate every row against its `@hn/spec-schema` entity schema; overrides are re-validated.
 - `FakeHost` and `FakeAgent` add no behaviour of their own: what they send comes from the cassette. Call `finish()` at the end of every replay.
+- `boundary-probe-child.ts` runs inside a jail: Node built-ins only at run time (`import type` is fine), and it never prints what it read or an error text.
+- A boundary test accepts only the verdict `blocked`. `unproven` (the control missed the target, the error is no denial, or the probe crashed) is a failure.
 - Known dev-only package cycle: testkit depends on spec-schema, whose tests devDepend on testkit for fixture reads. Turbo only warns because no task uses `^` dependencies; adding one needs this cycle broken first.
 
 ## Commands
@@ -28,7 +30,7 @@ May import: spec-schema, validate, protocol, llm, specs. Production code must no
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`: clock, rng and ULID, personas (C-28), factory validity and determinism, fixture readers, cassette replay.
+Vitest, colocated `src/**/*.test.ts`: clock, rng and ULID, personas (C-28), factory validity and determinism, fixture readers, cassette replay, boundary probe (spawns Node without a jail; WS03-P1-07 runs it in the real one).
 
 ## Read first
 

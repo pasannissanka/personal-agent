@@ -5,6 +5,16 @@
  */
 export const PACKAGE_NAME = "@hn/testkit" as const;
 
+export {
+  compileProbe,
+  PROBE_PROGRAM,
+  type ProbeLine,
+  type ProbeRow,
+  type ProbeTarget,
+  probeBoundary,
+  probeOver,
+  type RunProbe,
+} from "./boundary-probe";
 export { FakeClock } from "./clock";
 export {
   CORE_ENTITY_TYPES,
