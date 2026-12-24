@@ -55,7 +55,8 @@ const withKeychain =
     node(["--import", FAKE_BUN, PROBE_PROGRAM, ...args], { FAKE_KEYCHAIN: store });
 const itemsIn = (store: string) => Object.keys(JSON.parse(readFileSync(store, "utf8"))).length;
 
-describe("boundary probe", () => {
+// A test here starts up to a dozen processes, one after the other. That takes over 5 s on a busy CI runner.
+describe("boundary probe", { timeout: 30_000 }, () => {
   it("C-01 C-03 C-09 reports every target an unjailed run reaches, one JSON line each", async () => {
     let stdout = "";
     const jailed: RunProbe = async (args) => {

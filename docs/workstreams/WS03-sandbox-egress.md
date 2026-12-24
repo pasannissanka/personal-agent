@@ -184,7 +184,7 @@ tasks:
       - "A run's taint is the highest data class it has read; the gateway blocks egress above the route's clearance (C-04)"
       - "Property test: a local_only canary never appears in any outbound request body"
       - "Taint is restored from the host's record, never from paused state; failed content counts like ok; whether delivering state raises taint is decided and recorded (ADR-0034)"
-      - "The gateway checks the run's handle, turns and budget before each model request and counts them itself; run.usage from agentd is no longer what limits a run (C-10, WS02-P1-09)"
+      - "The gateway checks the run's handle, turns and budget before each model request and counts them itself; run.usage from agentd is no longer what limits a run. A call that agentd stops at once counts too, because each one costs an audit row and nothing limits their rate yet (C-10, WS02-P1-09, WS01-P1-05 review)"
       - "A subagent's brief raises its mark to its parent's; whether that may exceed the subagent's clearance is decided and recorded (C-04, C-11, WS02-P1-09)"
       - "Clearance is checked again on every fallback and offline switch, and for an inherit job against the tier of its session (C-04, WS01-P1-04)"
       - "agentd names the job of a call itself, so the data class of a job does not hold back a hostile agentd; only the run's mark and the tier do, or the run gets a fixed list of jobs (C-04, WS03-P1-05 review)"

@@ -24,6 +24,14 @@ export interface Run {
   /** The connection that holds the run, and the one handle that is good there. */
   owner: object | undefined;
   handle: string | undefined;
+  /** Its open model calls. */
+  readonly modelCalls: Set<AbortController>;
+}
+
+/** The run stops running, and its open model calls stop with it. */
+export function halt(run: Run, state: "paused" | "cancelled" | "ended"): void {
+  run.state = state;
+  for (const call of run.modelCalls) call.abort();
 }
 
 /** From most to least private. */
@@ -109,6 +117,7 @@ export class Runs {
       state: "running",
       owner,
       handle: undefined,
+      modelCalls: new Set(),
     });
   }
 
@@ -132,6 +141,7 @@ export class Runs {
       state: "paused",
       owner: undefined,
       handle: undefined,
+      modelCalls: new Set(),
     });
   }
 
@@ -163,7 +173,7 @@ export class Runs {
 
   /** From now on no call of the run or its subagents is allowed. */
   cancel(run: Run): void {
-    for (const r of this.#withChildren(run)) r.state = "cancelled";
+    for (const r of this.#withChildren(run)) halt(r, "cancelled");
   }
 
   /** The run and its subagents are over. All of them are dead before anyone hears of it. */
@@ -171,7 +181,7 @@ export class Runs {
     if (run.state === "ended") return;
     const over = this.#withChildren(run);
     for (const r of over) {
-      r.state = "ended";
+      halt(r, "ended");
       this.#runs.delete(r.id);
     }
     for (const r of over) {

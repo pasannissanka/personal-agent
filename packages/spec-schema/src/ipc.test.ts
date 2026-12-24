@@ -31,17 +31,27 @@ import {
 /** Kernel message specs by direction, with the methods each carries (C-09: the direction is the socket's). */
 const KERNEL: Record<string, { from: "host" | "agent"; methods: string[] }> = {
   "ipc-host-request": { from: "host", methods: ["run.start", "run.resume", "run.cancel"] },
-  "ipc-host-event": { from: "host", methods: ["run.expired"] },
-  "ipc-agent-request": { from: "agent", methods: ["tool.call", "run.pause", "run.finish"] },
-  "ipc-agent-event": { from: "agent", methods: ["run.usage"] },
+  "ipc-host-event": { from: "host", methods: ["run.expired", "model.chunk"] },
+  "ipc-agent-request": {
+    from: "agent",
+    methods: ["tool.call", "model.call", "run.pause", "run.finish"],
+  },
+  "ipc-agent-event": { from: "agent", methods: ["run.usage", "model.cancel"] },
 };
 
 const KERNEL_IDS = Object.keys(KERNEL);
 const HOST_IDS = KERNEL_IDS.filter((id) => KERNEL[id]?.from === "host");
 const AGENT_IDS = KERNEL_IDS.filter((id) => KERNEL[id]?.from === "agent");
 
-const HOST_METHODS = ["run.start", "run.resume", "run.cancel", "run.expired"];
-const AGENT_METHODS = ["tool.call", "run.pause", "run.finish", "run.usage"];
+const HOST_METHODS = ["run.start", "run.resume", "run.cancel", "run.expired", "model.chunk"];
+const AGENT_METHODS = [
+  "tool.call",
+  "model.call",
+  "run.pause",
+  "run.finish",
+  "run.usage",
+  "model.cancel",
+];
 
 const IPC_IDS = [
   "run-handle",
@@ -73,7 +83,7 @@ const dirOf = (id: string): string => `${id}/v${LATEST[id] ?? 0}`;
 
 const ENVELOPE_IDS = [...KERNEL_IDS, "ipc-response", "ipc-error"];
 
-const RESULT_STATUSES = ["ack", "ok", "interrupted", "failed", "denied"];
+const RESULT_STATUSES = ["ack", "ok", "interrupted", "failed", "denied", "answered"];
 
 /** Property-name tokens that would carry a caller identity; identity is the socket (C-09). */
 const IDENTITY_TOKENS = new Set(["caller", "pid", "uid", "peer", "process"]);
@@ -410,7 +420,7 @@ describe("kernel API coverage", () => {
     expect(methods.filter((m) => !covered.has(m))).toEqual([]);
   });
 
-  it("ipc-response has a valid fixture for every result status (ack, ok, interrupted, failed, denied)", () => {
+  it("ipc-response has a valid fixture for every result status", () => {
     const statuses = objectLevels(at(jsonSchema(spec("ipc-response")), "properties", "result"))
       .map((l) => at(l, "properties", "status", "const"))
       .filter((s) => typeof s === "string");
@@ -473,6 +483,51 @@ describe("kernel API coverage", () => {
       const params = { ...(doc.params as JsonObject), state: "s".repeat(n) };
       expect({ n, ok: parses("ipc-agent-request", { ...doc, params }) }).toEqual({ n, ok });
     }
+  });
+
+  it.each([
+    ["ipc-agent-request", "model-call.json", "body", "local_only", 4194304],
+    ["ipc-host-event", "model-chunk.json", "data", "local_only", 16384],
+  ] as const)("%s %s: params.%s is %s text of 1..%i characters", (id, file, field, cls, max) => {
+    const doc = validDoc(id, file);
+    const params = doc.params as JsonObject;
+    expect(at(paramsOf(id, String(doc.method)), "properties", field)).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: max,
+      [DATA_CLASS_KEY]: cls,
+    });
+    for (const [n, ok] of [
+      [max, true],
+      [max + 1, false],
+    ] as const) {
+      const next = { ...doc, params: { ...params, [field]: "d".repeat(n) } };
+      expect({ n, ok: parses(id, next) }).toEqual({ n, ok });
+    }
+  });
+
+  it.each([
+    ["local", true],
+    ["small", true],
+    ["large", true],
+    ["inherit", false],
+  ] as const)("model.call on tier %s is %s: agentd has resolved inherit", (tier, ok) => {
+    const doc = validDoc("ipc-agent-request", "model-call.json");
+    const params = { ...(doc.params as JsonObject), tier };
+    expect(parses("ipc-agent-request", { ...doc, params })).toBe(ok);
+  });
+
+  it.each([
+    [199, false],
+    [200, true],
+    [499, true],
+    [599, true],
+    [600, false],
+    [200.5, false],
+  ] as const)("an answered result with http_status %s is %s", (status, ok) => {
+    const doc = validDoc("ipc-response", "answered.json");
+    const result = { status: "answered", http_status: status };
+    expect(parses("ipc-response", { ...doc, result })).toBe(ok);
   });
 
   it("run.start still carries brief and no state", () => {

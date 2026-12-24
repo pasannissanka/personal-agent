@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createNet, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { redact } from "@hn/log";
@@ -9,6 +9,7 @@ import type { DataClass, ModelTier } from "@hn/spec-schema";
 import { FakeClock } from "@hn/testkit";
 import { validate } from "@hn/validate";
 import { openStore, type Store } from "../store/index";
+import { localDial } from "./dial";
 import { Egress, EgressError, type EgressOptions, MAX_BODY_BYTES, type Outbound } from "./index";
 
 type Json = Record<string, unknown>;
@@ -675,6 +676,35 @@ describe.each(["llm", "mcp"] as const)("Egress.%s: what comes back", (route) => 
     expect(node.dialled).toHaveLength(0);
     expect(node.faults).toHaveLength(1);
   });
+});
+
+describe("an answer that the total limit cuts", () => {
+  it.each(["goes silent", "is still sending"])(
+    "C-26 is logged cut, never complete, when its body ends with the connection: the server %s",
+    async (how) => {
+      const sockets: Socket[] = [];
+      const provider = createNet((socket) => {
+        sockets.push(socket);
+        socket.on("error", () => {});
+        socket.once("data", () => {
+          socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\n\r\nabc");
+          if (how === "goes silent") return;
+          const drip = setInterval(() => socket.write("a"), 30);
+          socket.on("close", () => clearInterval(drip));
+        });
+      });
+      await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+      cleanup.push(() => {
+        for (const socket of sockets) socket.destroy();
+        provider.close();
+      });
+      const { port } = provider.address() as AddressInfo;
+      const node = await setup({ dialRemote: localDial(port, { startMs: 200, totalMs: 600 }) });
+      const response = await node.llm();
+      await expect(response.text()).rejects.toThrow();
+      expect(node.rows()[0]).toMatchObject({ outcome: "cut", status: 200 });
+    },
+  );
 });
 
 describe("what a call costs", () => {

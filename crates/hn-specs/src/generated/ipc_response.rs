@@ -476,6 +476,9 @@ pub enum IpcResponseResult {
     ///IpcResponseDenied
     #[serde(rename = "denied")]
     Denied { code: IpcResponseDeniedCode },
+    ///IpcResponseAnswered
+    #[serde(rename = "answered")]
+    Answered { http_status: i64 },
 }
 /// Error types.
 pub mod error {

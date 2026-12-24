@@ -7,7 +7,7 @@ export const PACKAGE_NAME = "@hn/llm" as const;
 
 export { type Cassette, cassetteFor } from "./cassette";
 export { LlmError, type LlmErrorCode } from "./errors";
-export { type GatewayOptions, GatewayProvider } from "./gateway";
+export { type GatewayOptions, GatewayProvider, type ModelFetch } from "./gateway";
 export { silenceSdk } from "./job-model";
 export type { LlmProvider } from "./provider";
 export { type ReplayOptions, ReplayProvider } from "./replay";

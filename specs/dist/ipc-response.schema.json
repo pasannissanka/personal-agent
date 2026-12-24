@@ -150,6 +150,27 @@
             "code"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "answered",
+              "x-hn-data-class": "shareable"
+            },
+            "http_status": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 599,
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "http_status"
+          ],
+          "additionalProperties": false
         }
       ],
       "x-hn-data-class": "local_only"

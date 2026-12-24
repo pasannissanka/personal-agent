@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: none in progress; next WS01-P1-05 (model calls over IPC)
+Current task: none in progress; next WS04-P1-03 (agent loop)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -99,6 +99,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-09 | Dispatch and run-scope handles           | done   |
 | WS02-P1-11 | Scheduler                                | done   |
 | WS01-P1-04 | ModelRouting schema                      | done   |
+| WS01-P1-05 | IPC: model calls on the child's socket   | done   |
 | WS11-P1-01 | FakeHost and contract cassettes          | done   |
 | WS04-P1-01 | @hn/llm and ReplayProvider               | done   |
 | WS03-P1-01 | Jail profiles as data                    | done   |
@@ -117,6 +118,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-24 | WS01-P1-05 done: agentd calls models over its one socket (ADR-0042). hostd hands a call to `Egress` only for a live run of that connection, sends the answer in pieces as fast as agentd reads, and stops it with the run. `@hn/llm` has no network of its own any more. Fixed on the way: an answer cut by the time limit or a broken connection was logged as complete. The turn and budget check before a model call is WS03-P1-06.                                                                                               |
 | 2026-12-24 | WS03-P1-07 done ([#121](https://github.com/pasannissanka/personal-agent/pull/121)): a probe runs as agentd and as a stdio MCP server in the real jail, each jail layer is tested alone, and agentd's own jail test runs in CI. Linux only, on PRs and nightly; P1-GATE-02 stays open for macOS (WS03-P1-03) and Windows (P2).                                                                                                                                                                                                        |
 | 2026-12-24 | WS11-P0-02 done (it was deferred with P0 week 3): `pnpm eval:replay` checks every case and threshold without a key and says which PR thresholds nothing measures yet. `pnpm eval:record` refuses to start without `HN_EVAL_MODE=live` and a budget, and a used-up budget is incomplete, never a pass.                                                                                                                                                                                                                                |
 | 2026-12-24 | WS02-P1-10 done ([#119](https://github.com/pasannissanka/personal-agent/pull/119)): runs are events, paused runs come back after a restart with budget, marks and parent, and the end of a run closes its approvals (ADR-0043). A run that may have read untrusted content writes only candidate memory (C-19). The `memory` tool follows in WS06-P1-01, fencing in WS04-P1-03; messages of a conversation are not stored yet.                                                                                                       |

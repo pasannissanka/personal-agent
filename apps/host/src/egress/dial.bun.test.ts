@@ -377,6 +377,67 @@ describe.each(["remoteDial", "localDial"])("%s limits", (kind) => {
     await soon(closed.promise);
   });
 
+  it.each(["goes silent", "is still sending"])(
+    "C-26 a body that ends with its connection and is cut at totalMs is an error: the server %s",
+    async (how) => {
+      const sockets: Socket[] = [];
+      // No content-length and no chunks: only the end of the connection says that the body is over.
+      const onSocket = (socket: Socket) => {
+        sockets.push(socket);
+        socket.on("error", () => {});
+        socket.once("data", () => {
+          socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\n\r\nabc");
+          if (how === "goes silent") return;
+          const drip = setInterval(() => socket.write("a"), 30);
+          socket.on("close", () => clearInterval(drip));
+        });
+      };
+      const server = isRemote ? createTls(tls, onSocket) : createNet(onSocket);
+      server.listen(0, "127.0.0.1");
+      await new Promise((done) => server.once("listening", done));
+      try {
+        const response = await soon(open((server.address() as AddressInfo).port));
+        await expect(soon(response.text())).rejects.not.toThrow("still pending");
+      } finally {
+        for (const socket of sockets) socket.destroy();
+        server.close();
+      }
+    },
+  );
+
+  it.each([
+    ["C-26 a body that ends with its connection is an error when", "", false],
+    ["a body that has its whole length stays whole when", "content-length: 3\r\n", true],
+  ])("%s the server resets the connection", async (_, length, isWhole) => {
+    const sent = Promise.withResolvers<Socket>();
+    const onSocket = (socket: Socket) => {
+      socket.on("error", () => {});
+      socket.once("data", () => {
+        socket.write(`HTTP/1.1 200 OK\r\nconnection: close\r\n${length}\r\nabc`);
+        sent.resolve(socket);
+      });
+    };
+    // The socket under TLS is reset too, so that nothing says goodbye first.
+    const raw: Socket[] = [];
+    const server = isRemote ? createTls(tls, onSocket) : createNet(onSocket);
+    server.on("connection", (socket: Socket) => raw.push(socket));
+    server.listen(0, "127.0.0.1");
+    await new Promise((done) => server.once("listening", done));
+    try {
+      const response = await soon(open((server.address() as AddressInfo).port));
+      const socket = await sent.promise;
+      await Bun.sleep(50);
+      (raw[0] ?? socket).resetAndDestroy();
+      await Bun.sleep(50);
+      const text = soon(response.text());
+      if (isWhole) expect(await text).toBe("abc");
+      else await expect(text).rejects.toMatchObject(isUnreachable);
+    } finally {
+      for (const socket of raw) socket.destroy();
+      server.close();
+    }
+  });
+
   it("an answer that starts within startMs and ends after it is whole", async () => {
     const server = await serve((_, res) => {
       res.write("one");

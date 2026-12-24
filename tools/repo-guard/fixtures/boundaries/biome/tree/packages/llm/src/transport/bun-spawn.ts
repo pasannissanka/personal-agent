@@ -1,3 +1,3 @@
-// expect: plugin/bun-spawn
-// The llm transport may use the Bun global, not spawn with it (C-06).
+// expect: plugin/bun-spawn, lint/style/noRestrictedGlobals
+// Neither the Bun global nor spawning with it is allowed in @hn/llm (C-03, C-06).
 export const child = Bun.spawnSync(["true"]);

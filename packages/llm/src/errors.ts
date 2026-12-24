@@ -1,5 +1,4 @@
 export type LlmErrorCode =
-  | "llm.no_socket"
   | "llm.draft_routing"
   | "llm.unknown_job"
   | "llm.no_parent"

@@ -59,6 +59,19 @@ const unreachable = () => new EgressError("egress.unreachable", "no response");
 /** `onClose` hears when the connection is gone, whether or not there was a response. */
 type Connect = (out: Outbound, onClose: () => void) => Promise<Response>;
 
+/**
+ * The same response, whose body fails at its end when it was cut. A body without a length ends when the connection
+ * does, so one that broke off looks whole. When the server closes such a connection in good order, nobody can tell.
+ */
+function whole({ body, status, headers }: Response, isCut: () => boolean): Response {
+  const end = new TransformStream<Uint8Array, Uint8Array>({
+    flush() {
+      if (isCut()) throw unreachable();
+    },
+  });
+  return new Response(body?.pipeThrough(end), { status, headers });
+}
+
 /** Ends the request when it takes too long, however busy the server keeps the connection. */
 function limited(limits: Limits, connect: Connect): Dial {
   return (out) =>
@@ -122,22 +135,29 @@ function send(
     const fail = () => reject(unreachable());
     // Without an agent every request gets its own connection, so none skips the check of its address.
     const options = { ...address, path, method, headers, agent: false, ...(signal && { signal }) };
+    let answer: IncomingMessage | undefined;
+    let isBroken = false;
     try {
       const request = client(options, (message) => {
+        answer = message;
         // After the response has begun, an error reaches the reader of its body.
         try {
-          resolve(toResponse(message));
+          resolve(whole(toResponse(message), () => isBroken || signal?.aborted === true));
         } catch {
           request.destroy();
           fail();
         }
       });
-      request.on("error", fail);
+      request.on("error", () => {
+        // A connection may break after the last byte of the answer.
+        isBroken = !answer?.complete;
+        fail();
+      });
       request.on("close", () => {
         onClose();
         fail();
       });
-      request.setTimeout(IDLE_MS, () => request.destroy());
+      request.setTimeout(IDLE_MS, () => request.destroy(unreachable()));
       request.end(body);
     } catch {
       fail();

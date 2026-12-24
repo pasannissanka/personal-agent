@@ -259,13 +259,18 @@ module.exports = {
     {
       name: "C-03-runtime-net-only-in-transport",
       comment:
-        "C-03: the runtime zone reaches the world only through its host socket (apps/agentd/src/host-socket) and the llm transport that targets the host /llm proxy (packages/llm/src/transport). See CONSTRAINTS.md#c-03.",
+        "C-03: the runtime zone reaches the world only through its host socket (apps/agentd/src/host-socket). @hn/llm gets its fetch from there. See CONSTRAINTS.md#c-03.",
       severity: "error",
-      from: {
-        path: RUNTIME,
-        pathNot: "^(?:apps/agentd/src/host-socket/|packages/llm/src/transport/)",
-      },
+      from: { path: RUNTIME, pathNot: "^apps/agentd/src/host-socket/" },
       to: { path: NET_MODULES },
+    },
+    {
+      name: "C-03-egress-entry-only",
+      comment:
+        "C-03: other host modules import only the entry of apps/host/src/egress. Its dialer sends without the audit log. See CONSTRAINTS.md#c-03.",
+      severity: "error",
+      from: { path: "^apps/host/", pathNot: "^apps/host/src/egress/" },
+      to: { path: "^apps/host/src/egress/", pathNot: "^apps/host/src/egress/index\\.ts$" },
     },
 
     // C-24 (resolution) ---------------------------------------------------------------------------

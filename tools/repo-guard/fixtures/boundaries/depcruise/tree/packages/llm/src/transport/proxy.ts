@@ -1,4 +1,3 @@
-// expect: none
-// Control: packages/llm/src/transport targets the host /llm proxy and is exempt from C-03.
+// expect: C-03-runtime-net-only-in-transport
+// The llm transport was exempt once. @hn/llm gets its fetch from agentd now (ADR-0042).
 import "node:http";
-import "undici";

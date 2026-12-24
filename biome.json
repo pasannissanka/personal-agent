@@ -154,11 +154,11 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "fetch": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
-                  "WebSocket": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
-                  "XMLHttpRequest": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
-                  "EventSource": "C-03: the runtime zone reaches out only via its host socket or the llm transport.",
-                  "Bun": "C-01/C-03/C-06: the runtime zone uses no Bun APIs outside apps/agentd/src/host-socket and packages/llm/src/transport.",
+                  "fetch": "C-03: the runtime zone reaches out only via its host socket.",
+                  "WebSocket": "C-03: the runtime zone reaches out only via its host socket.",
+                  "XMLHttpRequest": "C-03: the runtime zone reaches out only via its host socket.",
+                  "EventSource": "C-03: the runtime zone reaches out only via its host socket.",
+                  "Bun": "C-01/C-03/C-06: the runtime zone uses no Bun APIs outside apps/agentd/src/host-socket.",
                   "Function": "C-15: no runtime-minted code (new Function)."
                 }
               }
@@ -168,7 +168,7 @@
       }
     },
     {
-      "includes": ["apps/agentd/src/host-socket/**", "packages/llm/src/transport/**"],
+      "includes": ["apps/agentd/src/host-socket/**"],
       "linter": {
         "rules": {
           "style": {

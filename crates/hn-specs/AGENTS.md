@@ -20,7 +20,7 @@ May depend on: the runtime crates typify output references (serde, serde_json, r
 - `cargo check -p hn-specs` / `cargo test -p hn-specs`
 
 ## Tests
-`tests/fixtures.rs`: every valid fixture parses with its generated type; every invalid one is rejected except `KNOWN_TYPIFY_GAPS` (may only shrink).
+`tests/fixtures.rs`: every valid fixture parses with its generated type; every invalid one is rejected except `KNOWN_TYPIFY_GAPS` (shrinks when typify improves and grows only for a new invalid fixture whose rule typify cannot express).
 
 ## Read first
 docs/architecture/11-contracts.md; ADR-0004, ADR-0009

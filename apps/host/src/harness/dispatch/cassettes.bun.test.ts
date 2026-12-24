@@ -16,9 +16,31 @@ const WRITE_TOOL: Record<string, Json> = {
   "tool-failed.json": { risk: "draft", run: unavailable },
 };
 
+/** A gateway that answers as the recording says. A stopped answer gives its pieces and then nothing. */
+const gateway = (frames: { frame: Json }[]) => ({
+  llm: async () => {
+    const result = frames
+      .map(({ frame }) => frame.result as { status: string; http_status: number } | undefined)
+      .find((r) => r?.status === "answered");
+    const status = result?.http_status ?? 503;
+    if (status === 403) return new Response(null, { status });
+    const body = new ReadableStream({
+      start(c) {
+        for (const { frame } of frames) {
+          if (frame.method !== "model.chunk") continue;
+          c.enqueue(Buffer.from((frame.params as { data: string }).data));
+        }
+        if (status !== 499) c.close();
+      },
+    });
+    return new Response(body);
+  },
+});
+
 describe("IPC contract", () => {
   test.each(Object.entries(ipcCassettes()))("the host follows %s", async (file, cassette) => {
-    const n = await setup({ tools: { [WRITE]: WRITE_TOOL[file] ?? {} } });
+    const tools = { [WRITE]: WRITE_TOOL[file] ?? {} };
+    const n = await setup({ tools, egress: gateway(cassette.frames as { frame: Json }[]) });
     let wire = n.connect();
     const agent = new FakeAgent(cassette, (frame) => wire.send(frame));
     const sent: Promise<unknown>[] = [];

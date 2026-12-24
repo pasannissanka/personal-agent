@@ -67,6 +67,97 @@ const finish = (id: number) => ({
   },
 });
 
+const CALL = "01JD0000000000000000000005";
+const modelCall = (id: number, callId: string = CALL) => ({
+  from: "agent",
+  frame: {
+    jsonrpc: "2.0",
+    id,
+    method: "model.call",
+    params: { handle: HANDLE, call_id: callId, job: "main_agent", tier: "small", body: "{}" },
+  },
+});
+const chunk = (callId: string = CALL) => ({
+  from: "host",
+  frame: {
+    jsonrpc: "2.0",
+    method: "model.chunk",
+    params: { handle: HANDLE, call_id: callId, data: "data: [DONE]\n\n" },
+  },
+});
+const stop = {
+  from: "agent",
+  frame: { jsonrpc: "2.0", method: "model.cancel", params: { handle: HANDLE, call_id: CALL } },
+};
+const reply = (from: string, id: number, result: object) => ({
+  from,
+  frame: { jsonrpc: "2.0", id, result },
+});
+const answered = (id: number, status = 200) =>
+  reply("host", id, { status: "answered", http_status: status });
+
+describe("ipc-cassette model calls (ADR-0042)", () => {
+  it("accepts pieces, a stop and the answer of an open call", () => {
+    expect(issuePaths([modelCall(1), chunk(), stop, chunk(), answered(1, 499)])).toEqual([]);
+  });
+
+  it("a model.cancel may cross the answer", () => {
+    expect(issuePaths([modelCall(1), answered(1), stop])).toEqual([]);
+  });
+
+  it("a model.chunk needs the call_id of an open model.call", () => {
+    expect(issuePaths([chunk()])).toEqual([["frames", 0]]);
+    expect(issuePaths([modelCall(1), answered(1), chunk()])).toEqual([["frames", 2]]);
+    const other = "01JD0000000000000000000006";
+    expect(issuePaths([modelCall(1), chunk(other), answered(1)])).toEqual([["frames", 1]]);
+  });
+
+  it("two open model calls do not share a call_id; an answered one is free again", () => {
+    expect(issuePaths([modelCall(1), modelCall(2), answered(1), answered(2)])).toEqual([
+      ["frames", 1],
+    ]);
+    expect(issuePaths([modelCall(1), answered(1), modelCall(2), answered(2)])).toEqual([]);
+  });
+
+  it("a model call ends with answered, or a denial from the host", () => {
+    const denied = { status: "denied", code: "handle_expired" };
+    expect(issuePaths([modelCall(1), reply("host", 1, denied)])).toEqual([]);
+    for (const result of [{ status: "ack" }, { status: "ok", content: "x", taint: "shareable" }]) {
+      expect(issuePaths([modelCall(1), reply("host", 1, result)])).toEqual([["frames", 1]]);
+    }
+  });
+
+  it("answered ends nothing but a model call", () => {
+    const result = { status: "answered", http_status: 200 };
+    expect(issuePaths([finish(1), answered(1)])).toEqual([["frames", 1]]);
+    expect(issuePaths([cancel(1), reply("agent", 1, result)])).toEqual([["frames", 1]]);
+  });
+
+  it("model-stream.json splits an SSE line between two pieces that join to a whole stream", () => {
+    const { frames } = load("model-stream.json");
+    const request = frames.find((f) => f.frame.method === "model.call")?.frame.params;
+    expect(JSON.parse(String(request?.body))).toMatchObject({
+      model: "routed-by-host",
+      stream: true,
+    });
+    const pieces = frames
+      .filter((f) => f.frame.method === "model.chunk")
+      .map((f) => String(f.frame.params?.data));
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.some((p) => !p.endsWith("\n"))).toBe(true);
+    const lines = pieces
+      .join("")
+      .split("\n")
+      .filter((l) => l !== "");
+    expect(lines.at(-1)).toBe("data: [DONE]");
+    const events = lines.slice(0, -1).map((l) => JSON.parse(l.slice("data: ".length)));
+    expect(events.map((e) => e.choices[0].delta.content ?? "").join("")).toBe(
+      "Hello, example persona.",
+    );
+    expect(events.at(-1).choices[0].finish_reason).toBe("stop");
+  });
+});
+
 describe("ipc-cassette", () => {
   it("every IPC method occurs in a valid cassette", () => {
     const seen = new Set(all().flatMap((c) => c.frames.map((f) => f.frame.method)));

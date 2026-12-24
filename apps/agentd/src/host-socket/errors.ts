@@ -6,6 +6,8 @@ export type HostSocketErrorCode =
   | "host.bad_frame"
   /** The host answered a call with a protocol error. */
   | "host.protocol_error"
+  /** A model answer broke off after it had begun. */
+  | "host.answer_cut"
   /** An event handler of agentd failed: a bug on this side. */
   | "host.handler_failed"
   /** Thrown by a request handler: this agentd does not know the method. */

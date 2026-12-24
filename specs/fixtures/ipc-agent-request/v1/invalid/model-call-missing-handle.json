@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "model.call",
+  "params": {
+    "call_id": "01JD0000000000000000000005",
+    "job": "main_agent",
+    "tier": "small",
+    "body": "{\"model\":\"routed-by-host\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello to the example persona.\"}],\"stream\":true}"
+  }
+}
