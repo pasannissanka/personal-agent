@@ -83,43 +83,43 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 
 Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, so P1 cards that depend on `WS00-P0-03` start before the P0 gate review. No P0 gate is waived. `WS11-P0-02` was done later, on 2026-12-24, because `WS11-P1-03` needs it. Cards without a row are `todo`.
 
-| Task       | Title                                    | Status      |
-| ---------- | ---------------------------------------- | ----------- |
-| WS02-P1-01 | @hn/log and Redacted                     | done        |
-| WS01-P1-02 | Registry envelope for the 14 kinds       | done        |
-| WS02-P1-02 | Store open, platform port and migrations | done        |
-| WS01-P1-03 | @hn/validate v0                          | done        |
-| WS01-P1-01 | IPC v1 and contract cassettes            | done        |
-| WS02-P1-03 | Event log, projectors and state hash     | done        |
-| WS02-P1-04 | Vault                                    | done        |
-| WS02-P1-05 | Registry state machine                   | done        |
-| WS02-P1-06 | Permissions                              | done        |
-| WS02-P1-07 | Hooks                                    | done        |
-| WS02-P1-08 | Approvals                                | done        |
-| WS02-P1-09 | Dispatch and run-scope handles           | done        |
-| WS02-P1-11 | Scheduler                                | done        |
-| WS01-P1-04 | ModelRouting schema                      | done        |
-| WS01-P1-05 | IPC: model calls on the child's socket   | done        |
-| WS11-P1-01 | FakeHost and contract cassettes          | done        |
-| WS04-P1-01 | @hn/llm and ReplayProvider               | done        |
-| WS03-P1-01 | Jail profiles as data                    | done        |
-| WS03-P1-02 | Linux backend, fail closed               | done        |
-| WS03-P1-04 | Launcher and per-child sockets           | done        |
-| WS03-P1-07 | Boundary suite                           | done        |
-| WS03-P1-08 | Launcher: limits, cleanup and OS user    | done        |
-| WS03-P1-05 | Egress gateway and audit log             | done        |
-| WS03-P1-09 | Launcher: MCP servers and manifests      | done        |
-| WS05-P1-02 | pack-format codec, core pack compiled    | done        |
-| WS11-P1-02 | Boundary probe harness                   | done        |
-| WS04-P1-02 | agentd skeleton, jailed, tracing off     | done        |
-| WS02-P1-10 | Sessions and memory rows                 | done        |
-| WS11-P1-03 | eval:record flow                         | in progress |
+| Task       | Title                                    | Status |
+| ---------- | ---------------------------------------- | ------ |
+| WS02-P1-01 | @hn/log and Redacted                     | done   |
+| WS01-P1-02 | Registry envelope for the 14 kinds       | done   |
+| WS02-P1-02 | Store open, platform port and migrations | done   |
+| WS01-P1-03 | @hn/validate v0                          | done   |
+| WS01-P1-01 | IPC v1 and contract cassettes            | done   |
+| WS02-P1-03 | Event log, projectors and state hash     | done   |
+| WS02-P1-04 | Vault                                    | done   |
+| WS02-P1-05 | Registry state machine                   | done   |
+| WS02-P1-06 | Permissions                              | done   |
+| WS02-P1-07 | Hooks                                    | done   |
+| WS02-P1-08 | Approvals                                | done   |
+| WS02-P1-09 | Dispatch and run-scope handles           | done   |
+| WS02-P1-11 | Scheduler                                | done   |
+| WS01-P1-04 | ModelRouting schema                      | done   |
+| WS01-P1-05 | IPC: model calls on the child's socket   | done   |
+| WS11-P1-01 | FakeHost and contract cassettes          | done   |
+| WS04-P1-01 | @hn/llm and ReplayProvider               | done   |
+| WS03-P1-01 | Jail profiles as data                    | done   |
+| WS03-P1-02 | Linux backend, fail closed               | done   |
+| WS03-P1-04 | Launcher and per-child sockets           | done   |
+| WS03-P1-07 | Boundary suite                           | done   |
+| WS03-P1-08 | Launcher: limits, cleanup and OS user    | done   |
+| WS03-P1-05 | Egress gateway and audit log             | done   |
+| WS03-P1-09 | Launcher: MCP servers and manifests      | done   |
+| WS05-P1-02 | pack-format codec, core pack compiled    | done   |
+| WS11-P1-02 | Boundary probe harness                   | done   |
+| WS04-P1-02 | agentd skeleton, jailed, tracing off     | done   |
+| WS02-P1-10 | Sessions and memory rows                 | done   |
+| WS11-P1-03 | eval:record flow                         | done   |
 
 ## Log
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-24 | WS11-P1-03 in progress: the recorder and the replay of its cassettes work, tested against a stand-in for the host route. Open is the run against a real hostd: hostd does not start its gateway yet and has no way in for evals, the routing file is a draft without models and prices, and no suite has code that runs its cases.                                                                                                                                                                                                   |
+| 2026-12-24 | WS11-P1-03 done: `pnpm eval:record` records each case that passes within the budget, and `pnpm eval:replay` runs the recordings without a key. Tested against a stand-in for the host route. The run against the real hostd moved to the new card WS11-P1-04, after WS02-P1-12: hostd does not start its gateway yet and has no way in for evals, the routing file is a draft without models and prices, and no suite has code that runs its cases. The P1 gate review does not wait for it.                                         |
 | 2026-12-24 | WS01-P1-05 done: agentd calls models over its one socket (ADR-0042). hostd hands a call to `Egress` only for a live run of that connection, sends the answer in pieces as fast as agentd reads, and stops it with the run. `@hn/llm` has no network of its own any more. Fixed on the way: an answer cut by the time limit or a broken connection was logged as complete. The turn and budget check before a model call is WS03-P1-06.                                                                                               |
 | 2026-12-24 | WS03-P1-07 done ([#121](https://github.com/pasannissanka/personal-agent/pull/121)): a probe runs as agentd and as a stdio MCP server in the real jail, each jail layer is tested alone, and agentd's own jail test runs in CI. Linux only, on PRs and nightly; P1-GATE-02 stays open for macOS (WS03-P1-03) and Windows (P2).                                                                                                                                                                                                        |
 | 2026-12-24 | WS11-P0-02 done (it was deferred with P0 week 3): `pnpm eval:replay` checks every case and threshold without a key and says which PR thresholds nothing measures yet. `pnpm eval:record` refuses to start without `HN_EVAL_MODE=live` and a budget, and a used-up budget is incomplete, never a pass.                                                                                                                                                                                                                                |

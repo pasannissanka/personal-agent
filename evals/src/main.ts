@@ -29,7 +29,7 @@ async function recordAll(): Promise<Report> {
     suites: loadSuites(ROOT),
     subjects: SUBJECTS,
     routing: routing(),
-    // hostd does not start its gateway yet, and evals may not import it (C-24).
+    // hostd does not start its gateway yet, and evals may not import it (C-24): WS11-P1-04.
     route: undefined,
     budgetUsd: budget.usd,
     now: () => new Date(),

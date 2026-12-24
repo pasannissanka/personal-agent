@@ -47,7 +47,7 @@ Fallbacks are off, so a cassette always names the model that answered. Only a ca
 or stops keeps its old file. Check the result with `pnpm guard` (`pii-scan`, C-28) and `pnpm eval:replay`.
 
 Today the command calls nothing and says why: the routing file is a draft, no suite has a subject, and hostd has no way in
-for evals yet.
+for evals yet. WS11-P1-04 changes that.
 
 ## Subjects
 

@@ -85,11 +85,25 @@ tasks:
     depends_on: [WS11-P0-02, WS04-P1-01]
     paths: ["evals/src/**", "evals/cassettes/**"]
     acceptance:
-      - "pnpm eval:record records cassettes through the host /llm route within the budget cap; no key or token is written (C-21)"
+      - "pnpm eval:record records cassettes through the host /llm route within the budget cap; no key or token is written (C-21); the run against the real hostd moved to WS11-P1-04, because hostd does not start its gateway before WS02-P1-12"
       - "Recorded cassettes pass repo-guard pii-scan (C-28)"
       - "pnpm eval:replay replays them with no key"
     gate: P1-GATE-03
     size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS11-P1-04
+    title: "eval:record through the real hostd"
+    phase: P1
+    depends_on: [WS11-P1-03, WS02-P1-12]
+    paths: ["evals/src/**", "evals/cassettes/**", "apps/host/src/cli/**", "apps/host/config/model-routing.default.json"]
+    acceptance:
+      - "A maintainer starts hostd for a recording, and pnpm eval:record reaches its /llm route with a run handle that hostd gave out; the route is closed at every other time (C-03, C-10)"
+      - "The key stays in the vault and hostd adds it: evals, the cassettes and the output never hold it (C-21)"
+      - "The routing file is active, with the models and prices that the maintainer chose (C-27)"
+      - "At least one suite has code that runs its cases; its cassettes are recorded within EVAL_BUDGET_USD, pass repo-guard pii-scan (C-28) and replay with no key"
+    gate: P4-GATE-01
+    size: M
     security: true
     labels: ["risk:security"]
 ---
