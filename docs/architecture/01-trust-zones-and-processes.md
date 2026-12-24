@@ -36,7 +36,7 @@ flowchart TB
     engined["engined"]
     llama["llama-server"]
   end
-  agentd -- "own socket: node MCP + /llm/* + /mcp/*" --> hostd
+  agentd -- "own socket: tool calls + model calls" --> hostd
   mcp -- "own socket: MCP + proxy" --> hostd
   scripts -- "stdio only" --> hostd
   engined -- "stdio JSON" --> hostd
@@ -60,14 +60,14 @@ Code-level zones (`trusted-host`, `runtime`, `client`, `shared`, `edge`, `dev`, 
 
 ## IPC
 
-| Channel                | Between                                   | Carries                                                                                                                                                                                                                                        |
-| ---------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node` MCP server      | agentd → hostd                            | Every core, MCP and pack tool call. MCP tools from connectors are re-exported here; agentd is never an MCP client of anything else ([C-02](../../CONSTRAINTS.md#c-02))                                                                         |
-| `/llm/*` reverse proxy | agentd → hostd → provider or llama-server | Model calls. agentd's SDK uses a base URL and custom fetch pointed at the socket; the host attaches keys and enforces data class, so routing in agentd is advisory only ([C-03](../../CONSTRAINTS.md#c-03), [C-04](../../CONSTRAINTS.md#c-04)) |
-| `/mcp/*` reverse proxy | stdio MCP server → hostd → internet       | A connector's own outbound HTTP, restricted to its manifest hosts                                                                                                                                                                              |
-| stdio JSON             | hostd ↔ engined, hostd ↔ skill scripts    | Typed solver I/O; script I/O                                                                                                                                                                                                                   |
+| Channel                | Between                                   | Carries                                                                                                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node` MCP server      | agentd → hostd                            | Every core, MCP and pack tool call. MCP tools from connectors are re-exported here; agentd is never an MCP client of anything else ([C-02](../../CONSTRAINTS.md#c-02))                                                                                                |
+| `/llm/*` reverse proxy | agentd → hostd → provider or llama-server | Model calls. They travel as IPC messages on agentd's one socket ([ADR-0042](../adr/README.md#adr-0042)); the host attaches keys and enforces data class, so routing in agentd is advisory only ([C-03](../../CONSTRAINTS.md#c-03), [C-04](../../CONSTRAINTS.md#c-04)) |
+| `/mcp/*` reverse proxy | stdio MCP server → hostd → internet       | A connector's own outbound HTTP, restricted to its manifest hosts. Not built: how it travels over the server's socket is open (WS03-P5). The gateway's `/mcp/<server>` route serves only the host's MCP client, for remote servers                                    |
+| stdio JSON             | hostd ↔ engined, hostd ↔ skill scripts    | Typed solver I/O; script I/O                                                                                                                                                                                                                                          |
 
-- Transport is a Unix domain socket (named pipe on Windows), newline-delimited JSON-RPC for MCP.
+- Transport is a Unix domain socket (named pipe on Windows), newline-delimited JSON-RPC.
 - **One socket per child**, mode 0600, owned by the host user, peer credentials checked. Caller identity is _which socket_ the call arrived on, never a field in the message ([C-09](../../CONSTRAINTS.md#c-09)).
 - **Run identity:** the host mints an opaque run-scope handle for each agent run (tools, data clearance, risk ceiling, budget, spawn depth) and checks it on every call. agentd presents handles; it cannot mint or widen them ([C-10](../../CONSTRAINTS.md#c-10), [C-11](../../CONSTRAINTS.md#c-11)).
 - Approval pause and resume state (the SDK's interruption state) is persisted by the host, so a run resumes hours later after an approval on the phone. agentd hands it over with `run.pause` and gets it back in `run.resume` ([ADR-0034](../adr/README.md#adr-0034)).

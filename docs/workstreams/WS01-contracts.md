@@ -143,6 +143,24 @@ tasks:
     gate: P1-GATE-04
     size: S
     security: false
+  - id: WS01-P1-05
+    title: "IPC: model calls on the child's socket"
+    phase: P1
+    depends_on: [WS03-P1-05, WS04-P1-02]
+    paths: ["packages/spec-schema/src/**", "specs/**", "packages/testkit/src/**", "apps/host/src/harness/dispatch/**", "apps/host/src/egress/**", "apps/agentd/src/host-socket/**", "packages/llm/**", ".dependency-cruiser.cjs", "biome.json", "CONSTRAINTS.md", "tools/repo-guard/**", "docs/architecture/**"]
+    acceptance:
+      - "A model call is an IPC request with handle, job, tier and body; its answer comes back in pieces and ends with a status; agentd can stop it (ADR-0042)"
+      - "Dispatch hands it to Egress.llm only for a live handle of this connection; a foreign or expired one is refused (C-09, C-10)"
+      - "A long answer does not hold up a tool call, and the host reads from the provider only as fast as agentd reads; open calls are capped and end with their run"
+      - "@hn/llm takes a fetch from agentd instead of a socket path and no longer uses the network itself; the network exception for packages/llm/src/transport is removed, and a fixture shows that the rule fires there (C-03)"
+      - "Other host modules can import only the entry of apps/host/src/egress, so that nothing is sent without the audit log; a fixture shows it (C-03, WS03-P1-05 review)"
+      - "CONSTRAINTS.md C-03 and C-04 name the gateway tests of WS03-P1-05 as existing, no longer as stubs"
+      - "Every answer of the gateway is read to its end or cancelled, and each call has its own signal, which aborts when the run ends; an answer that the total limit cut is never logged as complete (C-26, WS03-P1-05 review)"
+      - "Contract cassettes cover a streamed answer, a refusal and a stopped call, and run against the real hostd and the real agentd"
+    gate: P1-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts

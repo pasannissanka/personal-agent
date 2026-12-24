@@ -57,9 +57,18 @@ export const MIGRATIONS: readonly Migration[] = [
   },
   {
     version: 6,
+    name: "egress log",
+    statements: [
+      // Written before the request is sent. The last three follow when it is over; without an outcome it is still open,
+      // or hostd stopped first. Only src/egress uses it (C-03).
+      "CREATE TABLE egress_log (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, run_id TEXT NOT NULL, route TEXT NOT NULL, host TEXT NOT NULL, bytes_out INTEGER NOT NULL, outcome TEXT, status INTEGER, bytes_in INTEGER) STRICT",
+    ],
+  },
+  {
+    version: 7,
     name: "runs and memory",
     statements: [
-      // `scope` is canonical JSON, `delivered` a JSON array of approval ids (ADR-0042).
+      // `scope` is canonical JSON, `delivered` a JSON array of approval ids (ADR-0043).
       "CREATE TABLE run (id TEXT PRIMARY KEY NOT NULL, parent_id TEXT, agent TEXT NOT NULL, tier TEXT NOT NULL, scope TEXT NOT NULL, turns INTEGER NOT NULL, spent REAL NOT NULL, mark TEXT NOT NULL, untrusted INTEGER NOT NULL, state TEXT NOT NULL, delivered TEXT NOT NULL) STRICT",
       "CREATE INDEX run_open ON run (id) WHERE state <> 'ended'",
       // Not state: replay leaves it alone, and it goes when the run ends (ADR-0034).

@@ -19,7 +19,7 @@ tasks:
       - "Every call goes through host dispatch (permissions, hooks, approvals, run-scope handle)"
       - "The M1 demo write lands in the event log"
       - "A subagent's summary goes back to its parent with the final data-class mark that Dispatch gives to onEnd (C-04, WS02-P1-09)"
-      - "The memory tool calls Memory with the run of its ToolContext; a result is trusted only when the user or the host alone wrote all of it, and a subagent's summary never is (C-19, ADR-0042)"
+      - "The memory tool calls Memory with the run of its ToolContext; a result is trusted only when the user or the host alone wrote all of it, and a subagent's summary never is (C-19, ADR-0043)"
     gate: P1-GATE-06
     size: M
     security: true

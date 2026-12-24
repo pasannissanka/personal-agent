@@ -1,5 +1,5 @@
 ---
-id: ADR-0042
+id: ADR-0043
 title: Keep runs as events, their paused state in a plain table, and end what a restart interrupted
 status: Accepted
 date: 2026-12-24
@@ -11,7 +11,7 @@ tags: [sessions, approvals, memory, event-log, security]
 decision: A run is a projection of events with its parent, budget and marks. Its paused state is a row outside the log. After a restart only paused runs come back, and only with their parent.
 ---
 
-# ADR-0042: Keep runs as events, their paused state in a plain table, and end what a restart interrupted
+# ADR-0043: Keep runs as events, their paused state in a plain table, and end what a restart interrupted
 
 ## Context
 

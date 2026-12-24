@@ -105,7 +105,7 @@ function use(store: Store, event: LogEvent): void {
   store.run("UPDATE approval SET state = 'used' WHERE id = ?", event.entity_ref.id);
 }
 
-/** Its run has ended, so nobody can use it any more (ADR-0042). */
+/** Its run has ended, so nobody can use it any more (ADR-0043). */
 function close(store: Store, event: LogEvent): void {
   payloadOf(event, []);
   const { id } = event.entity_ref;

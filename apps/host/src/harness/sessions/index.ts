@@ -1,6 +1,6 @@
 /**
  * hostd module `harness/sessions`: keeps runs over a restart. Owning workstream: WS02. Constraints: C-01, C-10, C-11.
- * Architecture: docs/architecture/02-harness.md, ADR-0034, ADR-0042 (see CONSTRAINTS.md for rules).
+ * Architecture: docs/architecture/02-harness.md, ADR-0034, ADR-0043 (see CONSTRAINTS.md for rules).
  */
 import type { LogEvent } from "@hn/spec-schema";
 import type { EventLog, Store } from "../../store/index";

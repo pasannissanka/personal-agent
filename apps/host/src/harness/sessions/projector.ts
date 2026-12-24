@@ -1,4 +1,4 @@
-/** Projects the events of a run into the `run` table and refuses the ones that do not fit it (ADR-0042). */
+/** Projects the events of a run into the `run` table and refuses the ones that do not fit it (ADR-0043). */
 import { isDeepStrictEqual } from "node:util";
 import { DataClass, type LogEvent, ModelTier, Ulid } from "@hn/spec-schema";
 import { canonicalJson, type Projector, type Row, type Store } from "../../store/index";

@@ -57,7 +57,7 @@ tasks:
   - id: WS04-P1-03
     title: "harness-core loop v0"
     phase: P1
-    depends_on: [WS04-P1-02, WS02-P1-09]
+    depends_on: [WS04-P1-02, WS02-P1-09, WS01-P1-05]
     paths: ["packages/harness-core/**", "apps/agentd/src/loop/**"]
     acceptance:
       - "One run: user message, model turn through /llm, tool call through host dispatch, tool result, final answer"
@@ -65,7 +65,7 @@ tasks:
       - "Tool results enter context only through fenceUntrusted (C-29)"
       - "CI drives the loop with ReplayProvider and the testkit FakeHost"
       - "Restored state is parsed with a validator and a version check, and a mismatch fails the run; failed content is fenced like ok (C-29, ADR-0034)"
-      - "Model calls reach the host over what the launcher gives agentd: one unnamed socket on descriptor 4 that already carries IPC, while @hn/llm asks for a socket path; settle the framing with WS03-P1-05 (C-03, C-09, WS04-P1-02)"
+      - "Model calls go to the host as IPC messages on descriptor 4 (ADR-0042, WS01-P1-05)"
       - "A second run.start for a run that agentd already has is refused (C-10, WS04-P1-02 review)"
     gate: P1-GATE-03
     size: M
