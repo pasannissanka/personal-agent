@@ -125,6 +125,7 @@ Known gaps, closed by review:
   - biome `./tools/repo-guard/biome-plugins/host-global-bun.grit` (host: `globalThis.Bun` where `Bun` is banned)
   - ci `ts`
   - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` on Linux
+  - test `C-01 C-03 C-09 agentd reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail, on Linux
 - **Status:** `enforced` (static imports; jailed runtime tests on Linux). Jailed tests on macOS are `stub (P1)`.
 - **Sensitive paths:** `apps/agentd/src/host-socket/**`, `apps/agentd/src/main.ts`, `apps/host/src/vault/**`, `apps/host/src/store/**`, `crates/hn-jail/**`
@@ -161,6 +162,7 @@ Known gaps, closed by review:
   - ci `ts`
   - ci `jail`
   - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail, on Linux
+  - test `C-01 C-03 C-09 a stdio MCP server reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
 - **Status:** `enforced` (static; gateway tests; jail tests on Linux). Jail tests on macOS are `stub (P1)`.
@@ -245,6 +247,10 @@ Known gaps, closed by review:
   - test `C-08 profile golden files` in crates/hn-jail
   - test `C-08 child cannot read home directory` in crates/hn-jail, on Linux
   - test `C-08 skill script cannot open any socket` in crates/hn-jail, on Linux
+  - test `C-03 C-08 C-09 the whole jail holds against every probe` in crates/hn-jail, on Linux
+  - test `C-03 C-08 namespaces and mounts alone hide the host` in crates/hn-jail, on Linux
+  - test `C-03 C-08 landlock alone denies files programs and tcp` in crates/hn-jail, on Linux
+  - test `C-03 C-09 seccomp alone denies every socket but unix ones` in crates/hn-jail, on Linux
   - test `C-08 a fork bomb in the child stops at pids.max` in apps/host, run by ci `jail` on Linux
   - test `C-08 a child that takes more memory than its limit is killed whole` in apps/host, run by ci `jail` on Linux
   - test `C-08 a manifest narrows the profile` in apps/host
@@ -264,6 +270,7 @@ Known gaps, closed by review:
 - **Why:** If identity came from message content, a compromised child could claim to be agentd or another server.
 - **Enforced by:**
   - ci `jail`
+  - test `C-01 C-08 C-09 the shipped agentd runs in every namespace, with one socket and no rights` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-09 MCP server cannot connect to the agentd socket` in apps/host (stub P1)
   - test `C-09 identity ignores message fields` in apps/host (stub P1)
 - **Status:** `stub (P1)`
