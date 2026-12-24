@@ -199,7 +199,7 @@ tasks:
   - id: WS02-P1-12
     title: "CLI: hn ask and hn replay"
     phase: P1
-    depends_on: [WS02-P1-10, WS02-P1-11, WS04-P1-03, WS06-P1-01]
+    depends_on: [WS02-P1-10, WS02-P1-11, WS03-P1-08, WS04-P1-03, WS06-P1-01]
     paths: ["apps/host/src/cli/**", "apps/host/src/main.ts"]
     acceptance:
       - "hn ask 'gym is at 15:30 on weekdays' completes end to end on Linux with the ReplayProvider (M1 demo script committed)"

@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals and scheduler active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, scheduler and launcher (agentd, engined) active, other modules stub
 
 ## Purpose
 
@@ -17,7 +17,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 ## Invariants
 
 - NEVER open sockets outside src/egress/ (C-03).
-- NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07).
+- NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07). A child is the socket that `launch()` returned, never what a message says (C-09).
 - MUST be the only MCP client (C-02).
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12).
 - NEVER parse untrusted pack/skill files in-process (C-30).
@@ -33,7 +33,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Code that needs `bun:ffi` is tested in `*.bun.test.ts` with `bun test`.
+Vitest, colocated `src/**/*.test.ts`. Code that needs `bun:ffi` is tested in `*.bun.test.ts` with `bun test`. The launcher's tests need Linux or macOS; `HN_JAIL_BIN=<path of hn-jail>` adds the ones in the real jail.
 
 ## Read first
 
