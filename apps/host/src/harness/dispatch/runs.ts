@@ -4,6 +4,8 @@ import { parseScope, type RunScope } from "../permissions/scope";
 import {
   DispatchError,
   type DispatchOptions,
+  MAX_SUBAGENTS,
+  type Over,
   type RunEnd,
   type RunRecord,
   type RunRequest,
@@ -26,6 +28,8 @@ export interface Run {
   handle: string | undefined;
   /** Its open model calls. */
   readonly modelCalls: Set<AbortController>;
+  /** Tells the tool call that started this subagent. */
+  onOver: ((over: Over) => void) | undefined;
 }
 
 /** The run stops running, and its open model calls stop with it. */
@@ -94,15 +98,25 @@ export class Runs {
     return run;
   }
 
+  /** Whether `id` is the run itself, or shares its main agent. */
+  isKin(run: Run, id: string): boolean {
+    const other = this.#runs.get(id);
+    return other !== undefined && [...lineage(other)].at(-1) === [...lineage(run)].at(-1);
+  }
+
   ownedBy(owner: object): Run[] {
     return [...this.#runs.values()].filter((run) => run.owner === owner);
   }
 
   /** A new run. A subagent gets at most what its parent has left (C-11). */
-  add(request: RunRequest, owner: object): Run {
+  add(request: RunRequest, owner: object, onOver?: Run["onOver"]): Run {
     const { parentId, agent, tier, scope, briefClass, briefTrusted } = request;
     const parent = parentId === undefined ? undefined : this.get(parentId);
     if (parent && (parent.state !== "running" || parent.owner !== owner)) throw unknownRun();
+    const siblings = [...this.#runs.values()].filter((r) => parent && r.parent === parent);
+    if (siblings.length >= MAX_SUBAGENTS) {
+      throw new DispatchError("dispatch.too_many_subagents", "others have to end first");
+    }
     return this.#insert({
       id: this.#options.newId(),
       parent,
@@ -118,6 +132,7 @@ export class Runs {
       owner,
       handle: undefined,
       modelCalls: new Set(),
+      onOver,
     });
   }
 
@@ -142,6 +157,8 @@ export class Runs {
       owner: undefined,
       handle: undefined,
       modelCalls: new Set(),
+      // The call that waited for it is gone with the old hostd.
+      onOver: undefined,
     });
   }
 
@@ -185,12 +202,18 @@ export class Runs {
       this.#runs.delete(r.id);
     }
     for (const r of over) {
+      const record = recordOf(r);
+      let told: RunEnd = r === run ? end : { by: "host" };
       try {
-        this.#options.onEnd(recordOf(r), r === run ? end : { by: "host" });
+        this.#options.onEnd(record, told);
       } catch (error) {
-        // The others are over too, and have to be reported.
+        // The others are over too, and have to be reported. A summary that nobody stored goes nowhere.
+        told = { by: "host" };
         this.#options.onFault?.(error);
       }
+      r.onOver?.({ run: record, end: told });
+      // A connection remembers its handles for good, and with them the run. It need not keep the summary.
+      r.onOver = undefined;
     }
   }
 

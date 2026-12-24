@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory` and `run_subagent` (`apps/host/src/mcp/server`)
 
 # 04 — Tools, permissions and hooks
 
@@ -29,13 +29,18 @@ All agents draw from **one tool registry**; each gets an allowlisted subset. Age
 | `skill`            | Load a skill body or resource (progressive disclosure)                          | read                     |
 | `run_skill_script` | Run an approved skill script in a sibling sandbox (v1.1)                        | per the skill's manifest |
 | `ask_user`         | Ask the user a question with optional choices                                   | read                     |
-| `run_subagent`     | Spawn a subagent with a brief and record IDs; returns Proposal + summary        | main agent only in v1    |
+| `run_subagent`     | Spawn a subagent with a brief and record IDs; returns Proposal + summary        | read; main agent only    |
 | `propose_pack`     | Ask the pack-architect for a new pack draft                                     | approval card            |
 | `catalog_search`   | Search the registry catalog of installed and available objects (pack-architect) | read                     |
 | `catalog_get`      | Fetch one catalog entry with its schema (pack-architect)                        | read                     |
 | `validate_pack`    | Validate a pack draft against the specs and permission rules (pack-architect)   | read                     |
 
 This table and the `CoreToolName` enum in `packages/spec-schema` list the same names; a test keeps them in step. Scheduling is the `solve` tool with the schedule engine; there is no `schedule` or `render_surface` core tool ([OQ-10](../plan/open-questions.md#maintainer-answers-2026-12-18)).
+
+The `node` MCP server is the host's tool table behind Dispatch. A call reaches it as `tool.call` on the child's one socket ([ADR-0042](../adr/README.md#adr-0042)) and `run.start` lists the tools of a run, so agentd needs no MCP transport. The arguments of each tool are a spec, `tool-args-<name>`. A tool that is not built yet is not in the table, and a call to it is denied.
+
+- `memory` answers with the class of the notes it shows. Its result is trusted while every note in it is active ([ADR-0043](../adr/README.md#adr-0043)).
+- `run_subagent` waits until the subagent's run is over. The summary comes back with the last data-class mark of that run and is never trusted. An agent whose clearance is below what the caller has seen does not start, because the brief can carry it ([C-04](../../CONSTRAINTS.md#c-04)). A Proposal is not passed on until there is an `outputSchema` to check it. A run has at most 8 subagents at a time and shares its limit of 8 open approvals with them. When the caller is resumed under a new handle, or hostd restarts, a summary that it still waited for is lost.
 
 ## Generated capabilities
 

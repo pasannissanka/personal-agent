@@ -27,6 +27,8 @@ pub mod model_routing;
 pub mod registry_object;
 pub mod risk_class;
 pub mod run_handle;
+pub mod tool_args_memory;
+pub mod tool_args_run_subagent;
 pub mod tool_name;
 pub mod trait_actionable;
 pub mod trait_authored;
@@ -64,6 +66,8 @@ pub const SPEC_IDS: &[&str] = &[
     "registry-object",
     "risk-class",
     "run-handle",
+    "tool-args-memory",
+    "tool-args-run-subagent",
     "tool-name",
     "trait-actionable",
     "trait-authored",
@@ -112,6 +116,8 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "registry-object" => ::serde_json::from_str::<registry_object::RegistryObject>(json).map(drop).map_err(ParseError::Json),
         "risk-class" => ::serde_json::from_str::<risk_class::RiskClass>(json).map(drop).map_err(ParseError::Json),
         "run-handle" => ::serde_json::from_str::<run_handle::RunHandle>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-memory" => ::serde_json::from_str::<tool_args_memory::ToolArgsMemory>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-run-subagent" => ::serde_json::from_str::<tool_args_run_subagent::ToolArgsRunSubagent>(json).map(drop).map_err(ParseError::Json),
         "tool-name" => ::serde_json::from_str::<tool_name::ToolName>(json).map(drop).map_err(ParseError::Json),
         "trait-actionable" => ::serde_json::from_str::<trait_actionable::TraitActionable>(json).map(drop).map_err(ParseError::Json),
         "trait-authored" => ::serde_json::from_str::<trait_authored::TraitAuthored>(json).map(drop).map_err(ParseError::Json),

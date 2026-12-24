@@ -18,7 +18,7 @@ sequenceDiagram
   participant R as agentd (runtime)
   participant K as hostd (kernel)
   participant W as World (DB, MCP, network)
-  R->>K: tool call (run-scope handle, name, args) over node MCP
+  R->>K: tool.call (run-scope handle, name, args) to the node MCP server
   K->>K: scope check: tool allowlisted, clearance, risk ceiling, budget, depth
   K->>K: permission rule by risk class: allow / ask / deny
   K->>K: PreToolUse hooks (tighten-only, fail closed)

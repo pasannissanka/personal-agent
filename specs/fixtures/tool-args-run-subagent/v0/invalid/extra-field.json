@@ -1,0 +1,5 @@
+{
+  "agent": "planner",
+  "brief": "a",
+  "tools": ["query"]
+}

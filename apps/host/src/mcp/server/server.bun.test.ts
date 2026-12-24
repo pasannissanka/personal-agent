@@ -1,0 +1,469 @@
+import { describe, expect, test } from "bun:test";
+import { CoreToolName, type LogEvent } from "@hn/spec-schema";
+import { parseToolName } from "@hn/validate";
+import {
+  type Dispatch,
+  MAX_OPEN_APPROVALS,
+  MAX_SUBAGENTS,
+  type RunRequest,
+  type ToolContext,
+  type ToolResult,
+} from "../../harness/dispatch/index";
+import {
+  type Frame,
+  type Json,
+  newId,
+  READ,
+  request,
+  type SetupOptions,
+  scope,
+  setup,
+  stamp,
+  type Wire,
+} from "../../harness/dispatch/setup.bun.test";
+import { MAX_LINES, MAX_TEXT, Memory, memoryProjector } from "../../harness/memory/index";
+import { runProjector, Sessions } from "../../harness/sessions/index";
+import { nodeTools } from "./index";
+
+const BRIEF = "Find synthetic opening hours for the example persona.";
+const TOOLS = ["memory", "run_subagent", READ];
+const definition = (tier: RunRequest["tier"], over: Parameters<typeof scope>[0] = {}) => ({
+  tier,
+  scope: scope({ tools: TOOLS, ...over }),
+});
+const AGENTS: Record<string, ReturnType<typeof definition>> = {
+  researcher: definition("large", { tools: ["memory", "run_subagent", READ, "not_granted"] }),
+  echo: definition("inherit"),
+  public_only: definition("small", { dataClearance: "shareable" }),
+};
+
+/** A hostd with the node tools next to the setup's own, over real Sessions and Memory. */
+async function node(options: SetupOptions = {}) {
+  let memory!: Memory;
+  const n = await setup(options, {
+    projectors: [memoryProjector, runProjector],
+    dispatch: (all, on) => {
+      memory = new Memory({ ...on, stamp });
+      const tools = nodeTools({ memory, agent: (id) => AGENTS[id] });
+      const dispatch = { ...all, tools: new Map([...all.tools, ...tools]) };
+      return new Sessions({ ...on, stamp, dispatch }).dispatch;
+    },
+  });
+  /** A trusted run, so that whatever marks it later shows. */
+  const main = (granted: Parameters<typeof scope>[0] = {}, over: Partial<RunRequest> = {}) =>
+    n.running({ tools: TOOLS, ...granted }, { briefTrusted: true, ...over });
+  const events = (): LogEvent[] =>
+    n.store.all("SELECT body FROM event ORDER BY seq").map((r) => JSON.parse(String(r.body)));
+  const untrusted = (runId: string) => n.dispatch.record(runId)?.untrusted;
+  return { ...n, memory, main, events, untrusted };
+}
+type Run = { wire: Wire; handle: string; runId: string };
+const remember = ({ wire, handle }: Omit<Run, "runId">, args: Json) =>
+  wire.call(handle, "memory", args);
+
+/** The id of the parent's open run_subagent call. */
+const CALL = 100;
+async function answerTo(wire: Wire, id: number): Promise<Frame> {
+  let frame = await wire.next();
+  while (frame.method !== undefined || frame.id !== id) frame = await wire.next();
+  return frame.result ?? frame;
+}
+/** Calls run_subagent and gives the run.start that must come before any answer. */
+const ASK = { agent: "researcher", brief: BRIEF };
+async function delegate({ wire, handle }: Run, args: Json = ASK, id = CALL) {
+  wire.post("tool.call", { handle, call_id: newId(), tool: "run_subagent", args }, id);
+  const frame = await wire.next();
+  expect(frame).toMatchObject({ method: "run.start" });
+  return frame;
+}
+async function spawned(parent: Run, id = CALL) {
+  const frame = await delegate(parent, ASK, id);
+  parent.wire.ack(frame.id);
+  return { wire: parent.wire, handle: frame.params.handle, runId: frame.params.run_id } as Run;
+}
+const refuse = (wire: Wire, id: number) => {
+  const error = { code: -32603, message: "Synthetic refusal", hn_code: "IPC_INTERNAL" };
+  wire.send({ jsonrpc: "2.0", id, error });
+};
+const finish = ({ wire, handle }: Run, end: Json = { outcome: "completed" }) =>
+  wire.post("run.finish", { handle, ...end }, CALL + 1);
+/** READ then gives something private that the host wrote. */
+const PRIVATE = {
+  [READ]: {
+    run: async () => ({ status: "ok", content: null, dataClass: "local_only", trusted: true }),
+  },
+};
+
+test("C-14 the table is memory and run_subagent, both core tool names", async () => {
+  const { memory } = await node();
+  const table = nodeTools({ memory, agent: () => undefined });
+  expect([...table.keys()].sort()).toEqual(["memory", "run_subagent"]);
+  for (const name of table.keys()) {
+    expect(parseToolName(name)).toEqual({ tier: "core", name });
+    expect(CoreToolName.options as string[]).toContain(name);
+  }
+  expect(table.get("memory")).toMatchObject({ risk: "draft", dataClass: "shareable" });
+  expect(table.get("run_subagent")).toMatchObject({ risk: "read", dataClass: "shareable" });
+});
+
+describe("memory", () => {
+  test("M1 demo: a memory write over the wire lands in the event log", async () => {
+    const n = await node();
+    const run = await n.main();
+    const text = "gym is at 15:30 on weekdays";
+    const result = await remember(run, { action: "write", text });
+    const written = n.events().filter((e) => e.kind === "memory.written");
+    expect(written).toHaveLength(1);
+    expect(written[0]?.payload).toEqual({ owner: "day_planner", run_id: run.runId, text });
+    const id = written[0]?.entity_ref.id as string;
+    expect(n.memory.list()).toMatchObject([{ id, state: "active", text }]);
+    const content = { id, state: "active" };
+    expect(result).toEqual({ status: "ok", content, taint: "shareable" });
+    expect(n.untrusted(run.runId)).toBe(false);
+  });
+
+  test("view and remove work with the run of the call", async () => {
+    const n = await node();
+    const run = await n.main();
+    n.memory.add("Synthetic user rule.", "local_only");
+    const { content } = await remember(run, { action: "write", text: "Synthetic note." });
+    const view = await remember(run, { action: "view" });
+    const record = n.dispatch.record(run.runId) as NonNullable<ReturnType<Dispatch["record"]>>;
+    const expected = n.memory.view(record).content;
+    expect(view).toEqual({ status: "ok", content: expected, taint: "local_only" });
+    expect(n.untrusted(run.runId)).toBe(false);
+    const removed = await remember(run, { action: "remove", id: content.id });
+    expect(removed).toEqual({ status: "ok", content: { id: content.id }, taint: "shareable" });
+    expect(n.memory.list()).toHaveLength(1);
+    expect(n.untrusted(run.runId)).toBe(false);
+  });
+
+  test("global writes a candidate of global memory", async () => {
+    const n = await node();
+    const run = await n.main();
+    const result = await remember(run, { action: "write", text: "Synthetic.", global: true });
+    expect(result.content).toMatchObject({ state: "candidate" });
+    expect(n.memory.list()).toMatchObject([{ owner: null, state: "candidate" }]);
+  });
+
+  test.each<[string, Json]>([
+    ["no action", {}],
+    ["an unknown action", { action: "promote" }],
+    ["write without text", { action: "write" }],
+    ["remove without id", { action: "remove" }],
+    ["an unknown key", { action: "write", text: "x", owner: "coach" }],
+    ["text on view", { action: "view", text: "x" }],
+    ["id on write", { action: "write", text: "x", id: "x" }],
+    ["global on remove", { action: "remove", id: "x", global: true }],
+    ["a number as text", { action: "write", text: 1 }],
+    ["a string as global", { action: "write", text: "x", global: "true" }],
+    ["a number as id", { action: "remove", id: 1 }],
+    ["an empty text", { action: "write", text: "" }],
+    ["a text that is too long", { action: "write", text: "a".repeat(MAX_TEXT + 1) }],
+  ])("invalid arguments: %s", async (_name, args) => {
+    const n = await node();
+    const run = await n.main();
+    expect(await remember(run, args)).toMatchObject({ status: "failed", code: "invalid_args" });
+    expect(n.memory.list()).toEqual([]);
+    expect(n.untrusted(run.runId)).toBe(false);
+  });
+
+  const full = Array(MAX_LINES).fill("x").join("\n");
+  test.each<[string, Json, string]>([
+    // Blank text passes the tool's schema, so it is Memory that refuses it.
+    ["memory.invalid_text", { action: "write", text: "   " }, "invalid_args"],
+    ["memory.not_found", { action: "remove", id: newId() }, "invalid_args"],
+    ["memory.full", { action: "write", text: "one more" }, "tool_error"],
+  ])("C-19 %s is the host's own answer and does not mark the run", async (error, args, code) => {
+    const n = await node();
+    const run = await n.main();
+    if (error === "memory.full") await remember(run, { action: "write", text: full });
+    const before = n.memory.list();
+    const result = await remember(run, args);
+    expect(result).toEqual({ status: "failed", code, content: { error }, taint: "shareable" });
+    expect(n.memory.list()).toEqual(before);
+    expect(n.untrusted(run.runId)).toBe(false);
+  });
+
+  const deny = { rules: [{ effect: "deny", tools: ["memory"] }] };
+  test.each([
+    ["C-10 a tool outside the scope", "scope_denied"],
+    ["C-10 an expired handle", "handle_expired"],
+    ["C-10 a forged handle", "handle_invalid"],
+    ["C-12 a deny permission", "rule_denied"],
+  ])("%s writes nothing", async (_name, code) => {
+    const n = await node();
+    const run = await n.main(code === "scope_denied" ? { tools: [READ] } : {});
+    if (code === "handle_expired") n.dispatch.expire(run.runId);
+    if (code === "handle_invalid") run.handle = `rh_${"z".repeat(22)}`;
+    if (code === "rule_denied") n.activate("permission", deny);
+    const result = await remember(run, { action: "write", text: "Synthetic." });
+    expect(result).toEqual({ status: "denied", code });
+    expect(n.events().filter((e) => e.kind.startsWith("memory."))).toEqual([]);
+  });
+});
+
+describe("run_subagent", () => {
+  test.each([
+    ["researcher", "large"],
+    ["echo", "small"],
+  ])("C-11 C-19 run.start of %s has tier %s and the shared tools", async (agent, tier) => {
+    const n = await node();
+    const parent = await n.main({}, { briefClass: "pseudonymizable" });
+    const frame = await delegate(parent, { agent, brief: BRIEF });
+    const { params } = frame;
+    expect(params).toMatchObject({ agent, tier, brief: BRIEF, parent_run_id: parent.runId });
+    expect([...params.tools].sort()).toEqual([...TOOLS].sort());
+    expect(n.dispatch.record(params.run_id)).toMatchObject({
+      parentId: parent.runId,
+      mark: "pseudonymizable",
+      untrusted: true,
+    });
+    parent.wire.ack(frame.id);
+    finish({ ...parent, handle: params.handle });
+    await answerTo(parent.wire, CALL);
+  });
+
+  const summary = "Synthetic summary.";
+  const failure = { outcome: "failed", error_code: "MAX_TURNS" };
+  const failed = (content: Json) => ({ status: "failed", code: "tool_error", content });
+  test.each<[string, Json, Json]>([
+    ["a summary", { outcome: "completed", summary }, { status: "ok", content: { summary } }],
+    ["no summary", { outcome: "completed" }, { status: "ok", content: {} }],
+    [
+      "a proposal, which is dropped",
+      { outcome: "completed", summary, proposal: { synthetic: true } },
+      { status: "ok", content: { summary } },
+    ],
+    ["a failure", failure, failed({ error_code: "MAX_TURNS" })],
+    [
+      "a failure with a summary",
+      { ...failure, summary },
+      failed({ error_code: "MAX_TURNS", summary }),
+    ],
+  ])("C-04 C-19 a child ends with %s: final mark, parent untrusted", async (_n, end, answer) => {
+    const n = await node({ tools: PRIVATE });
+    const parent = await n.main();
+    const child = await spawned(parent);
+    child.wire.post("tool.call", { handle: child.handle, call_id: newId(), tool: READ, args: {} });
+    expect(n.dispatch.record(parent.runId)?.mark).toBe("shareable");
+    await child.wire.answer();
+    finish(child, end);
+    expect(await answerTo(parent.wire, CALL)).toEqual({ ...answer, taint: "local_only" });
+    expect(n.dispatch.record(parent.runId)).toMatchObject({ mark: "local_only", untrusted: true });
+    const next = await remember(parent, { action: "write", text: "Synthetic." });
+    expect(next.content).toMatchObject({ state: "candidate" });
+    const ended = n.events().filter((e) => e.kind === "run.ended");
+    expect(ended.map((e) => e.entity_ref.id)).toEqual([child.runId]);
+  });
+
+  test("C-04 a child that the host ends fails with its mark", async () => {
+    const n = await node({ tools: PRIVATE });
+    const parent = await n.main();
+    const child = await spawned(parent);
+    child.wire.post("tool.call", { handle: child.handle, call_id: newId(), tool: READ, args: {} });
+    await child.wire.answer();
+    n.dispatch.expire(child.runId);
+    const result = await answerTo(parent.wire, CALL);
+    expect(result).toMatchObject({ status: "failed", code: "tool_error", taint: "local_only" });
+    expect(n.untrusted(parent.runId)).toBe(true);
+  });
+
+  test("run.start's ack and run.finish in one chunk still give the summary", async () => {
+    const n = await node();
+    const parent = await n.main();
+    const { id, params } = await delegate(parent);
+    const done = { handle: params.handle, outcome: "completed", summary };
+    const frames = [
+      { jsonrpc: "2.0", id, result: { status: "ack" } },
+      { jsonrpc: "2.0", id: CALL + 1, method: "run.finish", params: done },
+    ];
+    parent.wire.write(frames.map((f) => `${JSON.stringify(f)}\n`).join(""));
+    const result = await answerTo(parent.wire, CALL);
+    expect(result).toMatchObject({ status: "ok", content: { summary } });
+  });
+
+  test.each(["finishes", "pauses"])(
+    "C-04 C-19 a child that reads, %s and is then refused still marks its parent",
+    async (how) => {
+      const n = await node({ tools: PRIVATE });
+      const parent = await n.main();
+      const { id, params } = await delegate(parent);
+      const child = { ...parent, handle: params.handle };
+      const call = { handle: child.handle, call_id: newId(), tool: READ, args: {} };
+      child.wire.post("tool.call", call);
+      await child.wire.answer();
+      if (how === "finishes") finish(child);
+      else await child.wire.pause(child.handle);
+      refuse(parent.wire, id);
+      expect(await answerTo(parent.wire, CALL)).toMatchObject({ taint: "local_only" });
+      expect(n.dispatch.record(parent.runId)).toMatchObject({
+        mark: "local_only",
+        untrusted: true,
+      });
+      expect(n.dispatch.size).toBe(1);
+    },
+  );
+
+  test("C-11 a run has at most MAX_SUBAGENTS at a time", async () => {
+    const n = await node();
+    const parent = await n.main();
+    const children: Run[] = [];
+    for (let i = 0; i < MAX_SUBAGENTS; i++) {
+      children.push(await spawned(parent, 200 + i));
+    }
+    const more = () => parent.wire.call(parent.handle, "run_subagent", ASK);
+    const content = { error: "too_many_subagents" };
+    expect(await more()).toMatchObject({ status: "failed", code: "unavailable", content });
+    expect(n.started).toHaveLength(MAX_SUBAGENTS + 1);
+    finish(children[0] as Run);
+    await answerTo(parent.wire, 200);
+    await spawned(parent);
+  });
+
+  test("C-11 C-13 a run and its subagents share the limit of open approvals", async () => {
+    const n = await node({ tools: { [READ]: { risk: "irreversible" } } });
+    const parent = await n.main();
+    const child = await spawned(parent);
+    const ask = ({ wire, handle }: Run, nr: number) => {
+      wire.post("tool.call", { handle, call_id: newId(), tool: READ, args: { nr } });
+      return wire.answer();
+    };
+    for (let i = 0; i < MAX_OPEN_APPROVALS; i++) {
+      expect(await ask(i % 2 ? parent : child, i)).toMatchObject({ status: "interrupted" });
+    }
+    const denied = { status: "denied", code: "budget_exceeded" };
+    expect(await ask(parent, 98)).toEqual(denied);
+    expect(await ask(child, 99)).toEqual(denied);
+    // Another run is not affected.
+    expect(await ask(await n.main(), 1)).toMatchObject({ status: "interrupted" });
+  });
+
+  test("C-13 a child that waits for the user still gives its summary", async () => {
+    const n = await node({ tools: { [READ]: { risk: "irreversible" } } });
+    const parent = await n.main();
+    const { wire, handle, runId } = await spawned(parent);
+    const params = { handle, call_id: newId(), tool: READ, args: {} };
+    wire.post("tool.call", params);
+    const { approval_id } = await wire.answer();
+    await wire.pause(handle);
+    n.approvals.decide(approval_id, "approved");
+    const resumed = await wire.resume(runId, approval_id);
+    finish({ ...parent, handle: resumed.handle }, { outcome: "completed", summary });
+    expect(await answerTo(wire, CALL)).toMatchObject({ status: "ok", content: { summary } });
+  });
+
+  test.each<[string, Json, Json | undefined]>([
+    ["unknown agent", { agent: "nobody", brief: BRIEF }, { error: "unknown_agent" }],
+    [
+      "C-04 clearance below the mark",
+      { agent: "public_only", brief: BRIEF },
+      { error: "above_clearance" },
+    ],
+    ["no brief", { agent: "researcher" }, undefined],
+    ["a number as brief", { agent: "researcher", brief: 1 }, undefined],
+    ["an unknown key", { agent: "researcher", brief: BRIEF, tier: "large" }, undefined],
+  ])("%s starts no run", async (_name, args, content) => {
+    const n = await node();
+    const parent = await n.main({}, { briefClass: "pseudonymizable" });
+    const result = await parent.wire.call(parent.handle, "run_subagent", args);
+    expect(result).toMatchObject({ status: "failed", code: "invalid_args", taint: "shareable" });
+    if (content) expect(result).toMatchObject({ content });
+    expect(n.untrusted(parent.runId)).toBe(false);
+    expect(n.started).toHaveLength(1);
+  });
+
+  test("C-11 a subagent cannot call run_subagent", async () => {
+    const n = await node();
+    const child = await spawned(await n.main());
+    const args = { agent: "researcher", brief: BRIEF };
+    child.wire.post("tool.call", {
+      handle: child.handle,
+      call_id: newId(),
+      tool: "run_subagent",
+      args,
+    });
+    expect(await child.wire.answer()).toEqual({ status: "denied", code: "depth_exceeded" });
+    expect(n.started).toHaveLength(2);
+    finish(child);
+    await answerTo(child.wire, CALL);
+  });
+
+  test("a parent that expires meanwhile takes the child with it, and nothing hangs", async () => {
+    const n = await node();
+    const parent = await n.main();
+    const child = await spawned(parent);
+    n.dispatch.expire(parent.runId);
+    const result = await answerTo(parent.wire, CALL);
+    expect(result).toMatchObject({ status: "failed", code: "tool_error" });
+    expect(n.ended.map(([id]) => id).sort()).toEqual([parent.runId, child.runId].sort());
+    expect(n.dispatch.size).toBe(0);
+  });
+});
+
+describe("ToolContext.spawn", () => {
+  /** READ spawns, and keeps what it got. */
+  async function spawner(options: SetupOptions = {}) {
+    const got: Promise<unknown>[] = [];
+    const run = async (_args: Json, context: ToolContext): Promise<ToolResult> => {
+      const { parentId: _, briefTrusted: __, ...sub } = request({ agent: "researcher" });
+      const spawning = context.spawn(sub);
+      got.push(spawning);
+      await spawning.catch(() => {});
+      return { status: "ok", content: null, dataClass: "shareable" };
+    };
+    const n = await node({ ...options, tools: { [READ]: { run } } });
+    const parent = await n.main();
+    const { wire, handle } = parent;
+    wire.post("tool.call", { handle, call_id: newId(), tool: READ, args: {} }, CALL);
+    const start = await wire.next();
+    expect(start).toMatchObject({ method: "run.start" });
+    return { n, parent, start, got };
+  }
+  const child = ({ wire }: Run, { params }: Frame) => ({
+    wire,
+    handle: params.handle,
+    runId: params.run_id,
+  });
+
+  test("resolves with the record and end that onEnd got", async () => {
+    const { n, parent, start, got } = await spawner();
+    parent.wire.ack(start.id);
+    finish(child(parent, start), { outcome: "completed", summary: "Synthetic summary." });
+    await answerTo(parent.wire, CALL);
+    expect(n.finals).toMatchObject([{ id: start.params.run_id, parentId: parent.runId }]);
+    expect(await got[0]).toEqual({ run: n.finals[0], end: n.ended[0]?.[1] });
+  });
+
+  test("gives an end by the host when onEnd throws", async () => {
+    const onEnd = () => {
+      throw new Error("synthetic disk failure");
+    };
+    const { parent, start, got } = await spawner({ onEnd });
+    parent.wire.ack(start.id);
+    finish(child(parent, start));
+    await answerTo(parent.wire, CALL);
+    expect(await got[0]).toMatchObject({ run: { id: start.params.run_id }, end: { by: "host" } });
+  });
+
+  test("gives an end by the host when agentd refuses the start", async () => {
+    const { parent, start, got } = await spawner();
+    refuse(parent.wire, start.id);
+    await answerTo(parent.wire, CALL);
+    expect(await got[0]).toMatchObject({ run: { id: start.params.run_id }, end: { by: "host" } });
+  });
+
+  test("C-12 a run that cannot be stored does not start, and the fault is reported", async () => {
+    const fault = new Error("synthetic disk failure");
+    const faults: unknown[] = [];
+    const onStart = ({ parentId }: { parentId?: string }) => {
+      if (parentId) throw fault;
+    };
+    const n = await node({ onStart, onFault: (e) => faults.push(e) });
+    const { wire, handle } = await n.main();
+    const result = await wire.call(handle, "run_subagent", ASK);
+    expect(result).toMatchObject({ status: "failed", code: "tool_error" });
+    expect(faults).toEqual([fault]);
+    expect(n.dispatch.size).toBe(1);
+  });
+});
