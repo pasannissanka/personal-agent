@@ -53,7 +53,7 @@ jobs:
           flag() { if echo "$files" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
-          flag jail '^crates/hn-jail/|^Cargo\.lock$|^apps/host/src/(launcher|egress)/|^\.github/workflows/'
+          flag jail '^crates/hn-jail/|^(Cargo\.lock|mise\.toml)$|^apps/host/(src/(launcher|egress)|fixtures/launcher)/|^\.github/workflows/'
 
   ts:
     needs: changes
@@ -203,6 +203,9 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test -p hn-jail --test linux -- --include-ignored
       - name: Host launcher and egress tests
+        env:
+          # Turns on the launcher's tests in the real jail; hn-jail has only a Linux backend so far.
+          HN_JAIL_BIN: ${{ runner.os == 'Linux' && format('{0}/target/debug/hn-jail', github.workspace) || '' }}
         run: pnpm --filter @hn/host test
 
   secrets:
