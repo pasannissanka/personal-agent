@@ -200,12 +200,14 @@ tasks:
   - id: WS02-P1-12
     title: "CLI: hn ask and hn replay"
     phase: P1
-    depends_on: [WS02-P1-10, WS02-P1-11, WS03-P1-08, WS04-P1-03, WS06-P1-01]
-    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts"]
+    depends_on: [WS02-P1-10, WS02-P1-11, WS03-P1-08, WS04-P1-03, WS06-P1-01, WS01-P1-06]
+    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts", "apps/host/src/registry/**", "apps/host/package.json", "tools/codegen/**", ".dependency-cruiser.cjs", "docs/architecture/12-repo-and-boundaries.md"]
     acceptance:
       - "hn ask 'gym is at 15:30 on weekdays' completes end to end on Linux with the ReplayProvider (M1 demo script committed)"
       - "hn replay prints the state hash; two replays of the same log match"
       - "The demo script shows the jailed agentd failing to open the database"
+      - "tools/codegen compiles packs/core to registry JSON, a check fails when that file is out of date, and the compiled hostd carries it; only codegen gets a new import of @hn/pack-format, the host never links it (C-05, C-24, C-30, ADR-0016)"
+      - "hostd validates the core pack's objects and makes them active in its registry at start; a second start with the same version changes nothing, and hn ask runs the main agent from there (ADR-0038)"
       - "hostd logs a warning at every start when the node key is kept in a file (ADR-0037)"
       - "hostd calls Sessions.recover once at start, before any agentd connects, and only a brief that the user typed is briefTrusted (C-11, C-19, ADR-0043)"
       - "hostd registers every projector with its event log and calls the scheduler's tick at least once a minute; a firing that fails does not stop the others, and an unusable schedule is logged by id (ADR-0040, WS02-P1-11)"

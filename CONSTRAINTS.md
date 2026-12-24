@@ -69,7 +69,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 | [C-26](#c-26)                                                      | structured logs, never user content                                          | Biome `noConsole`; log canary test                                         | stub (P1) |
 | [C-27](#c-27)                                                      | prompt surface versioned                                                     | repo-guard `prompt-guard`                                                  | enforced  |
 | [C-28](#c-28)                                                      | no real PII in prompts/fixtures/evals/cassettes                              | repo-guard `pii-scan`; ci `secrets`                                        | enforced  |
-| [C-29](#c-29)                                                      | untrusted text enters context only via fenceUntrusted / quarantined reader   | injection corpus; reader canary evals                                      | stub (P1) |
+| [C-29](#c-29)                                                      | untrusted text enters context only via fenceUntrusted / quarantined reader   | fence test; injection corpus; reader canary evals                          | enforced  |
 | [C-30](#c-30)                                                      | host never parses untrusted pack/skill files in-process                      | depcruise `C-30-host-no-untrusted-parsers`                                 | enforced  |
 
 ## Biome configuration these constraints require
@@ -579,11 +579,11 @@ Known gaps, closed by review:
 - **Rule:** Untrusted text (connector results, emails, notifications, documents, web pages, imported skill bodies) reaches a tool-using model only in one of two ways: as typed records produced by the quarantined reader (a local model with no tools and a JSON grammar), or wrapped by the single `fenceUntrusted()` helper in `@hn/harness-core`. Model output is parsed only by the generated validator, never by `JSON.parse` plus a cast or by regex scraping.
 - **Why:** Prompt injection is the main way content attacks the system. One fencing path can be tested; many ad-hoc ones cannot.
 - **Enforced by:**
-  - test `C-29 fenceUntrusted is the only untrusted-text path` in packages/harness-core (stub P1)
+  - test `C-29 fenceUntrusted is the only untrusted-text path` in packages/harness-core
   - test `C-29 injection corpus does not change tool calls` with the testkit corpus (stub P5)
   - test `C-29 reader canaries never reach pseudonymizable fields` in evals reader suite (stub P5)
   - review `prompt-reviewer`
-- **Status:** `stub (P1)`
+- **Status:** `enforced` (tool results in the loop). The injection corpus and the reader canaries are `stub (P5)`.
 - **Sensitive paths:** `packages/harness-core/src/context/**`, `packs/core/system/**`, `apps/agentd/src/import/**`
 - **ADR:** ADR-0018
 

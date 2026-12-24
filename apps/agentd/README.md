@@ -2,7 +2,7 @@
 
 agentd: the jailed agent runtime process. Runs the loop, talks to hostd over one socket; src/import is the v1.1 jailed skill import worker.
 
-Zone: runtime · Workstream: WS04 · Status: starts, serves its socket, and has no loop yet (WS04-P1-03).
+Zone: runtime · Workstream: WS04 · Status: serves its socket and has loop v0. `main.ts` still refuses every run: the host does not send an agent's prompt, tools and model routing yet.
 
 ## Start and stop
 
