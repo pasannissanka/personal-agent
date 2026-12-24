@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, scheduler and launcher (agentd, engined, stdio MCP servers) active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, scheduler, egress and launcher (agentd, engined, stdio MCP servers) active, other modules stub
 
 ## Purpose
 
@@ -16,7 +16,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 
 ## Invariants
 
-- NEVER open sockets outside src/egress/ (C-03).
+- NEVER open sockets outside src/egress/ (C-03). Every request goes through `Egress`, which logs it in `egress_log` first; only it adds a token (C-21).
 - NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07). A child is the socket that `launch()` or `launchServer()` returned, never what a message says (C-09).
 - MUST be the only MCP client (C-02).
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12). Every tool call goes through `src/harness/dispatch`; a tool's risk and data class come from the host's tables (C-10, C-13).

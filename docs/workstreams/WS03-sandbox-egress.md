@@ -186,6 +186,7 @@ tasks:
       - "The gateway checks the run's handle, turns and budget before each model request and counts them itself; run.usage from agentd is no longer what limits a run (C-10, WS02-P1-09)"
       - "A subagent's brief raises its mark to its parent's; whether that may exceed the subagent's clearance is decided and recorded (C-04, C-11, WS02-P1-09)"
       - "Clearance is checked again on every fallback and offline switch, and for an inherit job against the tier of its session (C-04, WS01-P1-04)"
+      - "agentd names the job of a call itself, so the data class of a job does not hold back a hostile agentd; only the run's mark and the tier do, or the run gets a fixed list of jobs (C-04, WS03-P1-05 review)"
     gate: P1-GATE-04
     size: M
     security: true
@@ -234,6 +235,7 @@ tasks:
       - "A manifest can only narrow its profile, never widen it; a test covers each grant a manifest can set (C-08)"
       - "Manifest limits (mem_mb, pids, cpu_s, call_timeout_s) are enforced outside the child; cpu_s and call_timeout_s count per call (C-08)"
       - "The child's stdio is pipes, not sockets, and stderr is never logged as it is (C-09, C-26)"
+      - "How a stdio server's own HTTP reaches the gateway, limited to its manifest hosts, is split off: WS03-P5 (C-03, WS03-P1-05 review)"
     gate: P1-GATE-02
     size: M
     security: true
@@ -258,15 +260,15 @@ After P1 exits, no agentd or connector work merges unjailed in CI. A PR touching
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                  | Acceptance                               |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                      | `P0-GATE-01`, `P0-GATE-05`               |
-| WS03-P1     | Profiles as data, Linux and macOS backends, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05` |
-| WS03-P2     | Windows sandbox user, restricted token and WFP rules; boundary tests on Windows                                                          | `P2-GATE-04` (red applies scope valve 2) |
-| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                           | `P4-GATE-03`                             |
-| WS03-P5     | stdio MCP servers under hn-jail; egress audit with canary corpus                                                                         | `P5-GATE-03`                             |
-| WS03-P6     | Release egress audit                                                                                                                     | `P6-GATE-01`                             |
-| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                  | `P7-GATE-05`                             |
+| Deliverable | Content                                                                                                                                                                              | Acceptance                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                  | `P0-GATE-01`, `P0-GATE-05`               |
+| WS03-P1     | Profiles as data, Linux and macOS backends, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                             | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05` |
+| WS03-P2     | Windows sandbox user, restricted token and WFP rules; boundary tests on Windows                                                                                                      | `P2-GATE-04` (red applies scope valve 2) |
+| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                       | `P4-GATE-03`                             |
+| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus | `P5-GATE-03`                             |
+| WS03-P6     | Release egress audit                                                                                                                                                                 | `P6-GATE-01`                             |
+| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                              | `P7-GATE-05`                             |
 
 ## Constraints touched
 

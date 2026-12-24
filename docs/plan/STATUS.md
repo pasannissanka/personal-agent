@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: none in progress; next WS03-P1-07 (boundary suite)
+Current task: none in progress; next WS01-P1-05 (model calls over IPC) and WS03-P1-07 (boundary suite)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -105,6 +105,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS03-P1-02 | Linux backend, fail closed               | done   |
 | WS03-P1-04 | Launcher and per-child sockets           | done   |
 | WS03-P1-08 | Launcher: limits, cleanup and OS user    | done   |
+| WS03-P1-05 | Egress gateway and audit log             | done   |
 | WS03-P1-09 | Launcher: MCP servers and manifests      | done   |
 | WS05-P1-02 | pack-format codec, core pack compiled    | done   |
 | WS11-P1-02 | Boundary probe harness                   | done   |
@@ -114,6 +115,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-24 | WS03-P1-05 done: `Egress` in hostd sends model calls and remote MCP calls, picks the server and model from the routing file, adds the token, refuses a run above the clearance and logs each request before it goes out. Remote servers are reached over https at checked public addresses only. Nothing calls it yet: model calls over the socket are the new card WS01-P1-05 (ADR-0042), the taint mark is WS03-P1-06.                                                                                                             |
 | 2026-12-24 | WS03-P1-09 done: the launcher starts stdio MCP servers from a copy of their files. A manifest can only take grants away, secrets never stand on a command line, stdio is pipes, and a call over its time or CPU limit kills the server. The fixture `notes-stdio.json` asks to write `$SELF`, which no server gets, so the launcher would refuse it: the MCP client work must know this.                                                                                                                                             |
 | 2026-12-24 | WS03-P1-08 done: on Linux each child gets a cgroup with memory, process and CPU limits, or is not started; a killed hostd leaves no child running, and the first launch of the next one removes what it left. Children keep the OS user of hostd (ADR-0041). Stdio MCP servers and manifests moved to the new card WS03-P1-09.                                                                                                                                                                                                       |
 | 2026-12-24 | WS02-P1-09 done: hostd answers agentd. Each tool call passes its handle, budget, rules, hooks and approvals before it runs, and every IPC cassette runs against the real host (P1-GATE-03). Tools, stored sessions and the count of model turns at the gateway follow in WS06-P1-01, WS02-P1-10 and WS03-P1-06.                                                                                                                                                                                                                      |
