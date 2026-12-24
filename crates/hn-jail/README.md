@@ -44,4 +44,4 @@ hn-jail waits for the child and returns its exit code. Killing hn-jail kills a s
 - Call only `run`. `inner` is hn-jail's own second step and refuses to run outside bubblewrap.
 - Give the child pipes or `/dev/null` as stdio, never a terminal or another descriptor of hostd: they pass through unchecked.
 - Set resource limits. hn-jail sets none.
-- Choose the OS user. The child keeps the user that runs hn-jail, so the separate user of C-01 is not in place yet (WS03-P1-04).
+- Choose the OS user. The child keeps the user that runs hn-jail, so the separate user of C-01 is not in place yet (WS03-P1-08).

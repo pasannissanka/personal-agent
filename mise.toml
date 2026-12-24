@@ -3,7 +3,7 @@
 [tools]
 node = "24"          # CI/mise target. Repo scripts need >=22.18 (type stripping); see package.json engines.
 pnpm = "10.28.0"     # keep in step with package.json packageManager
-bun = "1.4.4"        # exact: `bun build --compile` behaviour changes between minors
+bun = "1.5.0"        # exact: `bun build --compile` behaviour changes between minors
 lefthook = "latest"
 mprocs = "latest"
 gitleaks = "latest"
