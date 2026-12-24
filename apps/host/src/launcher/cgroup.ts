@@ -1,6 +1,6 @@
 /**
  * Resource limits from outside the child: one cgroup v2 directory each (C-08, ADR-0041). The launcher makes it
- * and hn-jail joins it before it does anything else, so whatever a child starts is counted and killed with it.
+ * and hn-jail joins it before it starts anything, so whatever a child starts is counted and killed with it.
  */
 import fs from "node:fs";
 import { join } from "node:path";
@@ -23,17 +23,19 @@ let own: string | undefined;
  * hostd first moves itself, and nobody else, into a leaf of it.
  */
 export function ownCgroup(): string {
-  if (own !== undefined) return own;
-  const path = /^0::(\/.*)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))?.[1];
-  if (path === undefined) throw new Error("no cgroup v2");
-  const group = join(MOUNT, path);
-  requireCgroup2(group);
-  fs.mkdirSync(join(group, "hostd"), { recursive: true });
-  fs.writeFileSync(join(group, "hostd", "cgroup.procs"), String(process.pid));
+  if (own === undefined) {
+    const path = /^0::(\/.*)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))?.[1];
+    if (path === undefined) throw new Error("no cgroup v2");
+    const group = join(MOUNT, path);
+    requireCgroup2(group);
+    fs.mkdirSync(join(group, "hostd"), { recursive: true });
+    fs.writeFileSync(join(group, "hostd", "cgroup.procs"), String(process.pid));
+    // Kept even if the group turns out to be shared: after the move, /proc names the leaf.
+    own = group;
+  }
   // The kernel itself refuses to divide a group with processes in it, except the root one.
-  if (fs.readFileSync(join(group, "cgroup.procs"), "utf8") !== "") throw new Error("shared cgroup");
-  own = group;
-  return group;
+  if (fs.readFileSync(join(own, "cgroup.procs"), "utf8") !== "") throw new Error("shared cgroup");
+  return own;
 }
 
 /** Makes `group` with its limits. Throws when the kernel does not take one of them. */

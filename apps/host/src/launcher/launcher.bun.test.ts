@@ -492,6 +492,18 @@ ${STARTS}`);
     expect([stuck.root, stuck.record].filter(fs.existsSync)).toEqual([]);
   }, 15_000);
 
+  test("C-06 a leftover that cannot be looked at stops no launch and keeps its record", async () => {
+    const { dead } = await owners();
+    const data = join(root, "swept");
+    fs.symlinkSync("loop", join(root, "loop")); // looking behind it fails with ELOOP
+    const record = recordOf(data, "hn-0a");
+    fs.mkdirSync(dirname(record), { recursive: true });
+    const paths = { root: join(root, "loop", "hn-0a"), group: join(cgroup, "hn-0a") };
+    fs.writeFileSync(record, JSON.stringify({ ...paths, owner: dead }));
+    await start(fake(STARTS).jail, { dataDir: data });
+    expect(fs.existsSync(record)).toBe(true);
+  });
+
   test.each(["broken JSON", "a symlinked root", "a root elsewhere"])(
     "C-08 a record with %s deletes nothing else and does not stop the sweep",
     async (kind) => {

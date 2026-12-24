@@ -124,9 +124,13 @@ function startOf(pid: number): string | null {
 
 /** Only a real directory of this user: anything else in its place is not what the launcher made. */
 function removeDirectory(path: string): boolean {
-  const found = lstatSync(path, { throwIfNoEntry: false });
-  if (found === undefined) return true;
-  return found.isDirectory() && found.uid === process.getuid?.() && remove(path);
+  try {
+    const found = lstatSync(path, { throwIfNoEntry: false });
+    if (found === undefined) return true;
+    return found.isDirectory() && found.uid === process.getuid?.() && remove(path);
+  } catch {
+    return false; // It cannot be looked at, so it stays, and its record with it.
+  }
 }
 
 /** Deletes a link that a child left, never what it points to. Says whether everything is gone. */

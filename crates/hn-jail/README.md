@@ -35,7 +35,7 @@ No line at all means that the launch failed. Read the line and not the exit code
 | `landlock-unavailable`, `landlock-too-old`                             | The kernel has no Landlock, or an ABI below 4     |
 | `landlock-partial`, `landlock-failed`, `seccomp-failed`                | A restriction was not applied in full             |
 | `bad-request`, `bad-profile`, `bad-path`, `no-host-socket`             | The launcher asked for something not allowed      |
-| `no-cgroup`                                                            | Descriptor 5 is not open, or joining failed       |
+| `no-cgroup`                                                            | Descriptor 5 is no cgroup v2 file, or joining failed |
 | `exec-failed`, `system-error`                                          | The child could not be executed, or an OS error   |
 | `dev-unjailed-in-ci`                                                   | `HN_DEV_UNJAILED` is set and `CI=true`            |
 
