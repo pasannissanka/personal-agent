@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import * as fs from "node:fs";
+import nodeFs, * as fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Duplex } from "node:stream";
 import {
   type ChildKind,
@@ -19,6 +19,8 @@ interface Seen {
   fds: Record<string, { file: string; devNull: boolean }>;
   socketNames?: string[];
   helper?: number;
+  /** The group whose cgroup.procs is descriptor 5, with its other files as they were at the start. */
+  group: { dir: string; files: Record<string, string> } | null;
 }
 
 const ENV = ["LANG", "TZ", "TMPDIR", "HN_SYNTHETIC_TOKEN"] as const;
@@ -27,6 +29,8 @@ let root = "";
 let dataDir = "";
 let temp = ""; // TMPDIR. Its name starts with dataDir's, which is not an overlap.
 let exe = "";
+let cgroup = ""; // a plain directory: the group files are ordinary files, and cgroup.kill does nothing
+let statfs = spyOn(nodeFs, "statfsSync");
 const fakes: (() => Seen | undefined)[] = [];
 const children: LaunchedChild[] = [];
 
@@ -36,7 +40,7 @@ function fake(body: string, name = "jail") {
   fs.writeFileSync(
     jail,
     `#!${Bun.which("python3")}
-import json, os, signal, socket, stat, sys, time
+import glob, json, os, signal, socket, stat, sys, time
 null = os.stat("/dev/null").st_rdev
 def descriptors():
     found = {}
@@ -58,6 +62,18 @@ STARTED = b'{"status":"started"}\\n'
 def report(line=STARTED):
     os.write(3, line)
     os.close(3)
+def group():
+    for d in glob.glob(${JSON.stringify(cgroup)} + "/hn-*"):
+        try: ours = os.fstat(5).st_ino == os.stat(d + "/cgroup.procs").st_ino
+        except OSError: continue
+        if ours: return {"dir": d, "files": {f: open(d + "/" + f).read().strip() for f in os.listdir(d) if f != "cgroup.procs"}}
+seen["group"] = group()
+if seen["group"]:
+    os.write(5, b"0")
+    os.close(5)
+def occupied():  # what the kernel would say of a group with a process that does not die
+    if seen["group"]:
+        with open(seen["group"]["dir"] + "/cgroup.events", "w") as f: f.write("populated 1\\n")
 record()
 ${body}
 `,
@@ -72,12 +88,12 @@ const HANG = "time.sleep(600)";
 const STARTS = `report()\n${HANG}`;
 
 async function start(jail: string, over: Partial<LaunchOptions> = {}) {
-  const options = { kind: "agentd", jail, exe, dataDir, timeoutMs: 5000, ...over } as const;
+  const options = { kind: "agentd", jail, exe, dataDir, cgroup, timeoutMs: 5000, ...over } as const;
   const child = await launch(options);
   children.push(child);
   return child;
 }
-async function failure(run: Promise<LaunchedChild>, code: string) {
+async function failure(run: Promise<unknown>, code: string) {
   const error = await run.then(
     () => "launched",
     (e: unknown) => e,
@@ -102,6 +118,37 @@ async function until(done: () => boolean) {
 }
 /** $SELF and $TMP as the fake was given them. */
 const dirsOf = (seen: Seen | undefined) => [seen?.argv[3] ?? "", seen?.argv[4] ?? ""] as const;
+/** Field 22 of /proc/<pid>/stat, or "null" where there is no /proc. */
+function startTime() {
+  const stat = "/proc/self/stat";
+  if (!fs.existsSync(stat)) return "null";
+  return fs.readFileSync(stat, "utf8").split(") ").at(-1)?.split(" ")[19] ?? "";
+}
+const recordOf = (data: string, name: string) => join(data, "children", name);
+/** What a hostd that is gone left in `data`: a record, and the directory it names. */
+function leftover(data: string, name: string, owner: unknown, target = join(temp, name)) {
+  const group = join(cgroup, name);
+  if (!fs.existsSync(target)) fs.mkdirSync(target);
+  fs.mkdirSync(join(data, "children"), { recursive: true });
+  fs.writeFileSync(recordOf(data, name), JSON.stringify({ root: target, group, owner }));
+  return { root: target, group, record: recordOf(data, name) };
+}
+/** This process as the launcher writes it into a record, and the pid of one that has ended. */
+async function owners() {
+  const { jail, seen } = fake(STARTS, "owner");
+  await start(jail);
+  const file = recordOf(dataDir, basename(seen()?.group?.dir ?? "none"));
+  expect(fs.existsSync(file)).toBe(true); // the launcher wrote its record
+  const { owner } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const ended = Bun.spawn(["true"]);
+  await ended.exited;
+  return { live: owner, dead: { ...owner, pid: ended.pid } };
+}
+function denyKill() {
+  return spyOn(process, "kill").mockImplementation(() => {
+    throw Object.assign(new Error("synthetic"), { code: "EPERM" });
+  });
+}
 function read(socket: Duplex | null) {
   let text = "";
   socket?.on("data", (chunk) => {
@@ -119,11 +166,16 @@ describe.skipIf(process.platform === "win32")("launcher", () => {
     exe = join(root, "child");
     fs.mkdirSync(dataDir);
     fs.mkdirSync(temp);
+    cgroup = join(root, "cgroup");
+    fs.mkdirSync(cgroup);
+    statfs = spyOn(nodeFs, "statfsSync");
+    statfs.mockReturnValue({ type: 0x63677270 } as unknown as fs.StatsFs); // "it is a cgroup v2"
     fs.writeFileSync(exe, "", { mode: 0o755 });
     process.env.TMPDIR = temp;
   });
-  afterEach(() => {
-    for (const child of children.splice(0)) child.stop();
+  afterEach(async () => {
+    statfs.mockRestore();
+    await Promise.allSettled(children.splice(0).map((child) => child.stop()));
     for (const seen of fakes.splice(0)) {
       for (const pid of [seen()?.pid, seen()?.helper]) {
         if (pid && alive(pid)) process.kill(pid, "SIGKILL");
@@ -196,7 +248,7 @@ describe.skipIf(process.platform === "win32")("launcher", () => {
     await child.exited;
     const kill = spyOn(process, "kill");
     try {
-      child.stop();
+      await child.stop();
       expect(kill).not.toHaveBeenCalled();
     } finally {
       kill.mockRestore();
@@ -260,6 +312,7 @@ ${STARTS}`);
     const child = await start(jail, { kind: "engined" });
     expect(child.socket).toBeNull();
     expect(Object.keys(seen()?.fds ?? {})).toContain("3");
+    expect(Object.keys(seen()?.fds ?? {})).toContain("5");
     expect(Object.keys(seen()?.fds ?? {})).not.toContain("4");
   });
 
@@ -329,10 +382,152 @@ ${STARTS}`);
     const child = await start(jail);
     const { pid = 0, helper = 0 } = seen() ?? {};
     expect([alive(pid), alive(helper)]).toEqual([true, true]);
-    child.stop();
+    await child.stop();
     await child.exited;
+    expect(fs.readFileSync(join(seen()?.group?.dir ?? "", "cgroup.kill"), "utf8")).toBe("1");
     await until(() => !alive(pid) && !alive(helper));
     expect(fs.readdirSync(temp)).toEqual([]);
     expect(fs.readFileSync(join(victim, "keep"), "utf8")).toBe("keep");
   });
+
+  test.each([
+    ["agentd", "256"],
+    ["engined", "64"],
+  ] as const)(
+    "C-08 %s gets its group, limits and record before the jail starts",
+    async (kind, pids) => {
+      const { jail, seen } = fake(STARTS);
+      await start(jail, { kind });
+      const dir = seen()?.group?.dir ?? "";
+      const name = basename(dir);
+      expect(name).toMatch(/^hn-[0-9a-f]+$/);
+      expect(seen()?.group?.files).toEqual({
+        "memory.max": String(1024 * 1024 * 1024),
+        "memory.swap.max": "0",
+        "memory.oom.group": "1",
+        "pids.max": pids,
+        "cpu.max": "100000 100000",
+      });
+      expect(fs.readFileSync(join(dir, "cgroup.procs"), "utf8")).toBe("0"); // written through 5
+      const enabled = fs.readFileSync(join(cgroup, "cgroup.subtree_control"), "utf8");
+      expect(enabled.trim().split(" ").sort()).toEqual(["+cpu", "+memory", "+pids"]);
+      const record = JSON.parse(fs.readFileSync(recordOf(dataDir, name), "utf8"));
+      expect(record).toMatchObject({ root: join(temp, name), group: join(cgroup, name) });
+      expect(record.owner.pid).toBe(process.pid);
+      expect(String(record.owner.start)).toBe(startTime());
+      expect(dirsOf(seen())[0]).toBe(join(temp, name, "self"));
+    },
+  );
+
+  test.each([
+    ["the cgroup is an ordinary directory", () => statfs.mockRestore()],
+    ["the cgroup directory is missing", () => fs.rmdirSync(cgroup)],
+    ["controllers cannot be enabled", () => fs.mkdirSync(join(cgroup, "cgroup.subtree_control"))],
+  ])("C-07 nothing is started when %s", async (_name, spoil) => {
+    spoil();
+    const { jail, seen } = fake(STARTS);
+    await failure(start(jail), "launcher.no_limits");
+    expect(seen()).toBeUndefined();
+    expect(fs.readdirSync(temp)).toEqual([]);
+    const records = join(dataDir, "children");
+    expect(fs.existsSync(records) ? fs.readdirSync(records) : []).toEqual([]);
+  });
+
+  test("C-07 a timed out launch that cannot kill says so instead of hanging", async () => {
+    const { jail, seen } = fake(`occupied()\n${HANG}`);
+    const kill = denyKill();
+    try {
+      const late = Bun.sleep(9000).then(() => Promise.reject(new Error("the launch hangs")));
+      const run = Promise.race([start(jail, { timeoutMs: 1000 }), late]);
+      await failure(run, "launcher.kill_failed");
+      expect(seen()?.group).toBeTruthy();
+    } finally {
+      kill.mockRestore();
+    }
+  }, 15_000);
+
+  test("C-06 stop() rejects while the child cannot be killed", async () => {
+    const { jail, seen } = fake(`occupied()\n${STARTS}`);
+    const child = await start(jail);
+    const kill = denyKill();
+    try {
+      await failure(Promise.resolve(child.stop()), "launcher.kill_failed");
+    } finally {
+      kill.mockRestore();
+      fs.rmSync(join(seen()?.group?.dir ?? cgroup, "cgroup.events"), { force: true });
+    }
+  }, 15_000);
+
+  test("C-06 the first launch clears up after a hostd that is gone, not after a live one", async () => {
+    const { live, dead } = await owners();
+    const data = join(root, "swept");
+    const crashed = leftover(data, "hn-0a", dead);
+    fs.mkdirSync(crashed.group);
+    const rebooted = leftover(data, "hn-0b", dead); // its group no longer exists
+    const reused = leftover(data, "hn-0c", { ...live, start: `${live.start}1` }); // same pid, later
+    const running = leftover(data, "hn-0d", live);
+    fs.mkdirSync(running.group);
+    await start(fake(STARTS).jail, { dataDir: data });
+    expect(fs.readFileSync(join(crashed.group, "cgroup.kill"), "utf8")).toBe("1");
+    expect(fs.existsSync(crashed.root)).toBe(false);
+    expect([rebooted.root, rebooted.record].filter(fs.existsSync)).toEqual([]);
+    if (startTime() !== "null") expect(fs.existsSync(reused.root)).toBe(false);
+    expect([running.root, running.record].filter(fs.existsSync)).toHaveLength(2);
+    expect(fs.readdirSync(running.group)).toEqual([]);
+  });
+
+  test("C-06 nothing is launched while a child of a hostd that is gone still runs", async () => {
+    const { dead } = await owners();
+    const data = join(root, "swept");
+    const stuck = leftover(data, "hn-0a", dead);
+    fs.mkdirSync(stuck.group);
+    const events = join(stuck.group, "cgroup.events");
+    fs.writeFileSync(events, "populated 1\n");
+    const { jail, seen } = fake(STARTS);
+    await failure(start(jail, { dataDir: data }), "launcher.kill_failed");
+    expect(seen()).toBeUndefined();
+    expect([stuck.root, stuck.record].filter(fs.existsSync)).toHaveLength(2);
+    fs.rmSync(stuck.group, { recursive: true });
+    await start(jail, { dataDir: data }); // it looks again
+    expect([stuck.root, stuck.record].filter(fs.existsSync)).toEqual([]);
+  }, 15_000);
+
+  test("C-06 a leftover that cannot be looked at stops no launch and keeps its record", async () => {
+    const { dead } = await owners();
+    const data = join(root, "swept");
+    fs.symlinkSync("loop", join(root, "loop")); // looking behind it fails with ELOOP
+    const record = recordOf(data, "hn-0a");
+    fs.mkdirSync(dirname(record), { recursive: true });
+    const paths = { root: join(root, "loop", "hn-0a"), group: join(cgroup, "hn-0a") };
+    fs.writeFileSync(record, JSON.stringify({ ...paths, owner: dead }));
+    await start(fake(STARTS).jail, { dataDir: data });
+    expect(fs.existsSync(record)).toBe(true);
+  });
+
+  test.each(["broken JSON", "a symlinked root", "a root elsewhere"])(
+    "C-08 a record with %s deletes nothing else and does not stop the sweep",
+    async (kind) => {
+      const { dead } = await owners();
+      const data = join(root, "swept");
+      const victim = join(root, "victim");
+      fs.mkdirSync(victim);
+      fs.writeFileSync(join(victim, "keep"), "keep");
+      const good = leftover(data, "hn-0b", dead);
+      if (kind === "broken JSON") {
+        fs.writeFileSync(recordOf(data, "hn-0a"), "{not json");
+        fs.writeFileSync(recordOf(data, "hn-0c"), '{"root":5,"owner":null}');
+      } else if (kind === "a symlinked root") {
+        fs.symlinkSync(victim, join(temp, "hn-0a"));
+        leftover(data, "hn-0a", dead, join(temp, "hn-0a"));
+      } else {
+        leftover(data, "hn-0a", dead, victim);
+      }
+      await start(fake(STARTS).jail, { dataDir: data });
+      expect(fs.existsSync(good.root)).toBe(false);
+      expect(fs.readFileSync(join(victim, "keep"), "utf8")).toBe("keep");
+      if (kind === "a symlinked root") {
+        expect(fs.lstatSync(join(temp, "hn-0a")).isSymbolicLink()).toBe(true);
+      }
+    },
+  );
 });

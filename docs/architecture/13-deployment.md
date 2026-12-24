@@ -22,7 +22,7 @@ All five are versioned and replaced together. Targets: `aarch64-apple-darwin`, `
 | ------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | macOS                     | launchd (per-user service) | Signed with Apple Developer ID, notarised                                                                                       |
 | Windows                   | Windows Service            | Microsoft Store MSIX, plus an OV or cloud-HSM certificate for direct download; sandbox user created at install                  |
-| Linux                     | systemd                    | agentd runs as a separate OS user                                                                                               |
+| Linux                     | systemd                    | Unit with `Delegate=yes`; children run as hostd's user (ADR-0041)                                                               |
 | Docker (NAS, home server) | Container                  | Non-root `homenode` user; no local model on a Raspberry Pi                                                                      |
 | Desktop app               | —                          | Tauri 2 tray: autostart, starts and supervises the service, keychain bridge, socket bridge, pairing QR, connector install cards |
 

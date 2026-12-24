@@ -52,7 +52,17 @@ Profiles are data under `crates/hn-jail/profiles/` with golden-file tests ([C-08
 | `engined`                     | Home unreadable                                                            | **None**                             | None                                       |
 | `agentd import` worker (v1.1) | Per its profile; home unreadable                                           | Host socket only (returns JSON)      | None                                       |
 
-Resource limits come from the manifest (`mem_mb`, `pids`, `cpu_s`, `call_timeout_s`; [08](08-integrations.md)). Environment is scrubbed to an allowlist.
+Environment is scrubbed to an allowlist.
+
+### Resource limits
+
+On Linux the launcher makes one cgroup v2 group per child, sets its limits and hands it to `hn-jail`, which joins it before it starts anything ([ADR-0041](../adr/README.md#adr-0041)). Stopping a child kills the whole group. When hostd itself is killed, the kernel kills `hn-jail` and with it the jail; the first launch of the next hostd removes the directories and groups that are left, from records in `<data directory>/children`.
+
+| Child            | Memory                                                                                                                  | Processes and threads | Processor time |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------- |
+| `agentd`         | 1 GiB, no swap                                                                                                          | 256                   | one processor  |
+| `engined`        | 1 GiB, no swap                                                                                                          | 64                    | one processor  |
+| Stdio MCP server | From the manifest (`mem_mb`, `pids`, `cpu_s`, `call_timeout_s`; [08](08-integrations.md)). Not started yet (WS03-P1-09) |                       |                |
 
 ## Fail closed
 
@@ -60,6 +70,7 @@ If a required primitive is unavailable, the child does **not** start and Doctor 
 
 | Condition                                                                            | Result                                                                                   |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| No cgroup v2 group that is delegated to hostd and holds no other process             | Child refused (`launcher.no_limits`)                                                     |
 | Landlock ABI < 4                                                                     | Child refused                                                                            |
 | Unprivileged user namespaces blocked (e.g. Ubuntu 24.04+ AppArmor without a profile) | Child refused; Doctor shows the fix                                                      |
 | Seatbelt profile error                                                               | Child refused                                                                            |
@@ -88,7 +99,7 @@ One socket per child, created by the launcher as a connected pair and inherited 
 ## OS identities
 
 - Host runs as a separate process with a short, audited dependency allowlist (`apps/host/deps.allowlist.json`, [C-05](../../CONSTRAINTS.md#c-05)).
-- Linux and Docker: agentd runs as a separate OS user. Docker image runs as a non-root `homenode` user.
+- Linux and Docker: children run as the OS user of hostd, and the jail is the boundary ([ADR-0041](../adr/README.md#adr-0041)). The Docker image runs as a non-root `homenode` user.
 - Windows: sandbox user.
 
 ## Build order

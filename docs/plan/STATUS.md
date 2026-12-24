@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS02-P1-09 (dispatch)
+Current task: WS03-P1-08 (launcher: limits, cleanup, OS user)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -104,6 +104,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS03-P1-01 | Jail profiles as data                    | done   |
 | WS03-P1-02 | Linux backend, fail closed               | done   |
 | WS03-P1-04 | Launcher and per-child sockets           | done   |
+| WS03-P1-08 | Launcher: limits, cleanup and OS user    | done   |
 | WS05-P1-02 | pack-format codec, core pack compiled    | done   |
 | WS11-P1-02 | Boundary probe harness                   | done   |
 | WS04-P1-02 | agentd skeleton, jailed, tracing off     | done   |
@@ -112,6 +113,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-24 | WS03-P1-08 done: on Linux each child gets a cgroup with memory, process and CPU limits, or is not started; a killed hostd leaves no child running, and the first launch of the next one removes what it left. Children keep the OS user of hostd (ADR-0041). Stdio MCP servers and manifests moved to the new card WS03-P1-09.                                                                                                                                                                                                       |
 | 2026-12-24 | WS02-P1-09 done: hostd answers agentd. Each tool call passes its handle, budget, rules, hooks and approvals before it runs, and every IPC cassette runs against the real host (P1-GATE-03). Tools, stored sessions and the count of model turns at the gateway follow in WS06-P1-01, WS02-P1-10 and WS03-P1-06.                                                                                                                                                                                                                      |
 | 2026-12-24 | WS04-P1-02 done: agentd starts only in a jail (or with `HN_DEV_UNJAILED=1` outside CI), refuses an environment with a secret in it, turns SDK tracing off and speaks the host-direction IPC on descriptor 4. No loop yet, so every run is refused. Its test in the real jail ran by hand; the CI `jail` job does not run it yet (WS03-P1-07). `@hn/llm` wants a socket path, but the launcher gives agentd an unnamed socket: on the WS04-P1-03 card.                                                                                |
 | 2026-12-24 | WS11-P1-02 done ([#111](https://github.com/pasannissanka/personal-agent/pull/111)): `probeBoundary` in `@hn/testkit` tries a database, `~/.ssh`, a foreign socket, the network and the keychain from inside a child, and counts only an OS denial of a target that unjailed control runs reached before and after. Run by hand as a compiled Bun 1.5.0 child through the launcher in the real Linux jail (`agentd`): all blocked except the keychain, which is `unproven` on a machine without one. The committed run is WS03-P1-07. |

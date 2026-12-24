@@ -26,7 +26,7 @@ tasks:
   - id: WS06-P1-02
     title: "Host MCP client"
     phase: P1
-    depends_on: [WS06-P1-01, WS03-P1-05, WS03-P1-08]
+    depends_on: [WS06-P1-01, WS03-P1-05, WS03-P1-09]
     paths: ["apps/host/src/mcp/client/**"]
     acceptance:
       - "MCP client transports are imported only in apps/host/src/mcp/client (C-02 rule green)"

@@ -1,8 +1,9 @@
 //! Linux backend (C-07, C-08, ADR-0017). `hn-jail run` starts bubblewrap, which makes the namespaces and mounts
 //! and runs this binary again inside them. That inner run adds Landlock and seccomp, then becomes the child.
 //!
-//! The launcher passes two descriptors: 3, where exactly one status line is written, and 4, the child's connected
-//! host socket, if its profile has one. The child gets stdio and 4, and no other.
+//! The launcher passes three descriptors: 3, where exactly one status line is written; 4, the child's connected
+//! host socket, if its profile has one; and 5, the `cgroup.procs` of the cgroup that limits the child. The child
+//! gets stdio and 4, and no other.
 
 use crate::profile::{self, ChildPaths, Network, Profile};
 use crate::{seccomp, sys};
@@ -26,6 +27,7 @@ const BWRAP: &str = "/usr/bin/bwrap";
 const INNER: &str = "/.hn-jail";
 const STATUS_FD: RawFd = 3;
 const HOST_FD: RawFd = 4;
+const CGROUP_FD: RawFd = 5;
 /// The oldest Landlock with network rules. ABI 6 also scopes signals and abstract sockets, which the process and
 /// network namespaces already do.
 const LANDLOCK: ABI = ABI::V4;
@@ -150,8 +152,9 @@ pub fn main() -> i32 {
         return REFUSED;
     };
     let mut status = File::from(status);
+    let cgroup = sys::take_inherited(CGROUP_FD);
     let result = match args.as_slice() {
-        [first, request @ ..] if first == "run" => start(request),
+        [first, request @ ..] if first == "run" => start(request, cgroup),
         _ => refuse("bad-request", "usage: hn-jail run <request>"),
     };
     match result {
@@ -176,6 +179,23 @@ pub fn main() -> i32 {
     }
 }
 
+/// Called before anything is started: from here on the launcher's limits hold for this process and all that it starts,
+/// and none of it outlives the launcher. If the launcher is dead already, writing the status fails.
+fn bind_to_launcher(cgroup: Option<OwnedFd>) -> Result<(), Refusal> {
+    let Some(cgroup) = cgroup else {
+        return refuse("no-cgroup", "descriptor 5 is not open");
+    };
+    // An ordinary file would take the write too, and limit nothing.
+    if !sys::is_cgroup2(&cgroup) {
+        return refuse("no-cgroup", "descriptor 5 is not a file of a cgroup v2");
+    }
+    // 0 is the process that writes.
+    if let Err(e) = File::from(cgroup).write_all(b"0") {
+        return refuse("no-cgroup", format!("cannot join the child's cgroup: {e}"));
+    }
+    sys::die_with_parent().map_err(|e| refusal("system-error", e.to_string()))
+}
+
 fn status_line(refusal: &Refusal) -> String {
     let plain = |s: &str| s.replace(|c: char| c.is_control() || c == '"' || c == '\\', "'");
     let (code, reason) = (plain(&refusal.code), plain(&refusal.reason));
@@ -183,7 +203,7 @@ fn status_line(refusal: &Refusal) -> String {
 }
 
 /// Returns once the child is jailed and running.
-fn start(raw: &[String]) -> Result<Child, Refusal> {
+fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Child, Refusal> {
     let set = |name| env::var(name).is_ok_and(|v| !v.is_empty());
     if set("HN_DEV_UNJAILED") && env::var("CI").is_ok_and(|v| v == "true") {
         return refuse(
@@ -205,6 +225,7 @@ fn start(raw: &[String]) -> Result<Child, Refusal> {
         }
     }
     landlock_floor(sys::landlock_abi())?;
+    bind_to_launcher(cgroup)?;
     let host = match request.uses_host_socket() {
         true => Some(host_socket()?),
         false => None,

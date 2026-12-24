@@ -114,7 +114,7 @@ Known gaps, closed by review:
 
 ### C-01 — agentd holds no secrets, DB handle or keychain access
 
-- **Rule:** `apps/agentd` and the runtime-zone packages (`@hn/harness-core`, `@hn/llm`, `@hn/pack-format`) never open the database, the vault or the OS keychain, and never receive a token. hn-jail starts agentd with an allowlisted environment and, on Linux and Docker, as a separate OS user (Windows: the sandbox user). Data reaches agentd only as tool results over its host socket (C-09).
+- **Rule:** `apps/agentd` and the runtime-zone packages (`@hn/harness-core`, `@hn/llm`, `@hn/pack-format`) never open the database, the vault or the OS keychain, and never receive a token. hn-jail starts agentd with an allowlisted environment and keeps it from the files, processes and keychain of the user that runs hostd; on Linux and Docker agentd runs as that same OS user, and the jail is the boundary (ADR-0041; Windows: the sandbox user). Data reaches agentd only as tool results over its host socket (C-09).
 - **Why:** agentd runs model-driven code over attacker-influenced text. If it is compromised, the damage must stop at the active run scopes (C-10). It must not reach the user's tokens or the whole store.
 - **Enforced by:**
   - depcruise `C-01-runtime-no-store-or-vault`
@@ -124,11 +124,11 @@ Known gaps, closed by review:
   - biome `noRestrictedImports` (runtime zone: bare `bun`, which depcruise cannot match)
   - biome `./tools/repo-guard/biome-plugins/host-global-bun.grit` (host: `globalThis.Bun` where `Bun` is banned)
   - ci `ts`
-  - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` (stub P1)
-  - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail (stub P1)
-- **Status:** `enforced` (static imports). Jailed runtime tests are `stub (P1)`.
+  - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` on Linux
+  - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail, on Linux
+- **Status:** `enforced` (static imports; jailed runtime tests on Linux). Jailed tests on macOS are `stub (P1)`.
 - **Sensitive paths:** `apps/agentd/src/host-socket/**`, `apps/agentd/src/main.ts`, `apps/host/src/vault/**`, `apps/host/src/store/**`, `crates/hn-jail/**`
-- **ADR:** ADR-0002, ADR-0017
+- **ADR:** ADR-0002, ADR-0017, ADR-0041
 
 <a id="c-02"></a>
 
@@ -159,10 +159,10 @@ Known gaps, closed by review:
   - biome `./tools/repo-guard/biome-plugins/global-object.grit` (the global object only as `globalThis.name`)
   - ci `ts`
   - ci `jail`
-  - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail (stub P1)
+  - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail, on Linux
   - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host (stub P1)
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
-- **Status:** `enforced` (static). Gateway and jail tests are `stub (P1)`.
+- **Status:** `enforced` (static; jail tests on Linux). Gateway tests, and jail tests on macOS, are `stub (P1)`.
 - **Sensitive paths:** `apps/host/src/egress/**`, `apps/agentd/src/host-socket/**`, `packages/llm/src/transport/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
 - **ADR:** ADR-0018
 
@@ -212,7 +212,8 @@ Known gaps, closed by review:
   - biome `./tools/repo-guard/biome-plugins/bun-spawn.grit` (`Bun.spawn`, `Bun.spawnSync`, `Bun.$` everywhere outside `launcher/`, including where the `Bun` global is allowed)
   - biome `./tools/repo-guard/biome-plugins/global-object.grit` (no route to `Bun` around the plugins through the global object)
   - ci `ts`
-  - test `C-06 launcher refuses a spawn without a jail profile` in apps/host (stub P1)
+  - test `C-06 launcher refuses a spawn without a jail profile` in apps/host
+  - test `C-06 a hostd killed at any moment of a launch leaves no child` in apps/host, run by ci `jail` on Linux
 - **Status:** `enforced`
 - **Sensitive paths:** `apps/host/src/launcher/**`, `crates/hn-jail/**`
 - **ADR:** ADR-0017
@@ -236,17 +237,19 @@ Known gaps, closed by review:
 
 ### C-08 — hn-jail v1 profiles: no network for skill scripts/engined
 
-- **Rule:** hn-jail profiles are data with golden-file tests; they live under `crates/hn-jail/profiles/` from P1. In v1, skill scripts and engined have no network and no sockets. agentd and stdio MCP servers reach only their own host proxy socket; an MCP server's egress goes through the gateway, limited to its manifest's `network.allow`. The home directory is unreadable, writes go only to `$SELF` and `$TMP` as the manifest allows, and the manifest sets resource limits (memory, pids, CPU, call timeout). Widening any profile needs an ADR.
+- **Rule:** hn-jail profiles are data with golden-file tests; they live under `crates/hn-jail/profiles/` from P1. In v1, skill scripts and engined have no network and no sockets. agentd and stdio MCP servers reach only their own host proxy socket; an MCP server's egress goes through the gateway, limited to its manifest's `network.allow`. The home directory is unreadable, writes go only to `$SELF` and `$TMP` as the manifest allows, and the manifest sets resource limits (memory, pids, CPU, call timeout); for a child without a manifest the launcher does. Limits are enforced outside the child, and a child whose limits cannot be enforced is not started (ADR-0041). Widening any profile needs an ADR.
 - **Why:** Skill scripts and engined only compute. A network path would give a covert exfiltration channel around C-03 and C-04.
 - **Enforced by:**
   - ci `jail`
   - test `C-08 profile golden files` in crates/hn-jail
-  - test `C-08 child cannot read home directory` in crates/hn-jail (stub P1)
-  - test `C-08 skill script cannot open any socket` in crates/hn-jail (stub P7)
+  - test `C-08 child cannot read home directory` in crates/hn-jail, on Linux
+  - test `C-08 skill script cannot open any socket` in crates/hn-jail, on Linux
+  - test `C-08 a fork bomb in the child stops at pids.max` in apps/host, run by ci `jail` on Linux
+  - test `C-08 a child that takes more memory than its limit is killed whole` in apps/host, run by ci `jail` on Linux
   - review `sandbox-reviewer` on every profile diff
-- **Status:** `stub (P1)`
-- **Sensitive paths:** `crates/hn-jail/**`, `crates/engined/Cargo.toml`
-- **ADR:** ADR-0017, ADR-0029
+- **Status:** `enforced` (Linux). macOS, and children with a manifest, are `stub (P1)`.
+- **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `crates/engined/Cargo.toml`
+- **ADR:** ADR-0017, ADR-0029, ADR-0041
 
 <a id="c-09"></a>
 

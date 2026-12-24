@@ -14,9 +14,19 @@ afterEach(() => {
   for (const child of children.splice(0)) child.kill("SIGKILL");
 });
 
-/** A process with nothing in its environment but `env`. Descriptor 3 is for hn-jail, 4 is the host socket. */
-function start(file: string, args: string[], env: Record<string, string>, socket = true) {
-  const stdio = ["ignore", "pipe", "pipe", "pipe", ...(socket ? ["pipe" as const] : [])] as const;
+/**
+ * A process with nothing in its environment but `env`. Descriptor 3 is for hn-jail, 4 is the host socket, and 5 the
+ * `cgroup.procs` that hn-jail joins.
+ */
+function start(
+  file: string,
+  args: string[],
+  env: Record<string, string>,
+  socket = true,
+  group: number[] = [],
+) {
+  const pipes = socket ? ["pipe" as const] : [];
+  const stdio = ["ignore", "pipe", "pipe", "pipe", ...pipes, ...group] as const;
   const child = spawn(file, args, { cwd: "/", env, stdio: [...stdio] });
   children.push(child);
   const output = { out: "", err: "", status: "", socket: "" };
@@ -72,7 +82,7 @@ describe("agentd started bare", () => {
   });
 });
 
-// Runs only where HN_JAIL_BIN names the binary. No CI job sets it for agentd yet, so this is run by hand (WS03-P1-07).
+// Runs only where HN_JAIL_BIN names the binary, and needs HN_TEST_CGROUP, a cgroup v2 directory. No CI job sets it for agentd yet, so this is run by hand (WS03-P1-07).
 describe.skipIf(!jail)("the built agentd and the real hn-jail", () => {
   let root = "";
   let exe = "";
@@ -93,7 +103,9 @@ describe.skipIf(!jail)("the built agentd and the real hn-jail", () => {
 
   test("C-06 starts under hn-jail, serves its socket and ends with it", async () => {
     const dirs = [join(root, "self"), join(root, "tmp"), fs.realpathSync(homedir())];
-    const agentd = start(jail ?? "", ["run", "agentd", exe, ...dirs, "--"], {});
+    const group = fs.openSync(join(process.env.HN_TEST_CGROUP ?? "", "cgroup.procs"), "w");
+    const agentd = start(jail ?? "", ["run", "agentd", exe, ...dirs, "--"], {}, true, [group]);
+    fs.closeSync(group);
     expect(await runStart(agentd)).toContain("IPC_UNKNOWN_METHOD");
     expect(agentd.output.status).toBe('{"status":"started"}\n');
     agentd.socket.end();

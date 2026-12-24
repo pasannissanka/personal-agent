@@ -17,6 +17,7 @@ The paths are absolute and contain no symlinks. `<home>` is only checked: no chi
 | 0, 1, 2    |           | The child's stdio                                                                         |
 | 3          | out       | Exactly one status line, then end of file. The child never has it                         |
 | 4          | both      | The child's connected Unix socket to hostd, for a `host-socket` profile. The child gets it as 4 |
+| 5          | out       | The `cgroup.procs` of the child's cgroup, open for writing. hn-jail joins it before it starts anything. The child never has it |
 
 hn-jail closes every other descriptor. The status line is one of:
 
@@ -34,14 +35,15 @@ No line at all means that the launch failed. Read the line and not the exit code
 | `landlock-unavailable`, `landlock-too-old`                             | The kernel has no Landlock, or an ABI below 4     |
 | `landlock-partial`, `landlock-failed`, `seccomp-failed`                | A restriction was not applied in full             |
 | `bad-request`, `bad-profile`, `bad-path`, `no-host-socket`             | The launcher asked for something not allowed      |
+| `no-cgroup`                                                            | Descriptor 5 is no cgroup v2 file, or joining failed |
 | `exec-failed`, `system-error`                                          | The child could not be executed, or an OS error   |
 | `dev-unjailed-in-ci`                                                   | `HN_DEV_UNJAILED` is set and `CI=true`            |
 
-hn-jail waits for the child and returns its exit code. Killing hn-jail kills a started child. If it is killed during the launch, a jailed child may be left without an owner, so the launcher also closes its end of the socket and kills what is left through a cgroup. A process group is not enough: a started child is in a session of its own.
+hn-jail waits for the child and returns its exit code. Killing hn-jail kills a started child, and the kernel kills hn-jail when the thread that started it ends. If it is killed during the launch, a jailed child may be left without an owner, so the launcher also closes its end of the socket and kills what is left through a cgroup. A process group is not enough: a started child is in a session of its own.
 
 ## What the launcher must do itself
 
 - Call only `run`. `inner` is hn-jail's own second step and refuses to run outside bubblewrap.
 - Give the child pipes or `/dev/null` as stdio, never a terminal or another descriptor of hostd: they pass through unchecked.
-- Set resource limits. hn-jail sets none.
-- Choose the OS user. The child keeps the user that runs hn-jail, so the separate user of C-01 is not in place yet (WS03-P1-08).
+- Make the cgroup, check that it is one, and set its limits. hn-jail only joins it.
+- Know that the child keeps the OS user that runs hn-jail (ADR-0041).

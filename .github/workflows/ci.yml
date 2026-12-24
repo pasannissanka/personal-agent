@@ -199,14 +199,35 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - name: hn-jail profile tests (real OS sandbox)
         run: cargo test -p hn-jail
+      - name: A way to run tests in a cgroup of their own
+        # The real-jail tests need one to divide, as hostd has in its systemd unit: the tests run in one leaf of
+        # it, and the children's cgroups are in another.
+        if: runner.os == 'Linux'
+        run: |
+          cat > "$RUNNER_TEMP/divide.sh" <<'EOF'
+          set -euo pipefail
+          unit="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)"
+          mkdir "$unit/runner" "$unit/children"
+          echo $$ > "$unit/runner/cgroup.procs"
+          echo '+memory +pids +cpu' > "$unit/cgroup.subtree_control"
+          HN_TEST_CGROUP="$unit/children" exec "$@"
+          EOF
+          cat > "$RUNNER_TEMP/in-cgroup.sh" <<'EOF'
+          exec sudo systemd-run --quiet --wait --pipe --collect -p Delegate=yes \
+            --uid="$(id -u)" --gid="$(id -g)" --working-directory="$PWD" \
+            -E "PATH=$PATH" -E "HOME=$HOME" -E CI=true -E "HN_JAIL_BIN=$PWD/target/debug/hn-jail" \
+            bash "$RUNNER_TEMP/divide.sh" "$@"
+          EOF
       - name: hn-jail Linux backend (a missing primitive fails here)
         if: runner.os == 'Linux'
-        run: cargo test -p hn-jail --test linux -- --include-ignored
+        run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail --test linux -- --include-ignored
       - name: Host launcher and egress tests
-        env:
-          # Turns on the launcher's tests in the real jail; hn-jail has only a Linux backend so far.
-          HN_JAIL_BIN: ${{ runner.os == 'Linux' && format('{0}/target/debug/hn-jail', github.workspace) || '' }}
+        if: runner.os != 'Linux'
         run: pnpm --filter @hn/host test
+      - name: Host launcher and egress tests, with the real jail
+        # HN_JAIL_BIN turns the real-jail tests on.
+        if: runner.os == 'Linux'
+        run: bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/host test
 
   secrets:
     runs-on: ubuntu-24.04

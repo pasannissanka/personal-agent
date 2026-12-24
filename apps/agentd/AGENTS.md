@@ -30,7 +30,7 @@ May import: harness-core, llm, pack-format, validate, spec-schema, log. Must not
 ## Tests
 
 Vitest, colocated `src/**/*.test.ts`; `*.bun.test.ts` starts the real process under `bun test` and needs the Bun of `mise.toml`.
-`HN_JAIL_BIN=<hn-jail binary>` also runs it in the real jail (Linux).
+`HN_JAIL_BIN=<hn-jail binary>` with `HN_TEST_CGROUP=<cgroup v2 directory>` also runs it in the real jail (Linux).
 
 ## Read first
 
