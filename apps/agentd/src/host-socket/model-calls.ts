@@ -17,7 +17,7 @@ const CHAT_URL = "http://hn-host/llm/v1/chat/completions";
 const MAX_BODY = 4_194_304;
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-function ulid(): string {
+export function ulid(): string {
   let time = "";
   for (let rest = Date.now(); time.length < 10; rest = Math.floor(rest / 32)) {
     time = CROCKFORD.charAt(rest % 32) + time;

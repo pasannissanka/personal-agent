@@ -71,6 +71,9 @@ importers:
 
   apps/agentd:
     dependencies:
+      '@hn/harness-core':
+        specifier: workspace:*
+        version: link:../../packages/harness-core
       '@hn/llm':
         specifier: workspace:*
         version: link:../../packages/llm
@@ -218,6 +221,19 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
 
   packages/harness-core:
+    dependencies:
+      '@hn/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../spec-schema
+      '@openai/agents-core':
+        specifier: 'catalog:'
+        version: 0.25.0(zod@4.6.7)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@hn/config':
         specifier: workspace:*

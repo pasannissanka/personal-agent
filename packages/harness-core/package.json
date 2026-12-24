@@ -12,6 +12,12 @@
     "test": "vitest run",
     "lint": "biome check ."
   },
+  "dependencies": {
+    "@hn/llm": "workspace:*",
+    "@hn/spec-schema": "workspace:*",
+    "@openai/agents-core": "catalog:",
+    "zod": "catalog:"
+  },
   "devDependencies": {
     "@hn/config": "workspace:*",
     "@types/node": "catalog:",
