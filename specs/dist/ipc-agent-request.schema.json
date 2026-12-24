@@ -89,6 +89,79 @@
         },
         "method": {
           "type": "string",
+          "const": "model.call",
+          "x-hn-data-class": "shareable"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string",
+              "pattern": "^rh_[A-Za-z0-9_-]{22,86}$",
+              "x-hn-data-class": "local_only"
+            },
+            "call_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "job": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "x-hn-data-class": "shareable"
+            },
+            "tier": {
+              "type": "string",
+              "enum": [
+                "local",
+                "small",
+                "large"
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4194304,
+              "x-hn-data-class": "local_only"
+            }
+          },
+          "required": [
+            "handle",
+            "call_id",
+            "job",
+            "tier",
+            "body"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "x-hn-data-class": "shareable"
+        },
+        "method": {
+          "type": "string",
           "const": "run.pause",
           "x-hn-data-class": "shareable"
         },

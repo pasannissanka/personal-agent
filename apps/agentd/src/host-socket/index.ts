@@ -18,6 +18,7 @@ import {
 import { validate } from "@hn/validate";
 import { HostSocketError, type HostSocketErrorCode } from "./errors";
 import { FrameReader } from "./frames";
+import { ModelCalls } from "./model-calls";
 
 /** The largest frame that the specs allow: a run state of 4 Mi characters, each escaped to 6 bytes, and the rest. */
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
@@ -31,7 +32,8 @@ export interface HostHandlers {
    * IPC_UNKNOWN_METHOD, and anything else that is thrown with -32603 and IPC_INTERNAL, never with its text.
    */
   request(frame: IpcHostRequest): void;
-  event(frame: IpcHostEvent): void;
+  /** Every event but the pieces of a model answer, which go to the body that `modelFetch` gave. */
+  event(frame: Exclude<IpcHostEvent, { method: "model.chunk" }>): void;
 }
 
 export type HostResult = IpcResponse["result"];
@@ -53,6 +55,16 @@ const INTERNAL = { code: -32603, message: "Internal error", hn_code: "IPC_INTERN
 
 const badFrame = () => new HostSocketError("host.bad_frame");
 
+/**
+ * The rule of the cassettes (c09 in spec-schema): a tool call has a result, a model call is answered, and the rest are
+ * acknowledged. Each can be denied.
+ */
+function fits(method: IpcAgentRequest["method"], status: HostResult["status"]): boolean {
+  if (status === "denied") return true;
+  if (method === "model.call") return status === "answered";
+  return method === "tool.call" ? status !== "ack" && status !== "answered" : status === "ack";
+}
+
 /** The frame, checked against its spec. */
 function parse<T>(spec: string, frame: unknown): T {
   const result = validate(spec, frame);
@@ -69,6 +81,10 @@ function parse<T>(spec: string, frame: unknown): T {
 export class HostConnection {
   /** Why the connection ended. Never rejects. */
   readonly closed: Promise<HostSocketErrorCode>;
+  /** The `fetch` for `@hn/llm`: each call is one `model.call` to the host, and nothing else can be reached (C-03). */
+  readonly modelFetch = (input: string | URL | Request, init?: RequestInit): Promise<Response> =>
+    this.#models.fetch(input, init);
+  readonly #models = new ModelCalls(this);
   readonly #stream: Duplex;
   readonly #handlers: HostHandlers;
   readonly #calls = new Map<number, OpenCall>();
@@ -131,7 +147,8 @@ export class HostConnection {
 
   #event(event: IpcHostEvent): void {
     try {
-      this.#handlers.event(event);
+      if (event.method === "model.chunk") this.#models.chunk(event.params);
+      else this.#handlers.event(event);
     } catch {
       throw new HostSocketError("host.handler_failed");
     }
@@ -166,11 +183,8 @@ export class HostConnection {
       : parse<IpcResponse>("ipc-response", frame);
     const call = answer.id === null ? undefined : this.#calls.get(answer.id);
     if (!call || answer.id === null) throw badFrame();
-    // The rule of the cassettes (c09 in spec-schema): only a tool call has a result, the rest are acknowledged or denied.
     const status = "result" in answer ? answer.result.status : undefined;
-    const fits =
-      call.method === "tool.call" ? status !== "ack" : status === "ack" || status === "denied";
-    if (status && !fits) throw badFrame();
+    if (status && !fits(call.method, status)) throw badFrame();
     this.#calls.delete(answer.id);
     if ("result" in answer) call.resolve(answer.result);
     else call.reject(new HostSocketError("host.protocol_error"));

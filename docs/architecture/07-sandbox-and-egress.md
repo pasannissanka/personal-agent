@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: hn-jail on Linux, the launcher for agentd, engined and stdio MCP servers, and the egress gateway as a module that nothing calls yet; the rest is a stub
+Status: target design (v1) · Implemented: hn-jail on Linux, the launcher for agentd, engined and stdio MCP servers, and the egress gateway, which Dispatch calls for model calls; the rest is a stub
 
 # 07 — Sandbox and egress
 

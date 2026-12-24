@@ -1,5 +1,3 @@
-// expect: none
-// Control: packages/llm/src/transport (host /llm proxy client) is exempt from the runtime globals ban.
+// expect: lint/style/noRestrictedGlobals
+// The llm transport was exempt once. @hn/llm gets its fetch from agentd now (ADR-0042).
 export const response = fetch("https://example.test/");
-export const socket = new WebSocket("wss://example.test/");
-export const connect = Bun.connect;

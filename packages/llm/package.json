@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run && bun test .bun.test.ts",
+    "test": "vitest run",
     "lint": "biome check ."
   },
   "dependencies": {

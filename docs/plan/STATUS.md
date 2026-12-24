@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: none in progress; next WS01-P1-05 (model calls over IPC) and WS03-P1-07 (boundary suite)
+Current task: none in progress; next WS04-P1-03 (agent loop) and WS03-P1-07 (boundary suite)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -99,6 +99,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-09 | Dispatch and run-scope handles           | done   |
 | WS02-P1-11 | Scheduler                                | done   |
 | WS01-P1-04 | ModelRouting schema                      | done   |
+| WS01-P1-05 | IPC: model calls on the child's socket   | done   |
 | WS11-P1-01 | FakeHost and contract cassettes          | done   |
 | WS04-P1-01 | @hn/llm and ReplayProvider               | done   |
 | WS03-P1-01 | Jail profiles as data                    | done   |
@@ -116,6 +117,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-24 | WS01-P1-05 done: agentd calls models over its one socket (ADR-0042). hostd hands a call to `Egress` only for a live run of that connection, sends the answer in pieces as fast as agentd reads, and stops it with the run. `@hn/llm` has no network of its own any more. Fixed on the way: an answer cut by the time limit or a broken connection was logged as complete. The turn and budget check before a model call is WS03-P1-06.                                                                                               |
 | 2026-12-24 | WS02-P1-10 done: runs are events, paused runs come back after a restart with budget, marks and parent, and the end of a run closes its approvals (ADR-0043). A run that may have read untrusted content writes only candidate memory (C-19). The `memory` tool follows in WS06-P1-01, fencing in WS04-P1-03; messages of a conversation are not stored yet.                                                                                                                                                                          |
 | 2026-12-24 | WS03-P1-05 done ([#118](https://github.com/pasannissanka/personal-agent/pull/118)): `Egress` in hostd sends model calls and remote MCP calls, picks the server and model from the routing file, adds the token, refuses a run above the clearance and logs each request before it goes out. Remote servers are reached over https at checked public addresses only. Nothing calls it yet: model calls over the socket are the new card WS01-P1-05 (ADR-0042), the taint mark is WS03-P1-06.                                          |
 | 2026-12-24 | WS03-P1-09 done ([#117](https://github.com/pasannissanka/personal-agent/pull/117)): the launcher starts stdio MCP servers from a copy of their files. A manifest can only take grants away, secrets never stand on a command line, stdio is pipes, and a call over its time or CPU limit kills the server. The fixture `notes-stdio.json` asks to write `$SELF`, which no server gets, so the launcher would refuse it: the MCP client work must know this.                                                                          |

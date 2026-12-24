@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "description": "A run makes one model call whose answer streams back in pieces.",
+  "source": "authored",
+  "frames": [
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "run.start",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "run_id": "01JD0000000000000000000001",
+          "agent": "day_planner",
+          "tier": "small",
+          "tools": ["query", "mcp__notes__create_page"],
+          "brief": "Plan a synthetic test day for the example persona."
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "ack"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "model.call",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "job": "main_agent",
+          "tier": "small",
+          "body": "{\"model\":\"routed-by-host\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello to the example persona.\"}],\"stream\":true}"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "model.chunk",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "data": "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"routed-by-host\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello, \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-test\",\"o"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "model.chunk",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "data": "bject\":\"chat.completion.chunk\",\"created\":0,\"model\":\"routed-by-host\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"example persona.\"},\"finish_reason\":null}]}\n\n"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "model.chunk",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "data": "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"routed-by-host\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "answered",
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "run.finish",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "outcome": "completed",
+          "summary": "Synthetic greeting written."
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "status": "ack"
+        }
+      }
+    }
+  ]
+}

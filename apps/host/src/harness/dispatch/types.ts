@@ -6,6 +6,7 @@ import type {
   ModelTier,
   RiskClass,
 } from "@hn/spec-schema";
+import type { Egress } from "../../egress/index";
 import type { Registry } from "../../registry/index";
 import type { Approvals } from "../approvals/index";
 import type { Hook } from "../hooks/index";
@@ -122,6 +123,8 @@ export interface DispatchOptions {
   registry: Pick<Registry, "active">;
   approvals: Approvals;
   tools: ToolTable;
+  /** The way out for model calls. It decides where a call may go; Dispatch only passes it on (C-03). */
+  egress: Pick<Egress, "llm">;
   secret: (ref: string) => Redacted<string> | undefined;
   newId: () => string;
   /** USD for one model turn. */
@@ -146,7 +149,8 @@ export interface DispatchOptions {
   hooks?: readonly Hook[];
 }
 
-export type CallResult = Exclude<IpcResponse["result"], { status: "ack" }>;
+/** How a tool call ends. */
+export type CallResult = Exclude<IpcResponse["result"], { status: "ack" | "answered" }>;
 
 /** One agentd. Every promise is refused with a DispatchError when agentd answers with an error or goes away. */
 export interface AgentConnection {
@@ -162,6 +166,8 @@ export interface AgentConnection {
 
 /** The most open approvals that one run may have. */
 export const MAX_OPEN_APPROVALS = 8;
+/** The most open model calls of one agentd. Each can hold a prompt of several megabytes. */
+export const MAX_MODEL_CALLS = 8;
 /** One line from agentd, in bytes: room for the largest paused state with its escapes. */
 export const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 /** A tool call, in bytes. Copying and hashing a larger one would hold up hostd. */

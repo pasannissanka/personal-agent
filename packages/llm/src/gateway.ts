@@ -6,11 +6,16 @@ import { LlmError } from "./errors";
 import { JobModel, silenceSdk } from "./job-model";
 import type { LlmProvider } from "./provider";
 import { type JobContext, targetsFor } from "./routing";
-import { JOB_HEADER, LLM_BASE_URL, RUN_HEADER, socketFetch, TIER_HEADER } from "./transport/index";
+
+/** The only base URL. `hn-host` is not a real host: agentd takes the call to its socket (ADR-0042). */
+const LLM_BASE_URL = "http://hn-host/llm/v1";
+
+/** The part of `fetch` that a provider needs. */
+export type ModelFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface GatewayOptions {
-  /** This child's own host socket (C-09). */
-  socketPath: string;
+  /** The way to the host over this child's own socket, from agentd (C-09). */
+  fetch: ModelFetch;
   /** The host's read-only view, already validated. A draft is refused. */
   routing: ModelRouting;
 }
@@ -28,25 +33,25 @@ class CompleteStreamModel extends OpenAIChatCompletionsModel {
   }
 }
 
-/** Calls models through the host `/llm` route over the host socket. It knows no other address (C-03). */
+/** Calls models through the host `/llm` route with the `fetch` it is given. It knows no other address (C-03). */
 export class GatewayProvider implements LlmProvider {
   readonly #routing: ModelRouting;
-  readonly #fetch: ReturnType<typeof socketFetch>;
+  readonly #fetch: ModelFetch;
 
-  constructor({ socketPath, routing }: GatewayOptions) {
+  constructor({ fetch, routing }: GatewayOptions) {
     silenceSdk();
     if (routing.status !== "active")
       throw new LlmError("llm.draft_routing", "a draft routing is for replay tests only");
     this.#routing = routing;
-    this.#fetch = socketFetch(socketPath);
+    this.#fetch = fetch;
   }
 
   model(job: string, context: JobContext): Model {
     return new JobModel(targetsFor(this.#routing, job, context), ({ tier, modelId }) => {
       const client = new OpenAI({
-        apiKey: "none", // The client insists on one. The transport drops it, and the host adds the real key.
+        apiKey: "none", // The client insists on one. agentd drops it, and the host adds the real key.
         baseURL: LLM_BASE_URL,
-        defaultHeaders: { [JOB_HEADER]: job, [TIER_HEADER]: tier, [RUN_HEADER]: context.run },
+        defaultHeaders: { "x-hn-job": job, "x-hn-tier": tier, "x-hn-run": context.run },
         fetch: this.#fetch,
         logLevel: "off",
         maxRetries: 0,

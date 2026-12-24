@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "result": {
+    "status": "answered",
+    "http_status": 199
+  }
+}

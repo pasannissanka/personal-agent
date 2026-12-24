@@ -80,7 +80,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ---------------- |
 | `noRestrictedGlobals` | `apps/host/src/**` except `egress/`                                                                                                                                                                                | `fetch`, `WebSocket`        | C-03             |
 | `noRestrictedGlobals` | `apps/host/src/**` except `egress/`, `launcher/`, `store/`, `vault/`                                                                                                                                               | `Bun`                       | C-01, C-03, C-06 |
-| `noRestrictedGlobals` | `apps/agentd/**`, `packages/{harness-core,llm,pack-format}/**` except `apps/agentd/src/host-socket/`, `packages/llm/src/transport/`                                                                                | `fetch`, `WebSocket`, `Bun` | C-01, C-03, C-06 |
+| `noRestrictedGlobals` | `apps/agentd/**`, `packages/{harness-core,llm,pack-format}/**` except `apps/agentd/src/host-socket/`                                                                                                               | `fetch`, `WebSocket`, `Bun` | C-01, C-03, C-06 |
 | `noRestrictedGlobals` | `apps/**`, `packages/**`                                                                                                                                                                                           | `Function`                  | C-15             |
 | `noGlobalEval`        | all                                                                                                                                                                                                                | error                       | C-15             |
 | `noRestrictedImports` | `apps/host/src/**` except `launcher/`                                                                                                                                                                              | `child_process`, `bun`      | C-06             |
@@ -149,22 +149,23 @@ Known gaps, closed by review:
 
 ### C-03 — all egress through the host gateway
 
-- **Rule:** Every outbound connection the node makes (LLM providers, remote MCP, Google and Microsoft APIs, relay transport) goes through `apps/host/src/egress`. The gateway enforces a per-caller host:port allowlist and a private-IP and DNS-rebinding denylist. It attaches server-bound tokens (RFC 8707) and writes the egress audit log. Children have no direct network and reach only their host proxy socket. In the host, network modules and network globals are used only in `egress/`. In the runtime zone they are used only in `apps/agentd/src/host-socket` and `packages/llm/src/transport` (which target the host's `/llm` and `/mcp` proxy).
+- **Rule:** Every outbound connection the node makes (LLM providers, remote MCP, Google and Microsoft APIs, relay transport) goes through `apps/host/src/egress`. The gateway enforces a per-caller host:port allowlist and a private-IP and DNS-rebinding denylist. It attaches server-bound tokens (RFC 8707) and writes the egress audit log. Children have no direct network and reach only their host proxy socket. In the host, network modules and network globals are used only in `egress/`. Other host modules import only its entry, so that nothing is sent without the audit log. In the runtime zone they are used only in `apps/agentd/src/host-socket`; `@hn/llm` gets its `fetch` from there (ADR-0042).
 - **Why:** One choke point can be audited, and it is where taint (C-04) and token binding are enforced.
 - **Enforced by:**
   - depcruise `C-03-net-only-in-egress`
   - depcruise `C-03-runtime-net-only-in-transport`
-  - biome `noRestrictedGlobals` (host: `fetch`, `WebSocket` outside `egress/`, `Bun` outside `egress/`, `launcher/`, `store/`, `vault/`; runtime zone: all three outside `host-socket/` and the llm `transport/`)
+  - depcruise `C-03-egress-entry-only`
+  - biome `noRestrictedGlobals` (host: `fetch`, `WebSocket` outside `egress/`, `Bun` outside `egress/`, `launcher/`, `store/`, `vault/`; runtime zone: all three outside `host-socket/`)
   - biome `./tools/repo-guard/biome-plugins/host-global-egress.grit` (host: the same globals read off `globalThis`, `global` or `self`)
   - biome `./tools/repo-guard/biome-plugins/global-object.grit` (the global object only as `globalThis.name`)
   - ci `ts`
   - ci `jail`
   - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail, on Linux
-  - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host (stub P1)
+  - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
-- **Status:** `enforced` (static; jail tests on Linux). Gateway tests, and jail tests on macOS, are `stub (P1)`.
-- **Sensitive paths:** `apps/host/src/egress/**`, `apps/agentd/src/host-socket/**`, `packages/llm/src/transport/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
-- **ADR:** ADR-0018
+- **Status:** `enforced` (static; gateway tests; jail tests on Linux). Jail tests on macOS are `stub (P1)`.
+- **Sensitive paths:** `apps/host/src/egress/**`, `apps/agentd/src/host-socket/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
+- **ADR:** ADR-0018, ADR-0042
 
 <a id="c-04"></a>
 
@@ -174,7 +175,7 @@ Known gaps, closed by review:
 - **Why:** This is the product's core privacy promise (overview data classes: Gmail and full-Drive content, DMs, bank data, booking references, tokens).
 - **Enforced by:**
   - test `C-04 every spec field declares a data class` in tools/spec-lint (stub P0)
-  - test `C-04 taint blocks egress above clearance` in apps/host (stub P1)
+  - test `C-04 taint blocks egress above clearance` in apps/host
   - test `C-04 context assembly drops local_only canaries` in packages/harness-core (stub P1)
   - test `C-04 retrieval clearance leakage is zero` in evals retrieval suite (stub P4)
   - test `C-04 egress-audit finds no local_only canary` in tools/egress-audit (stub P5)
@@ -420,7 +421,7 @@ Known gaps, closed by review:
   - ci `ts`
   - test `C-20 agentd starts with tracing export disabled` in apps/agentd (stub P1)
 - **Status:** `enforced`
-- **Sensitive paths:** `apps/agentd/src/main.ts`, `packages/llm/src/transport/**`, `packages/log/**`
+- **Sensitive paths:** `apps/agentd/src/main.ts`, `packages/llm/src/job-model.ts`, `packages/log/**`
 - **ADR:** ADR-0005
 
 <a id="c-21"></a>
