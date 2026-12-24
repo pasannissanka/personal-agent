@@ -43,6 +43,55 @@
         "params"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0",
+          "x-hn-data-class": "shareable"
+        },
+        "method": {
+          "type": "string",
+          "const": "model.chunk",
+          "x-hn-data-class": "shareable"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string",
+              "pattern": "^rh_[A-Za-z0-9_-]{22,86}$",
+              "x-hn-data-class": "local_only"
+            },
+            "call_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "data": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16384,
+              "x-hn-data-class": "local_only"
+            }
+          },
+          "required": [
+            "handle",
+            "call_id",
+            "data"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
     }
   ]
 }

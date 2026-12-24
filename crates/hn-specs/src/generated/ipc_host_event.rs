@@ -13,13 +13,22 @@
     PartialEq,
     PartialOrd
 )]
-#[serde(tag = "jsonrpc", deny_unknown_fields)]
+#[serde(tag = "method", deny_unknown_fields)]
 pub enum IpcHostEvent {
-    ///IpcHostEvent20
-    #[serde(rename = "2.0")]
-    X20 { method: IpcHostEvent20Method, params: IpcHostEvent20Params },
+    ///IpcHostEventRunExpired
+    #[serde(rename = "run.expired")]
+    RunExpired {
+        jsonrpc: IpcHostEventRunExpiredJsonrpc,
+        params: IpcHostEventRunExpiredParams,
+    },
+    ///IpcHostEventModelChunk
+    #[serde(rename = "model.chunk")]
+    ModelChunk {
+        jsonrpc: IpcHostEventModelChunkJsonrpc,
+        params: IpcHostEventModelChunkParams,
+    },
 }
-///`IpcHostEvent20Method`
+///`IpcHostEventModelChunkJsonrpc`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -32,11 +41,11 @@ pub enum IpcHostEvent {
     PartialEq,
     PartialOrd
 )]
-pub enum IpcHostEvent20Method {
-    #[serde(rename = "run.expired")]
-    RunExpired,
+pub enum IpcHostEventModelChunkJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
 }
-impl ::std::convert::TryFrom<&str> for IpcHostEvent20Method {
+impl ::std::convert::TryFrom<&str> for IpcHostEventModelChunkJsonrpc {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -44,7 +53,7 @@ impl ::std::convert::TryFrom<&str> for IpcHostEvent20Method {
         value.parse()
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for IpcHostEvent20Method {
+impl ::std::convert::TryFrom<::std::string::String> for IpcHostEventModelChunkJsonrpc {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -52,25 +61,25 @@ impl ::std::convert::TryFrom<::std::string::String> for IpcHostEvent20Method {
         value.parse()
     }
 }
-impl ::std::fmt::Display for IpcHostEvent20Method {
+impl ::std::fmt::Display for IpcHostEventModelChunkJsonrpc {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
-            Self::RunExpired => f.write_str("run.expired"),
+            Self::X20 => f.write_str("2.0"),
         }
     }
 }
-impl ::std::str::FromStr for IpcHostEvent20Method {
+impl ::std::str::FromStr for IpcHostEventModelChunkJsonrpc {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
-            "run.expired" => Ok(Self::RunExpired),
+            "2.0" => Ok(Self::X20),
             _ => Err("invalid value".into()),
         }
     }
 }
-///`IpcHostEvent20Params`
+///`IpcHostEventModelChunkParams`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -83,88 +92,27 @@ impl ::std::str::FromStr for IpcHostEvent20Method {
     PartialOrd
 )]
 #[serde(deny_unknown_fields)]
-pub struct IpcHostEvent20Params {
-    pub handle: IpcHostEvent20ParamsHandle,
-    pub run_id: IpcHostEvent20ParamsRunId,
+pub struct IpcHostEventModelChunkParams {
+    pub call_id: IpcHostEventModelChunkParamsCallId,
+    pub data: IpcHostEventModelChunkParamsData,
+    pub handle: IpcHostEventModelChunkParamsHandle,
 }
-///`IpcHostEvent20ParamsHandle`
+///`IpcHostEventModelChunkParamsCallId`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
-pub struct IpcHostEvent20ParamsHandle(::std::string::String);
-impl ::std::ops::Deref for IpcHostEvent20ParamsHandle {
+pub struct IpcHostEventModelChunkParamsCallId(::std::string::String);
+impl ::std::ops::Deref for IpcHostEventModelChunkParamsCallId {
     type Target = ::std::string::String;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
-impl ::std::convert::From<IpcHostEvent20ParamsHandle> for ::std::string::String {
-    fn from(value: IpcHostEvent20ParamsHandle) -> Self {
+impl ::std::convert::From<IpcHostEventModelChunkParamsCallId> for ::std::string::String {
+    fn from(value: IpcHostEventModelChunkParamsCallId) -> Self {
         value.0
     }
 }
-impl ::std::convert::TryFrom<&str> for IpcHostEvent20ParamsHandle {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^rh_[A-Za-z0-9_-]{22,86}$", "u").unwrap() });
-        if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^rh_[A-Za-z0-9_-]{22,86}$\"".into());
-        }
-        Ok(Self(value.to_string()))
-    }
-}
-impl ::std::convert::TryFrom<::std::string::String> for IpcHostEvent20ParamsHandle {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        ::std::convert::TryFrom::try_from(value.as_str())
-    }
-}
-impl ::std::fmt::Display for IpcHostEvent20ParamsHandle {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl ::std::str::FromStr for IpcHostEvent20ParamsHandle {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
-impl<'de> ::serde::Deserialize<'de> for IpcHostEvent20ParamsHandle {
-    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
-    where
-        D: ::serde::Deserializer<'de>,
-    {
-        ::std::convert::TryFrom::try_from(
-                ::std::string::String::deserialize(deserializer)?,
-            )
-            .map_err(|e: self::error::ConversionError| {
-                <D::Error as ::serde::de::Error>::custom(e.to_string())
-            })
-    }
-}
-///`IpcHostEvent20ParamsRunId`
-#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[serde(transparent)]
-pub struct IpcHostEvent20ParamsRunId(::std::string::String);
-impl ::std::ops::Deref for IpcHostEvent20ParamsRunId {
-    type Target = ::std::string::String;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-impl ::std::convert::From<IpcHostEvent20ParamsRunId> for ::std::string::String {
-    fn from(value: IpcHostEvent20ParamsRunId) -> Self {
-        value.0
-    }
-}
-impl ::std::convert::TryFrom<&str> for IpcHostEvent20ParamsRunId {
+impl ::std::convert::TryFrom<&str> for IpcHostEventModelChunkParamsCallId {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -177,7 +125,8 @@ impl ::std::convert::TryFrom<&str> for IpcHostEvent20ParamsRunId {
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for IpcHostEvent20ParamsRunId {
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostEventModelChunkParamsCallId {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -185,12 +134,12 @@ impl ::std::convert::TryFrom<::std::string::String> for IpcHostEvent20ParamsRunI
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
-impl ::std::fmt::Display for IpcHostEvent20ParamsRunId {
+impl ::std::fmt::Display for IpcHostEventModelChunkParamsCallId {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
     }
 }
-impl ::std::str::FromStr for IpcHostEvent20ParamsRunId {
+impl ::std::str::FromStr for IpcHostEventModelChunkParamsCallId {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
@@ -198,7 +147,328 @@ impl ::std::str::FromStr for IpcHostEvent20ParamsRunId {
         ::std::convert::TryFrom::try_from(value)
     }
 }
-impl<'de> ::serde::Deserialize<'de> for IpcHostEvent20ParamsRunId {
+impl<'de> ::serde::Deserialize<'de> for IpcHostEventModelChunkParamsCallId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostEventModelChunkParamsData`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostEventModelChunkParamsData(::std::string::String);
+impl ::std::ops::Deref for IpcHostEventModelChunkParamsData {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostEventModelChunkParamsData> for ::std::string::String {
+    fn from(value: IpcHostEventModelChunkParamsData) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcHostEventModelChunkParamsData {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 16384usize {
+            return Err("longer than 16384 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostEventModelChunkParamsData {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostEventModelChunkParamsData {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostEventModelChunkParamsData {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcHostEventModelChunkParamsData {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostEventModelChunkParamsHandle`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostEventModelChunkParamsHandle(::std::string::String);
+impl ::std::ops::Deref for IpcHostEventModelChunkParamsHandle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostEventModelChunkParamsHandle> for ::std::string::String {
+    fn from(value: IpcHostEventModelChunkParamsHandle) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcHostEventModelChunkParamsHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^rh_[A-Za-z0-9_-]{22,86}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^rh_[A-Za-z0-9_-]{22,86}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostEventModelChunkParamsHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostEventModelChunkParamsHandle {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostEventModelChunkParamsHandle {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcHostEventModelChunkParamsHandle {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostEventRunExpiredJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum IpcHostEventRunExpiredJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for IpcHostEventRunExpiredJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IpcHostEventRunExpiredJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for IpcHostEventRunExpiredJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for IpcHostEventRunExpiredJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`IpcHostEventRunExpiredParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostEventRunExpiredParams {
+    pub handle: IpcHostEventRunExpiredParamsHandle,
+    pub run_id: IpcHostEventRunExpiredParamsRunId,
+}
+///`IpcHostEventRunExpiredParamsHandle`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostEventRunExpiredParamsHandle(::std::string::String);
+impl ::std::ops::Deref for IpcHostEventRunExpiredParamsHandle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostEventRunExpiredParamsHandle> for ::std::string::String {
+    fn from(value: IpcHostEventRunExpiredParamsHandle) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcHostEventRunExpiredParamsHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^rh_[A-Za-z0-9_-]{22,86}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^rh_[A-Za-z0-9_-]{22,86}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostEventRunExpiredParamsHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostEventRunExpiredParamsHandle {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostEventRunExpiredParamsHandle {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcHostEventRunExpiredParamsHandle {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostEventRunExpiredParamsRunId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostEventRunExpiredParamsRunId(::std::string::String);
+impl ::std::ops::Deref for IpcHostEventRunExpiredParamsRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostEventRunExpiredParamsRunId> for ::std::string::String {
+    fn from(value: IpcHostEventRunExpiredParamsRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcHostEventRunExpiredParamsRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostEventRunExpiredParamsRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostEventRunExpiredParamsRunId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostEventRunExpiredParamsRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcHostEventRunExpiredParamsRunId {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

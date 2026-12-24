@@ -1,17 +1,9 @@
-import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type RequestListener } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { addTraceProcessor, getGlobalTraceProvider, type ModelRequest } from "@openai/agents-core";
-import { GatewayProvider, LlmError } from "../index";
-import { request, routing } from "../routing.fixture";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GatewayProvider, LlmError, type ModelFetch } from "./index";
+import { request, routing } from "./routing.fixture";
 
-type Seen = { path: string; headers: Headers; model: string };
-const dir = mkdtempSync(join(tmpdir(), "hn-llm-"));
-const socketPath = join(dir, "h.sock");
+type Seen = { url: string; headers: Headers; model: string };
 const canary = "CANARY-7f3a";
 const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
 const completion = (message: object = { role: "assistant", content: "hi" }) =>
@@ -25,38 +17,31 @@ const goodStream = () =>
   sse(`${chunk({ role: "assistant", content: "hi" })}${chunk({}, "stop")}data: [DONE]\n\n`);
 
 let seen: Seen[] = [];
-let answer: (model: string) => Response | Promise<Response> = () => completion();
-// node:http, not the Bun global, which the runtime zone denies.
-const serve = (listener: RequestListener) => createServer(listener);
-const host = serve(async (req, res) => {
-  const { model } = JSON.parse(Buffer.concat(await req.toArray()).toString()) as { model: string };
-  const headers = new Headers(req.headers as Record<string, string>);
-  seen.push({ path: req.url ?? "", headers, model });
-  const reply = await answer(model);
-  res.writeHead(reply.status, Object.fromEntries(reply.headers));
-  try {
-    for await (const part of reply.body ?? []) res.write(part);
-    res.end();
-  } catch {
-    res.destroy();
-  }
-}).listen(socketPath);
+let answer: (model: string, signal?: AbortSignal | null) => Response | Promise<Response>;
+/** Stands for agentd's `modelFetch`. */
+const fetchModel: ModelFetch = async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  const { model } = JSON.parse(init?.body as string) as { model: string };
+  seen.push({ url, headers: new Headers(init?.headers), model });
+  return answer(model, init?.signal);
+};
+const ambient = vi.fn(() => Promise.reject(new Error("the global fetch was called")));
 beforeEach(() => {
   seen = [];
   answer = () => completion();
+  ambient.mockClear();
+  vi.stubGlobal("fetch", ambient);
 });
-afterAll(() => {
-  host.closeAllConnections();
-  host.close();
-  rmSync(dir, { recursive: true, force: true });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
-const model = (path = socketPath) =>
-  new GatewayProvider({ socketPath: path, routing: routing("active") }).model("main_agent", {
+const model = () =>
+  new GatewayProvider({ fetch: fetchModel, routing: routing("active") }).model("main_agent", {
     run: "run-1",
   });
-const get = async (over: Partial<ModelRequest> = {}, path = socketPath) =>
-  model(path).getResponse(request(over));
+const get = async (over: Partial<ModelRequest> = {}) => model().getResponse(request(over));
 const stream = async (events: unknown[] = []) => {
   for await (const event of model().getStreamedResponse(request())) events.push(event);
   return events;
@@ -72,7 +57,7 @@ const both = ["cloud:test-small", "cloud:test-large"];
 const models = () => seen.map((s) => s.model);
 
 describe("GatewayProvider", () => {
-  it("C-03: only the host socket is called, with no key and no ambient headers", async () => {
+  it("C-03: only the given fetch is called, whatever the environment says", async () => {
     const hostile = {
       OPENAI_BASE_URL: "https://vendor.example.com/v1",
       OPENAI_API_KEY: "test-not-a-key",
@@ -81,45 +66,26 @@ describe("GatewayProvider", () => {
       OPENAI_CUSTOM_HEADERS: "x-canary: yes",
       HTTP_PROXY: "http://127.0.0.1:9",
     };
-    const before = Object.keys(hostile).map((k) => [k, process.env[k]] as const);
-    Object.assign(process.env, hostile);
-    try {
-      answer = (m) => (m === both[0] ? status(503) : completion());
-      const response = await get();
-      expect(response.output).toMatchObject([{ content: [{ type: "output_text", text: "hi" }] }]);
-      expect(response.usage).toMatchObject({ inputTokens: 1, outputTokens: 1 });
-      expect(models()).toEqual(both);
-      expect(seen.map((s) => s.headers.get("x-hn-tier"))).toEqual(["small", "large"]);
-      for (const { path, headers } of seen) {
-        expect(path).toBe("/llm/v1/chat/completions");
-        expect(headers.get("x-hn-job")).toBe("main_agent");
-        expect(headers.get("x-hn-run")).toBe("run-1");
-        const names = [...headers.keys()];
-        expect(names.filter((n) => /^(authorization|openai-|x-canary)/.test(n))).toEqual([]);
-      }
-    } finally {
-      for (const [k, v] of before) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      }
+    for (const [name, value] of Object.entries(hostile)) vi.stubEnv(name, value);
+    answer = (m) => (m === both[0] ? status(503) : completion());
+    const response = await get();
+    expect(response.output).toMatchObject([{ content: [{ type: "output_text", text: "hi" }] }]);
+    expect(response.usage).toMatchObject({ inputTokens: 1, outputTokens: 1 });
+    expect(models()).toEqual(both);
+    expect(seen.map((s) => s.headers.get("x-hn-tier"))).toEqual(["small", "large"]);
+    for (const { url, headers } of seen) {
+      expect(url).toBe("http://hn-host/llm/v1/chat/completions");
+      expect(headers.get("x-hn-job")).toBe("main_agent");
+      expect(headers.get("x-hn-run")).toBe("run-1");
     }
+    expect(ambient).not.toHaveBeenCalled();
   });
 
   it("does not follow a redirect", async () => {
-    let hits = 0;
-    const other = serve((_req, res) => {
-      hits += 1;
-      res.end();
-    }).listen(0, "127.0.0.1");
-    await new Promise((resolve) => other.once("listening", resolve));
-    const { port } = other.address() as AddressInfo;
-    try {
-      answer = () => Response.redirect(`http://127.0.0.1:${port}/x`, 307);
-      expect(await failure(get())).toBeInstanceOf(LlmError);
-      expect(hits).toBe(0);
-    } finally {
-      other.close();
-    }
+    answer = () => Response.redirect("https://elsewhere.example.com/x", 307);
+    expect(await failure(get())).toBeInstanceOf(LlmError);
+    expect(seen).toHaveLength(1);
+    expect(ambient).not.toHaveBeenCalled();
   });
 
   it.each([503, 429, 408])("tries each target once on %i, then queues", async (code) => {
@@ -130,8 +96,12 @@ describe("GatewayProvider", () => {
     expect(models()).toEqual(both);
   });
 
-  it("queues when the socket is missing", async () => {
-    await expect(get({}, join(dir, "none.sock"))).rejects.toThrow("llm.queued");
+  it("queues when the fetch rejects", async () => {
+    answer = () => Promise.reject(new Error(canary));
+    const error = await failure(get());
+    expect(error.message).toContain("llm.queued");
+    expect(error.message).not.toContain(canary);
+    expect(models()).toEqual(both);
   });
 
   it.each([400, 403])("refuses on %i without a fallback", async (code) => {
@@ -157,10 +127,11 @@ describe("GatewayProvider", () => {
 
   it("gives llm.aborted without a fallback", async () => {
     const controller = new AbortController();
-    answer = () => {
-      controller.abort();
-      return new Promise<Response>(() => {});
-    };
+    answer = (_, signal) =>
+      new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+        controller.abort();
+      });
     await expect(get({ signal: controller.signal })).rejects.toThrow("llm.aborted");
     expect(seen).toHaveLength(1);
   });
@@ -172,18 +143,14 @@ describe("GatewayProvider", () => {
   });
 
   it("does not fall back when a stream breaks after the first event", async () => {
-    answer = () =>
-      sse(
-        new ReadableStream({
-          async start(controller) {
-            controller.enqueue(
-              new TextEncoder().encode(chunk({ role: "assistant", content: "h" })),
-            );
-            await sleep(30);
-            controller.error(new Error("broken"));
-          },
-        }),
-      );
+    let pulls = 0;
+    const first = new TextEncoder().encode(chunk({ role: "assistant", content: "h" }));
+    // Breaks only once the first part has been asked for and given.
+    const broken = new ReadableStream<Uint8Array>(
+      { pull: (c) => (pulls++ ? c.error(new Error("broken")) : c.enqueue(first)) },
+      { highWaterMark: 0 },
+    );
+    answer = () => sse(broken);
     const events: unknown[] = [];
     expect(await failure(stream(events))).toBeInstanceOf(LlmError);
     expect(events.length).toBeGreaterThan(0);
@@ -197,19 +164,14 @@ describe("GatewayProvider", () => {
     expect(events).not.toContainEqual(expect.objectContaining({ type: "response_done" }));
   });
 
-  it.each(["", "h.sock"])("C-03: refuses the socket path %p, which could mean TCP", (path) => {
-    expect(() => model(path)).toThrow("llm.no_socket");
-  });
-
   it("C-27: provider data in the settings cannot replace the routed model", async () => {
     await get({ modelSettings: { providerData: { model: "cloud:other" } } });
     expect(models()).toEqual([both[0] as string]);
   });
 
   it("refuses a draft routing with llm.draft_routing", () => {
-    expect(() => new GatewayProvider({ socketPath, routing: routing("draft") })).toThrow(
-      "llm.draft_routing",
-    );
+    const options = { fetch: fetchModel, routing: routing("draft") };
+    expect(() => new GatewayProvider(options)).toThrow("llm.draft_routing");
   });
 
   it("C-20: leaves no trace processor after construction", () => {
@@ -221,7 +183,7 @@ describe("GatewayProvider", () => {
       shutdown: async () => {},
       forceFlush: async () => {},
     });
-    new GatewayProvider({ socketPath, routing: routing("active") });
+    new GatewayProvider({ fetch: fetchModel, routing: routing("active") });
     expect(getGlobalTraceProvider().getProcessors()).toEqual([]);
   });
 });

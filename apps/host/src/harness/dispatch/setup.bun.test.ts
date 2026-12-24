@@ -119,6 +119,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     secret: () => undefined,
     newId,
     cost: () => 0.25,
+    egress: { llm: async () => new Response(null, { status: 503 }) },
     onStart: (run, brief) => {
       started.push([run, brief]);
     },

@@ -13,13 +13,22 @@
     PartialEq,
     PartialOrd
 )]
-#[serde(tag = "jsonrpc", deny_unknown_fields)]
+#[serde(tag = "method", deny_unknown_fields)]
 pub enum IpcAgentEvent {
-    ///IpcAgentEvent20
-    #[serde(rename = "2.0")]
-    X20 { method: IpcAgentEvent20Method, params: IpcAgentEvent20Params },
+    ///IpcAgentEventRunUsage
+    #[serde(rename = "run.usage")]
+    RunUsage {
+        jsonrpc: IpcAgentEventRunUsageJsonrpc,
+        params: IpcAgentEventRunUsageParams,
+    },
+    ///IpcAgentEventModelCancel
+    #[serde(rename = "model.cancel")]
+    ModelCancel {
+        jsonrpc: IpcAgentEventModelCancelJsonrpc,
+        params: IpcAgentEventModelCancelParams,
+    },
 }
-///`IpcAgentEvent20Method`
+///`IpcAgentEventModelCancelJsonrpc`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -32,11 +41,11 @@ pub enum IpcAgentEvent {
     PartialEq,
     PartialOrd
 )]
-pub enum IpcAgentEvent20Method {
-    #[serde(rename = "run.usage")]
-    RunUsage,
+pub enum IpcAgentEventModelCancelJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
 }
-impl ::std::convert::TryFrom<&str> for IpcAgentEvent20Method {
+impl ::std::convert::TryFrom<&str> for IpcAgentEventModelCancelJsonrpc {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -44,7 +53,7 @@ impl ::std::convert::TryFrom<&str> for IpcAgentEvent20Method {
         value.parse()
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for IpcAgentEvent20Method {
+impl ::std::convert::TryFrom<::std::string::String> for IpcAgentEventModelCancelJsonrpc {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -52,25 +61,25 @@ impl ::std::convert::TryFrom<::std::string::String> for IpcAgentEvent20Method {
         value.parse()
     }
 }
-impl ::std::fmt::Display for IpcAgentEvent20Method {
+impl ::std::fmt::Display for IpcAgentEventModelCancelJsonrpc {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
-            Self::RunUsage => f.write_str("run.usage"),
+            Self::X20 => f.write_str("2.0"),
         }
     }
 }
-impl ::std::str::FromStr for IpcAgentEvent20Method {
+impl ::std::str::FromStr for IpcAgentEventModelCancelJsonrpc {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
-            "run.usage" => Ok(Self::RunUsage),
+            "2.0" => Ok(Self::X20),
             _ => Err("invalid value".into()),
         }
     }
 }
-///`IpcAgentEvent20Params`
+///`IpcAgentEventModelCancelParams`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -83,27 +92,91 @@ impl ::std::str::FromStr for IpcAgentEvent20Method {
     PartialOrd
 )]
 #[serde(deny_unknown_fields)]
-pub struct IpcAgentEvent20Params {
-    pub handle: IpcAgentEvent20ParamsHandle,
-    pub input_tokens: i64,
-    pub output_tokens: i64,
+pub struct IpcAgentEventModelCancelParams {
+    pub call_id: IpcAgentEventModelCancelParamsCallId,
+    pub handle: IpcAgentEventModelCancelParamsHandle,
 }
-///`IpcAgentEvent20ParamsHandle`
+///`IpcAgentEventModelCancelParamsCallId`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
-pub struct IpcAgentEvent20ParamsHandle(::std::string::String);
-impl ::std::ops::Deref for IpcAgentEvent20ParamsHandle {
+pub struct IpcAgentEventModelCancelParamsCallId(::std::string::String);
+impl ::std::ops::Deref for IpcAgentEventModelCancelParamsCallId {
     type Target = ::std::string::String;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
-impl ::std::convert::From<IpcAgentEvent20ParamsHandle> for ::std::string::String {
-    fn from(value: IpcAgentEvent20ParamsHandle) -> Self {
+impl ::std::convert::From<IpcAgentEventModelCancelParamsCallId>
+for ::std::string::String {
+    fn from(value: IpcAgentEventModelCancelParamsCallId) -> Self {
         value.0
     }
 }
-impl ::std::convert::TryFrom<&str> for IpcAgentEvent20ParamsHandle {
+impl ::std::convert::TryFrom<&str> for IpcAgentEventModelCancelParamsCallId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcAgentEventModelCancelParamsCallId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcAgentEventModelCancelParamsCallId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcAgentEventModelCancelParamsCallId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcAgentEventModelCancelParamsCallId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcAgentEventModelCancelParamsHandle`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcAgentEventModelCancelParamsHandle(::std::string::String);
+impl ::std::ops::Deref for IpcAgentEventModelCancelParamsHandle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcAgentEventModelCancelParamsHandle>
+for ::std::string::String {
+    fn from(value: IpcAgentEventModelCancelParamsHandle) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcAgentEventModelCancelParamsHandle {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -116,7 +189,8 @@ impl ::std::convert::TryFrom<&str> for IpcAgentEvent20ParamsHandle {
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for IpcAgentEvent20ParamsHandle {
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcAgentEventModelCancelParamsHandle {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -124,12 +198,12 @@ impl ::std::convert::TryFrom<::std::string::String> for IpcAgentEvent20ParamsHan
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
-impl ::std::fmt::Display for IpcAgentEvent20ParamsHandle {
+impl ::std::fmt::Display for IpcAgentEventModelCancelParamsHandle {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
     }
 }
-impl ::std::str::FromStr for IpcAgentEvent20ParamsHandle {
+impl ::std::str::FromStr for IpcAgentEventModelCancelParamsHandle {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
@@ -137,7 +211,139 @@ impl ::std::str::FromStr for IpcAgentEvent20ParamsHandle {
         ::std::convert::TryFrom::try_from(value)
     }
 }
-impl<'de> ::serde::Deserialize<'de> for IpcAgentEvent20ParamsHandle {
+impl<'de> ::serde::Deserialize<'de> for IpcAgentEventModelCancelParamsHandle {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcAgentEventRunUsageJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum IpcAgentEventRunUsageJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for IpcAgentEventRunUsageJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IpcAgentEventRunUsageJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for IpcAgentEventRunUsageJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for IpcAgentEventRunUsageJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`IpcAgentEventRunUsageParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcAgentEventRunUsageParams {
+    pub handle: IpcAgentEventRunUsageParamsHandle,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+}
+///`IpcAgentEventRunUsageParamsHandle`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcAgentEventRunUsageParamsHandle(::std::string::String);
+impl ::std::ops::Deref for IpcAgentEventRunUsageParamsHandle {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcAgentEventRunUsageParamsHandle> for ::std::string::String {
+    fn from(value: IpcAgentEventRunUsageParamsHandle) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcAgentEventRunUsageParamsHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^rh_[A-Za-z0-9_-]{22,86}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^rh_[A-Za-z0-9_-]{22,86}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcAgentEventRunUsageParamsHandle {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcAgentEventRunUsageParamsHandle {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcAgentEventRunUsageParamsHandle {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcAgentEventRunUsageParamsHandle {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

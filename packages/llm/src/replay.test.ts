@@ -9,7 +9,7 @@ import {
 } from "@openai/agents-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { cassetteFor, GatewayProvider, ReplayProvider, type Target } from "./index";
+import { cassetteFor, ReplayProvider, type Target } from "./index";
 import { request, routing } from "./routing.fixture";
 
 const target: Target = { job: "main_agent", tier: "small", modelId: "cloud:test-small" };
@@ -186,9 +186,4 @@ describe("ReplayProvider", () => {
         provider.model("pack_architect", { run: "r", offline: true }).getResponse(base()))(),
     ).rejects.toThrow("llm.queued");
   });
-});
-
-it("C-03: the gateway needs Bun, because Node's fetch would ignore the socket", () => {
-  const options = { socketPath: "/run/hn.sock", routing: routing("active") };
-  expect(() => new GatewayProvider(options)).toThrow("llm.no_socket");
 });

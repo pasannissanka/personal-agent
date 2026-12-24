@@ -29,9 +29,14 @@ function running(exe: string) {
     }
   });
 }
-async function until(done: () => boolean) {
-  for (let i = 0; i < 1000 && !done(); i++) await Bun.sleep(10);
-  expect(done()).toBe(true);
+/** Waits until it is done, `times` looks in a row. */
+async function until(done: () => boolean, times = 1) {
+  let seen = done() ? 1 : 0;
+  for (let i = 0; i < 1000 && seen < times; i++) {
+    await Bun.sleep(10);
+    seen = done() ? seen + 1 : 0;
+  }
+  expect(seen).toBe(times);
 }
 /** The one child that the records of a dataDir name. */
 function recorded(dataDir: string): { root: string; group: string; file: string } {
@@ -193,7 +198,9 @@ describe.skipIf(!jail)("launcher with the real hn-jail", () => {
       );
       await Bun.sleep(delay);
       host.kill("SIGKILL");
-      await until(() => running(exe).length === 0);
+      // hn-jail may still be starting when hostd dies, and a look at /proc is no snapshot. It ends when it finds
+      // nobody to report to, so one look that finds nothing can come too early.
+      await until(() => running(exe).length === 0, 20);
     }
     child = await launch({ ...given, cgroup });
     expect(fs.readdirSync(join(given.dataDir, "children"))).toHaveLength(1);

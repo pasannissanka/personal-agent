@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "description": "The host answers a model call with 403 and no piece.",
+  "source": "authored",
+  "frames": [
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "run.start",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "run_id": "01JD0000000000000000000001",
+          "agent": "day_planner",
+          "tier": "small",
+          "tools": ["query", "mcp__notes__create_page"],
+          "brief": "Plan a synthetic test day for the example persona."
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "ack"
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "model.call",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "job": "main_agent",
+          "tier": "small",
+          "body": "{\"model\":\"routed-by-host\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello to the example persona.\"}],\"stream\":true}"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "answered",
+          "http_status": 403
+        }
+      }
+    },
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "run.finish",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "outcome": "completed",
+          "summary": "The model call was refused."
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "status": "ack"
+        }
+      }
+    }
+  ]
+}

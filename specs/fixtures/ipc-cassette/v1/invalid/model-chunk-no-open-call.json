@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "description": "A piece arrives after its model call was answered.",
+  "source": "authored",
+  "frames": [
+    {
+      "from": "agent",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "model.call",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "job": "main_agent",
+          "tier": "small",
+          "body": "{\"model\":\"routed-by-host\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello to the example persona.\"}],\"stream\":true}"
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "status": "answered",
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "from": "host",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "model.chunk",
+        "params": {
+          "handle": "rh_test-handle-0000000000001",
+          "call_id": "01JD0000000000000000000005",
+          "data": "data: [DONE]\n\n"
+        }
+      }
+    }
+  ]
+}

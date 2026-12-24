@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "method": "model.cancel",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "call_id": "01JD0000000000000000000005"
+  }
+}

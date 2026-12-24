@@ -219,12 +219,18 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/agent-sends-run-start",     // x-hn-refine c09-cassette-frames (Zod only)
     "ipc-cassette/answered-twice",            // x-hn-refine c09-cassette-frames
     "ipc-cassette/empty-frames",              // minItems
+    "ipc-cassette/model-call-acked",          // x-hn-refine c09-cassette-frames
+    "ipc-cassette/model-call-duplicate-call-id", // x-hn-refine c09-cassette-frames
+    "ipc-cassette/model-chunk-no-open-call",  // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-from-the-requester", // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-to-unsent-id",     // x-hn-refine c09-cassette-frames
     "ipc-cassette/reused-request-id",         // x-hn-refine c09-cassette-frames
     "ipc-cassette/tool-call-acked",           // x-hn-refine c09-cassette-frames
+    "ipc-cassette/tool-call-answered",        // x-hn-refine c09-cassette-frames
     "ipc-cassette/unanswered-request",        // x-hn-refine c09-cassette-frames
     "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
+    "ipc-response/answered-status-too-high",  // integer maximum (emitted as i64)
+    "ipc-response/answered-status-too-low",   // integer minimum (emitted as i64)
     "log-event/negative-logical",             // integer minimum 0
     "model-routing/active-with-todo",         // x-hn-refine c27-active-routing-complete
     "model-routing/cloud-fallback-allowed",   // boolean const (emitted as bool)

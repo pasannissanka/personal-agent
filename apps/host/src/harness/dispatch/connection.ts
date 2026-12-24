@@ -9,7 +9,8 @@ import {
 import { validate } from "@hn/validate";
 import { isGranted } from "../permissions/scope";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
-import { type Run, type Runs, recordOf } from "./runs";
+import { passOn, STOPPED } from "./models";
+import { halt, type Run, type Runs, recordOf } from "./runs";
 import {
   type AgentConnection,
   type CallResult,
@@ -17,6 +18,7 @@ import {
   type DispatchOptions,
   MAX_CALL_BYTES,
   MAX_FRAME_BYTES,
+  MAX_MODEL_CALLS,
   type Resume,
   type RunRequest,
 } from "./types";
@@ -46,6 +48,11 @@ const closed = () => new DispatchError("dispatch.closed", "agentd is gone");
 const unknownRun = () => new DispatchError("dispatch.unknown_run", "this agentd has no such run");
 const ACK = { status: "ack" } as const;
 const EXPIRED: Handled = { status: "denied", code: "handle_expired" };
+const answered = (http_status: number) => ({ status: "answered", http_status }) as const;
+
+type ModelCall = Extract<IpcAgentRequest, { method: "model.call" }>["params"];
+type ModelCancel = Extract<IpcAgentEvent, { method: "model.cancel" }>["params"];
+type Usage = Extract<IpcAgentEvent, { method: "run.usage" }>["params"];
 
 export class Connection implements AgentConnection {
   readonly #options: DispatchOptions;
@@ -56,6 +63,8 @@ export class Connection implements AgentConnection {
   /** Our requests that agentd has not answered, and the ids of its requests that we have not. */
   readonly #sent = new Map<number, Waiting>();
   readonly #received = new Set<number>();
+  /** The open model calls by the id that agentd gave them. */
+  readonly #modelCalls = new Map<string, { handle: string; stop: AbortController }>();
   #lastId = 0;
   #closed = false;
   /** The start of a line whose end has not arrived. */
@@ -130,7 +139,7 @@ export class Connection implements AgentConnection {
       this.#runs.end(run, { by: "host" });
       return;
     }
-    run.state = "paused";
+    halt(run, "paused");
     run.handle = undefined;
   }
 
@@ -263,14 +272,26 @@ export class Connection implements AgentConnection {
       this.#sendError(id, "IPC_UNKNOWN_METHOD");
     } else if (claimed === undefined) {
       const event = validate("ipc-agent-event", frame);
-      if (event.ok) this.#usage((event.value as IpcAgentEvent).params);
+      if (event.ok) this.#hear(event.value as IpcAgentEvent);
       else this.#sendError(null, "IPC_INVALID_PARAMS");
     } else {
       const request = validate("ipc-agent-request", frame);
       if (!request.ok || id === null) this.#sendError(id, "IPC_INVALID_PARAMS");
-      else if (this.#received.size >= MAX_OPEN_REQUESTS) this.#sendError(id, "IPC_BUSY");
+      else if (this.#isRepeated(request.value as IpcAgentRequest)) {
+        this.#sendError(id, "IPC_INVALID_PARAMS");
+      } else if (this.#received.size >= MAX_OPEN_REQUESTS) this.#sendError(id, "IPC_BUSY");
       else this.#answer(id, request.value as IpcAgentRequest, line.length);
     }
+  }
+
+  /** A model call whose id is still in use: agentd could not tell the pieces of the two apart. */
+  #isRepeated({ method, params }: IpcAgentRequest): boolean {
+    return method === "model.call" && this.#modelCalls.has(params.call_id);
+  }
+
+  #hear({ method, params }: IpcAgentEvent): void {
+    if (method === "run.usage") this.#usage(params);
+    else this.#cancelModel(params);
   }
 
   #answer(id: number, request: IpcAgentRequest, bytes: number): void {
@@ -301,9 +322,64 @@ export class Connection implements AgentConnection {
       return ACK;
     }
     if (run.state !== "running") return EXPIRED;
+    if (method === "model.call") return this.#callModel(run, params);
     this.#options.onPause(run.id, params.state);
-    run.state = "paused";
+    halt(run, "paused");
     return ACK;
+  }
+
+  /** Hands the call to the gateway, and its answer to agentd in pieces (ADR-0042). */
+  async #callModel(run: Run, { handle, call_id, job, tier, body }: ModelCall) {
+    if (this.#modelCalls.size >= MAX_MODEL_CALLS) return answered(429);
+    const stop = new AbortController();
+    this.#modelCalls.set(call_id, { handle, stop });
+    run.modelCalls.add(stop);
+    try {
+      const request = new Request("http://hn-host/llm/v1/chat/completions", {
+        method: "POST",
+        headers: { "x-hn-run": handle, "x-hn-job": job, "x-hn-tier": tier },
+        body,
+        signal: stop.signal,
+      });
+      const response = await this.#options.egress.llm(request, { run: (h) => this.#running(h) });
+      const status = await passOn(response, stop.signal, (data) => {
+        this.#send({ method: "model.chunk", params: { handle, call_id, data } });
+        return this.#drained(stop.signal);
+      });
+      return answered(status);
+    } catch (error) {
+      if (stop.signal.aborted) return answered(STOPPED);
+      throw error;
+    } finally {
+      this.#modelCalls.delete(call_id);
+      run.modelCalls.delete(stop);
+    }
+  }
+
+  /** The run as the gateway may see it, and only while it may call (C-04, C-09, C-10). */
+  #running(handle: string) {
+    const run = this.#find(handle);
+    if ("status" in run || run.state !== "running") return undefined;
+    return { id: run.id, tier: run.tier, mark: run.mark };
+  }
+
+  #cancelModel({ handle, call_id }: ModelCancel): void {
+    const call = this.#modelCalls.get(call_id);
+    if (call?.handle === handle) call.stop.abort();
+  }
+
+  /** Resolves when the socket takes more, or nobody waits for it any more. */
+  async #drained(signal: AbortSignal): Promise<void> {
+    if (signal.aborted || !this.#socket.writableNeedDrain) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        this.#socket.off("drain", done);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      this.#socket.on("drain", done);
+      signal.addEventListener("abort", done);
+    });
   }
 
   async call({ handle, ...params }: CallParams & { handle: string }): Promise<CallResult> {
@@ -314,7 +390,7 @@ export class Connection implements AgentConnection {
   }
 
   /** agentd can only make itself poorer with this. An event gets no answer, so a bad handle changes nothing. */
-  #usage({ handle, input_tokens: input, output_tokens: output }: IpcAgentEvent["params"]): void {
+  #usage({ handle, input_tokens: input, output_tokens: output }: Usage): void {
     const run = this.#find(handle);
     if ("status" in run) return;
     let cost = Number.NaN;

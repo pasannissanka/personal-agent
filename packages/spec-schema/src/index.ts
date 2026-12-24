@@ -436,6 +436,15 @@ const runFields = {
 /** A paused run as agentd serialised it. The host stores it with the run and never interprets it. */
 const runState = text(L, 4194304);
 
+/** A job of the model routing: a model call names one, so the two share a grammar. */
+const JobName = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9_]*$/);
+
+/** A piece of a model's answer. Small, so that a long answer does not hold up a tool call (ADR-0042). */
+const chunkData = text(L, 16384);
+
 /*
  * Each direction has its own schemas. hostd validates requests and events read from the agentd socket only against
  * IpcAgentRequest / IpcAgentEvent, so agentd can never send run.start, run.resume or run.cancel (C-09, C-10).
@@ -458,7 +467,7 @@ export const IpcHostRequest = z.discriminatedUnion("method", [
 ]);
 export type IpcHostRequest = z.infer<typeof IpcHostRequest>;
 
-/** agentd -> host: tool calls, the run's pause and its end. */
+/** agentd -> host: tool calls, model calls, the run's pause and its end. */
 export const IpcAgentRequest = z.discriminatedUnion("method", [
   request("tool.call", {
     call_id: classed(Ulid, S),
@@ -467,6 +476,17 @@ export const IpcAgentRequest = z.discriminatedUnion("method", [
     // Set on the repeat of an approved call. The host recomputes the call hash and accepts an approval
     // once; this only names the approval, it proves nothing (C-13).
     approval_id: classed(Ulid, S).optional(),
+  }),
+  // Answered in `model.chunk` events and then an `answered` result (ADR-0042).
+  request("model.call", {
+    // The pieces of the answer name it.
+    call_id: classed(Ulid, S),
+    job: classed(JobName, S),
+    // Never `inherit`: agentd has resolved it.
+    tier: classed(ModelTier.exclude(["inherit"]), S),
+    // The chat completion request as JSON text. The host never passes it on as it is; it builds a new one from
+    // the fields it knows.
+    body: text(L, 4194304),
   }),
   // Sent after an `interrupted` result.
   request("run.pause", { state: runState }),
@@ -482,6 +502,8 @@ export type IpcAgentRequest = z.infer<typeof IpcAgentRequest>;
 /** host -> agentd notifications (no id, no reply). */
 export const IpcHostEvent = z.discriminatedUnion("method", [
   event("run.expired", { run_id: classed(Ulid, S) }),
+  // The next piece of a model answer's body, sent only for a 2xx answer. It is untrusted model output (C-29).
+  event("model.chunk", { call_id: classed(Ulid, S), data: chunkData }),
 ]);
 export type IpcHostEvent = z.infer<typeof IpcHostEvent>;
 
@@ -491,6 +513,8 @@ export const IpcAgentEvent = z.discriminatedUnion("method", [
     input_tokens: classed(z.int().min(0), S),
     output_tokens: classed(z.int().min(0), S),
   }),
+  // agentd no longer wants the answer of this model call. The call is still answered.
+  event("model.cancel", { call_id: classed(Ulid, S) }),
 ]);
 export type IpcAgentEvent = z.infer<typeof IpcAgentEvent>;
 
@@ -502,7 +526,9 @@ export const AGENT_TO_HOST_METHODS = methods(IpcAgentRequest, IpcAgentEvent);
 /**
  * Reply to a request. `ok` and `failed` content is tool output and always untrusted: it is fenced as data
  * downstream (C-29), so there is no flag to say otherwise. `interrupted` names the host's approval and the
- * call hash it binds (C-13). `failed` means the tool was allowed but did not succeed.
+ * call hash it binds (C-13). `failed` means the tool was allowed but did not succeed. `answered` ends a model call:
+ * only a 2xx says that the pieces before it are the whole answer. Any other status after pieces means the answer was
+ * cut off (502) or stopped (499).
  */
 export const IpcResponse = z
   .object({
@@ -550,6 +576,12 @@ export const IpcResponse = z
               ]),
               S,
             ),
+          })
+          .strict(),
+        z
+          .object({
+            status: classed(z.literal("answered"), S),
+            http_status: classed(z.int().min(200).max(599), S),
           })
           .strict(),
       ]),
@@ -660,7 +692,7 @@ export const REFINEMENTS = {
   "c14-mcp-tool-name-length":
     "Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most.",
   "c09-cassette-frames":
-    "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method; none stays unanswered (C-09).",
+    "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method (`answered` only for model.call); none stays unanswered; open model.calls do not share a call_id, and a model.chunk names the call_id of one (C-09).",
   "c04-routing-clearance":
     "An inherit job has no maxDataClass, model or offlineTier and falls back only to queue. Any other job has a maxDataClass not above that of its tier, offlineTier or any fallback tier (shareable < pseudonymizable < local_only), and its model (default text) exists in each of them. Every fallback list, fallbackOrder included, ends with queue and has no repeats (C-04).",
   "c27-active-routing-complete":
@@ -721,11 +753,15 @@ const FRAME_SPECS = {
   agent: [IpcAgentRequest, IpcAgentEvent, IpcResponse, IpcError],
 } as const;
 
-/** A tool call gets a tool result; any other request gets `ack`, or `denied` from the host. */
-const mayAnswer = (from: "host" | "agent", method: string, status: string) =>
-  method === "tool.call"
-    ? status !== "ack"
-    : status === "ack" || (from === "host" && status === "denied");
+/**
+ * A tool call gets a tool result and a model call gets `answered`; any other request gets `ack`. The host may
+ * answer any request with `denied`.
+ */
+const mayAnswer = (from: "host" | "agent", method: string, status: string) => {
+  if (method === "tool.call") return status !== "ack" && status !== "answered";
+  if (from === "host" && status === "denied") return true;
+  return status === (method === "model.call" ? "answered" : "ack");
+};
 
 /** A recorded or authored exchange between hostd and agentd, replayed by both sides' contract tests. */
 export const IpcCassette = z
@@ -743,7 +779,10 @@ export const IpcCassette = z
   })
   .strict()
   .superRefine(({ frames }, ctx) => {
-    const open = new Map<string, { i: number; method: string }>();
+    // `callId` is set for a model.call only: its pieces name it, not the request id.
+    const open = new Map<string, { i: number; method: string; callId?: string | undefined }>();
+    const isOpenCall = (callId: string | undefined) =>
+      [...open.values()].some((r) => r.callId !== undefined && r.callId === callId);
     const refuse = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: "custom", path, message });
     for (const [i, { from, frame }] of frames.entries()) {
@@ -751,11 +790,15 @@ export const IpcCassette = z
         refuse(["frames", i, "frame"], `not a frame the ${from} may send`);
         continue;
       }
-      const { id, method, result } = frame as {
+      const { id, method, params, result } = frame as {
         id?: number | null;
         method?: string;
+        params?: { call_id?: string };
         result?: { status: string };
       };
+      // A model.cancel for a call that is no longer open is fine: it can cross the answer.
+      if (method === "model.chunk" && !isOpenCall(params?.call_id))
+        refuse(["frames", i], "names no open model call");
       if (id === undefined || id === null) continue;
       if (method === undefined) {
         const key = `${from === "host" ? "agent" : "host"} ${id}`;
@@ -767,7 +810,9 @@ export const IpcCassette = z
       } else if (open.has(`${from} ${id}`)) {
         refuse(["frames", i], "request id is still open");
       } else {
-        open.set(`${from} ${id}`, { i, method });
+        const callId = method === "model.call" ? params?.call_id : undefined;
+        if (isOpenCall(callId)) refuse(["frames", i], "call_id is still open");
+        open.set(`${from} ${id}`, { i, method, callId });
       }
     }
     for (const { i } of open.values()) refuse(["frames", i], "request never answered");
@@ -938,16 +983,7 @@ export const ModelRouting = z
         .strict(),
       S,
     ),
-    jobs: classed(
-      z.record(
-        z
-          .string()
-          .max(64)
-          .regex(/^[a-z][a-z0-9_]*$/),
-        RoutingJob,
-      ),
-      S,
-    ),
+    jobs: classed(z.record(JobName, RoutingJob), S),
     fallbackOrder: fallbackList(),
     fallbackRules: classed(
       z

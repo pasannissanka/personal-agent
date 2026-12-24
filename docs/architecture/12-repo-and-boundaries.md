@@ -78,7 +78,8 @@ Each module `index.ts` starts with a header comment: purpose, owning workstream,
 | `C-01-host-sqlite-only-in-store`                         | `bun:ffi`, `bun:sqlite`, `node:sqlite` or a SQLite package in the host outside `src/store/` ([ADR-0033](../adr/README.md#adr-0033)) | [C-01](../../CONSTRAINTS.md#c-01) |
 | `C-02-mcp-transports-only-in-host-client`                | MCP client transports outside `apps/host/src/mcp/client`                                                                            | [C-02](../../CONSTRAINTS.md#c-02) |
 | `C-03-net-only-in-egress`                                | `net`/`http*`/`tls`/`dgram`/`undici`/`ws` in the host outside `src/egress/`                                                         | [C-03](../../CONSTRAINTS.md#c-03) |
-| `C-03-runtime-net-only-in-transport`                     | Network modules in the runtime zone outside its host-socket transport                                                               | [C-03](../../CONSTRAINTS.md#c-03) |
+| `C-03-runtime-net-only-in-transport`                     | Network modules in the runtime zone outside `apps/agentd/src/host-socket/`                                                          | [C-03](../../CONSTRAINTS.md#c-03) |
+| `C-03-egress-entry-only`                                 | Host modules importing anything of `src/egress/` but its `index.ts`, past the audit log                                             | [C-03](../../CONSTRAINTS.md#c-03) |
 | `C-05-host-no-agent-sdk`                                 | Host importing `harness-core`, `llm`, `pack-format`, agent SDKs, AI SDK                                                             | [C-05](../../CONSTRAINTS.md#c-05) |
 | `C-05-host-deps-allowlist`                               | Host importing an npm package not in `apps/host/deps.allowlist.json`                                                                | [C-05](../../CONSTRAINTS.md#c-05) |
 | `C-06-spawn-only-in-launcher`                            | `child_process` / spawning outside `apps/host/src/launcher/`                                                                        | [C-06](../../CONSTRAINTS.md#c-06) |
@@ -101,7 +102,7 @@ Each module `index.ts` starts with a header comment: purpose, owning workstream,
 | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Biome `noRestrictedGlobals` in `apps/host/src/**` except `egress/`                                  | No `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`                                           | [C-03](../../CONSTRAINTS.md#c-03)                                    |
 | Biome `noRestrictedGlobals` in `apps/host/src/**` except `egress/`, `launcher/`, `store/`, `vault/` | No `Bun` global                                                                                    | [C-01](../../CONSTRAINTS.md#c-01), [C-06](../../CONSTRAINTS.md#c-06) |
-| Biome `noRestrictedGlobals` in the runtime zone except `host-socket/`, llm `transport/`             | No `fetch`, `WebSocket`, `Bun`                                                                     | [C-03](../../CONSTRAINTS.md#c-03)                                    |
+| Biome `noRestrictedGlobals` in the runtime zone except `host-socket/`                               | No `fetch`, `WebSocket`, `Bun`                                                                     | [C-03](../../CONSTRAINTS.md#c-03)                                    |
 | Biome `noRestrictedGlobals` in `apps/**`, `packages/**`                                             | No `Function`                                                                                      | [C-15](../../CONSTRAINTS.md#c-15)                                    |
 | Biome `noRestrictedImports` in `apps/host/src/**` except `launcher/`                                | No `child_process`, no bare `bun` (depcruise cannot match it)                                      | [C-06](../../CONSTRAINTS.md#c-06)                                    |
 | Biome `noRestrictedImports` in the runtime zone                                                     | No bare `bun`                                                                                      | [C-01](../../CONSTRAINTS.md#c-01)                                    |
@@ -113,7 +114,7 @@ Each module `index.ts` starts with a header comment: purpose, owning workstream,
 
 ### Gaps
 
-- Keychain only in `apps/host/src/vault/` is a convention with no rule of its own yet. The binding is `Bun.secrets` (ADR-0037). Lint bans the `Bun` global in the host and the runtime zone, except in the host's `store/`, `egress/` and `launcher/`, agentd's `host-socket/` and the llm `transport/`. It does not ban it in the relay, the clients or the dev tools.
+- Keychain only in `apps/host/src/vault/` is a convention with no rule of its own yet. The binding is `Bun.secrets` (ADR-0037). Lint bans the `Bun` global in the host and the runtime zone, except in the host's `store/`, `egress/` and `launcher/`, and agentd's `host-socket/`. It does not ban it in the relay, the clients or the dev tools.
 - Verify in P0 that dependency-cruiser resolves `bun:` built-ins; the `C-01` and `C-24-shared-no-platform` rules also match them by name.
 
 ## TypeScript setup
