@@ -150,6 +150,18 @@ describe("runLoop resume", () => {
     expect(resultTexts(after.model)).toContain("failed: invalid_args");
   });
 
+  it("C-13 fails when the host asks again for a call that it has approved", async () => {
+    const { state } = await paused();
+    const { end, sent, model } = await life(resume(state), [final()], interrupted(approval2));
+    expect(end).toEqual({
+      type: "finished",
+      outcome: "failed",
+      error_code: "HOST_BROKE_CONTRACT",
+    });
+    expect(sent).toHaveLength(1);
+    expect(model.calls).toEqual([]);
+  });
+
   it("pauses again on a later call, and that state resumes too", async () => {
     const one = await life(first, [turn(create("c1"), create("c2"))], interrupted());
     const two = await life(resume(one.state), [], ok("one"), interrupted(approval2));

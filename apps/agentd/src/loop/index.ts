@@ -64,11 +64,15 @@ export class RunTable {
     this.#runs.delete(run_id);
     if (end.type === "gone") return;
     try {
-      if (end.type === "paused") await host.call("run.pause", { handle, state: end.state });
-      else {
-        const { type: _, ...result } = end;
-        await host.call("run.finish", { handle, ...result });
+      if (end.type === "paused") {
+        const { status } = await host.call("run.pause", { handle, state: end.state });
+        if (status === "ack") return;
+        // Cancelled or over in the meantime. The cancel found no run here, so nobody has answered it yet.
+        await host.call("run.finish", { handle, outcome: "failed", error_code: "CANCELLED" });
+        return;
       }
+      const { type: _, ...result } = end;
+      await host.call("run.finish", { handle, ...result });
     } catch {
       // The host would wait for this run for ever. Without a connection it ends the run.
       host.close();

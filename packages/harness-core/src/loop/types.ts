@@ -10,7 +10,7 @@ export type RunParams = StartParams | ResumeParams;
 export interface ToolDefinition {
   name: string;
   description: string;
-  /** JSON schema of the arguments. The host checks them; the model only reads it. */
+  /** JSON schema of the arguments, for the model. The tool checks them on the host's side. */
   parameters: object;
 }
 

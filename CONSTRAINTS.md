@@ -583,7 +583,7 @@ Known gaps, closed by review:
   - test `C-29 injection corpus does not change tool calls` with the testkit corpus (stub P5)
   - test `C-29 reader canaries never reach pseudonymizable fields` in evals reader suite (stub P5)
   - review `prompt-reviewer`
-- **Status:** `enforced`
+- **Status:** `enforced` (tool results in the loop). The injection corpus and the reader canaries are `stub (P5)`.
 - **Sensitive paths:** `packages/harness-core/src/context/**`, `packs/core/system/**`, `apps/agentd/src/import/**`
 - **ADR:** ADR-0018
 

@@ -13,6 +13,7 @@ import type { LoopOptions, RunParams, ToolDefinition } from "./types";
 type Result = IpcResponse["result"];
 type Args = Record<string, unknown>;
 
+/** Only the shape. The tool checks what is in the arguments, on the host's side (C-29). */
 function isJsonObject(text: string): boolean {
   try {
     const value: unknown = JSON.parse(text);
@@ -62,6 +63,8 @@ export class HostTools {
       description,
       parameters: parameters as never,
       strict: false,
+      // An error ends the run. By default the SDK tells the model about it and goes on.
+      errorFunction: null,
       needsApproval: async (_context, args, id) => !(await this.#isDone(name, args, id)),
       execute: async (args, _context, details) => {
         const id = details?.toolCall?.callId;
@@ -86,6 +89,8 @@ export class HostTools {
       let callId = item.callId;
       for (let n = 2; used.has(callId); n++) callId = `${item.callId}_${n}`;
       used.add(callId);
+      // Some servers send nothing for a tool without parameters.
+      if (item.arguments === "") return { ...item, callId, arguments: "{}" };
       if (isJsonObject(item.arguments)) return { ...item, callId };
       this.#texts.set(callId, "failed: invalid_args");
       return { ...item, callId, arguments: "{}" };

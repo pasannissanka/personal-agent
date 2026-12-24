@@ -202,6 +202,12 @@ describe("runLoop", () => {
     },
   );
 
+  it("sends empty arguments as an empty object", async () => {
+    const { calls, end } = await answered([callOf("c1", "query", "")], ok(1));
+    expect(calls()).toMatchObject([{ args: {} }]);
+    expect(end).toMatchObject({ outcome: "completed" });
+  });
+
   it("sends every call when the model uses an id again", async () => {
     const twice = (n: number) => turn(callOf("c1", "query", { n }), callOf("c1", "query", { n }));
     const { host, calls } = hostWith(...[1, 2, 3, 4].map(ok));

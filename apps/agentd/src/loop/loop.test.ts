@@ -144,18 +144,22 @@ const cassette = (...frames: Step[]): IpcCassette => ({
   source: "authored",
   frames,
 });
+/** Up to run.pause, which the host has not answered. */
+const pausing = [
+  startFrame(),
+  ack("agent", 1),
+  usage(120, 40),
+  call(1),
+  result(1, { status: "interrupted", approval_id: approvalId, call_hash: callHash }),
+  step("agent", {
+    id: 2,
+    method: "run.pause",
+    params: { handle: handle1, state: "synthetic state" },
+  }),
+];
 const approval = (decision: "approved" | "rejected") =>
   cassette(
-    startFrame(),
-    ack("agent", 1),
-    usage(120, 40),
-    call(1),
-    result(1, { status: "interrupted", approval_id: approvalId, call_hash: callHash }),
-    step("agent", {
-      id: 2,
-      method: "run.pause",
-      params: { handle: handle1, state: "synthetic state" },
-    }),
+    ...pausing,
     ack("host", 2),
     resumeFrame(decision, "synthetic state"),
     ack("agent", 2),
@@ -281,6 +285,25 @@ describe("agentd loop", () => {
   it("finishes a cancelled run as CANCELLED", async () => {
     const recording = ipcCassettes()["run-cancel.json"] as IpcCassette;
     await play(recording, hanging);
+  });
+
+  it("C-10 finishes a run whose cancel crossed its pause", async () => {
+    const { connect } = replayed(turns(fenced));
+    await play(
+      cassette(
+        ...pausing,
+        step("host", { id: 2, method: "run.cancel", params: { handle: handle1, reason: "user" } }),
+        ack("agent", 2),
+        result(2, { status: "denied", code: "handle_expired" }),
+        step("agent", {
+          id: 3,
+          method: "run.finish",
+          params: { handle: handle1, outcome: "failed", error_code: "CANCELLED" },
+        }),
+        ack("host", 3),
+      ),
+      connect,
+    );
   });
 
   it("sends nothing more for an expired run", async () => {
