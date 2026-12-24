@@ -74,7 +74,7 @@ Code-level zones (`trusted-host`, `runtime`, `client`, `shared`, `edge`, `dev`, 
 
 ## OS identities
 
-- Linux and Docker: agentd runs as a separate OS user.
+- Linux and Docker: children run as the OS user of hostd, in a jail and a cgroup of their own ([ADR-0041](../adr/README.md#adr-0041)).
 - Windows: a dedicated sandbox user with a write-restricted token.
 - macOS: per-child Seatbelt profile.
 

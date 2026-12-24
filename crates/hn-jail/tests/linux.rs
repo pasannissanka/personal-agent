@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const NEEDS: &str = "needs bubblewrap, user namespaces and Landlock ABI 4";
+const NEEDS: &str = "needs bubblewrap, user namespaces, Landlock ABI 4 and HN_TEST_CGROUP";
 
 /// Directories for one test.
 struct Dirs {
@@ -53,18 +53,22 @@ struct Jail {
     status: PathBuf,
 }
 
-/// Starts hn-jail as the launcher does: status on fd 3, the connected host socket on fd 4.
+/// Starts hn-jail as the launcher does: status on fd 3, the connected host socket on fd 4, and on fd 5 the
+/// `cgroup.procs` of `HN_TEST_CGROUP`, a cgroup v2 directory this user may move processes into. Without the
+/// variable fd 5 is /dev/null, which no jail accepts.
 fn start(d: &Dirs, profile: &str, script: &str, env: &[(&str, &str)]) -> Jail {
     let status = d.base.join("status");
     let (host, child) = UnixStream::pair().unwrap();
     host.set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     let home = std::env::var("HOME").unwrap();
+    let cgroup = std::env::var("HN_TEST_CGROUP").map(|dir| dir + "/cgroup.procs");
     let process = Command::new("/bin/sh")
         .arg("-c")
-        .arg("s=$1; shift; exec \"$@\" 3>\"$s\" 4<&0 7</etc/passwd 0</dev/null")
+        .arg("s=$1 c=$2; shift 2; exec \"$@\" 3>\"$s\" 4<&0 5>\"$c\" 7</etc/passwd 0</dev/null")
         .arg("sh")
         .arg(&status)
+        .arg(cgroup.unwrap_or("/dev/null".to_owned()))
         .arg(env!("CARGO_BIN_EXE_hn-jail"))
         .args(["run", profile])
         .args([&d.python, &d.own, &d.tmp, Path::new(&home)])
@@ -218,6 +222,30 @@ fn c_07_without_a_status_channel_nothing_starts() {
         (out.stdout.as_slice(), out.status.code()),
         (&b""[..], Some(70))
     );
+}
+
+/// Without a cgroup nothing would limit the child, and nothing could kill all of it.
+#[test]
+fn c_08_without_a_cgroup_nothing_starts() {
+    let d = dirs("no-cgroup");
+    // Closed, and an ordinary file, which would take the write.
+    for descriptor in ["5>&-", "5>\"$f\""] {
+        let out = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(format!("f=$1; shift; exec \"$@\" 3>&1 {descriptor}"))
+            .arg("sh")
+            .arg(d.base.join("file"))
+            .arg(env!("CARGO_BIN_EXE_hn-jail"))
+            .args(["run", "engined"])
+            .args([&d.python, &d.own, &d.tmp, Path::new("/home/sample")])
+            .args(["--", "-c", "print('ran')"])
+            .output()
+            .unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        let start = "{\"status\":\"refused\",\"code\":\"no-cgroup\"";
+        assert!(said.starts_with(start), "{descriptor}: {said}");
+        assert_eq!((said.lines().count(), out.status.code()), (1, Some(70)));
+    }
 }
 
 /// The inner run called without bubblewrap would lack the namespaces and mounts.

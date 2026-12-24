@@ -33,7 +33,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Code that needs `bun:ffi` is tested in `*.bun.test.ts` with `bun test`. The launcher's tests need Linux or macOS; `HN_JAIL_BIN=<path of hn-jail>` adds the ones in the real jail.
+Vitest, colocated `src/**/*.test.ts`. Code that needs `bun:ffi` is tested in `*.bun.test.ts` with `bun test`. The launcher's tests need Linux or macOS; `HN_JAIL_BIN=<path of hn-jail>` with `HN_TEST_CGROUP=<empty delegated cgroup v2>` adds the ones in the real jail (see the `jail` CI job).
 
 ## Read first
 

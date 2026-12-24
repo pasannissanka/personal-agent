@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: WS11-P1-02 (boundary probe harness)
+Current task: WS03-P1-08 (launcher: limits, cleanup, OS user)
 Last gate review: none
 Scope valves applied: none
 Updated: 2026-12-24
@@ -103,6 +103,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS03-P1-01 | Jail profiles as data                    | done   |
 | WS03-P1-02 | Linux backend, fail closed               | done   |
 | WS03-P1-04 | Launcher and per-child sockets           | done   |
+| WS03-P1-08 | Launcher: limits, cleanup and OS user    | done   |
 | WS05-P1-02 | pack-format codec, core pack compiled    | done   |
 | WS11-P1-02 | Boundary probe harness                   | done   |
 
@@ -110,6 +111,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-24 | WS03-P1-08 done: on Linux each child gets a cgroup with memory, process and CPU limits, or is not started; a killed hostd leaves no child running, and the first launch of the next one removes what it left. Children keep the OS user of hostd (ADR-0041). Stdio MCP servers and manifests moved to the new card WS03-P1-09.                                                                                                                                                      |
 | 2026-12-24 | WS11-P1-02 done: `probeBoundary` in `@hn/testkit` tries a database, `~/.ssh`, a foreign socket, the network and the keychain from inside a child, and counts only an OS denial of a target that unjailed control runs reached before and after. Run by hand as a compiled Bun 1.5.0 child through the launcher in the real Linux jail (`agentd`): all blocked except the keychain, which is `unproven` on a machine without one. The committed run is WS03-P1-07.                   |
 | 2026-12-24 | WS05-P1-02 done: `@hn/pack-format` reads and writes packs without loss and compiles the core pack to draft registry objects. Nothing writes that JSON for the host yet: `tools/codegen` has no step for it, and no card names one.                                                                                                                                                                                                                                                  |
 | 2026-12-24 | WS03-P1-04 done ([#112](https://github.com/pasannissanka/personal-agent/pull/112)): the launcher starts agentd and engined through `hn-jail`, each with its own unnamed socket or none. Bun moved to 1.5.0, which starts without `/proc`. Manifests, resource limits and the separate OS user moved to the new card WS03-P1-08.                                                                                                                                                     |

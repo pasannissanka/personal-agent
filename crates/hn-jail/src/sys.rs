@@ -36,6 +36,24 @@ pub fn seal_descriptors() -> io::Result<()> {
     check(unsafe { libc::syscall(libc::SYS_close_range, 3, u32::MAX, flags) })
 }
 
+/// Whether a descriptor is a file of a cgroup v2 file system.
+pub fn is_cgroup2(fd: &OwnedFd) -> bool {
+    let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: the descriptor is open for as long as it is borrowed, and the buffer has the size of the type.
+    if unsafe { libc::fstatfs(fd.as_raw_fd(), info.as_mut_ptr()) } != 0 {
+        return false;
+    }
+    // SAFETY: fstatfs succeeded, so it filled the buffer.
+    unsafe { info.assume_init() }.f_type == libc::CGROUP2_SUPER_MAGIC
+}
+
+/// Has the kernel kill this process as soon as its parent is dead. It says nothing about a parent that is dead
+/// already: the caller finds that out by writing to it.
+pub fn die_with_parent() -> io::Result<()> {
+    // SAFETY: PR_SET_PDEATHSIG takes a signal number and touches no memory.
+    check(unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) }.into())
+}
+
 /// The kernel's Landlock ABI version. It is an error when Landlock is not built in or not turned on.
 pub fn landlock_abi() -> io::Result<i64> {
     const VERSION: libc::c_uint = 1; // LANDLOCK_CREATE_RULESET_VERSION
