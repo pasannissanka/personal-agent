@@ -1,0 +1,44 @@
+name: Linux jail
+description: >-
+  Prepares a Linux runner for the tests in the real hn-jail. Afterwards `bash "$RUNNER_TEMP/in-cgroup.sh" <command>`
+  runs a command with HN_JAIL_BIN and HN_TEST_CGROUP set.
+runs:
+  using: composite
+  steps:
+    - name: Bubblewrap and its AppArmor profile
+      # Ubuntu blocks user namespaces unless a profile allows them. This one keeps bubblewrap's child restricted.
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -qy bubblewrap apparmor-profiles dbus-user-session
+        sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+        sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+    - name: A session bus
+      # A desktop has one, and it is the way to the keychain. The boundary suite checks that no child reaches it.
+      shell: bash
+      run: |
+        sudo loginctl enable-linger "$(id -un)"
+        for _ in $(seq 50); do [ -S "/run/user/$(id -u)/bus" ] && exit 0; sleep 0.2; done
+        echo "no session bus at /run/user/$(id -u)/bus" >&2
+        exit 1
+    - name: A way to run tests in a cgroup of their own
+      # The real-jail tests need one to divide, as hostd has in its systemd unit: the tests run in one leaf of
+      # it, and the children's cgroups are in another.
+      shell: bash
+      run: |
+        cat > "$RUNNER_TEMP/divide.sh" <<'EOF'
+        set -euo pipefail
+        # Without it the tests in the real jail are skipped, and a skipped suite is green.
+        [ -x "$HN_JAIL_BIN" ] || { echo "HN_JAIL_BIN is not a program" >&2; exit 1; }
+        unit="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)"
+        mkdir "$unit/runner" "$unit/children"
+        echo $$ > "$unit/runner/cgroup.procs"
+        echo '+memory +pids +cpu' > "$unit/cgroup.subtree_control"
+        HN_TEST_CGROUP="$unit/children" exec "$@"
+        EOF
+        cat > "$RUNNER_TEMP/in-cgroup.sh" <<'EOF'
+        exec sudo systemd-run --quiet --wait --pipe --collect -p Delegate=yes \
+          --uid="$(id -u)" --gid="$(id -g)" --working-directory="$PWD" \
+          -E "PATH=$PATH" -E "HOME=$HOME" -E CI=true -E "HN_JAIL_BIN=$PWD/target/debug/hn-jail" \
+          bash "$RUNNER_TEMP/divide.sh" "$@"
+        EOF

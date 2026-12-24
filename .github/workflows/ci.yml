@@ -53,7 +53,7 @@ jobs:
           flag() { if echo "$files" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
-          flag jail '^crates/hn-jail/|^(Cargo\.lock|mise\.toml)$|^apps/host/(src/(launcher|egress)|fixtures/launcher)/|^\.github/workflows/'
+          flag jail '^(crates/hn-jail|apps/agentd)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|apps/host/package\.json)$|^apps/host/(src/(launcher|egress|mcp)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -189,45 +189,23 @@ jobs:
         shell: bash
         run: |
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
-      - name: Bubblewrap and its AppArmor profile
-        # Ubuntu blocks user namespaces unless a profile allows them. This one keeps bubblewrap's child restricted.
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy bubblewrap apparmor-profiles
-          sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
-          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - name: hn-jail profile tests (real OS sandbox)
         run: cargo test -p hn-jail
-      - name: A way to run tests in a cgroup of their own
-        # The real-jail tests need one to divide, as hostd has in its systemd unit: the tests run in one leaf of
-        # it, and the children's cgroups are in another.
-        if: runner.os == 'Linux'
-        run: |
-          cat > "$RUNNER_TEMP/divide.sh" <<'EOF'
-          set -euo pipefail
-          unit="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)"
-          mkdir "$unit/runner" "$unit/children"
-          echo $$ > "$unit/runner/cgroup.procs"
-          echo '+memory +pids +cpu' > "$unit/cgroup.subtree_control"
-          HN_TEST_CGROUP="$unit/children" exec "$@"
-          EOF
-          cat > "$RUNNER_TEMP/in-cgroup.sh" <<'EOF'
-          exec sudo systemd-run --quiet --wait --pipe --collect -p Delegate=yes \
-            --uid="$(id -u)" --gid="$(id -g)" --working-directory="$PWD" \
-            -E "PATH=$PATH" -E "HOME=$HOME" -E CI=true -E "HN_JAIL_BIN=$PWD/target/debug/hn-jail" \
-            bash "$RUNNER_TEMP/divide.sh" "$@"
-          EOF
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-jail
       - name: hn-jail Linux backend (a missing primitive fails here)
         if: runner.os == 'Linux'
-        run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail --test linux -- --include-ignored
+        run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail -- --include-ignored --skip regenerate_goldens
       - name: Host launcher and egress tests
         if: runner.os != 'Linux'
         run: pnpm --filter @hn/host test
-      - name: Host launcher and egress tests, with the real jail
+      - name: Host launcher, boundary and egress tests, with the real jail
         # HN_JAIL_BIN turns the real-jail tests on.
         if: runner.os == 'Linux'
         run: bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/host test
+      - name: agentd in the real jail
+        if: runner.os == 'Linux'
+        run: bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/agentd test
 
   secrets:
     runs-on: ubuntu-24.04

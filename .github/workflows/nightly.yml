@@ -56,17 +56,23 @@ jobs:
         run: |
           pnpm boundaries
           cargo test -p hn-jail
-      - name: Bubblewrap and its AppArmor profile
-        # The same two steps as the jail job in ci.yml.
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy bubblewrap apparmor-profiles
-          sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
-          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+      # From here on as in the jail job of ci.yml.
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-jail
       - name: hn-jail Linux backend (a missing primitive fails here)
         if: runner.os == 'Linux'
-        run: cargo test -p hn-jail --test linux -- --include-ignored
+        run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail -- --include-ignored --skip regenerate_goldens
+      - name: Boundary suite, with the real children in the real jail
+        if: runner.os == 'Linux'
+        run: |
+          bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/host test
+          bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/agentd test
+      - name: Host and agentd tests
+        # The boundary suite joins them on macOS with its backend (WS03-P1-03), and on Windows in P2.
+        if: runner.os == 'macOS'
+        run: |
+          pnpm --filter @hn/host test
+          pnpm --filter @hn/agentd test
 
   slow:
     # E2E and live-model evals. Informational: continue-on-error until they are stable (WS11).

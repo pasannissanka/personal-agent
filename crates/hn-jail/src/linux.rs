@@ -611,7 +611,12 @@ const LOADER: &str = "/lib64/ld-linux-x86-64.so.2";
 const LOADER: &str = "/lib/ld-linux-aarch64.so.1";
 
 #[cfg(test)]
+#[path = "../tests/probe/mod.rs"]
+mod probe;
+
+#[cfg(test)]
 mod tests {
+    use super::probe::{Outside, UNJAILED};
     use super::*;
 
     fn code<T>(result: Result<T, Refusal>) -> String {
@@ -701,6 +706,90 @@ mod tests {
         let mut raw = request("mcp-stdio");
         raw[2] = "/run".to_owned();
         assert_eq!(code(Request::parse(&raw)), "bad-path");
+    }
+
+    /// Runs the probe behind the layer that `child` puts around it, and without one before and after. The profile is
+    /// the widest one, `mcp-stdio`. Each test checks the code that a real launch uses, so a layer that stops
+    /// working shows here, although the other layers still hold the child.
+    fn behind(layer: &str, expected: &str, child: fn(&Request) -> Command) {
+        let mut target = env::current_exe().unwrap();
+        target.pop(); // Not the temp directory, because the probe also looks at /tmp.
+        let base = target.join(format!("hn-layer-{layer}"));
+        let _ = fs::remove_dir_all(&base);
+        let paths = ["self", "tmp"].map(|name| base.join(name));
+        for path in &paths {
+            fs::create_dir_all(path).unwrap();
+        }
+        let outside = Outside::new(&base);
+        let script = outside.script(&paths[1]);
+        let python = fs::canonicalize("/usr/bin/python3").unwrap();
+        let [own, tmp] = paths.each_ref().map(|path| path.to_str().unwrap());
+        let mut raw = request("mcp-stdio");
+        let real = [python.to_str().unwrap(), own, tmp].map(str::to_owned);
+        raw.splice(1..4, real);
+
+        let run = |mut command: Command| {
+            let out = command.args(["-I", "-c", &script]).output().unwrap();
+            // A path that is taken would be another reason why a child cannot bind it.
+            let _ = fs::remove_file(paths[1].join("s"));
+            let errors = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{layer}: {errors}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let control = || outside.assert("the control", &run(Command::new(&python)), UNJAILED);
+        control();
+        // Landlock and seccomp stay on the thread that applied them, and on what it starts.
+        let said = thread::scope(|scope| {
+            let jailed = scope.spawn(|| run(child(&Request::parse(&raw).unwrap())));
+            jailed.join().unwrap()
+        });
+        outside.assert(layer, &said, expected);
+        control();
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    #[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+    fn c_03_c_08_namespaces_and_mounts_alone_hide_the_host() {
+        let expected = "read=ENOENT write=EROFS tmp=ENOENT exec=ENOENT signal=ESRCH tcp=ECONNREFUSED \
+            tcp6=ECONNREFUSED udp=ECONNREFUSED unix=ENOENT abstract=ECONNREFUSED \
+            bind=ok bind_unix=ok netlink=ok raw=EPROTONOSUPPORT";
+        behind("namespaces", expected, |request| {
+            let mut args = bwrap_args(request, Path::new("/usr/bin/true"), 9);
+            // Everything up to the inner run, which would add the other two layers.
+            let inner = args.iter().rposition(|arg| arg == INNER).unwrap();
+            args.truncate(inner);
+            let mut command = Command::new(BWRAP);
+            command.args(args).arg(request.paths.exe);
+            command
+        });
+    }
+
+    #[test]
+    #[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+    fn c_03_c_08_landlock_alone_denies_files_programs_and_tcp() {
+        // Landlock ABI 4 has no rule for the ones that are ok; the namespaces and seccomp deny those.
+        let expected = "read=EACCES write=EACCES tmp=EACCES exec=EACCES signal=ok tcp=EACCES \
+            tcp6=EACCES udp=ok unix=ok abstract=ok \
+            bind=EACCES bind_unix=EACCES netlink=ok raw=EPROTONOSUPPORT";
+        behind("landlock", expected, |request| {
+            assert_eq!(
+                restrict_files(request).unwrap(),
+                RulesetStatus::FullyEnforced
+            );
+            Command::new(request.paths.exe)
+        });
+    }
+
+    #[test]
+    #[ignore = "needs bubblewrap, user namespaces and Landlock ABI 4"]
+    fn c_03_c_09_seccomp_alone_denies_every_socket_but_unix_ones() {
+        let expected = "read=ok write=ok tmp=ok exec=ok signal=ok tcp=EPERM tcp6=EPERM udp=EPERM \
+            unix=ok abstract=ok bind=EPERM bind_unix=ok netlink=EPERM raw=EPERM";
+        behind("seccomp", expected, |request| {
+            seccomp::apply(request.profile.network).unwrap();
+            Command::new(request.paths.exe)
+        });
     }
 
     #[test]
