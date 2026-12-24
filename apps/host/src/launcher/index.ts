@@ -4,10 +4,19 @@
  * Architecture: docs/architecture/07-sandbox-and-egress.md.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { closeSync, openSync } from "node:fs";
+import { closeSync, openSync, promises } from "node:fs";
 import { isAbsolute } from "node:path";
-import type { Duplex, Readable } from "node:stream";
-import { killCgroup, type Limits, makeCgroup, ownCgroup } from "./cgroup";
+import type { Duplex, Readable, Writable } from "node:stream";
+import { cpuTime, killCgroup, type Limits, makeCgroup, ownCgroup } from "./cgroup";
+import {
+  carriedSecrets,
+  checkedFiles,
+  narrowing,
+  resolveExe,
+  resolveSelf,
+  type Secrets,
+  type ServerManifest,
+} from "./manifest";
 import { clear, clearLeftovers, KILL_MS, makeDirectories, newPlaces } from "./places";
 
 export type ChildKind = "agentd" | "engined";
@@ -20,7 +29,12 @@ export type LaunchErrorCode =
   | "launcher.refused"
   | "launcher.no_status"
   | "launcher.timeout"
-  | "launcher.kill_failed";
+  | "launcher.kill_failed"
+  | "launcher.exceeds_profile"
+  | "launcher.secrets_mismatch"
+  | "launcher.call_timeout"
+  | "launcher.call_cpu"
+  | "launcher.exited";
 
 export class LaunchError extends Error {
   override readonly name = "LaunchError";
@@ -38,12 +52,9 @@ export class LaunchError extends Error {
   }
 }
 
-export interface LaunchOptions {
-  readonly kind: ChildKind;
+interface CommonOptions {
   /** Absolute path of the hn-jail binary. */
   readonly jail: string;
-  /** Absolute path of the child's binary. */
-  readonly exe: string;
   /** Where hostd keeps its database and key file. No child directory may overlap it. */
   readonly dataDir: string;
   /**
@@ -55,8 +66,28 @@ export interface LaunchOptions {
   readonly timeoutMs?: number;
 }
 
-export interface LaunchedChild {
+export interface LaunchOptions extends CommonOptions {
   readonly kind: ChildKind;
+  /** Absolute path of the child's binary. */
+  readonly exe: string;
+}
+
+/** The caller has checked that `files` is what the owner approved (C-16). The launcher does not. */
+export interface ServerOptions extends CommonOptions {
+  /** The server's binary: an absolute path, or one that starts with `$SELF/`. */
+  readonly exe: string;
+  /** Every user of the machine can read these. A leading `$SELF` becomes the real path. */
+  readonly args: readonly string[];
+  /** Absolute path of the server's installed files. `$SELF` is a copy of it that lives as long as the child. */
+  readonly files: string;
+  /** It can only take grants away from the jail profile (C-08). */
+  readonly manifest: ServerManifest;
+  /** By environment name: exactly those that the manifest names. */
+  readonly secrets: Secrets;
+}
+
+export interface LaunchedChild {
+  readonly kind: ChildKind | "mcp-stdio";
   /** The host's end of the child's only socket; the child's identity (C-09). Null when its profile has no network. */
   readonly socket: Duplex | null;
   /** Resolves when the child is gone. `removed` is false if its directories or its cgroup are still there. */
@@ -65,10 +96,34 @@ export interface LaunchedChild {
   stop(): Promise<void>;
 }
 
-/**
- * What each kind gets. `socket`: whether its profile has network, and so one socket to hostd (C-08, C-09).
- * A kind with a manifest is not here: nothing would enforce its other limits yet (WS03-P1-09).
- */
+/** Its error output is dropped: it can hold user content (C-26). */
+export interface LaunchedServer extends LaunchedChild {
+  readonly stdin: Writable;
+  /** Read it to its end: until all that the server wrote is taken, or it is stopped, `exited` can wait. */
+  readonly stdout: Readable;
+  /**
+   * Runs `work` under the manifest's `call_timeout_s` and `cpu_s`. Over either, or if the CPU time cannot be read,
+   * the server is killed and this rejects. The kernel counts per server, so calls that overlap each count
+   * all the CPU time that it uses while they run.
+   */
+  call<T>(work: () => Promise<T>): Promise<T>;
+}
+
+/** What differs between children. */
+interface Plan extends CommonOptions {
+  readonly kind: LaunchedChild["kind"];
+  /** Whether it has network, and so one socket to hostd (C-08, C-09). */
+  readonly socket: boolean;
+  readonly limits: Limits;
+  /** Items of the request to hn-jail, which take grants away or name a secret. */
+  readonly items: readonly string[];
+  readonly secrets: Readonly<Record<string, string>>;
+  readonly stdio: "ignore" | "pipe";
+  /** Fills the child's own directory, and says what to run. */
+  prepare(own: string): Promise<{ readonly exe: string; readonly args: readonly string[] }>;
+}
+
+/** What each kind without a manifest gets. */
 const KINDS: ReadonlyMap<string, { readonly socket: boolean; readonly limits: Limits }> = new Map([
   ["agentd", { socket: true, limits: { memMb: 1024, pids: 256, cpus: 1 } }],
   ["engined", { socket: false, limits: { memMb: 1024, pids: 64, cpus: 1 } }],
@@ -78,19 +133,73 @@ const NO_DIRECTORIES = "the child's directories are missing, unsafe or could not
 const STARTED = '{"status":"started"}\n';
 const REFUSED = /^\{"status":"refused","code":"([a-z-]{1,40})","reason":"([^"\\\n]*)"\}\n$/;
 const LONGEST_STATUS = 4096;
+/** Threads and processes that bubblewrap and hn-jail need beside a server, whose limit is about itself. */
+const JAIL_PIDS = 5;
+const CALL_POLL_MS = 100;
 
 export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
-  const { kind, jail, exe, dataDir, timeoutMs = 10_000 } = options;
+  const { kind, exe } = options;
   const allowed = KINDS.get(kind);
   if (allowed === undefined) {
     throw new LaunchError("launcher.unknown_child", "this kind of child has no jail profile");
   }
-  if (!isAbsolute(jail) || !isAbsolute(exe)) {
-    // A bare name would let the search path choose the sandbox (C-06).
-    throw new LaunchError("launcher.relative_path", "hn-jail and the child need absolute paths");
-  }
+  requireAbsolute(options.jail, exe);
+  const prepare = async () => ({ exe, args: [] });
+  const nothing = { items: [], secrets: {}, stdio: "ignore" } as const;
+  return (await startChild({ ...options, ...allowed, ...nothing, prepare })).launched;
+}
+
+/** Starts a stdio MCP server with no more than its manifest and its jail profile both allow (C-08). */
+export async function launchServer(options: ServerOptions): Promise<LaunchedServer> {
+  const { manifest, exe, args, dataDir } = options;
+  const items = attempt("launcher.exceeds_profile", "the manifest asks for too much", () =>
+    narrowing(manifest),
+  );
+  requireAbsolute(options.jail, exe.startsWith("$SELF/") ? options.jail : exe);
+  const secrets = attempt("launcher.secrets_mismatch", "not the secrets the manifest names", () =>
+    carriedSecrets(manifest, options.secrets),
+  );
+  const unsafe = "the server's files are missing, unsafe or could not be copied";
+  const files = attempt("launcher.unsafe_directory", unsafe, () =>
+    checkedFiles(options.files, dataDir),
+  );
+  const { mem_mb, pids } = manifest.limits;
+  const { launched, child, running } = await startChild({
+    ...options,
+    kind: "mcp-stdio",
+    socket: manifest.network.allow.length > 0,
+    limits: { memMb: mem_mb, pids: pids + JAIL_PIDS, cpus: 1 },
+    items: [...items, ...manifest.secrets.map(({ env }) => `secret:${env}`)],
+    secrets,
+    stdio: "pipe",
+    prepare: async (own) => {
+      try {
+        // Links stay as they are: in the jail, one that leads out of $SELF leads nowhere.
+        await promises.cp(files, own, { recursive: true, verbatimSymlinks: true });
+        return { exe: resolveExe(exe, own), args: args.map((arg) => resolveSelf(arg, own)) };
+      } catch {
+        throw new LaunchError("launcher.unsafe_directory", unsafe);
+      }
+    },
+  });
+  return {
+    ...launched,
+    stdin: child.stdin as Writable,
+    stdout: child.stdout as Readable,
+    call: (work) => limitedCall(running, manifest.limits, work),
+  };
+}
+
+function requireAbsolute(...paths: string[]): void {
+  if (paths.every(isAbsolute)) return;
+  // A bare name would let the search path choose the sandbox (C-06).
+  throw new LaunchError("launcher.relative_path", "hn-jail and the child need absolute paths");
+}
+
+async function startChild(plan: Plan) {
+  const { kind, jail, dataDir, timeoutMs = 10_000, stdio } = plan;
   await clearedLeftovers(dataDir);
-  const parent = attempt("launcher.no_limits", NO_LIMITS, () => options.cgroup ?? ownCgroup());
+  const parent = attempt("launcher.no_limits", NO_LIMITS, () => plan.cgroup ?? ownCgroup());
   const places = attempt("launcher.unsafe_directory", NO_DIRECTORIES, () =>
     newPlaces(dataDir, parent),
   );
@@ -99,18 +208,20 @@ export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
     const { own, tmp } = attempt("launcher.unsafe_directory", NO_DIRECTORIES, () =>
       makeDirectories(places),
     );
+    const { exe, args } = await plan.prepare(own);
     const join = attempt("launcher.no_limits", NO_LIMITS, () => {
-      makeCgroup(parent, places.group, allowed.limits);
+      makeCgroup(parent, places.group, plan.limits);
       return openSync(`${places.group}/cgroup.procs`, "w");
     });
     try {
-      child = spawn(jail, ["run", kind, exe, own, tmp, places.home, "--"], {
+      const request = [kind, exe, own, tmp, places.home, ...plan.items, "--", ...args];
+      child = spawn(jail, ["run", ...request], {
         cwd: "/",
         // A process group of its own: until hn-jail has joined the cgroup, this is how to kill it.
         detached: true,
-        env: pick(["LANG", "TZ"]),
-        // No stdio: Bun's "pipe" is a socket, and a child may have no socket but its own (C-09).
-        stdio: ["ignore", "ignore", "ignore", "pipe", allowed.socket ? "pipe" : "ignore", join],
+        env: { ...pick(["LANG", "TZ"]), ...plan.secrets },
+        // Bun's "pipe" is a socket. A child may have no socket but its own, so hn-jail gives it real pipes (C-09).
+        stdio: [stdio, stdio, "ignore", "pipe", plan.socket ? "pipe" : "ignore", join],
       });
     } catch {
       throw new LaunchError("launcher.no_status", "hn-jail could not be started");
@@ -121,16 +232,20 @@ export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
     await clear(places);
     throw error;
   }
-  const socket = allowed.socket ? ((child.stdio[4] ?? null) as Duplex | null) : null;
+  const socket = plan.socket ? ((child.stdio[4] ?? null) as Duplex | null) : null;
   let ended = false;
   const kill = () => {
     // After the exit the pid is free, and may by now name a process of somebody else.
     if (!ended) killGroup(child.pid);
     killCgroup(places.group);
     socket?.destroy();
+    child.stdin?.destroy();
   };
   // Without a listener, a write to a child that is gone would end hostd.
   socket?.on("error", kill);
+  // A server may close its input and still answer, so that alone does not end it.
+  child.stdin?.on("error", () => {});
+  child.stdout?.on("error", kill);
   const exit = new Promise<void>((resolve) => {
     const gone = () => {
       if (ended) return;
@@ -155,7 +270,51 @@ export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
     await stop();
     throw error;
   }
-  return { kind, socket, exited: cleared.then(({ removed }) => ({ removed })), stop };
+  const exited = cleared.then(({ removed }) => ({ removed }));
+  const running = { group: places.group, exit, hasEnded: () => ended, stop };
+  return { launched: { kind, socket, exited, stop }, child, running };
+}
+
+interface Running {
+  readonly group: string;
+  readonly exit: Promise<void>;
+  hasEnded(): boolean;
+  stop(): Promise<void>;
+}
+
+async function limitedCall<T>(
+  { group, exit, hasEnded, stop }: Running,
+  limits: ServerManifest["limits"],
+  work: () => Promise<T>,
+): Promise<T> {
+  const [start, usedBefore] = [performance.now(), cpuTime(group)];
+  // Not `>`: a count that cannot be read is NaN, and must not pass (C-07).
+  const exceeded = (): LaunchErrorCode | undefined => {
+    if (hasEnded()) return "launcher.exited";
+    const inTime = performance.now() - start <= limits.call_timeout_s * 1000;
+    if (!inTime) return "launcher.call_timeout";
+    if (!(cpuTime(group) - usedBefore <= limits.cpu_s * 1_000_000)) return "launcher.call_cpu";
+    return undefined;
+  };
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const over = new Promise<LaunchErrorCode>((resolve) => {
+    timer = setInterval(() => {
+      const code = exceeded();
+      if (code !== undefined) resolve(code);
+    }, CALL_POLL_MS);
+  });
+  try {
+    const gone = exit.then((): LaunchErrorCode => "launcher.exited");
+    // Checked before and after the work too: a short call can end before the first tick.
+    const done = async () => exceeded() ?? { value: await work() };
+    const first = await Promise.race([gone, over, done()]);
+    const code = typeof first === "object" ? exceeded() : first;
+    if (typeof first === "object" && code === undefined) return first.value;
+    if (code !== "launcher.exited") await stop();
+    throw new LaunchError(code ?? "launcher.exited", "the server is gone, and the call with it");
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 const cleanups = new Map<string, Promise<boolean>>();
