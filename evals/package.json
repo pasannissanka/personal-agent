@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "lint": "biome check .",
-    "replay": "node -e \"console.log('stub (P1): eval replay runner not implemented yet; see evals/README.md')\"",
-    "record": "node -e \"console.log('stub (P1): eval record runner not implemented yet; maintainer-only, needs HN_EVAL_MODE=live')\""
+    "replay": "bun --no-env-file src/main.ts replay",
+    "record": "bun --no-env-file src/main.ts record"
   },
   "dependencies": {
     "@hn/harness-core": "workspace:*",

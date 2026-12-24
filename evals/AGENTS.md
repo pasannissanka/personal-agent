@@ -1,6 +1,6 @@
 # @hn/evals — eval harness and golden sets for prompts, tool descriptions and model routing
 
-Zone: dev · Workstream: WS11 (suites co-owned with WS04, WS05, WS06) · Active from: P1 · Status: stub
+Zone: dev · Workstream: WS11 (suites co-owned with WS04, WS05, WS06) · Active from: P1 · Status: skeleton (no scorers or recorder yet)
 
 ## Purpose
 
