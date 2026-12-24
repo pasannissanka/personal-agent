@@ -100,10 +100,14 @@ describe("frames", () => {
 
   it("do not keep the buffers that their bytes came in", () => {
     const reader = new FrameReader(1024);
-    const before = process.memoryUsage().arrayBuffers;
-    for (let i = 0; i < 1000; i++)
-      for (const _ of reader.read(Buffer.alloc(65_536, 97).subarray(0, 1)));
-    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(40 * 1024 * 1024);
+    const buffer = Buffer.alloc(1);
+    const frames: unknown[] = [];
+    // One buffer for all bytes: a kept view of it would change with the next byte.
+    for (const byte of Buffer.from('["synthetic"]\n')) {
+      buffer[0] = byte;
+      frames.push(...reader.read(buffer));
+    }
+    expect(frames).toEqual([["synthetic"]]);
   });
 
   it("may be as large as the largest run.resume that the specs allow", () => {
