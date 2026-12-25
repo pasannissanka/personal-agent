@@ -83,42 +83,43 @@ Week 1 (bootstrap and spike) is partially complete: spikes a1, a2, b and c pass.
 
 Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, so P1 cards that depend on `WS00-P0-03` start before the P0 gate review. No P0 gate is waived. `WS11-P0-02` was done later, on 2026-12-24, because `WS11-P1-03` needs it. Cards without a row are `todo`.
 
-| Task       | Title                                    | Status |
-| ---------- | ---------------------------------------- | ------ |
-| WS02-P1-01 | @hn/log and Redacted                     | done   |
-| WS01-P1-02 | Registry envelope for the 14 kinds       | done   |
-| WS02-P1-02 | Store open, platform port and migrations | done   |
-| WS01-P1-03 | @hn/validate v0                          | done   |
-| WS01-P1-01 | IPC v1 and contract cassettes            | done   |
-| WS02-P1-03 | Event log, projectors and state hash     | done   |
-| WS02-P1-04 | Vault                                    | done   |
-| WS02-P1-05 | Registry state machine                   | done   |
-| WS02-P1-06 | Permissions                              | done   |
-| WS02-P1-07 | Hooks                                    | done   |
-| WS02-P1-08 | Approvals                                | done   |
-| WS02-P1-09 | Dispatch and run-scope handles           | done   |
-| WS02-P1-11 | Scheduler                                | done   |
-| WS01-P1-04 | ModelRouting schema                      | done   |
-| WS01-P1-05 | IPC: model calls on the child's socket   | done   |
-| WS01-P1-06 | Agent definition over IPC                | done   |
-| WS11-P1-01 | FakeHost and contract cassettes          | done   |
-| WS04-P1-01 | @hn/llm and ReplayProvider               | done   |
-| WS03-P1-01 | Jail profiles as data                    | done   |
-| WS03-P1-02 | Linux backend, fail closed               | done   |
-| WS03-P1-04 | Launcher and per-child sockets           | done   |
-| WS03-P1-07 | Boundary suite                           | done   |
-| WS03-P1-08 | Launcher: limits, cleanup and OS user    | done   |
-| WS03-P1-05 | Egress gateway and audit log             | done   |
-| WS03-P1-09 | Launcher: MCP servers and manifests      | done   |
-| WS05-P1-02 | pack-format codec, core pack compiled    | done   |
-| WS11-P1-02 | Boundary probe harness                   | done   |
-| WS04-P1-02 | agentd skeleton, jailed, tracing off     | done   |
-| WS04-P1-03 | harness-core loop v0                     | done   |
-| WS02-P1-10 | Sessions and memory rows                 | done   |
-| WS06-P1-01 | Node MCP server                          | done   |
-| WS03-P1-06 | Per-run taint                            | done   |
-| WS06-P1-02 | Host MCP client                          | done   |
-| WS11-P1-03 | eval:record flow                         | done   |
+| Task       | Title                                    | Status      |
+| ---------- | ---------------------------------------- | ----------- |
+| WS02-P1-01 | @hn/log and Redacted                     | done        |
+| WS01-P1-02 | Registry envelope for the 14 kinds       | done        |
+| WS02-P1-02 | Store open, platform port and migrations | done        |
+| WS01-P1-03 | @hn/validate v0                          | done        |
+| WS01-P1-01 | IPC v1 and contract cassettes            | done        |
+| WS02-P1-03 | Event log, projectors and state hash     | done        |
+| WS02-P1-04 | Vault                                    | done        |
+| WS02-P1-05 | Registry state machine                   | done        |
+| WS02-P1-06 | Permissions                              | done        |
+| WS02-P1-07 | Hooks                                    | done        |
+| WS02-P1-08 | Approvals                                | done        |
+| WS02-P1-09 | Dispatch and run-scope handles           | done        |
+| WS02-P1-11 | Scheduler                                | done        |
+| WS01-P1-04 | ModelRouting schema                      | done        |
+| WS01-P1-05 | IPC: model calls on the child's socket   | done        |
+| WS01-P1-06 | Agent definition over IPC                | done        |
+| WS11-P1-01 | FakeHost and contract cassettes          | done        |
+| WS04-P1-01 | @hn/llm and ReplayProvider               | done        |
+| WS03-P1-01 | Jail profiles as data                    | done        |
+| WS03-P1-02 | Linux backend, fail closed               | done        |
+| WS03-P1-04 | Launcher and per-child sockets           | done        |
+| WS03-P1-07 | Boundary suite                           | done        |
+| WS03-P1-08 | Launcher: limits, cleanup and OS user    | done        |
+| WS03-P1-05 | Egress gateway and audit log             | done        |
+| WS03-P1-09 | Launcher: MCP servers and manifests      | done        |
+| WS05-P1-02 | pack-format codec, core pack compiled    | done        |
+| WS11-P1-02 | Boundary probe harness                   | done        |
+| WS04-P1-02 | agentd skeleton, jailed, tracing off     | done        |
+| WS04-P1-03 | harness-core loop v0                     | done        |
+| WS02-P1-10 | Sessions and memory rows                 | done        |
+| WS06-P1-01 | Node MCP server                          | done        |
+| WS03-P1-06 | Per-run taint                            | done        |
+| WS06-P1-02 | Host MCP client                          | done        |
+| WS11-P1-03 | eval:record flow                         | done        |
+| WS10-P1-01 | jail CI job                              | in progress |
 
 ## Log
 

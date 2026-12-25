@@ -50,13 +50,13 @@ Deterministic scorers first; no LLM judge is a merge gate in v1.
 
 ## When things run
 
-| Trigger                                                                                   | Runs                                                                                                                                                                                 |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PR (`pnpm verify`, CI `ci-ok`)                                                            | Lint, typecheck, unit, boundaries, `repo-guard all`, `specs:check`, `docs:check`, `rust:check`, `eval:replay`, Linux boundary tests, egress-audit corpus                             |
-| PR touching `crates/hn-jail/**`, `apps/host/src/{launcher,egress}/**`, or label `ci:full` | `jail` matrix on macOS and Windows                                                                                                                                                   |
-| Nightly (main, secrets)                                                                   | Six-target matrix, E2E, live evals when the prompt surface changed since the last run, weekly full live run; budget cap `EVAL_BUDGET_USD=6` (exhausted = "incomplete", never "pass") |
-| Release tag                                                                               | Green live eval on that commit's prompt surface; release egress audit                                                                                                                |
-| Model ID change in routing config                                                         | Maintainer `workflow_dispatch` live run before merge                                                                                                                                 |
+| Trigger                                                                 | Runs                                                                                                                                                                                 |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PR (`pnpm verify`, CI `ci-ok`)                                          | Lint, typecheck, unit, boundaries, `repo-guard all`, `specs:check`, `docs:check`, `rust:check`, `eval:replay`, Linux boundary tests, egress-audit corpus                             |
+| PR touching a path of the `jail` filter in `ci.yml`, or label `ci:full` | `jail` job on Linux, macOS and Windows                                                                                                                                               |
+| Nightly (main, secrets)                                                 | Six-target matrix, E2E, live evals when the prompt surface changed since the last run, weekly full live run; budget cap `EVAL_BUDGET_USD=6` (exhausted = "incomplete", never "pass") |
+| Release tag                                                             | Green live eval on that commit's prompt surface; release egress audit                                                                                                                |
+| Model ID change in routing config                                       | Maintainer `workflow_dispatch` live run before merge                                                                                                                                 |
 
 Never use `pull_request_target` with keys. Triage of nightly failures: [ops/nightly-triage.md](../ops/nightly-triage.md).
 

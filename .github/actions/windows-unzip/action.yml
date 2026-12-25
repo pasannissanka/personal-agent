@@ -1,0 +1,15 @@
+name: unzip on Windows
+description: >-
+  Puts `unzip` on the PATH of a Windows runner, where jdx/mise-action needs it. Only that one tool: the directory it
+  comes from also has a `link` and a `find` that would hide the ones of Windows. Does nothing on other runners.
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $tool = "$env:ProgramFiles\Git\usr\bin\unzip.exe"
+        if (-not (Test-Path $tool)) { throw "no unzip in Git for Windows" }
+        $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\unzip"
+        Set-Content -Path "$dir\unzip.cmd" -Encoding ascii -Value "@`"$tool`" %*"
+        Add-Content -Path $env:GITHUB_PATH -Value "$dir"

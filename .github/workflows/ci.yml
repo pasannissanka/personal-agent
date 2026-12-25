@@ -49,11 +49,20 @@ jobs:
             exit 0
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          files="$(git diff --name-only "$base" HEAD)"
-          flag() { if echo "$files" | grep -Eq "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
+          # Every changed path as it is: --no-renames also gives the old place of a file that moved, and -z leaves
+          # out the quotes git puts around unusual names. Not in one pipe, where a failure of git would go unseen.
+          list="$(mktemp)"
+          git diff --name-only --no-renames -z "$base" HEAD > "$list"
+          # Only grep's clear "no match" (1) gives false.
+          flag() {
+            local found=0
+            tr '\0' '\n' < "$list" | grep -E "$2" > /dev/null || found=$?
+            if [ "$found" = 1 ]; then echo "$1=false"; else echo "$1=true"; fi >> "$GITHUB_OUTPUT"
+          }
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
-          flag jail '^(crates/hn-jail|apps/agentd)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|apps/host/package\.json)$|^apps/host/(src/(launcher|egress|mcp)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
+          flag jail '^(crates/hn-jail|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/dispatch)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -127,6 +136,9 @@ jobs:
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
       - name: repo-guard (all checks)
         run: pnpm guard
+      - name: The scripts of this workflow
+        # Here and not only in `ts`, whose cache does not see a change to this file.
+        run: node --test tools/repo-guard/src/ci-jobs.test.ts
       - name: Docs checks
         run: pnpm docs:check
       - name: Diff checks (generated output, prompt surface)
@@ -154,31 +166,31 @@ jobs:
     timeout-minutes: 2
     outputs:
       run: ${{ steps.m.outputs.run }}
-      matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - id: m
         env:
           JAIL_CHANGED: ${{ needs.changes.outputs.jail }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          full=false
-          echo "$LABELS" | grep -q '"ci:full"' && full=true
-          if [ "$JAIL_CHANGED" = "true" ] || [ "$full" = "true" ]; then run=true; else run=false; fi
-          os='"macos-15","ubuntu-24.04","ubuntu-24.04-arm"'
-          if [ "$full" = "true" ]; then os="$os"',"windows-2025"'; fi
+          # Only a clear "false" keeps the job from running.
+          run=true
+          if [ "$JAIL_CHANGED" = "false" ] && ! echo "$LABELS" | grep -q '"ci:full"'; then run=false; fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "matrix={\"os\":[$os]}" >> "$GITHUB_OUTPUT"
 
   jail:
     needs: jail-matrix
     if: needs.jail-matrix.outputs.run == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.jail-matrix.outputs.matrix) }}
+      matrix:
+        # hn-jail has no backend for macOS (WS03-P1-03) and Windows (P2) yet. There it refuses to start a child, which
+        # its tests check, and the tests with the real jail skip. The launcher's own tests skip on Windows too.
+        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-unzip
       - uses: jdx/mise-action@v2
         with:
           install_args: node pnpm bun
@@ -196,9 +208,12 @@ jobs:
       - name: hn-jail Linux backend (a missing primitive fails here)
         if: runner.os == 'Linux'
         run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail -- --include-ignored --skip regenerate_goldens
-      - name: Host launcher and egress tests
+      - name: Host and agentd tests, without the real jail
         if: runner.os != 'Linux'
-        run: pnpm --filter @hn/host test
+        shell: bash
+        run: |
+          pnpm --filter @hn/host test
+          pnpm --filter @hn/agentd test
       - name: Host launcher, boundary and egress tests, with the real jail
         # HN_JAIL_BIN turns the real-jail tests on.
         if: runner.os == 'Linux'
@@ -221,7 +236,8 @@ jobs:
         run: gitleaks git --redact --no-banner --verbose
 
   ci-ok:
-    # The single required check. A skipped job counts as a pass; failure or cancellation does not.
+    # The single required check. Every job must pass. ts, rust and jail may be skipped, but only when `changes` says
+    # that nothing they check has changed.
     if: always()
     needs: [changes, ts, rust, guard, jail-matrix, jail, secrets]
     runs-on: ubuntu-24.04
@@ -229,7 +245,14 @@ jobs:
     steps:
       - name: Aggregate
         env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "$RESULTS"
-          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then echo "ci-ok: a required job failed"; exit 1; fi
+          echo "$NEEDS" | jq -r '
+            . as $n
+            | ($n.changes.outputs | {ts: (.ts == "false"), rust: (.rust == "false"), jail: (.jail == "false")}) as $idle
+            | {ts: $idle.ts, rust: $idle.rust, jail: ($idle.jail and $n["jail-matrix"].outputs.run == "false")} as $may_skip
+            | to_entries
+            | map(select(.value.result != "success" and (.value.result != "skipped" or $may_skip[.key] != true)))
+            | map("ci-ok: \(.key) ended as \(.value.result)")
+            | if length == 0 then "ci-ok: every job passed or had nothing to check" else join("\n") | halt_error(1) end
+          '

@@ -108,7 +108,7 @@ tasks:
     title: "jail CI job"
     phase: P1
     depends_on: [WS03-P1-02]
-    paths: [".github/workflows/ci.yml"]
+    paths: [".github/workflows/ci.yml", ".github/workflows/nightly.yml", ".github/actions/**", "tools/repo-guard/src/**", "crates/hn-jail/tests/**", "crates/hn-jail/AGENTS.md", "docs/architecture/**"]
     acceptance:
       - "The jail job runs on PRs touching crates/hn-jail/** or apps/host/src/launcher/** or apps/host/src/egress/**, or labelled ci:full, on Linux, macOS and Windows runners"
       - "jail feeds ci-ok; a skipped jail job counts as success only when no matching path changed"
