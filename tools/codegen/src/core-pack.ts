@@ -5,7 +5,7 @@ import { compilePack, decodePack } from "@hn/pack-format";
 
 const COLUMNS = 100;
 /** A list of only strings and numbers, one on each line. A string holds no line break in JSON. */
-const FLAT_LIST = /^(.*)\[\n((?: +(?:"(?:[^"\\]|\\.)*"|-?[\d.e+-]+),?\n)+) *\](,?)$/gm;
+const FLAT_LIST = /^(.*)\[\n((?: +["\d-].*\n)+) *\](,?)$/gm;
 
 /** Every file of a pack's folder by its path in it, with `/`. */
 export function readPack(dir: string): Record<string, string> {
