@@ -213,14 +213,19 @@ class Lookups {
   }
 }
 
+/** An https address with a host name and without a user. */
+export function isServerName({ protocol, hostname, username, password }: URL): boolean {
+  const isName = hostname !== "" && isIP(hostname) === 0 && !hostname.startsWith("[");
+  return protocol === "https:" && isName && !username && !password;
+}
+
 /** Reaches https servers by name. It connects to an address that it has checked itself, on a fresh connection. */
 export function remoteDial(options: RemoteDialOptions = {}): Dial {
   const { resolve = (host) => dns.lookup(host, { all: true }), isAllowed = isPublic, ca } = options;
   const lookups = new Lookups(resolve);
   return limited(options.limits ?? LIMITS, async (out, onClose) => {
-    const { protocol, hostname, port, username, password } = out.url;
-    const isName = hostname !== "" && isIP(hostname) === 0 && !hostname.startsWith("[");
-    if (protocol !== "https:" || !isName || username || password) throw refused();
+    const { hostname, port } = out.url;
+    if (!isServerName(out.url)) throw refused();
     const addresses = await lookups.get(hostname, out.signal);
     if (out.signal?.aborted) throw unreachable();
     const [first] = addresses;

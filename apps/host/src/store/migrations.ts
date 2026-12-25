@@ -84,6 +84,15 @@ export const MIGRATIONS: readonly Migration[] = [
     // A content hash. NULL for a run from before, which then matches no definition (ADR-0044).
     statements: ["ALTER TABLE run ADD COLUMN definition TEXT"],
   },
+  {
+    version: 9,
+    name: "cost of model requests",
+    statements: [
+      // USD. NULL for what is not metered. The daily limit adds it up (ADR-0047).
+      "ALTER TABLE egress_log ADD COLUMN cost REAL",
+      "CREATE INDEX egress_log_at ON egress_log (at)",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

@@ -4,7 +4,12 @@ import type { Store } from "../store/index";
 
 export type EgressErrorCode =
   /** Not an https address with a host name, or a name that leads to an address which is not public. */
-  "egress.address_refused" | "egress.unreachable";
+  | "egress.address_refused"
+  | "egress.unreachable"
+  /** The file of the model providers is not valid. */
+  | "egress.bad_providers"
+  /** The runs of this day have spent the whole budget. */
+  | "egress.daily_limit";
 
 /** Messages never hold an address, a header or a body (C-21, C-26). */
 export class EgressError extends Error {

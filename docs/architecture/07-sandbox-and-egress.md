@@ -102,9 +102,23 @@ One socket per child, created by the launcher as a connected pair and inherited 
 | Token attachment       | Each server gets its own bearer token and no other; attached only here, and children never see it. Resource indicators (RFC 8707) come with OAuth                                                                                                                         |
 | Data-class enforcement | A model call is refused when the run's mark is more private than the tier or the job allows ([C-04](../../CONSTRAINTS.md#c-04)). A run on the local tier reaches no cloud tier. For MCP the host's client checks it, which knows what the server may receive (WS06-P1-02) |
 | Metering               | Each model request is a turn and needs budget, or it gets 402. Its cost comes from the token count in the answer and the prices in the routing file. Without a count, each byte costs a token ([ADR-0045](../adr/README.md#adr-0045))                                     |
+| Daily limit            | Each row of the audit log holds the request's cost. A paid model request gets 402 (`egress.daily_limit`) once the costs of the local day, over all runs, reach `maxBudget` of the routing file ([ADR-0047](../adr/README.md#adr-0047))                                    |
 | Request contents       | A model request is built anew from known fields, at every level. Only function tools and inline images pass, so that a provider has nothing to fetch or run                                                                                                               |
 | Time limits            | A response must begin within 5 minutes, name lookup included, and end within 30                                                                                                                                                                                           |
 | Audit log              | Table `egress_log`: a row with run, route, host and size before the request goes out; how it ended, status and answer size after it. No row, no request. Input to `tools/egress-audit`                                                                                    |
+
+**Model providers.** `model-providers.json` in the data directory names each provider as the routing file does. hostd reads it at the start. With a wrong entry no provider is used, and the local tier goes on.
+
+```json
+{
+  "example-cloud": {
+    "url": "https://api.example.com/v1",
+    "secretRef": "provider/example-cloud"
+  }
+}
+```
+
+`secretRef` is where the vault holds the key; the key itself never stands in the file. `hn setup` will write both (WS02-P2-03).
 
 **Egress audit.** `tools/egress-audit` runs a canary corpus through the node and asserts that no email or DM text, and no `local_only` field, leaves. It runs on PRs and is a release gate ([14](14-testing-and-evals.md)).
 

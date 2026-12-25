@@ -11,6 +11,7 @@ import {
   type ChildRuns,
   type Dial,
   EgressError,
+  type EgressErrorCode,
   type EgressOptions,
   MAX_BODY_BYTES,
   type Outbound,
@@ -18,6 +19,7 @@ import {
 } from "./types";
 import { costOf, UsageReader } from "./usage";
 
+export { loadProviders } from "./providers";
 export * from "./types";
 
 const CHAT_PATH = "/llm/v1/chat/completions";
@@ -34,8 +36,8 @@ const MCP_SENT = [
 const MCP_RETURNED = ["content-type", "mcp-session-id"];
 
 /** Fixed text: whatever the server said could hold a secret or the request (C-21, C-26). */
-const fail = (status: number): Response =>
-  Response.json({ error: { message: "the gateway gave no answer" } }, { status });
+const fail = (status: number, code?: EgressErrorCode): Response =>
+  Response.json({ error: { message: "the gateway gave no answer", code } }, { status });
 
 function pick(headers: Headers, names: readonly string[]): Record<string, string> {
   const picked: Record<string, string> = {};
@@ -63,6 +65,8 @@ export class Egress {
   readonly #routing: ModelRouting | undefined;
   readonly #log: EgressLog;
   readonly #dialRemote: Dial;
+  /** The day whose limit has been reported. */
+  #reportedDay = "";
 
   /** Reads the routing file once. */
   constructor(options: EgressOptions) {
@@ -101,12 +105,14 @@ export class Egress {
       const sent = { accept, "content-type": "application/json" };
       const out = { method: "POST", headers: sent, body: chat.bytes, signal };
       const send = (dial: Dial, to: Pick<Outbound, "url" | "headers">) => {
-        const charge = run.begin(route.price.input + route.price.output > 0);
+        const isPaid = route.price.input + route.price.output > 0;
+        if (isPaid && this.#isDaySpent()) return fail(402, "egress.daily_limit");
+        const charge = run.begin(isPaid);
         if (!charge) return fail(402);
         const usage = new UsageReader(chat.isStream);
-        const onEnd = (outcome: Outcome | undefined, bytesIn: number) =>
-          charge(costOf(route, outcome, usage.tokens(), chat.bytes.length, bytesIn));
-        return this.#send(entry, dial, { ...out, ...to }, CHAT_RETURNED, { usage, onEnd });
+        const cost = (outcome: Outcome, bytesIn: number) =>
+          costOf(route, outcome, usage.tokens(), chat.bytes.length, bytesIn);
+        return this.#send(entry, dial, { ...out, ...to }, CHAT_RETURNED, { usage, cost, charge });
       };
       if (route.isLocal) {
         const { llamaServerPort: port } = this.#options;
@@ -141,6 +147,19 @@ export class Egress {
     });
   }
 
+  /** Whether the runs of this day have used up `maxBudget`. Without one there is nothing to spend. */
+  #isDaySpent(): boolean {
+    // Not `<` turned around: a sum that is no number must refuse.
+    if (this.#log.spentToday() < (this.#routing?.maxBudget ?? 0)) return false;
+    const day = new Date(this.#options.now()).toDateString();
+    // Once a day, because agentd can ask without end.
+    if (day !== this.#reportedDay) {
+      this.#fault(new EgressError("egress.daily_limit", "the budget of this day is spent"));
+    }
+    this.#reportedDay = day;
+    return true;
+  }
+
   async #guard(answer: () => Promise<Response>): Promise<Response> {
     try {
       return await answer();
@@ -170,10 +189,12 @@ export class Egress {
   ): Promise<Response> {
     let seq: number;
     try {
-      seq = this.#log.begin({ ...entry, url: out.url, bytesOut: out.body?.length ?? 0 });
+      // As if it got no answer: that is what counts when hostd stops before the end (ADR-0047).
+      const cost = meter?.cost("unreachable", 0) ?? null;
+      seq = this.#log.begin({ ...entry, url: out.url, bytesOut: out.body?.length ?? 0, cost });
     } catch (error) {
       this.#fault(error);
-      meter?.onEnd(undefined, 0);
+      meter?.charge(0);
       return fail(503);
     }
     const seen: Seen = { status: null, bytes: 0, usage: meter?.usage };
@@ -183,12 +204,13 @@ export class Egress {
       isOpen = false;
       out.signal?.removeEventListener("abort", onAbort);
       const outcome = reason !== "complete" && out.signal?.aborted ? "cancelled" : reason;
+      const cost = meter?.cost(outcome, seen.bytes) ?? null;
       try {
-        this.#log.end(seq, outcome, seen.status, seen.bytes);
+        this.#log.end(seq, outcome, seen.status, seen.bytes, cost);
       } catch (error) {
         this.#fault(error);
       }
-      meter?.onEnd(outcome, seen.bytes);
+      if (cost !== null) meter?.charge(cost);
     };
     // Also when nobody reads the answer any more.
     const onAbort = () => end("cancelled");
@@ -238,8 +260,10 @@ interface Seen {
 /** What a model call needs to know of its answer. */
 interface Meter {
   usage: UsageReader;
-  /** Called once. No outcome: nothing went out, because it could not be logged. */
-  onEnd: (outcome: Outcome | undefined, bytesIn: number) => void;
+  /** USD, by what is known so far. */
+  cost: (outcome: Outcome, bytesIn: number) => number;
+  /** Called once, with USD. */
+  charge: (usd: number) => void;
 }
 
 /** The same bytes, no faster than they are read, counted in `seen`. */
