@@ -44,29 +44,29 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 | [C-01](#c-01)                                                      | agentd holds no secrets, DB handle or keychain access                        | depcruise `C-01-runtime-no-store-or-vault`; jailed tests                   | enforced  |
 | [C-02](#c-02)                                                      | hostd is the only MCP client                                                 | depcruise `C-02-mcp-transports-only-in-host-client`                        | enforced  |
 | [C-03](#c-03)                                                      | all egress through the host gateway                                          | depcruise `C-03-*`; Biome `noRestrictedGlobals`; ci `jail`                 | enforced  |
-| [C-04](#c-04--local_only-data-never-leaves-the-node-per-run-taint) | local_only data never leaves the node (per-run taint)                        | taint, context and retrieval leakage tests; egress-audit                   | stub (P1) |
+| [C-04](#c-04--local_only-data-never-leaves-the-node-per-run-taint) | local_only data never leaves the node (per-run taint)                        | taint, context and retrieval leakage tests; egress-audit                   | enforced  |
 | [C-05](#c-05)                                                      | host dependency allowlist; no agent SDK/harness-core/llm/pack-format in host | depcruise `C-05-*`; repo-guard `host-deps`                                 | enforced  |
 | [C-06](#c-06)                                                      | children spawn only via launcher + hn-jail                                   | depcruise `C-06-spawn-only-in-launcher`; Biome                             | enforced  |
-| [C-07](#c-07)                                                      | sandbox fails closed (no silent unjailed fallback)                           | hn-jail backend tests; ci `jail`                                           | stub (P1) |
-| [C-08](#c-08)                                                      | hn-jail v1 profiles: no network for skill scripts/engined                    | profile golden tests; ci `jail`                                            | stub (P1) |
-| [C-09](#c-09)                                                      | one socket per child; identity = socket                                      | launcher/hn-jail integration tests                                         | stub (P1) |
-| [C-10](#c-10)                                                      | host-minted run-scope handles                                                | kernel tests                                                               | stub (P1) |
-| [C-11](#c-11)                                                      | child grants ≤ parent; maxSpawnDepth=1                                       | kernel and validator property tests                                        | stub (P1) |
-| [C-12](#c-12)                                                      | hooks/permissions evaluated only in hostd, tighten-only, fail closed         | kernel property tests                                                      | stub (P1) |
-| [C-13](#c-13)                                                      | approvals bound to call hash; money never automated                          | kernel tests; validator                                                    | stub (P1) |
+| [C-07](#c-07)                                                      | sandbox fails closed (no silent unjailed fallback)                           | hn-jail backend tests; ci `jail`                                           | enforced  |
+| [C-08](#c-08)                                                      | hn-jail v1 profiles: no network for skill scripts/engined                    | profile golden tests; ci `jail`                                            | enforced  |
+| [C-09](#c-09)                                                      | one socket per child; identity = socket                                      | launcher/hn-jail integration tests                                         | enforced  |
+| [C-10](#c-10)                                                      | host-minted run-scope handles                                                | kernel tests                                                               | enforced  |
+| [C-11](#c-11)                                                      | child grants ≤ parent; maxSpawnDepth=1                                       | kernel and validator property tests                                        | enforced  |
+| [C-12](#c-12)                                                      | hooks/permissions evaluated only in hostd, tighten-only, fail closed         | kernel property tests                                                      | enforced  |
+| [C-13](#c-13)                                                      | approvals bound to call hash; money never automated                          | kernel tests; validator                                                    | enforced  |
 | [C-14](#c-14)                                                      | tool-name grammar                                                            | validator unit tests + fixtures                                            | stub (P0) |
 | [C-15](#c-15)                                                      | no runtime-minted executable code                                            | Biome `noGlobalEval`; depcruise `C-15-client-no-webview`                   | enforced  |
 | [C-16](#c-16)                                                      | MCP servers/scripts pinned; drift suspends                                   | host tests; hostile MCP corpus                                             | stub (P5) |
 | [C-17](#c-17)                                                      | user data migrates only via lenses                                           | validator and kernel tests                                                 | stub (P4) |
 | [C-18](#c-18)                                                      | specs/dist generated only; spec-schema imports only zod                      | depcruise `C-18-spec-schema-only-zod`; repo-guard `generated`; specs:check | enforced  |
-| [C-19](#c-19)                                                      | tainted runs write candidate memory only; memory rendered as data            | kernel tests                                                               | stub (P1) |
+| [C-19](#c-19)                                                      | tainted runs write candidate memory only; memory rendered as data            | kernel tests                                                               | enforced  |
 | [C-20](#c-20)                                                      | no trace/telemetry export                                                    | depcruise `C-20-no-telemetry-exporters`; agentd startup test               | enforced  |
 | [C-21](#c-21)                                                      | no secrets in logs/prompts/specs/repo                                        | ci `secrets` (gitleaks); lefthook; log redaction test                      | enforced  |
 | [C-22](#c-22)                                                      | signed artifacts; updater ≥2.12.0 requireSignedVersion                       | release config test; protocol vectors                                      | stub (P2) |
 | [C-23](#c-23)                                                      | relay is blind                                                               | depcruise `C-23-relay-envelope-only`                                       | enforced  |
 | [C-24](#c-24)                                                      | trust-zone import boundaries (zones, public entries, no app→app)             | depcruise `C-24-*`, `no-circular`                                          | enforced  |
 | [C-25](#c-25)                                                      | supply chain (onlyBuiltDependencies, cargo-deny, OSV, unsafe confined)       | ci `rust` (cargo-deny); pnpm/Cargo config                                  | enforced  |
-| [C-26](#c-26)                                                      | structured logs, never user content                                          | Biome `noConsole`; log canary test                                         | stub (P1) |
+| [C-26](#c-26)                                                      | structured logs, never user content                                          | Biome `noConsole`; log canary test                                         | enforced  |
 | [C-27](#c-27)                                                      | prompt surface versioned                                                     | repo-guard `prompt-guard`                                                  | enforced  |
 | [C-28](#c-28)                                                      | no real PII in prompts/fixtures/evals/cassettes                              | repo-guard `pii-scan`; ci `secrets`                                        | enforced  |
 | [C-29](#c-29)                                                      | untrusted text enters context only via fenceUntrusted / quarantined reader   | fence test; injection corpus; reader canary evals                          | enforced  |
@@ -176,12 +176,15 @@ Known gaps, closed by review:
 - **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models.
 - **Why:** This is the product's core privacy promise (overview data classes: Gmail and full-Drive content, DMs, bank data, booking references, tokens).
 - **Enforced by:**
-  - test `C-04 every spec field declares a data class` in tools/spec-lint (stub P0)
+  - test `C-04 every spec field declares a data class` in tools/spec-lint
   - test `C-04 taint blocks egress above clearance` in apps/host
-  - test `C-04 context assembly drops local_only canaries` in packages/harness-core (stub P1)
+  - test `C-04 whatever it asks for, no canary leaves and every request is counted` (property) in apps/host
+  - test `C-04 a result above the clearance is withheld and still marks the run` in apps/host
+  - test `C-04 C-19 view gives own and global entries up to the clearance` in apps/host
+  - test `C-04 context assembly drops local_only canaries` in packages/harness-core (stub P4, with the context layers of WS04-P4; until then an agent's context holds only what the host sent it)
   - test `C-04 retrieval clearance leakage is zero` in evals retrieval suite (stub P4)
   - test `C-04 egress-audit finds no local_only canary` in tools/egress-audit (stub P5)
-- **Status:** `stub (P1)`
+- **Status:** `enforced` (egress, tool results and memory). Context layers and retrieval are `stub (P4)`, the egress-audit corpus is `stub (P5)`.
 - **Sensitive paths:** `apps/host/src/egress/**`, `apps/host/src/store/**`, `apps/host/config/model-routing.default.json`, `packages/harness-core/src/context/**`
 - **ADR:** ADR-0018, ADR-0025
 
@@ -229,10 +232,13 @@ Known gaps, closed by review:
 - **Why:** A silent fallback on a userns-restricted distro would hand agentd the host user's files. That is the critical risk in this design.
 - **Enforced by:**
   - ci `jail`
-  - test `C-07 missing primitive refuses launch` per backend in crates/hn-jail (stub P1)
-  - test `C-07 HN_DEV_UNJAILED refused when CI=true` in apps/host (stub P1)
+  - test `C-07 missing primitive refuses launch` in crates/hn-jail, on Linux
+  - test `C-07 missing primitive refuses launch` for the macOS and Windows backends in crates/hn-jail (stub P2)
+  - test `C-07 missing primitive refuses launch` in crates/hn-jail `tests/no_backend.rs`: an OS without a backend starts no child, run by ci `jail` on macOS and Windows
+  - test `C-07 without a jail nothing is launched, and there is no answer` in apps/host
+  - test `C-07 HN_DEV_UNJAILED refused when CI=true` in apps/agentd, and in crates/hn-jail on Linux
   - test `C-07 HN_DEV_UNJAILED is inert in release builds` via workflow `release.yml` (stub P2)
-- **Status:** `stub (P1)`
+- **Status:** `enforced` (Linux). The macOS and Windows backends and their tests are `stub (P2)`; until then hn-jail refuses every launch there.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `apps/host/src/main.ts`, `apps/agentd/src/main.ts`
 - **ADR:** ADR-0017
 
@@ -258,7 +264,7 @@ Known gaps, closed by review:
   - test `C-08 each item takes only its grant away` in crates/hn-jail, on Linux
   - test `C-08 a call over a limit ends the server` in apps/host
   - review `sandbox-reviewer` on every profile diff
-- **Status:** `enforced` (Linux). macOS is `stub (P1)`.
+- **Status:** `enforced` (Linux). macOS is `stub (P2)`.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `crates/engined/Cargo.toml`
 - **ADR:** ADR-0017, ADR-0029, ADR-0041
 
@@ -271,9 +277,10 @@ Known gaps, closed by review:
 - **Enforced by:**
   - ci `jail`
   - test `C-01 C-08 C-09 the shipped agentd runs in every namespace, with one socket and no rights` in apps/host boundary suite, run by ci `jail` on Linux
-  - test `C-09 MCP server cannot connect to the agentd socket` in apps/host (stub P1)
-  - test `C-09 identity ignores message fields` in apps/host (stub P1)
-- **Status:** `stub (P1)`
+  - test `C-09 MCP server cannot connect to the agentd socket` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-09 identity ignores message fields` in apps/host
+  - test `C-09 the socket has no path and nothing is created for it on disk` in apps/host
+- **Status:** `enforced` (jail tests on Linux). Jail tests on macOS are `stub (P2)`. Peer credentials are not checked: the socket is an unnamed pair that only the child inherits, so nobody else can connect.
 - **Sensitive paths:** `apps/host/src/launcher/**`, `apps/host/src/egress/**`, `apps/host/src/mcp/server/**`, `apps/agentd/src/host-socket/**`
 - **ADR:** ADR-0019
 
@@ -284,9 +291,9 @@ Known gaps, closed by review:
 - **Rule:** The host mints a scope for every agent run, main or subagent: an opaque handle with at least 128 bits of randomness, bound to tools, data clearance, risk ceiling, budget and spawn depth. Every call from agentd carries a handle, and the host checks it on every call. Handles expire with the run. agentd can neither mint nor widen one.
 - **Why:** All runs share the agentd process. Without unforgeable handles, a compromised agentd could claim the scope of the most privileged active run.
 - **Enforced by:**
-  - test `C-10 forged or expired run handle is denied` in apps/host (stub P1)
-  - test `C-10 scope is checked on every call` in apps/host (stub P1)
-- **Status:** `stub (P1)`
+  - test `C-10 forged or expired run handle is denied` in apps/host
+  - test `C-10 scope is checked on every call` in apps/host
+- **Status:** `enforced`
 - **Sensitive paths:** `apps/host/src/harness/dispatch/**`, `apps/host/src/harness/sessions/**`, `apps/host/src/harness/permissions/**`
 - **ADR:** ADR-0019
 
@@ -297,9 +304,10 @@ Known gaps, closed by review:
 - **Rule:** A subagent's clearance, risk ceiling, budget and tools are each a subset of its parent's. In v1 `maxSpawnDepth = 1`: only the main agent calls `run_subagent`, and the host enforces a hard ceiling of 2. The validator rejects any generated AgentDefinition that lists `run_subagent`.
 - **Why:** If scopes could widen through delegation, the whole permission model could be bypassed.
 - **Enforced by:**
-  - test `C-11 child scope never exceeds parent` (property) in apps/host (stub P1)
+  - test `C-11 child scope never exceeds parent` (property) in apps/host
+  - test `C-11 a subagent cannot call run_subagent` in apps/host
   - test `C-11 validator rejects run_subagent in generated definitions` in packages/validate (stub P4)
-- **Status:** `stub (P1)`
+- **Status:** `enforced`. The validator check is `stub (P4)`.
 - **Sensitive paths:** `apps/host/src/harness/permissions/**`, `apps/host/src/harness/dispatch/**`, `packages/validate/**`
 - **ADR:** ADR-0014
 
@@ -310,10 +318,12 @@ Known gaps, closed by review:
 - **Rule:** Permission rules and enforcement hooks (declarative CEL) are evaluated only in hostd, in `apps/host/src/harness/{permissions,hooks}`. Lifecycle events from agentd (`PreToolUse` and the rest) are inputs to that evaluation, never decisions. A rule authored by an agent or a pack can only tighten permissions. When no rule matches, the default of the call's risk class applies. An evaluation error, a timeout, rules that cannot be loaded or a risk class without a default mean deny.
 - **Why:** Enforcement in the runtime process would disappear the moment the runtime is compromised.
 - **Enforced by:**
-  - test `C-12 agent-authored rule never widens` (property) in apps/host (stub P1)
-  - test `C-12 CEL error denies` in apps/host (stub P1)
+  - test `C-12 agent-authored rule never widens` (property) in apps/host
+  - test `C-12 a throwing hook denies the call` in apps/host
+  - test `C-12 a registry that cannot give permission objects denies` in apps/host
+  - test `C-12 CEL error denies` in apps/host (stub P4, with CEL hooks, ADR-0028)
   - review `boundary-reviewer`
-- **Status:** `stub (P1)`
+- **Status:** `enforced` (permission rules and built-in hooks). CEL hooks are `stub (P4)`.
 - **Sensitive paths:** `apps/host/src/harness/hooks/**`, `apps/host/src/harness/permissions/**`
 - **ADR:** ADR-0001, ADR-0002
 
@@ -324,10 +334,10 @@ Known gaps, closed by review:
 - **Rule:** An approval is bound to hash(tool, canonical arguments). A call with any different argument needs a new approval. Irreversible writes ask every time. The node never executes a money action: the assistant prepares it, and the user completes it in the provider's own app. Packs cannot relax these defaults.
 - **Why:** Without the hash binding, an approved call could be swapped for another after approval.
 - **Enforced by:**
-  - test `C-13 approval does not cover changed arguments` in apps/host (stub P1)
-  - test `C-13 money-class call is never dispatched` in apps/host (stub P1)
+  - test `C-13 approval does not cover changed arguments` in apps/host
+  - test `C-13 money-class call is never dispatched` in apps/host
   - test `C-13 validator rejects packs relaxing approval defaults` in packages/validate (stub P4)
-- **Status:** `stub (P1)`
+- **Status:** `enforced`. The validator check is `stub (P4)`.
 - **Sensitive paths:** `apps/host/src/harness/approvals/**`, `apps/host/src/harness/permissions/**`
 - **ADR:** ADR-0001
 
@@ -411,9 +421,10 @@ Known gaps, closed by review:
 - **Rule:** A run that has read untrusted content (connector results, imported skills, web content) can write memory only as candidate entries. Until the user promotes them, candidates reach a model only through `memory view`, as fenced data. `MEMORY.md` (200 lines at most) and candidates are always rendered as fenced data, never as instructions.
 - **Why:** Without this, a prompt injection could persist itself into standing memory and act in every later run.
 - **Enforced by:**
-  - test `C-19 tainted run memory write becomes candidate` in apps/host (stub P1)
-  - test `C-19 memory renders fenced` in packages/harness-core (stub P1)
-- **Status:** `stub (P1)`
+  - test `C-19 tainted run memory write becomes candidate` in apps/host
+  - test `C-19 memory renders fenced` in packages/harness-core
+  - test `C-19 MEMORY.md renders fenced` in packages/harness-core (stub P4, with the context layers of WS04-P4)
+- **Status:** `enforced` (candidate writes, and what the `memory` tool shows). Nothing puts `MEMORY.md` in a context yet; its test is `stub (P4)`.
 - **Sensitive paths:** `apps/host/src/harness/memory/**`, `packages/harness-core/src/context/**`
 - **ADR:** ADR-0013
 
@@ -426,7 +437,7 @@ Known gaps, closed by review:
 - **Enforced by:**
   - depcruise `C-20-no-telemetry-exporters`
   - ci `ts`
-  - test `C-20 agentd starts with tracing export disabled` in apps/agentd (stub P1)
+  - test `C-20 agentd starts with tracing export disabled` in apps/agentd
 - **Status:** `enforced`
 - **Sensitive paths:** `apps/agentd/src/main.ts`, `packages/llm/src/job-model.ts`, `packages/log/**`
 - **ADR:** ADR-0005
@@ -441,7 +452,7 @@ Known gaps, closed by review:
   - ci `secrets` (gitleaks on the full diff)
   - config `lefthook.yml` (gitleaks on staged files)
   - config `.claude/settings.json` (deny reads of key and env files)
-  - test `C-21 logger redacts Redacted values` in packages/log (stub P1)
+  - test `C-21 logger redacts Redacted values` in packages/log
   - test `C-21 validator rejects literal secrets in manifests` in packages/validate (stub P4)
 - **Status:** `enforced`
 - **Sensitive paths:** `packages/log/**`, `apps/host/src/vault/**`, `lefthook.yml`
@@ -537,9 +548,9 @@ Known gaps, closed by review:
 - **Why:** Logs leave the trust boundary (bug reports, support, crash reporting) far more easily than the store does.
 - **Enforced by:**
   - biome `noConsole`
-  - test `C-26 log canary never appears in output` in packages/log and apps/host (stub P1)
+  - test `C-26 log canary never appears in output` in packages/log and apps/host
   - review `boundary-reviewer`
-- **Status:** `stub (P1)`
+- **Status:** `enforced`
 - **Sensitive paths:** `packages/log/**`
 - **ADR:** ADR-0031
 
@@ -552,7 +563,7 @@ Known gaps, closed by review:
 - **Enforced by:**
   - repo-guard `prompt-guard`
   - ci `guard`
-  - test `C-27 eval replay misses on prompt-surface change` in evals (stub P1)
+  - test `C-27 eval replay misses on prompt-surface change` in evals
   - review `prompt-reviewer`
 - **Status:** `enforced`
 - **Sensitive paths:** `packs/core/agents/**`, `packs/core/system/**`, `apps/host/config/model-routing.default.json`

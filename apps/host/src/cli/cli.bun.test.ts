@@ -243,6 +243,21 @@ describe("openNode", () => {
     await node.tick();
   });
 
+  test("C-26 log canary never appears in output", async () => {
+    // Content in the shape of a code: the logger drops any other text by itself.
+    const question = `${CANARY}.question`;
+    const answer = `${CANARY}.answer`;
+    const llm = await model({ answer });
+    const { node, lines } = await open(dataDir(), llm.port);
+    expect(await node.ask(question)).toEqual({ outcome: "completed", text: answer });
+    node.store.run(
+      `CREATE TRIGGER fault BEFORE INSERT ON egress_log BEGIN SELECT RAISE(ABORT, '${CANARY}.fault'); END`,
+    );
+    expect(await node.ask(question)).toMatchObject({ outcome: "failed" });
+    expect(lines.filter((l) => l.event === "host.fault")).not.toEqual([]);
+    expect(JSON.stringify(lines)).not.toContain(CANARY);
+  }, 30_000);
+
   test("warns at every start that the key is in a file, and not for a credential", async () => {
     const warned = ({ lines }: { lines: Record<string, unknown>[] }) =>
       lines.filter((l) => l.level === "warn" && l.event === "vault.key_in_file").length;
