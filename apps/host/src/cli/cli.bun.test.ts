@@ -77,6 +77,15 @@ async function cli(args: string[], dir: string, port?: number, stop?: AbortSigna
   });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
+/**
+ * Windows gives a child no socket as descriptor 4, so until its launcher comes (P2) agentd refuses there and no question
+ * gets an answer. The tests that ask one then check that it is refused and that no model hears of it.
+ */
+const WIN = process.platform === "win32";
+async function expectRefused(node: HostNode, llm: { requests: unknown[] }) {
+  await expect(node.ask(TEXT)).rejects.toMatchObject({ code: "dispatch.closed" });
+  expect(llm.requests).toEqual([]);
+}
 const events = ({ store }: HostNode): LogEvent[] =>
   store.all("SELECT body FROM event ORDER BY seq").map((r) => JSON.parse(String(r.body)));
 const textOf = (content: unknown): string =>
@@ -89,6 +98,11 @@ describe("ask", () => {
     fs.mkdirSync(dir);
     fs.writeFileSync(join(dir, "model-routing.json"), JSON.stringify(localRouting()));
     const { node } = await open(dir, llm.port);
+    if (WIN) {
+      await expectRefused(node, llm);
+      expect(node.memory.list()).toEqual([]);
+      return;
+    }
     expect(await node.ask(TEXT)).toEqual({ outcome: "completed", text: "Noted." });
     expect(node.memory.list()).toMatchObject([
       { owner: "coordinator", state: "active", text: TEXT, dataClass: "pseudonymizable" },
@@ -104,6 +118,11 @@ describe("ask", () => {
   test("hn ask prints the answer without control characters", async () => {
     const llm = await model({ answer: "hi\u001b[31m \u202ethere\u0007\n\tx" });
     const said = await cli(["ask", ...TEXT.split(" ")], dataDir(), llm.port);
+    if (WIN) {
+      expect([said.code, said.out]).toEqual([1, ""]);
+      expect(said.err).toContain("dispatch.closed");
+      return;
+    }
     expect([said.code, said.out]).toEqual([0, "hi[31m there\n\tx"]);
     expect(textOf(llm.requests[0]?.messages[1]?.content)).toBe(TEXT);
   }, 30_000);
@@ -157,7 +176,8 @@ describe("the command line", () => {
     const llm = await model();
     const dir = dataDir();
     const { node } = await open(dir, llm.port);
-    await node.ask(TEXT);
+    if (WIN) await expectRefused(node, llm);
+    else await node.ask(TEXT);
     const live = node.log.stateHash();
     await node.close();
     expect(live).toMatch(/^[0-9a-f]{64}$/);
@@ -249,6 +269,12 @@ describe("openNode", () => {
     const answer = `${CANARY}.answer`;
     const llm = await model({ answer });
     const { node, lines } = await open(dataDir(), llm.port);
+    if (WIN) {
+      await expect(node.ask(question)).rejects.toMatchObject({ code: "dispatch.closed" });
+      expect(lines).not.toEqual([]);
+      expect(JSON.stringify(lines)).not.toContain(CANARY);
+      return;
+    }
     expect(await node.ask(question)).toEqual({ outcome: "completed", text: answer });
     node.store.run(
       `CREATE TRIGGER fault BEFORE INSERT ON egress_log BEGIN SELECT RAISE(ABORT, '${CANARY}.fault'); END`,
@@ -267,7 +293,7 @@ describe("openNode", () => {
       expect(warned(opened)).toBe(1);
       await opened.node.close();
     }
-    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+    if (!WIN) expect(fs.statSync(dir).mode & 0o777).toBe(0o700); // Windows has no POSIX modes.
     const credential = join(dataDir(false), "key");
     fs.writeFileSync(credential, "07".repeat(32), { mode: 0o600 });
     expect(warned(await open(dataDir(false), undefined, [credential]))).toBe(0);
@@ -283,6 +309,10 @@ describe("openNode", () => {
     const llm = await model({ silent: true });
     const dir = dataDir();
     const { node } = await open(dir, llm.port);
+    if (WIN) {
+      await expectRefused(node, llm);
+      return;
+    }
     const pending = node.ask(TEXT);
     while (llm.requests.length === 0) await sleep(10);
     // What the disk holds while the run is running.
