@@ -1,0 +1,78 @@
+import { expect, spyOn, test } from "bun:test";
+import nodeFs, * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ToolContext } from "../../harness/dispatch/index";
+import { McpClient } from "./index";
+
+// A real process, because the pipe to one queues differently from a stream in memory.
+test.skipIf(process.platform === "win32")(
+  "a server that answers without reading is stopped before it fills hostd's memory",
+  async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "hn-mcp-")));
+    const at = (name: string) => join(root, name);
+    const [dataDir, files, cgroup, jail] = [at("data"), at("files"), at("cgroup"), at("jail")];
+    for (const dir of [dataDir, files, cgroup]) fs.mkdirSync(dir);
+    fs.writeFileSync(join(files, "server"), "", { mode: 0o755 });
+    const statfs = spyOn(nodeFs, "statfsSync");
+    statfs.mockReturnValue({ type: 0x63677270 } as unknown as fs.StatsFs); // "it is a cgroup v2"
+    // In place of hn-jail and the server: it answers every id that may come, and never reads.
+    const result = '{"protocolVersion":"2025-11-25","content":[]}';
+    fs.writeFileSync(
+      jail,
+      `#!/bin/sh
+for group in ${cgroup}/hn-*; do echo "usage_usec 0" > "$group/cpu.stat"; done
+printf '{"status":"started"}\\n' >&3
+exec 3>&-
+while :; do
+  for id in 1 2 3 4 5 6 7 8; do echo '{"jsonrpc":"2.0","id":'$id',"result":${result}}'; done
+  sleep 0.05
+done`,
+      { mode: 0o755 },
+    );
+    const faults: unknown[] = [];
+    const client = new McpClient({
+      connectors: [
+        {
+          manifest: {
+            id: "notes",
+            kind: "mcp-stdio",
+            command: ["$SELF/server"],
+            integrity: `sha512-${"A".repeat(86)}==`,
+            sandbox: "os",
+            fs: { read: ["$SELF"], write: ["$TMP"] },
+            network: { allow: [] },
+            secrets: [],
+            data_in: ["shareable"],
+            tools: { pinned: `sha256:${"0".repeat(64)}`, default_risk: "read", risk: {} },
+            limits: { mem_mb: 512, pids: 64, cpu_s: 30, call_timeout_s: 10 },
+          },
+          tools: [
+            { name: "search", description: "Synthetic tool.", inputSchema: { type: "object" } },
+          ],
+          files,
+        },
+      ],
+      egress: { mcp: () => Promise.reject(new Error("not over HTTP")) },
+      launch: { jail, dataDir, cgroup, timeoutMs: 5000 },
+      onFault: (error) => faults.push(error),
+    });
+    const tool = client.tools.get("mcp__notes__search");
+    if (!tool || !("run" in tool)) throw new Error("no such tool");
+    const context = {
+      runId: "run-synthetic",
+      run: { mark: "shareable" },
+    } as unknown as ToolContext;
+    const call = () => tool.run({ query: "x".repeat(900_000) }, context);
+    try {
+      for (let i = 0; i < 4; i++) expect(await call()).toMatchObject({ status: "ok" });
+      expect(await call()).toMatchObject({ status: "failed", code: "tool_error" });
+      expect(faults).toMatchObject([{ code: "mcp.bad_answer" }]);
+    } finally {
+      await client.close();
+      statfs.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+  20_000,
+);
