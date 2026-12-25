@@ -70,7 +70,7 @@ Only the main agent and pack-architect ship with the app (in the built-in `core`
 | Validator            | Rejects any generated `AgentDefinition` that lists `run_subagent`          |
 | Storage              | `parent_session_id` stored from day one, so depth 2 needs no migration     |
 
-Enforced by [C-11](../../CONSTRAINTS.md#c-11).
+Enforced by [C-11](../../CONSTRAINTS.md#c-11). A subagent does not start when its brief is more private than its clearance, and one of a run on the local tier stays on that tier ([ADR-0045](../adr/README.md#adr-0045)).
 
 ## `AgentDefinition`
 
@@ -154,6 +154,8 @@ Code refers to **tiers**, never model IDs ([C-27](../../CONSTRAINTS.md#c-27)). T
 | Subagents (proposers)                             | small cloud by default, per-definition override          | per `AgentDefinition`               | Up to its data clearance      |
 | pack-architect                                    | large cloud                                              | catalog read, validator             | Catalogs and intent only      |
 | Scheduling, budgets, routing                      | deterministic engines via `solve`                        | —                                   | —                             |
+
+The host counts each model request as a turn before it goes out and charges its cost from the provider's answer. A fallback is a request of its own, and starting a subagent uses a turn too ([ADR-0045](../adr/README.md#adr-0045)).
 
 Fallback order: cloud strong → cloud fast → queue. `local_only` data never falls back to a cloud tier ([C-04](../../CONSTRAINTS.md#c-04)).
 

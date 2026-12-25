@@ -31,6 +31,11 @@ export interface CallingRun {
   readonly tier: ModelTier;
   /** The most private data class that the run has seen (C-04). */
   readonly mark: DataClass;
+  /**
+   * Counts one model request as a turn, right before it goes out. Undefined when the run may not make it. The result
+   * takes what the request cost in USD, once, also when the run is over by then (C-10, C-11).
+   */
+  begin(isPaid: boolean): ((usd: number) => void) | undefined;
 }
 
 /** The child at the other end of one socket. */

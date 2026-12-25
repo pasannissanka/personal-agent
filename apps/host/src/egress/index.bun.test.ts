@@ -91,10 +91,24 @@ async function setup({ file, tier = "small", mark = "shareable", reply, ...over 
     },
     ...over,
   });
-  const live = { mark, known: true };
+  const live = { mark, known: true, mayCall: true };
+  /** What `begin` was asked and told: isPaid, the audit rows at that moment, and each charge in USD. */
+  const begun: boolean[] = [];
+  const rowsAtBegin: number[] = [];
+  const charges: number[] = [];
+  const begin = (isPaid: boolean) => {
+    begun.push(isPaid);
+    // The store can be closed by the test.
+    try {
+      rowsAtBegin.push(rows().length);
+    } catch {}
+    return live.mayCall ? (usd: number) => void charges.push(usd) : undefined;
+  };
   const child = {
     run: (handle: string) =>
-      handle === RUN && live.known ? { id: "run-synthetic", tier, mark: live.mark } : undefined,
+      handle === RUN && live.known
+        ? { id: "run-synthetic", tier, mark: live.mark, begin }
+        : undefined,
   };
   interface Call {
     job?: string | null;
@@ -121,7 +135,9 @@ async function setup({ file, tier = "small", mark = "shareable", reply, ...over 
   const mcp = (path = "/mcp/notes", init: RequestInit = { method: "POST", body: MARKER }) =>
     egress.mcp(new Request(`http://host.test${path}`, init), "run-mcp");
   const sent = (at = 0): Json => JSON.parse(new TextDecoder().decode(dialled[at]?.body));
-  return { egress, llm, mcp, dialled, rowsAtDial, rows, sent, faults, store, clock, live };
+  const meter = { begun, rowsAtBegin, charges };
+  const seen = { dialled, rowsAtDial, rows, sent, faults };
+  return { egress, llm, mcp, ...seen, store, clock, live, ...meter };
 }
 
 it("C-03 the entry gives no way to send without the audit log", async () => {
@@ -762,6 +778,339 @@ describe("what a call costs", () => {
     expect(await status(node.llm({ body }))).toBe(200);
     expect(performance.now() - began).toBeLessThan(Math.min(...times) * 12 + 200);
   }, 30_000);
+});
+
+/** Prices that tell input from output, so that a mixed up count shows. */
+const PRICES = { input: 3, output: 7 };
+const priced = (tier: "local" | "small", price: Json, base = "active") => {
+  const file = fixture(base) as Json & { tiers: Record<string, Json> };
+  Object.assign(file.tiers[tier] as Json, { pricePerMtokUsd: price });
+  expect(validate("model-routing", file).ok).toBe(true);
+  return file;
+};
+const usd = (input: number, output: number, price = PRICES) =>
+  (input * price.input + output * price.output) / 1e6;
+
+describe("Egress.llm: a model request is counted before it goes out", () => {
+  it.each(["small", "local"])("C-10 402 on %s when the run may make no request", async (as) => {
+    const llama = await server();
+    const node = await setup({ llamaServerPort: llama.port });
+    node.live.mayCall = false;
+    expect(await status(node.llm({ as }))).toBe(402);
+    expect(node.begun).toHaveLength(1);
+    expect(node.dialled.length + llama.seen.length).toBe(0);
+    expect(node.rows()).toHaveLength(0);
+  });
+
+  it("C-10 asks once for each request, right before the audit row", async () => {
+    const node = await setup();
+    expect(await status(node.llm())).toBe(200);
+    expect([node.begun, node.rowsAtBegin, node.rowsAtDial]).toEqual([[true], [0], [1]]);
+  });
+
+  it("C-10 a request that is refused for another reason is not counted", async () => {
+    const node = await setup();
+    for (const call of [
+      { path: "/llm/v1/models" },
+      { method: "GET" },
+      { handle: "other-handle" },
+      { job: "unknown_job" },
+      { body: "{" },
+      { body: " ".repeat(MAX_BODY_BYTES + 1) },
+      { as: "local" }, // no llama-server: 503
+    ]) {
+      expect(await status(node.llm(call))).toBeGreaterThanOrEqual(400);
+    }
+    expect(node.begun).toEqual([]);
+    expect(await status(node.llm())).toBe(200);
+    expect(node.begun).toEqual([true]);
+  });
+
+  it.each<[string, Partial<Setup>]>([
+    ["a provider that is not configured", { providers: new Map() }],
+    ["a token that the vault lacks", { secret: () => undefined }],
+    ["a mark above the clearance", { mark: "local_only" }],
+  ])("C-10 %s refuses before the request is counted", async (_, over) => {
+    const llama = await server();
+    const node = await setup({ ...over, llamaServerPort: llama.port });
+    expect(await status(node.llm())).toBe(403);
+    expect(node.begun).toEqual([]);
+    expect(await status(node.llm({ job: "reader_text", as: "local" }))).toBe(200);
+    expect(node.begun).toEqual([false]);
+  });
+
+  it.each<[string, "local" | "small", Json, string, boolean]>([
+    ["a cloud tier with prices", "small", { input: 1, output: 1 }, "active", true],
+    ["a free cloud tier", "small", { input: 0, output: 0 }, "active", false],
+    ["a price for output only", "small", { input: 0, output: 1 }, "active", true],
+    ["a local tier with a price", "local", { input: 1, output: 0 }, "active", true],
+    ["a free local tier", "local", { input: 0, output: 0 }, "active", false],
+    ["a local tier without prices", "local", { input: null, output: null }, "draft", false],
+  ])("says whether %s is paid", async (_, tier, price, base, isPaid) => {
+    const llama = await server();
+    const node = await setup({ file: priced(tier, price, base), llamaServerPort: llama.port });
+    expect(await status(node.llm({ as: tier }))).toBe(200);
+    expect(node.begun).toEqual([isPaid]);
+  });
+
+  it("C-10 counts the turn and charges nothing when the audit row cannot be written", async () => {
+    const node = await setup();
+    node.store.close();
+    expect(await status(node.llm())).toBe(503);
+    expect([node.begun, node.charges]).toEqual([[true], [0]]);
+  });
+});
+
+describe("Egress.llm: what a request is charged", () => {
+  const USAGE = { prompt_tokens: 1000, completion_tokens: 500 };
+  const COST = usd(USAGE.prompt_tokens, USAGE.completion_tokens);
+  const utf8 = (text: string) => new TextEncoder().encode(text);
+  const byByte = (text: string) => [...utf8(text)].map((b) => Uint8Array.of(b));
+  const data = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+  const SSE = [
+    data({ choices: [{ delta: { content: "a" } }], usage: null }),
+    data({ usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+    data({ note: "Zoë 試験 🧪", usage: USAGE }),
+    data({ choices: [] }),
+    "data: [DONE]\n\n",
+  ].join("");
+
+  /** A provider answer in these parts; `after` says what follows the last one. */
+  const answering =
+    (parts: Uint8Array[], after: "close" | "fail" | "wait" = "close", type = "text/event-stream") =>
+    () => {
+      let at = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(c) {
+          const part = parts[at++];
+          if (part) c.enqueue(part);
+          else if (after === "close") c.close();
+          else if (after === "fail") c.error(new Error("synthetic"));
+          else return new Promise<void>(() => {});
+        },
+      });
+      return new Response(body, { headers: { "content-type": type } });
+    };
+  async function node(over: Setup) {
+    const made = await setup({ file: priced("small", PRICES), ...over });
+    const bytesOut = () => made.dialled[0]?.body?.byteLength ?? Number.NaN;
+    return { ...made, bytesOut };
+  }
+  const only = (charges: number[], expected: number) => {
+    expect(charges).toHaveLength(1);
+    expect(charges[0]).toBeCloseTo(expected, 12);
+  };
+
+  it.each<[string, Uint8Array[], string]>([
+    ["a JSON answer", [utf8(JSON.stringify({ ok: 1, usage: USAGE }))], "application/json"],
+    [
+      "a JSON answer of many lines, byte by byte",
+      byByte(JSON.stringify({ note: "試 🧪", usage: USAGE }, null, 2)),
+      "application/json",
+    ],
+    ["the last SSE line with a count", [utf8(SSE)], "text/event-stream"],
+    ["SSE lines byte by byte", byByte(SSE), "text/event-stream"],
+    ["SSE lines that end in CR LF", byByte(SSE.replaceAll("\n", "\r\n")), "text/event-stream"],
+  ])("takes the provider's own count: %s", async (_, parts, type) => {
+    const n = await node({ reply: answering(parts, "close", type) });
+    const body = chat({ stream: type === "text/event-stream" });
+    expect(await status(n.llm({ body }))).toBe(200);
+    only(n.charges, COST);
+  });
+
+  it.each<[string, number]>([
+    ["small", 1],
+    ["large", 2],
+  ])("takes the price of the tier that was used: %s", async (as, price) => {
+    const node = await setup({ reply: () => Response.json({ usage: USAGE }) });
+    expect(await status(node.llm({ as }))).toBe(200);
+    only(node.charges, (1500 * price) / 1e6);
+  });
+
+  it.each<[string, string]>([
+    ["no count", '{"ok":1}'],
+    ["a null count", '{"usage":null}'],
+    ["a negative count", '{"usage":{"prompt_tokens":-1,"completion_tokens":1}}'],
+    ["a fraction", '{"usage":{"prompt_tokens":1.5,"completion_tokens":1}}'],
+    ["a text", '{"usage":{"prompt_tokens":"1","completion_tokens":1}}'],
+    ["an unsafe number", '{"usage":{"prompt_tokens":1,"completion_tokens":9007199254740992}}'],
+    ["half a count", '{"usage":{"prompt_tokens":1}}'],
+    ["no JSON", "not JSON é"],
+    ["SSE lines without one", 'data: {"choices":[]}\n\ndata: [DONE]\n\n'],
+  ])("counts every byte as a token for an answer with %s", async (_, text) => {
+    const n = await node({ reply: answering([utf8(text)]) });
+    expect(await status(n.llm({ body: chat({ stream: text.startsWith("data") }) }))).toBe(200);
+    only(n.charges, usd(n.bytesOut(), utf8(text).length));
+  });
+
+  it("counts the bytes of an answer without a body", async () => {
+    const n = await node({ reply: () => new Response(null, { status: 204 }) });
+    expect(await status(n.llm())).toBe(204);
+    only(n.charges, usd(n.bytesOut(), 0));
+  });
+
+  it.each<[string, string, number | undefined]>([
+    ["without a count", "abcd", undefined],
+    ["after a count", data({ usage: USAGE }), COST],
+  ])("charges an answer that is cut %s", async (_, text, cost) => {
+    const n = await node({ reply: answering([utf8(text)], "fail") });
+    await expect((await n.llm({ body: chat({ stream: true }) })).text()).rejects.toThrow();
+    only(n.charges, cost ?? usd(n.bytesOut(), 4));
+  });
+
+  it("charges an answer that is cancelled, once, also when an abort follows", async () => {
+    const n = await node({ reply: answering([utf8("abcd")], "wait") });
+    const abort = new AbortController();
+    const reader = (await n.llm({ signal: abort.signal })).body?.getReader();
+    await reader?.read();
+    await reader?.cancel();
+    abort.abort();
+    only(n.charges, usd(n.bytesOut(), 4));
+  });
+
+  it("charges once when an abort follows a finished answer", async () => {
+    const n = await node({ reply: answering([utf8(JSON.stringify({ usage: USAGE }))]) });
+    const abort = new AbortController();
+    expect(await status(n.llm({ signal: abort.signal }))).toBe(200);
+    abort.abort();
+    await Bun.sleep(5);
+    only(n.charges, COST);
+  });
+
+  it("charges an answer whose run is over by then", async () => {
+    const n = await node({ reply: answering([utf8(JSON.stringify({ usage: USAGE }))]) });
+    const response = await n.llm();
+    n.live.known = false;
+    await response.text();
+    only(n.charges, COST);
+  });
+
+  it.each<[string, string, number | undefined]>([
+    ["without a count", "abcd", undefined],
+    ["after a count", data({ usage: USAGE }), COST],
+  ])("C-10 charges during the abort itself, %s", async (_, text, cost) => {
+    const n = await node({ reply: answering([utf8(text)], "wait") });
+    const abort = new AbortController();
+    const body = chat({ stream: true });
+    const reader = (await n.llm({ body, signal: abort.signal })).body?.getReader();
+    await reader?.read();
+    expect(n.charges).toEqual([]);
+    abort.abort();
+    // No await: the run's last record is made right after.
+    only(n.charges, cost ?? usd(n.bytesOut(), utf8(text).length));
+  });
+
+  it("C-10 a request that was stopped already is counted, logged and charged, but not sent", async () => {
+    const n = await node({});
+    const pipe = new TransformStream<Uint8Array, Uint8Array>();
+    const abort = new AbortController();
+    const response = n.llm({ body: pipe.readable, signal: abort.signal });
+    abort.abort();
+    const writer = pipe.writable.getWriter();
+    void writer.write(utf8(JSON.stringify(chat())));
+    void writer.close();
+    expect(await status(response)).toBe(502);
+    expect(n.dialled).toHaveLength(0);
+    expect(n.rows()).toMatchObject([{ outcome: "cancelled" }]);
+    only(n.charges, usd(Number(n.rows()[0]?.bytes_out), 0));
+  });
+
+  it("C-10 charges the request when it is aborted before any answer", async () => {
+    const started = Promise.withResolvers<void>();
+    const n = await node({
+      reply: (request) =>
+        new Promise((_, reject) => {
+          const gone = new EgressError("egress.unreachable", "synthetic");
+          request.signal?.addEventListener("abort", () => reject(gone));
+          started.resolve();
+        }),
+    });
+    const abort = new AbortController();
+    const response = n.llm({ signal: abort.signal });
+    await started.promise;
+    abort.abort();
+    only(n.charges, usd(n.bytesOut(), 0));
+    await status(response);
+    expect(n.charges).toHaveLength(1);
+  });
+
+  const counted = JSON.stringify({ usage: USAGE });
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["discarded 429", () => noisy(429, counted)],
+    ["discarded 500", () => noisy(500, counted)],
+    ["a redirect", () => noisy(302, counted)],
+    ["refused", () => Promise.reject(new EgressError("egress.address_refused", "x"))],
+  ])("charges nothing for a request that is %s", async (_, reply) => {
+    const n = await node({ reply });
+    await status(n.llm());
+    expect([n.begun, n.charges]).toEqual([[true], [0]]);
+  });
+
+  it("C-10 charges what was sent when no answer came: the provider can have read it", async () => {
+    const gone = new EgressError("egress.unreachable", "x");
+    const n = await node({ reply: () => Promise.reject(gone) });
+    expect(await status(n.llm())).toBe(502);
+    only(n.charges, usd(n.bytesOut(), 0));
+  });
+
+  it("C-10 a count that comes early does not make a cut answer cheaper", async () => {
+    const early = data({ usage: { prompt_tokens: 1, completion_tokens: 0 } });
+    const n = await node({ reply: answering([utf8(early)], "fail") });
+    await expect((await n.llm({ body: chat({ stream: true }) })).text()).rejects.toThrow();
+    only(n.charges, usd(n.bytesOut(), utf8(early).length));
+  });
+
+  it("C-10 an answer that is too large has no count, also when its end has one", async () => {
+    const large = new Uint8Array(MAX_BODY_BYTES + 1).fill(32);
+    const n = await node({ reply: answering([large, utf8(counted)], "close") });
+    expect(await status(n.llm())).toBe(200);
+    only(n.charges, usd(n.bytesOut(), large.length + utf8(counted).length));
+  });
+});
+
+describe("Egress.llm: a streamed answer always carries the count", () => {
+  it.each<[string, Json]>([
+    ["no stream_options", {}],
+    ["null", { stream_options: null }],
+    ["an empty object", { stream_options: {} }],
+    ["include_usage false", { stream_options: { include_usage: false } }],
+  ])("C-10 asks for it when the caller gave %s", async (_, given) => {
+    const node = await setup();
+    expect(await status(node.llm({ body: chat({ stream: true, ...given }) }))).toBe(200);
+    expect(node.sent().stream_options).toEqual({ include_usage: true });
+  });
+
+  it.each<[string, Json]>([
+    ["no stream", {}],
+    ["stream false", { stream: false, stream_options: { include_usage: false } }],
+    ["stream null", { stream: null }],
+  ])("leaves stream_options as they are with %s", async (_, given) => {
+    const node = await setup();
+    expect(await status(node.llm({ body: chat(given) }))).toBe(200);
+    expect(node.sent().stream_options).toEqual(given.stream_options as Json | undefined);
+  });
+});
+
+describe("Egress.llm: a run on the local tier stays on this node", () => {
+  it.each<[string, string]>([
+    ["main_agent", "small"],
+    ["main_agent", "large"],
+    ["compaction", "small"],
+    ["reader_text", "small"],
+  ])("C-04 %s on %s is refused", async (job, as) => {
+    const node = await setup({ tier: "local" });
+    expect(await status(node.llm({ job, as }))).toBe(403);
+    expect(node.dialled).toHaveLength(0);
+    expect(node.rows()).toHaveLength(0);
+    expect(node.begun).toEqual([]);
+  });
+
+  it.each(["main_agent", "compaction", "reader_text"])("%s still reaches local", async (job) => {
+    const llama = await server();
+    const node = await setup({ tier: "local", llamaServerPort: llama.port });
+    expect(await status(node.llm({ job, as: "local" }))).toBe(200);
+    expect(llama.seen).toHaveLength(1);
+  });
 });
 
 describe("abort and Egress.mcp", () => {

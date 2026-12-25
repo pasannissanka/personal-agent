@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Duplex } from "node:stream";
 import { redact } from "@hn/log";
-import { RunHandle } from "@hn/spec-schema";
+import { type DataClass, type ModelTier, RunHandle } from "@hn/spec-schema";
 import { Vault } from "../../vault/index";
 import type { Hook } from "../hooks/index";
 import {
@@ -213,36 +213,124 @@ describe("budget", () => {
     expect(await wire.call(handle, READ)).toMatchObject(allowed ? OK : denied("budget_exceeded"));
   });
 
-  test("run.usage counts one turn and its cost", async () => {
-    const seen: unknown[] = [];
-    const n = await setup({
-      cost: (...used) => {
-        seen.push(used);
-        return 0.25;
-      },
-    });
+  test("C-10 run.usage from agentd changes nothing: no turn and no cost", async () => {
+    const n = await setup();
+    const { wire, runId, handle } = await n.running({ maxTurns: 1 });
+    for (let i = 0; i < 3; i++) wire.usage(handle);
+    expect(await wire.call(handle, READ)).toMatchObject(OK);
+    expect(n.dispatch.record(runId)).toMatchObject({ turns: 0, spent: 0 });
+  });
+
+  test("C-10 begin counts one turn at once, and its charge adds the cost", async () => {
+    const n = await setup();
     const { wire, runId, handle } = await n.running();
-    wire.usage(handle);
-    await wire.call(handle, READ);
-    expect(seen).toEqual([["small", { input: 120, output: 40 }]]);
+    const run = await n.gate(wire, handle);
+    const charge = run.begin(true);
+    expect(n.dispatch.record(runId)).toMatchObject({ turns: 1, spent: 0 });
+    charge?.(0.25);
     expect(n.dispatch.record(runId)).toMatchObject({ turns: 1, spent: 0.25 });
   });
 
-  test.each(["throws", Number.NaN, -1, Number.POSITIVE_INFINITY])(
+  test.each([0, 2])("C-10 a run with maxTurns %i may make that many requests", async (maxTurns) => {
+    const n = await setup();
+    const { wire, runId, handle } = await n.running({ maxTurns });
+    const run = await n.gate(wire, handle);
+    for (let i = 0; i < maxTurns; i++) expect(run.begin(false)).toBeFunction();
+    expect(run.begin(false)).toBeUndefined();
+    expect(n.dispatch.record(runId)?.turns).toBe(maxTurns);
+    // A tool call keeps its rule: the last turn may still use its tools.
+    expect(await wire.call(handle, READ)).toMatchObject(maxTurns ? OK : denied("budget_exceeded"));
+  });
+
+  test.each<[string, number, number, boolean, boolean]>([
+    // label, maxBudget, spent, paid allowed, free allowed
+    ["money left", 1, 0.5, true, true],
+    ["exactly the budget", 1, 1, false, true],
+    ["over the budget", 1, 1.01, false, false],
+    ["a run without budget", 0, 0, false, true],
+  ])("C-10 %s decides what may begin", async (_name, maxBudget, spent, paid, free) => {
+    const n = await setup();
+    const { wire, runId, handle } = await n.running({ maxBudget });
+    const run = await n.gate(wire, handle);
+    spend(n, runId, spent);
+    expect(run.begin(true) !== undefined).toBe(paid);
+    expect(run.begin(false) !== undefined).toBe(free);
+    expect(n.dispatch.record(runId)?.turns).toBe(Number(paid) + Number(free));
+  });
+
+  test.each<[number, boolean]>([
+    [1, true],
+    [1.5, false],
+  ])("C-11 a parent that has spent %p limits its child too", async (spent, free) => {
+    const n = await setup();
+    const parent = await n.running();
+    const child = await parent.wire.start(request({ parentId: parent.runId }));
+    const run = await n.gate(parent.wire, child.handle);
+    spend(n, parent.runId, spent);
+    expect(run.begin(true)).toBeUndefined();
+    expect(run.begin(false) !== undefined).toBe(free);
+  });
+
+  test.each(["pauses", "is cancelled", "finishes", "is expired"])(
+    "C-10 a run that %s may make no request",
+    async (how) => {
+      const n = await setup();
+      const { wire, runId, handle } = await n.running();
+      const run = await n.gate(wire, handle);
+      if (how === "pauses") await wire.pause(handle);
+      if (how === "is cancelled") await wire.accept(wire.conn.cancel(runId, "user"));
+      if (how === "finishes") await wire.finish(handle);
+      if (how === "is expired") n.dispatch.expire(runId);
+      expect(run.begin(false)).toBeUndefined();
+      expect(n.dispatch.record(runId)?.turns ?? 0).toBe(0);
+    },
+  );
+
+  test("C-11 a request is refused when storing its count ends the run", async () => {
+    const down = { on: false };
+    const n = await setup({ onCount: () => void (down.on && fail()) });
+    const parent = await n.running();
+    const child = await parent.wire.start(request({ parentId: parent.runId }));
+    const run = await n.gate(parent.wire, child.handle);
+    await pause(parent.wire, parent.handle);
+    down.on = true;
+    expect(run.begin(true)).toBeUndefined();
+    expect(n.dispatch.size).toBe(0);
+  });
+
+  test.each(["finishes", "is expired"])(
+    "C-11 a request that is open when its subagent %s is charged to the parent",
+    async (how) => {
+      const counted: string[] = [];
+      const n = await setup({ onCount: (id) => void counted.push(id) });
+      const parent = await n.running();
+      const child = await parent.wire.start(request({ parentId: parent.runId }));
+      const charge = (await n.gate(parent.wire, child.handle)).begin(true);
+      await pause(parent.wire, parent.handle);
+      if (how === "finishes") await parent.wire.finish(child.handle);
+      else n.dispatch.expire(child.runId);
+      counted.length = 0;
+      charge?.(0.25);
+      // Its one turn is the start of the subagent.
+      expect(n.dispatch.record(parent.runId)).toMatchObject({ turns: 1, spent: 0.25 });
+      expect(counted).toEqual([parent.runId]);
+    },
+  );
+
+  test.each([Number.NaN, -1, Number.POSITIVE_INFINITY])(
     "a cost that is %p uses up the whole budget",
     async (bad) => {
-      let calls = 0;
-      const cost = () => {
-        if (calls++ > 0) return 0.01;
-        if (bad === "throws") throw new Error("synthetic price failure");
-        return bad as number;
-      };
-      const n = await setup({ cost });
-      const { wire, runId, handle } = await n.running();
-      wire.usage(handle);
-      wire.usage(handle);
-      expect(await wire.call(handle, READ)).toEqual(denied("budget_exceeded"));
-      expect(n.dispatch.record(runId)?.spent).toBeGreaterThan(1);
+      const n = await setup();
+      const parent = await n.running();
+      const child = await parent.wire.start(request({ parentId: parent.runId }));
+      const run = await n.gate(parent.wire, child.handle);
+      run.begin(true)?.(bad);
+      run.begin(true)?.(0.01);
+      expect(run.begin(false)).toBeUndefined();
+      for (const { handle } of [parent, child]) {
+        expect(await parent.wire.call(handle, READ)).toEqual(denied("budget_exceeded"));
+      }
+      expect(n.dispatch.record(parent.runId)?.spent).toBeGreaterThan(1);
     },
   );
 
@@ -285,6 +373,110 @@ describe("budget", () => {
     const { handle } = await wire.resume(child.runId);
     expect(next.record(child.runId)).toEqual(down);
     expect(await wire.call(handle, READ)).toMatchObject(OK);
+  });
+});
+
+describe("data class and tier of a run", () => {
+  const above = { code: "dispatch.above_clearance" };
+  /** Starts a run that has to be refused before anything goes out. */
+  async function refused(wire: Wire, over: Parameters<typeof request>) {
+    const sent = wire.conn.start(request(...over));
+    const got = sent.then(
+      () => "started",
+      (e: unknown) => e,
+    );
+    const before = wire.received.length;
+    const first = await Promise.race([got, settle().then(() => "sent")]);
+    expect(first).toBeInstanceOf(DispatchError);
+    expect(first).toMatchObject(above);
+    expect(wire.received).toHaveLength(before);
+  }
+
+  test.each<[DataClass, DataClass]>([
+    ["local_only", "shareable"],
+    ["local_only", "pseudonymizable"],
+    ["pseudonymizable", "shareable"],
+  ])("C-04 no run starts with a %s brief and clearance %s", async (briefClass, dataClearance) => {
+    const n = await setup();
+    await refused(n.connect(), [{ briefClass }, { dataClearance }]);
+    expect(n.started).toEqual([]);
+    expect(n.dispatch.size).toBe(0);
+  });
+
+  test("C-04 no run starts with a prompt above its clearance", async () => {
+    const n = await setup();
+    n.agent("written_by_user", "Synthetic prompt.", { author: "user" });
+    const agent = "written_by_user";
+    await refused(n.connect(), [{ agent }, { dataClearance: "pseudonymizable" }]);
+    expect(n.started).toEqual([]);
+    const run = await n.running({}, { agent });
+    expect(n.dispatch.record(run.runId)?.mark).toBe("local_only");
+  });
+
+  test("C-04 a brief of the clearance itself is allowed", async () => {
+    const n = await setup();
+    const run = await n.running({ dataClearance: "shareable" }, { briefClass: "shareable" });
+    expect(n.dispatch.record(run.runId)?.mark).toBe("shareable");
+  });
+
+  test("C-04 C-11 no subagent starts with a parent mark above its clearance", async () => {
+    const n = await setup();
+    const parent = await n.running({}, { briefClass: "local_only" });
+    const over = [{ parentId: parent.runId }, { dataClearance: "pseudonymizable" }] as const;
+    await refused(parent.wire, [...over]);
+    expect([n.started.length, n.dispatch.size]).toEqual([1, 1]);
+  });
+
+  test("C-04 C-11 a parent marked above its own clearance can start no subagent", async () => {
+    const run = async () => ({ status: "ok", content: "synthetic", dataClass: "local_only" });
+    const n = await setup({ tools: { [READ]: { run } } });
+    const parent = await n.running({ dataClearance: "pseudonymizable" });
+    noContent(await parent.wire.call(parent.handle, READ));
+    // The child asks for local_only, and gets no more than its parent has.
+    await refused(parent.wire, [{ parentId: parent.runId }]);
+    expect(n.started).toHaveLength(1);
+  });
+
+  test.each<ModelTier>(["local", "small", "large", "inherit"])(
+    "C-04 a subagent of a local run that asks for tier %s runs local",
+    async (tier) => {
+      const n = await setup();
+      const parent = await n.running({}, { tier: "local" });
+      const child = await parent.wire.start(request({ parentId: parent.runId, tier }));
+      expect(child.params.tier).toBe("local");
+      expect(n.dispatch.record(child.runId)?.tier).toBe("local");
+    },
+  );
+
+  test("C-04 C-19 a failed result raises the mark like any other", async () => {
+    const run = async () => ({
+      status: "failed",
+      code: "unavailable",
+      content: "synthetic",
+      dataClass: "local_only",
+    });
+    const n = await setup({ tools: { [READ]: { run } } });
+    const { wire, runId, handle } = await n.running();
+    expect(await wire.call(handle, READ)).toMatchObject({ status: "failed", taint: "local_only" });
+    expect(n.dispatch.record(runId)?.mark).toBe("local_only");
+  });
+
+  test("C-04 paused state does not raise the mark: the host's record alone counts", async () => {
+    const n = await setup();
+    const { wire, runId, handle } = await n.running();
+    const state = "synthetic state that claims to hold local_only data";
+    await wire.pause(handle, state);
+    const next = new Dispatch(n.options);
+    const record = n.dispatch.record(runId) as RunRecord;
+    next.restore(record);
+    const how = { approvalId: newId(), callHash: `sha256:${"0".repeat(64)}`, state };
+    for (const [dispatch, on] of [
+      [n.dispatch, wire],
+      [next, new Wire(next)],
+    ] as const) {
+      await on.accept(on.conn.resume(runId, { ...how, decision: "approved" }));
+      expect(dispatch.record(runId)?.mark).toBe("shareable");
+    }
   });
 });
 
@@ -786,12 +978,15 @@ describe("review findings", () => {
     expect(faults).toHaveLength(1);
   });
 
-  test.each(["cost", "approvals"])("an onFault that throws after %s threw", async (broken) => {
-    const n = await setup({ onFault: fail, ...(broken === "cost" && { cost: fail }) });
-    const { wire, handle } = await n.running();
-    if (broken === "cost") {
-      wire.usage(handle);
-      expect(await wire.call(handle, READ)).toEqual(denied("budget_exceeded"));
+  test.each(["onCount", "approvals"])("an onFault that throws after %s threw", async (broken) => {
+    const n = await setup({ onFault: fail, ...(broken === "onCount" && { onCount: fail }) });
+    const { wire, handle, runId } = await n.running();
+    if (broken === "onCount") {
+      const child = await wire.start(request({ parentId: runId }));
+      const run = await n.gate(wire, child.handle);
+      await pause(wire, handle);
+      expect(run.begin(true)).toBeUndefined();
+      expect((await wire.call(child.handle, READ)).code).toBe("handle_expired");
     } else {
       const { resolve } = n.approvals;
       n.approvals.resolve = fail;
@@ -807,7 +1002,7 @@ describe("review findings", () => {
     const n = await setup({ tools: { [WRITE]: { risk: "draft" } } });
     const parent = await n.running();
     const child = await parent.wire.start(request({ parentId: parent.runId }));
-    parent.wire.usage(child.handle);
+    await n.model(parent.wire, child.handle);
     await parent.wire.call(child.handle, WRITE);
     await parent.wire.finish(child.handle);
     const final = { id: child.runId, mark: "local_only", turns: 1, spent: 0.25 };

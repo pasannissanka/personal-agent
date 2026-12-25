@@ -7,6 +7,7 @@ import { Duplex } from "node:stream";
 import { redact } from "@hn/log";
 import type { RegistryAuthor, RegistryKind } from "@hn/spec-schema";
 import { createRng, FakeClock, readFixtureJson, ulid } from "@hn/testkit";
+import type { CallingRun, ChildRuns } from "../../egress/index";
 import type { PlatformPort } from "../../platform";
 import { contentHash, Registry, registryProjector } from "../../registry/index";
 import { EventLog, entityProjector, openStore, type Projector, type Store } from "../../store";
@@ -111,6 +112,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const started: [RunRecord, string][] = [];
   const finals: RunRecord[] = [];
   const flags: { registryThrows?: RegistryKind; pauseThrows?: boolean } = {};
+  const children: ChildRuns[] = [];
   const tool = (name: string, over: Json): [string, HostTool] => {
     const dataClass = name === WRITE ? "local_only" : "shareable";
     const run = async () => ({ status: "ok", content: { created: true }, dataClass });
@@ -136,11 +138,13 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     },
     secret: () => undefined,
     newId,
-    cost: () => 0.25,
     egress: {
       llm: llm
         ? (req, child) => llm.call(out, req, child)
-        : async () => new Response(null, { status: 503 }),
+        : async (_request, child) => {
+            children.push(child);
+            return new Response(null, { status: 503 });
+          },
       routing: out && "routing" in out ? out.routing : RUN.routing,
     },
     onStart: (run, brief) => {
@@ -183,9 +187,24 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     const wire = connect();
     return { wire, ...(await wire.start(request(over, granted))) };
   };
+  /** The run as the gateway sees it, for its `begin`. Needs the setup's own egress, and a running run. */
+  const gate = async (wire: Wire, handle: string): Promise<CallingRun> => {
+    const params = { handle, call_id: newId(), job: "main_agent", tier: "small", body: "{}" };
+    wire.post("model.call", params);
+    await wire.answer();
+    const run = children.at(-1)?.run(handle);
+    if (!run) throw new Error("the gateway knows no such run");
+    return run;
+  };
+  /** One finished model request of the run that cost `usd`. */
+  const model = async (wire: Wire, handle: string, usd = 0.25) => {
+    const charge = (await gate(wire, handle)).begin(true);
+    if (!charge) throw new Error("the run may make no request");
+    charge(usd);
+  };
   const node = { dispatch, approvals, registry, activate, agent, planner };
   const seen = { ran, paused, started, ended, finals, flags };
-  return { ...node, ...seen, connect, running, options: all, store, log };
+  return { ...node, ...seen, connect, running, gate, model, options: all, store, log };
 }
 export type Node = Awaited<ReturnType<typeof setup>>;
 

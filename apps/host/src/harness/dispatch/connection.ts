@@ -7,11 +7,12 @@ import {
   type IpcResponse,
 } from "@hn/spec-schema";
 import { validate } from "@hn/validate";
+import type { CallingRun } from "../../egress/index";
 import { isGranted } from "../permissions/scope";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
 import { type Definition, definitionOf } from "./definition";
 import { passOn, STOPPED } from "./models";
-import { halt, type Run, type Runs, recordOf } from "./runs";
+import { halt, isRunning, type Run, type Runs, recordOf, stopCalls } from "./runs";
 import {
   type AgentConnection,
   type CallResult,
@@ -54,7 +55,6 @@ const answered = (http_status: number) => ({ status: "answered", http_status }) 
 
 type ModelCall = Extract<IpcAgentRequest, { method: "model.call" }>["params"];
 type ModelCancel = Extract<IpcAgentEvent, { method: "model.cancel" }>["params"];
-type Usage = Extract<IpcAgentEvent, { method: "run.usage" }>["params"];
 
 export class Connection implements AgentConnection {
   readonly #options: DispatchOptions;
@@ -178,6 +178,9 @@ export class Connection implements AgentConnection {
   /** agentd did not take the run back, so it still waits, unless it runs elsewhere by now (C-09). */
   #detach(run: Run, handle: string, approvalId: string): void {
     if (run.state !== "running" || run.handle !== handle) return;
+    // First, so that what is stored of the run holds what they cost.
+    stopCalls(run);
+    if (!isRunning(run)) return;
     try {
       this.#options.onReturn(run.id, approvalId);
     } catch (error) {
@@ -347,8 +350,8 @@ export class Connection implements AgentConnection {
   }
 
   #hear({ method, params }: IpcAgentEvent): void {
-    if (method === "run.usage") this.#usage(params);
-    else this.#cancelModel(params);
+    // Nothing depends on what agentd says it used: the gateway counts (ADR-0045).
+    if (method === "model.cancel") this.#cancelModel(params);
   }
 
   #answer(id: number, request: IpcAgentRequest, bytes: number): void {
@@ -380,6 +383,9 @@ export class Connection implements AgentConnection {
     }
     if (run.state !== "running") return EXPIRED;
     if (method === "model.call") return this.#callModel(run, params);
+    // First, so that what is stored of the run holds what they cost.
+    stopCalls(run);
+    if (!isRunning(run)) return EXPIRED;
     this.#options.onPause(run.id, params.state);
     halt(run, "paused");
     return ACK;
@@ -414,10 +420,11 @@ export class Connection implements AgentConnection {
   }
 
   /** The run as the gateway may see it, and only while it may call (C-04, C-09, C-10). */
-  #running(handle: string) {
+  #running(handle: string): CallingRun | undefined {
     const run = this.#find(handle);
     if ("status" in run || run.state !== "running") return undefined;
-    return { id: run.id, tier: run.tier, mark: run.mark };
+    const { id, tier, mark } = run;
+    return { id, tier, mark, begin: (isPaid) => this.#runs.begin(run, isPaid) };
   }
 
   #cancelModel({ handle, call_id }: ModelCancel): void {
@@ -448,19 +455,6 @@ export class Connection implements AgentConnection {
       isKin: (runId) => this.#runs.isKin(run, runId),
       spawn: (request) => this.#spawn({ ...request, parentId: run.id }),
     });
-  }
-
-  /** agentd can only make itself poorer with this. An event gets no answer, so a bad handle changes nothing. */
-  #usage({ handle, input_tokens: input, output_tokens: output }: Usage): void {
-    const run = this.#find(handle);
-    if ("status" in run) return;
-    let cost = Number.NaN;
-    try {
-      cost = this.#options.cost(run.tier, { input, output });
-    } catch (error) {
-      this.#options.onFault?.(error);
-    }
-    this.#runs.spend(run, 1, cost);
   }
 
   /** An answer from agentd. It decides nothing, so it can only say yes or that it failed. */

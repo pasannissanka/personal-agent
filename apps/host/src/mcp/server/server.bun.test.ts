@@ -356,6 +356,20 @@ describe("run_subagent", () => {
     await spawned(parent);
   });
 
+  test("C-11 each subagent uses a turn of its parent, and none starts without one", async () => {
+    const n = await node();
+    const parent = await n.main();
+    const { scope: granted } = n.dispatch.record(parent.runId) as { scope: { maxTurns: number } };
+    n.dispatch.spend(parent.runId, { turns: granted.maxTurns - 1, cost: 0 });
+    const child = await spawned(parent);
+    expect(n.dispatch.record(parent.runId)?.turns).toBe(granted.maxTurns);
+    expect(n.dispatch.record(child.runId)?.turns).toBe(0);
+    const more = await parent.wire.call(parent.handle, "run_subagent", ASK);
+    const content = { error: "out_of_turns" };
+    expect(more).toMatchObject({ status: "failed", code: "unavailable", content });
+    expect(n.started).toHaveLength(2);
+  });
+
   test("C-11 C-13 a run and its subagents share the limit of open approvals", async () => {
     const n = await node({ tools: { [READ]: { risk: "irreversible" } } });
     const parent = await n.main();
@@ -425,6 +439,22 @@ describe("run_subagent", () => {
     expect(result).toMatchObject({ status: "failed", code: "invalid_args", taint: "shareable" });
     if (content) expect(result).toMatchObject({ content });
     expect(n.untrusted(parent.runId)).toBe(false);
+    expect(n.started).toHaveLength(1);
+  });
+
+  test("C-04 a parent marked above its own clearance starts no run", async () => {
+    const n = await node({ tools: PRIVATE });
+    // The definition may see local_only, the parent may not: its result is withheld, but the mark rises.
+    const parent = await n.main({ dataClearance: "pseudonymizable" });
+    const read = await parent.wire.call(parent.handle, READ, {});
+    expect(read).toMatchObject({ status: "failed", code: "tool_error", taint: "local_only" });
+    const params = { handle: parent.handle, call_id: newId(), tool: "run_subagent", args: ASK };
+    parent.wire.post("tool.call", params, CALL);
+    const content = { error: "above_clearance" };
+    expect(await parent.wire.next()).toMatchObject({
+      id: CALL,
+      result: { status: "failed", code: "invalid_args", content },
+    });
     expect(n.started).toHaveLength(1);
   });
 

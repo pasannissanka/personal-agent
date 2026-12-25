@@ -96,7 +96,7 @@ describe("restart", () => {
   test("a paused run comes back with its record, and resumes with state and decision", async () => {
     const n = await boot();
     const run = await n.running({}, { briefClass: "pseudonymizable" });
-    run.wire.usage(run.handle);
+    await n.model(run.wire, run.handle);
     await run.wire.call(run.handle, READ);
     const asked = await run.wire.call(run.handle, WRITE);
     await pause(run, "synthetic opaque state");
@@ -227,6 +227,56 @@ describe("restart", () => {
     expect(next.dispatch.record(parent.runId)?.spent).toBe(0.5);
   });
 
+  test.each(["paused", "refused again by agentd"])(
+    "C-11 what an open call of a run costs is stored when it is %s",
+    async (how) => {
+      const egress: NonNullable<SetupOptions["egress"]> = {
+        llm: (sent, calling) => {
+          const charge = calling.run(sent.headers.get("x-hn-run") ?? "")?.begin(true);
+          return new Promise((resolve) => {
+            sent.signal.addEventListener("abort", () => {
+              charge?.(0.25);
+              resolve(new Response(null, { status: 502 }));
+            });
+          });
+        },
+      };
+      const n = await boot({ egress });
+      const open = ({ wire, handle }: Run) => {
+        const chat = { job: "main_agent", tier: "small", body: "{}" };
+        wire.post("model.call", { handle, call_id: newId(), ...chat });
+      };
+      let run: Run = await n.running();
+      const id = await ask(run);
+      if (how === "paused") open(run);
+      // Nothing can be stored after the pause itself.
+      const { append } = n.log;
+      const only = (kind: string) => {
+        n.log.append = (batch) => {
+          const count = append.call(n.log, batch);
+          if (batch[0]?.kind === kind) n.down.on = true;
+          return count;
+        };
+      };
+      if (how === "paused") only("run.paused");
+      await pause(run);
+      if (how !== "paused") {
+        n.approvals.decide(id, "approved");
+        const resumed = n.sessions.resume(run.wire.conn, run.runId);
+        const { id: frame, params } = await run.wire.hostRequest();
+        run = { ...run, handle: params.handle };
+        open(run);
+        only("run.returned");
+        const error = { code: -32603, message: "Internal error", hn_code: "IPC_INTERNAL" };
+        run.wire.send({ jsonrpc: "2.0", id: frame, error });
+        await expect(resumed).rejects.toThrow();
+      }
+      const { next, restored } = await crash(n);
+      expect(restored).toEqual([run.runId]);
+      expect(next.dispatch.record(run.runId)?.spent).toBe(0.25);
+    },
+  );
+
   test.each([
     ["paused after the parent, keeps what it spent", true, 0.25],
     ["was running, takes all it had left", false, 0.5],
@@ -236,7 +286,7 @@ describe("restart", () => {
     const sub = await child(parent, 0.5);
     await ask(parent);
     await pause(parent);
-    sub.wire.usage(sub.handle);
+    await n.model(sub.wire, sub.handle);
     const id = await ask(sub);
     if (pauses) await pause(sub);
 
@@ -290,7 +340,7 @@ describe("restart", () => {
     n.approvals.decide(id, "rejected");
     const sent = n.sessions.resume(run.wire.conn, run.runId);
     const { id: asked, params } = await run.wire.hostRequest();
-    run.wire.usage(params.handle);
+    await n.model(run.wire, params.handle);
     await run.wire.call(params.handle, READ);
     run.wire.send({ jsonrpc: "2.0", id: asked, error: { code: -32603, message: "Synthetic" } });
     await expect(sent).rejects.toMatchObject({ code: "dispatch.refused" });
@@ -305,54 +355,91 @@ describe("restart", () => {
     const sub = await child(parent);
     await ask(parent);
     await ask(sub);
+    const charge = (await n.gate(sub.wire, sub.handle)).begin(true);
     sub.wire.post("tool.call", { handle: sub.handle, call_id: newId(), tool: READ, args: {} }, 900);
     await pause(parent);
     await pause(sub);
-    sub.wire.usage(sub.handle);
+    // The call that was open when both paused.
+    charge?.(0.25);
     slow.resolve({ status: "ok", content: "synthetic", dataClass: "local_only" });
     expect((await sub.wire.answer()).status).toBe("ok");
     n.dispatch.spend(parent.runId, { turns: 1, cost: 0.125 });
     const [first, second] = await expectKept(n, [parent, sub]);
-    expect(first).toMatchObject({ turns: 1, spent: 0.375 });
+    // One turn is the start of the subagent.
+    expect(first).toMatchObject({ turns: 2, spent: 0.375 });
     expect(second).toMatchObject({ turns: 1, spent: 0.25, untrusted: true });
   });
 
-  test("a paused run cannot fill the log with usage", async () => {
+  test("a paused run cannot fill the log: it may make no request, and run.usage is nothing", async () => {
     const n = await boot();
-    const run = await waitingRun(n);
-    for (let i = 0; i < 50; i++) run.wire.usage(run.handle);
+    const run = await n.running();
+    const calling = await n.gate(run.wire, run.handle);
+    await ask(run);
+    await pause(run);
+    for (let i = 0; i < 50; i++) {
+      run.wire.usage(run.handle);
+      expect(calling.begin(true)).toBeUndefined();
+    }
     await run.wire.call(run.handle, READ);
     expect(eventsOf(n, run.runId).length).toBeLessThan(10);
-    expect(n.dispatch.record(run.runId)).toBeUndefined();
+    expect(n.dispatch.record(run.runId)).toMatchObject({ turns: 0, spent: 0 });
   });
 
-  test.each([
-    ["turns", { maxTurns: 1 }, true],
-    ["turns", { maxTurns: 1 }, false],
-    ["budget", { maxBudget: 0.25 }, true],
-    ["budget", { maxBudget: 0.25 }, false],
-  ])("C-11 a child over its %s cannot hide spending (%o, paused: %p)", async (_, limit, pauses) => {
-    const n = await boot();
+  /** A subagent with these limits under a paused parent, with a model request that is not over yet. */
+  async function openUnderPaused(n: Node, limit: Json) {
     const parent = await n.running({ maxBudget: 5 });
     const started = await parent.wire.start(request({ parentId: parent.runId }, limit));
     const sub = { ...started, wire: parent.wire };
-    await ask(parent);
-    await pause(parent);
-    await ask(sub);
-    if (pauses) await pause(sub);
-    for (let i = 0; i < 12; i++) sub.wire.usage(sub.handle);
-    expect((await sub.wire.call(sub.handle, READ)).code).toBe("handle_expired");
-    const [record] = await expectKept(n, [parent]);
-    // The turn that goes over the limit still counts, and the next one ends the child.
-    expect(record?.spent).toBe(0.75);
-  });
+    const calling = await n.gate(sub.wire, sub.handle);
+    return { parent, sub, calling };
+  }
 
-  test("a run whose usage cannot be stored after run.pause ends", async () => {
+  test.each([true, false])(
+    "C-11 a child over its budget cannot hide spending (paused: %p)",
+    async (pauses) => {
+      const n = await boot();
+      const { parent, sub, calling } = await openUnderPaused(n, { maxBudget: 0.25 });
+      const charges = [calling.begin(true), calling.begin(true), calling.begin(true)];
+      await ask(parent);
+      await pause(parent);
+      await ask(sub);
+      if (pauses) await pause(sub);
+      for (const charge of charges) charge?.(0.25);
+      expect((await sub.wire.call(sub.handle, READ)).code).toBe("handle_expired");
+      const [record] = await expectKept(n, [parent]);
+      expect(record?.spent).toBe(0.75);
+    },
+  );
+
+  test.each([true, false])(
+    "C-11 a child out of turns cannot hide its open request (paused: %p)",
+    async (pauses) => {
+      const n = await boot();
+      const { parent, sub, calling } = await openUnderPaused(n, { maxTurns: 1 });
+      const charge = calling.begin(true);
+      expect(calling.begin(true)).toBeUndefined();
+      await ask(parent);
+      await pause(parent);
+      if (pauses) {
+        await ask(sub);
+        await pause(sub);
+      }
+      n.dispatch.expire(sub.runId);
+      charge?.(0.25);
+      const [record] = await expectKept(n, [parent]);
+      expect(record?.spent).toBe(0.25);
+    },
+  );
+
+  test("a run whose charge cannot be stored after run.pause ends", async () => {
     const faults: unknown[] = [];
     const n = await boot({ onFault: (error) => faults.push(error) });
-    const run = await waitingRun(n);
+    const run = await n.running();
+    const charge = (await n.gate(run.wire, run.handle)).begin(true);
+    await ask(run);
+    await pause(run);
     n.down.on = true;
-    run.wire.usage(run.handle);
+    charge?.(0.25);
     expect((await run.wire.call(run.handle, READ)).code).toBe("handle_expired");
     expect(n.dispatch.record(run.runId)).toBeUndefined();
     expect(faults.length).toBeGreaterThan(0);
@@ -628,7 +715,7 @@ describe("events", () => {
   async function history() {
     const n = await boot();
     const run = await n.running();
-    run.wire.usage(run.handle);
+    await n.model(run.wire, run.handle);
     const a = await ask(run);
     await ask(run, "Another synthetic note");
     await pause(run);

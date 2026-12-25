@@ -34,9 +34,14 @@ export interface Run {
   onOver: ((over: Over) => void) | undefined;
 }
 
-/** The run stops running, and its open model calls stop with it. */
-export function halt(run: Run, state: "paused" | "cancelled" | "ended"): void {
+/** The run stops running, and its open model calls stop with it. What they cost is charged at once, which can end it. */
+export function halt(run: Run, state: "paused" | "cancelled"): void {
   run.state = state;
+  stopCalls(run);
+}
+
+/** Stops the run's open model calls and charges what they cost, which can end the run. */
+export function stopCalls(run: Run): void {
   for (const call of run.modelCalls) call.abort();
 }
 
@@ -72,6 +77,8 @@ const pausedIn = (run: Run): Run | undefined =>
 export const isOverspent = (run: Run): boolean =>
   Math.max(1, run.turns) > run.scope.maxTurns ||
   [...lineage(run)].some((r) => r.spent > r.scope.maxBudget);
+
+export const isRunning = (run: Run): boolean => run.state === "running";
 
 const unknownRun = () => new DispatchError("dispatch.unknown_run", "there is no such run");
 
@@ -110,7 +117,7 @@ export class Runs {
     return [...this.#runs.values()].filter((run) => run.owner === owner);
   }
 
-  /** A new run. A subagent gets at most what its parent has left (C-11). */
+  /** A new run. A subagent gets at most what its parent has left, and uses one of its parent's turns (C-11). */
   add(
     request: RunRequest,
     { hash: definition, dataClass }: Definition,
@@ -124,17 +131,27 @@ export class Runs {
     if (siblings.length >= MAX_SUBAGENTS) {
       throw new DispatchError("dispatch.too_many_subagents", "others have to end first");
     }
+    if (parent && parent.turns >= parent.scope.maxTurns) {
+      throw new DispatchError("dispatch.out_of_turns", "the run has no turn left for a subagent");
+    }
+    const granted = parent ? childScope(this.#left(parent), scope) : mintScope(scope);
+    // A brief can carry whatever the parent has seen.
+    const mark = mostPrivate([dataClass, briefClass, ...(parent ? [parent.mark] : [])]);
+    if (isMorePrivate(mark, granted.dataClearance)) {
+      throw new DispatchError("dispatch.above_clearance", "it may not see its brief or prompt");
+    }
+    if (parent) this.spend(parent, 1, 0);
     return this.#insert({
       id: this.#options.newId(),
       parent,
       agent,
       definition,
-      tier,
-      scope: parent ? childScope(this.#left(parent), scope) : mintScope(scope),
+      // What must stay on this node stays here in a subagent too (C-04).
+      tier: parent?.tier === "local" ? "local" : tier,
+      scope: granted,
       turns: 0,
       spent: 0,
-      // A brief can carry whatever the parent has seen.
-      mark: mostPrivate([dataClass, briefClass, ...(parent ? [parent.mark] : [])]),
+      mark,
       untrusted: parent?.untrusted === true || briefTrusted !== true,
       state: "running",
       owner,
@@ -170,9 +187,24 @@ export class Runs {
     });
   }
 
-  /** An amount that makes no sense uses everything up (C-12). The largest numbers survive JSON; Infinity does not. */
+  /** Counts a model request that is about to go out. Undefined when the run may not make it. See `CallingRun`. */
+  begin(run: Run, isPaid: boolean): ((usd: number) => void) | undefined {
+    const isUsedUp = ({ spent, scope }: Run) =>
+      isPaid ? spent >= scope.maxBudget : spent > scope.maxBudget;
+    if (run.turns >= run.scope.maxTurns || [...lineage(run)].some(isUsedUp)) return undefined;
+    if (!isRunning(run)) return undefined;
+    this.spend(run, 1, 0);
+    // It ends when the turn cannot be stored.
+    return isRunning(run) ? (usd) => this.spend(run, 0, usd) : undefined;
+  }
+
+  /**
+   * An amount that makes no sense uses everything up (C-12). The largest numbers survive JSON; Infinity does not. The
+   * ancestors of a run that has ended still pay for it (C-11).
+   */
   spend(run: Run, turns: number, cost: number): void {
-    const wasOverspent = isOverspent(run);
+    const live = [...lineage(run)].find((r) => r.state !== "ended");
+    const wasOverspent = live !== undefined && isOverspent(live);
     const isCount = Number.isSafeInteger(turns) && turns >= 0;
     run.turns = isCount
       ? Math.min(run.turns + turns, Number.MAX_SAFE_INTEGER)
@@ -180,8 +212,9 @@ export class Runs {
     const amount = Number.isFinite(cost) && cost >= 0 ? cost : Number.MAX_VALUE;
     for (const r of lineage(run)) r.spent = Math.min(r.spent + amount, Number.MAX_VALUE);
     // Each change is stored while a run is paused. One that goes on after its limit would fill the store without end.
-    if (wasOverspent && pausedIn(run)) this.end(run, { by: "host" });
-    else this.changed(run);
+    if (!live) return;
+    if (wasOverspent && pausedIn(live)) this.end(live, { by: "host" });
+    else this.changed(live);
   }
 
   /** What the run used or saw has changed. What is stored of a paused run must never fall behind (C-11, C-19). */
@@ -206,9 +239,11 @@ export class Runs {
     if (run.state === "ended") return;
     const over = this.#withChildren(run);
     for (const r of over) {
-      halt(r, "ended");
+      r.state = "ended";
       this.#runs.delete(r.id);
     }
+    // Before the records are made, so that they hold what the open calls cost.
+    for (const r of over) stopCalls(r);
     for (const r of over) {
       const record = recordOf(r);
       let told: RunEnd = r === run ? end : { by: "host" };
