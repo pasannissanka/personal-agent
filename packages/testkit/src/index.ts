@@ -7,6 +7,7 @@ export const PACKAGE_NAME = "@hn/testkit" as const;
 
 export {
   compileProbe,
+  compileProgram,
   PROBE_PROGRAM,
   type ProbeLine,
   type ProbeRow,

@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: the host's MCP client over stdio and HTTP (`apps/host/src/mcp/client`); install, pinning, OAuth and the quarantined reader from P5
 
 # 08 — Integrations
 
@@ -17,6 +17,7 @@ Users add integrations the way Claude's custom connectors work: paste a remote M
 - **Pinning and drift:** tool definitions are hash-pinned at install. A changed definition **suspends** the server until the user approves a diff ([C-16](../../CONSTRAINTS.md#c-16)).
 - **Every tool result is tainted:** it goes through the quarantined reader or is fenced as untrusted input, never treated as instructions ([C-29](../../CONSTRAINTS.md#c-29)).
 - **Risk per tool:** the manifest sets a default risk class plus per-tool overrides, so the Approvals inbox applies automatically ([04](04-tools-permissions-hooks.md)).
+- **Not built yet:** the client checks neither `integrity` nor `tools.pinned`, and the manifest has no data class for what a server returns ([OQ-17](../plan/open-questions.md)). Until both exist, hostd connects no real server.
 - **Tool search:** MCP tools load on demand rather than all at once.
 
 ## Capability manifest

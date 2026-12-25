@@ -20,7 +20,7 @@ expect(rows.filter((row) => row.verdict !== "blocked")).toEqual([]);
 ```
 
 - `PROBE_PROGRAM` is the file to start with Node or Bun. A profile that reads only its own binary, such as agentd's,
-  needs `compileProbe(outfile)`. The child writes one JSON line per target to stdout. Started
+  needs `compileProbe(outfile)`; `compileProgram(source, outfile)` does the same for any program. The child writes one JSON line per target to stdout. Started
   without arguments, as the launcher does, it takes them from its host socket and answers there (`probeOver`).
 - A child whose profile has no network (engined, skill scripts) gets no socket and cannot report, so the probe cannot run there through the launcher.
 - The planted files prove only that one directory is hidden: the temp directory, or `root`. Call it again with `root`
