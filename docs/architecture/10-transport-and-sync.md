@@ -10,7 +10,7 @@ The node is the **only planner** (single leader). Phones record facts and intent
 | ------------ | ----------------------------------------------------------------------------------- | ------ |
 | Default      | Noise IK over WebSocket through a **blind relay** (`apps/relay`, Cloudflare Worker) | v1     |
 | LAN direct   | Opt-in (Android 17 requires the local-network permission)                           | v1     |
-| Desktop      | Local socket via the Tauri bridge                                                   | v1     |
+| Desktop      | Local socket via the Tauri bridge ([ADR-0046](../adr/README.md#adr-0046))           | v1     |
 | Peer-to-peer | —                                                                                   | v2     |
 
 - **The relay is blind:** it forwards ciphertext, never holds session keys or sees plaintext, and imports only `@hn/protocol` envelope types and `@hn/spec-schema` ([C-23](../../CONSTRAINTS.md#c-23)). It also provides content-free push (FCM, APNs), device identity and the update-rollout endpoint ([13](13-deployment.md)).

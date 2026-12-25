@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "memory.list",
+  "params": {
+    "after": "01JD0000000000000000000003"
+  }
+}

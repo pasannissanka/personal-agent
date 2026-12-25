@@ -1,0 +1,22 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "host",
+    "host_version": "0.1.0",
+    "agents": {
+      "status": "ready"
+    },
+    "routing": {
+      "version": "1.0.0",
+      "status": "active",
+      "tiers": [
+        {
+          "tier": "inherit",
+          "provider": "example-local",
+          "model": "synthetic-model"
+        }
+      ]
+    }
+  }
+}
