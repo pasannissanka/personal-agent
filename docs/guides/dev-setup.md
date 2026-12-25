@@ -30,6 +30,7 @@ drift check, the docs checks and the Rust checks. If it is red on a clean clone,
 ## Running things
 
 - `pnpm dev` starts the processes in `mprocs.yaml`. Phase-0 stubs log their name and idle.
+  hostd keeps its data in `HN_DATA_DIR` (default `~/.homenode`). Without an OS keychain, set `HN_NODE_KEY_PLACE=file` ([ADR-0037](../adr/README.md#adr-0037)).
 - `pnpm --filter @hn/<name> test` runs one package's tests; `pnpm verify:fast` covers affected packages.
 - `pnpm eval:replay` runs keyless replay evals. Recording (`pnpm eval:record`) needs model keys and is maintainer-only.
 

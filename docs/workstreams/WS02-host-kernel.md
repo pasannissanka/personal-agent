@@ -201,7 +201,7 @@ tasks:
     title: "CLI: hn ask and hn replay"
     phase: P1
     depends_on: [WS02-P1-10, WS02-P1-11, WS03-P1-08, WS04-P1-03, WS06-P1-01, WS01-P1-06]
-    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts", "apps/host/src/registry/**", "apps/host/package.json", "tools/codegen/**", ".dependency-cruiser.cjs", "docs/architecture/12-repo-and-boundaries.md"]
+    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts", "apps/host/src/registry/**", "apps/host/package.json", "tools/codegen/**", ".dependency-cruiser.cjs", "docs/architecture/12-repo-and-boundaries.md", "package.json", "packages/log/**", "packages/testkit/**"]
     acceptance:
       - "hn ask 'gym is at 15:30 on weekdays' completes end to end on Linux with the ReplayProvider (M1 demo script committed)"
       - "hn replay prints the state hash; two replays of the same log match"

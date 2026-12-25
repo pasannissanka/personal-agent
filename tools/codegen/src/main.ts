@@ -1,13 +1,18 @@
 // pnpm specs:gen -> writes specs/dist from @hn/spec-schema, then crates/hn-specs/src/generated from specs/dist
-// (hn-specs-gen, typify). `--check` reports drift in both without writing.
+// (hn-specs-gen, typify), and packs/core as JSON for the host (ADR-0016). `--check` reports drift without writing.
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { specs } from "@hn/spec-schema";
+import { readPack, renderCorePack } from "./core-pack.ts";
 import { diffDist, type RunCommand, renderSpecs, runRustGen, writeDist } from "./index.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const dist = fileURLToPath(new URL("../../../specs/dist/", import.meta.url));
 const rendered = renderSpecs(specs);
+const corePackFile = `${root}apps/host/src/registry/core-pack.json`;
+const corePack = renderCorePack(readPack(`${root}packs/core`));
+const isCurrent = existsSync(corePackFile) && readFileSync(corePackFile, "utf8") === corePack;
 const check = process.argv.includes("--check");
 const run: RunCommand = (cmd, args, opts) =>
   spawnSync(cmd, args, { cwd: opts.cwd, stdio: "inherit" }).status;
@@ -18,12 +23,14 @@ if (check) {
     ...missing.map((f) => `missing ${f}`),
     ...changed.map((f) => `changed ${f}`),
     ...stale.map((f) => `stale ${f}`),
+    ...(isCurrent ? [] : ["changed core-pack.json"]),
   ];
   for (const line of drift) console.error(`specs:gen --check: ${line}`);
   const rust = runRustGen({ root, check }, run);
   process.exit(drift.length || rust !== 0 ? 1 : 0);
 }
 
+if (!isCurrent) writeFileSync(corePackFile, corePack);
 const { written, removed } = writeDist(dist, rendered);
 console.log(
   `specs:gen: ${rendered.size} specs, ${written.length} written, ${removed.length} removed`,

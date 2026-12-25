@@ -68,7 +68,7 @@ flowchart LR
 
 - `packages/pack-format` is the single codec (parse, serialize, round-trip tests). It is a pure library with no `node:`/`bun:` imports; the caller does I/O.
 - Untrusted pack and skill files are parsed only inside a jailed `agentd import` worker; the host receives validated JSON ([C-30](../../CONSTRAINTS.md#c-30)).
-- The built-in `core` pack is compiled to registry JSON at build time; the host loads that trusted JSON and never links `pack-format` ([C-05](../../CONSTRAINTS.md#c-05), [ADR-0016](../adr/README.md#adr-0016)).
+- The built-in `core` pack is compiled to registry JSON by `pnpm specs:gen` (`apps/host/src/registry/core-pack.json`, `pnpm specs:check` fails when it is out of date); the host loads that trusted JSON and never links `pack-format` ([C-05](../../CONSTRAINTS.md#c-05), [ADR-0016](../adr/README.md#adr-0016)).
 - `.mcp.json` literal secrets are rejected by the validator ([C-21](../../CONSTRAINTS.md#c-21)).
 
 ## Reference packs

@@ -11,7 +11,15 @@ import type {
 } from "@hn/spec-schema";
 import type { EventLog, Row, Store } from "../store/index";
 import { RegistryError } from "./errors";
-import { activeVersion, parseObject, STATE_CHANGED, SUBMITTED, TRUST, TYPE } from "./projector";
+import {
+  activeVersion,
+  packOf,
+  parseObject,
+  STATE_CHANGED,
+  SUBMITTED,
+  TRUST,
+  TYPE,
+} from "./projector";
 
 export { RegistryError, type RegistryErrorCode } from "./errors";
 export { contentHash, registryProjector } from "./projector";
@@ -79,6 +87,20 @@ export class Registry {
       ref,
     );
     return row && toObject(row);
+  }
+
+  /** The version of an object that its author submitted, whatever its state and content. */
+  find(object: RegistryObject): { ref: string; object: RegistryObject } | undefined {
+    const { kind, id, author, version } = object;
+    const row = this.#options.store.get(
+      "SELECT ref, state, object FROM registry_object WHERE kind = ? AND pack = ? AND id = ? AND author = ? AND version = ?",
+      kind,
+      packOf(object),
+      id,
+      author,
+      version,
+    );
+    return row && { ref: String(row.ref), object: toObject(row) };
   }
 
   /** The objects of one kind that are in force, by pack and id. */
