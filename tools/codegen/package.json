@@ -8,12 +8,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "gen": "node src/main.ts",
+    "gen": "bun --no-env-file src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "lint": "biome check ."
   },
   "dependencies": {
+    "@hn/pack-core": "workspace:*",
+    "@hn/pack-format": "workspace:*",
     "@hn/spec-schema": "workspace:*",
     "zod": "catalog:"
   },

@@ -9,6 +9,7 @@ const FIELDS = [
   "run_id",
   "session_id",
   "parent_run_id",
+  "schedule_id",
   "error_code",
   "data_class",
   "duration_ms",
@@ -48,7 +49,7 @@ function spray(log: Logger, canary: unknown): number {
 describe("createLogger", () => {
   it("writes one JSON line with time, level, event and every accepted field", () => {
     const { log, lines, parsed } = setup();
-    const ids = { run_id: ULID, session_id: ULID, parent_run_id: ULID };
+    const ids = { run_id: ULID, session_id: ULID, parent_run_id: ULID, schedule_id: ULID };
     const fields = {
       ...ids,
       error_code: "vault.locked",
@@ -112,6 +113,7 @@ describe("createLogger", () => {
     ["session_id", `8${ULID.slice(1)}`],
     ["parent_run_id", ULID.slice(1)],
     ["run_id", Object(ULID)],
+    ["schedule_id", ULID.toLowerCase()],
     ["error_code", "locked"],
     ["error_code", `a.${"b".repeat(63)}`],
     ["data_class", "public"],

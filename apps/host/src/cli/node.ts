@@ -1,0 +1,308 @@
+/** Puts the modules of hostd together: what every start does, and one question to the main agent. */
+import { randomBytes } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { LogCode, Logger } from "@hn/log";
+import type { LogEvent } from "@hn/spec-schema";
+import { Egress } from "../egress/index";
+import { Approvals, approvalProjector } from "../harness/approvals/index";
+import { Memory, memoryProjector } from "../harness/memory/index";
+import { runProjector, Sessions } from "../harness/sessions/index";
+import type { LaunchedChild } from "../launcher/index";
+import { nodeTools } from "../mcp/server/index";
+import { agentDefinition, coreChecks, installPack } from "../registry/core-pack";
+import { Registry, registryProjector } from "../registry/index";
+import { type Firing, Scheduler, scheduleProjector } from "../scheduler/index";
+import { EventLog, entityProjector, openStore, type Store, StoreError } from "../store/index";
+import { loadNodeKeys, type NodeKeyOptions, type NodeKeys, Vault } from "../vault/index";
+
+const MAIN_AGENT = "coordinator";
+/** An event of a kind that has no projector is refused, so all of them are here. */
+const PROJECTORS = [
+  entityProjector,
+  registryProjector,
+  approvalProjector,
+  runProjector,
+  memoryProjector,
+  scheduleProjector,
+];
+const SQLITE_BUSY = 5;
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+type CliErrorCode =
+  | "cli.node_in_use"
+  | "cli.no_routing"
+  | "cli.no_agent"
+  | "cli.busy"
+  | "cli.no_node"
+  | "cli.bad_setting";
+
+/** Messages are for the owner's terminal and hold nothing from a run (C-26). */
+export class CliError extends Error {
+  override readonly name = "CliError";
+  readonly code: CliErrorCode;
+
+  constructor(code: CliErrorCode, detail: string) {
+    super(`${code}: ${detail}`);
+    this.code = code;
+  }
+}
+
+export interface LogOptions {
+  /** Holds the database, its key file and the model routing. Created when missing. */
+  dataDir: string;
+  log: Logger;
+  keys?: Pick<NodeKeyOptions, "newKey" | "credentials" | "keychain">;
+}
+
+export interface NodeOptions extends LogOptions {
+  /** The port of a llama-server on this machine. */
+  llamaServerPort?: number;
+  /** Starts an agentd in its jail. */
+  launch: () => Promise<Pick<LaunchedChild, "socket" | "stop"> & { exited: Promise<unknown> }>;
+}
+
+export type Answer =
+  | { outcome: "completed"; text: string }
+  | { outcome: "failed"; code: string }
+  /** It waits for an approval. */
+  | { outcome: "paused" };
+
+export type Jobs = Readonly<Record<string, (firing: Firing) => void | Promise<void>>>;
+export type HostNode = Awaited<ReturnType<typeof openNode>>;
+
+function ulid(time: number): string {
+  let head = "";
+  for (let rest = time; head.length < 10; rest = Math.floor(rest / 32)) {
+    head = CROCKFORD.charAt(rest % 32) + head;
+  }
+  return head + Array.from(randomBytes(16), (byte) => CROCKFORD.charAt(byte % 32)).join("");
+}
+
+/** Ids and times for events, later than every event in the log even when the machine's clock went back. */
+function stamper(store: Store): () => Pick<LogEvent, "id" | "clock"> {
+  const last = store.get("SELECT body FROM event ORDER BY seq DESC LIMIT 1");
+  let { physical, logical, node } = last
+    ? (JSON.parse(String(last.body)) as LogEvent).clock
+    : { physical: 0, logical: 0, node: `node-${randomBytes(8).toString("hex")}` };
+  return () => {
+    const now = Date.now();
+    logical = now > physical ? 0 : logical + 1;
+    physical = Math.max(now, physical);
+    return { id: ulid(physical), clock: { physical, logical, node } };
+  };
+}
+
+/** The code of one of our typed errors, such as `store.closed`, and not of a system error, such as `EACCES`. */
+export function codeOf(error: unknown): LogCode | undefined {
+  const code = error instanceof Error && "code" in error ? error.code : undefined;
+  return typeof code === "string" && /^[a-z]+\.[a-z_]+$/.test(code) ? (code as LogCode) : undefined;
+}
+
+/**
+ * Two hostds on one database would each end the runs of the other as left over from a crash. The lock is an open
+ * transaction on a database of its own: the OS drops it with the process.
+ */
+async function lockDirectory(dataDir: string, platform: NodeKeys): Promise<Store> {
+  let lock: Store | undefined;
+  try {
+    lock = await openStore({ path: join(dataDir, "lock.db"), platform, migrations: [] });
+    lock.run("BEGIN IMMEDIATE");
+    return lock;
+  } catch (error) {
+    lock?.close();
+    const isBusy = error instanceof StoreError && ((error.sqliteCode ?? 0) & 0xff) === SQLITE_BUSY;
+    throw isBusy
+      ? new CliError("cli.node_in_use", "another hostd uses this data directory")
+      : error;
+  }
+}
+
+/** The event log and its state, for this process alone. */
+export async function openLog({ dataDir, log: logger, keys: where }: LogOptions) {
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const path = join(dataDir, "node.db");
+  const keys = await loadNodeKeys({ databasePath: path, ...where });
+  // It protects a copied database, not one that is taken together with its key (ADR-0037).
+  if (keys.source === "file") logger.warn("vault.key_in_file");
+  const lock = await lockDirectory(dataDir, keys);
+  try {
+    const store = await openStore({ path, platform: keys });
+    const close = () => {
+      store.close();
+      lock.close();
+    };
+    return { keys, store, log: new EventLog(store, PROJECTORS), close };
+  } catch (error) {
+    lock.close();
+    throw error;
+  }
+}
+
+/** One hostd. No agentd can connect before this has resolved, so none before the runs are recovered (ADR-0043). */
+export async function openNode(options: NodeOptions) {
+  const base = await openLog(options);
+  try {
+    return await build(options, base);
+  } catch (error) {
+    base.close();
+    throw error;
+  }
+}
+
+async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openLog>>) {
+  const { log: logger, dataDir, llamaServerPort } = options;
+  const { store, log } = base;
+  const vault = await Vault.open(store, base.keys);
+  const stamp = stamper(store);
+  const on = { store, log, stamp };
+  const onFault = (error: unknown) =>
+    logger.error("host.fault", { error_code: codeOf(error) ?? "host.internal" });
+
+  const registry = new Registry({ ...on, checks: coreChecks });
+  installPack(registry);
+  const memory = new Memory(on);
+  const secret = (ref: string) => vault.get(ref);
+  const egress = new Egress({
+    store,
+    routingFile: join(dataDir, "model-routing.json"),
+    // Neither has a configuration yet, so only the local tier can answer.
+    providers: new Map(),
+    mcpServers: new Map(),
+    ...(llamaServerPort !== undefined && { llamaServerPort }),
+    secret,
+    now: Date.now,
+    onFault,
+  });
+
+  /** Of the one question that is open. */
+  let answer: ((answer: Answer) => void) | undefined;
+  const sessions = new Sessions({
+    ...on,
+    dispatch: {
+      registry,
+      approvals: new Approvals(on),
+      tools: nodeTools({ memory, agent: (id) => agentDefinition(registry, id) }),
+      egress,
+      secret,
+      newId: () => stamp().id,
+      // Also when a subagent waits: nobody can approve from here yet.
+      onPause: () => answer?.({ outcome: "paused" }),
+      onEnd: (run, end) => {
+        if (run.parentId !== undefined) return;
+        if (end.by === "agent" && end.outcome === "completed") {
+          answer?.({ outcome: "completed", text: end.summary ?? "" });
+        } else {
+          const code = (end.by === "agent" && end.error_code) || "run.stopped";
+          answer?.({ outcome: "failed", code });
+        }
+      },
+      onFault,
+    },
+  });
+  const { lost } = sessions.recover();
+  if (lost.length > 0) logger.warn("run.lost_at_restart", { count: lost.length });
+
+  const unusable = new Set<string>();
+  const scheduler = new Scheduler({
+    ...on,
+    now: Date.now,
+    onUnusable: (id) => {
+      // Said once, not at every tick.
+      if (!unusable.has(id)) logger.error("scheduler.unusable", { schedule_id: id });
+      unusable.add(id);
+    },
+  });
+
+  let isClosed = false;
+  let child: Awaited<ReturnType<NodeOptions["launch"]>> | undefined;
+  let asked: Promise<Answer> | undefined;
+
+  async function run(text: string): Promise<Answer> {
+    const definition = agentDefinition(registry, MAIN_AGENT);
+    if (!definition) throw new CliError("cli.no_agent", "the main agent is not in force");
+    if (egress.routing?.status !== "active") {
+      throw new CliError("cli.no_routing", "no active model-routing.json in the data directory");
+    }
+    child = await options.launch();
+    try {
+      // Closed while it started.
+      if (isClosed || !child.socket) return { outcome: "failed", code: "run.stopped" };
+      const over = new Promise<Answer>((resolve) => {
+        answer = resolve;
+      });
+      await sessions.dispatch.connect(child.socket).start({
+        agent: MAIN_AGENT,
+        ...definition,
+        brief: text,
+        // Words of the user, which the main agent's job may see (model routing, C-04).
+        briefClass: "pseudonymizable",
+        // Only here, where the user typed the text. A trigger or a file must not say this (C-19).
+        briefTrusted: true,
+      });
+      return await over;
+    } finally {
+      answer = undefined;
+      await child.stop();
+      await child.exited;
+      child = undefined;
+    }
+  }
+
+  return {
+    store,
+    log,
+    registry,
+    memory,
+    scheduler,
+    sessions,
+
+    /** Asks the main agent. `text` is what the user typed, nothing else. */
+    async ask(text: string): Promise<Answer> {
+      if (asked) throw new CliError("cli.busy", "one question at a time");
+      asked = run(text);
+      try {
+        return await asked;
+      } finally {
+        asked = undefined;
+      }
+    },
+
+    /** Runs the job of every schedule that is due. Never rejects (ADR-0040). */
+    async tick(jobs: Jobs = {}): Promise<void> {
+      let due: Firing[] = [];
+      try {
+        due = scheduler.tick();
+      } catch (error) {
+        onFault(error);
+      }
+      await Promise.all(
+        due.map(async (firing) => {
+          const schedule_id = firing.id;
+          const job = Object.hasOwn(jobs, firing.name) ? jobs[firing.name] : undefined;
+          if (!job) {
+            logger.error("scheduler.no_job", { schedule_id });
+            return;
+          }
+          try {
+            await job(firing);
+          } catch (error) {
+            const error_code = codeOf(error) ?? "host.internal";
+            logger.error("scheduler.job_failed", { schedule_id, error_code });
+          }
+        }),
+      );
+    },
+
+    /** Stops an open question first. */
+    async close(): Promise<void> {
+      isClosed = true;
+      try {
+        await child?.stop();
+        await asked?.catch(() => {});
+      } finally {
+        base.close();
+      }
+    },
+  };
+}

@@ -182,7 +182,7 @@ const ALLOWED_HN_DEPS = {
   "packages/testkit": ["spec-schema", "validate", "protocol", "llm", "specs"],
   "packages/config": [],
   "tools/repo-guard": [],
-  "tools/codegen": ["spec-schema", "specs"],
+  "tools/codegen": ["spec-schema", "specs", "pack-format", "pack-core"],
   "tools/spec-lint": ["specs"],
   "tools/schema-compat": ["specs"],
   "tools/egress-audit": ["spec-schema"],

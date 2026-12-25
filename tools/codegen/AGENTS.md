@@ -1,10 +1,10 @@
 # @hn/tool-codegen — Generates specs/dist JSON Schema and committed Rust types (typify) into crates/hn-specs/src/generated
 
-Zone: dev · Workstream: WS01 · Active from: P0 · Status: JSON Schema emit and Rust typify (`rust/`, crate `hn-specs-gen`) live
+Zone: dev · Workstream: WS01 · Active from: P0 · Status: JSON Schema emit and Rust typify (`rust/`, crate `hn-specs-gen`), core pack to registry JSON live
 
 ## Purpose
 
-Generates specs/dist JSON Schema and committed Rust types (typify) into crates/hn-specs/src/generated.
+Generates specs/dist JSON Schema and committed Rust types (typify) into crates/hn-specs/src/generated, and `packs/core` as registry JSON for the host.
 
 ## Owns / does not own
 
@@ -12,16 +12,17 @@ Owns: this CLI. Does not own: the inputs it checks.
 
 ## May import / must not import
 
-May import: spec-schema, specs (C-24). .dependency-cruiser.cjs is authoritative.
+May import: spec-schema, specs, pack-format, pack-core (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Invariants
 
 - specs/dist is generated only (C-18).
+- The host has no pack parser, so the core pack reaches it only as `apps/host/src/registry/core-pack.json`, written here (C-30, ADR-0016).
 - Rust output committed; no build.rs (ADR-0009).
 
 ## Commands
 
-- `pnpm specs:gen` writes specs/dist, then runs `cargo run -p hn-specs-gen` to write crates/hn-specs/src/generated; `--check` reports drift in both without writing
+- `pnpm specs:gen` writes specs/dist, then runs `cargo run -p hn-specs-gen` to write crates/hn-specs/src/generated, and writes `apps/host/src/registry/core-pack.json`; runs on Bun; `--check` reports drift without writing
 - `pnpm --filter @hn/tool-codegen typecheck|test|lint`
 
 ## Tests

@@ -9,8 +9,9 @@
   },
   "scripts": {
     "native": "bash src/store/native/build.sh",
-    "build": "bash src/store/native/build.sh && bun build --compile src/main.ts src/store/native/dist/hnsqlite.native --asset-naming=[name].[ext] --outfile dist/hostd",
+    "build": "bash src/store/native/build.sh && bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main.ts src/store/native/dist/hnsqlite.native --asset-naming=[name].[ext] --outfile dist/hostd && ln -sf hostd dist/hn",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "demo": "bun test --timeout 120000 src/cli/demo.bun.test.ts",
     "test": "bash src/store/native/build.sh && vitest run && bun test .bun.test.ts",
     "lint": "biome check ."
   },

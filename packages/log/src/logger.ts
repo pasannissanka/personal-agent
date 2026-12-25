@@ -12,6 +12,7 @@ export interface LogFields {
   run_id?: string;
   session_id?: string;
   parent_run_id?: string;
+  schedule_id?: string;
   error_code?: LogCode;
   data_class?: "local_only" | "pseudonymizable" | "shareable";
   duration_ms?: number;
@@ -46,6 +47,7 @@ const SHAPES: Record<keyof LogFields, (v: unknown) => boolean> = {
   run_id: isUlid,
   session_id: isUlid,
   parent_run_id: isUlid,
+  schedule_id: isUlid,
   error_code: isCode,
   data_class: (v) => v === "local_only" || v === "pseudonymizable" || v === "shareable",
   duration_ms: (v) => typeof v === "number" && Number.isFinite(v) && v >= 0,

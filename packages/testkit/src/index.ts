@@ -42,5 +42,7 @@ export {
   ipcCassettes,
   type Side,
 } from "./ipc";
+export { type ChatRequest, localRouting, type ModelScript, serveModel } from "./model-stand-in";
 export { PERSONAS, type Persona, persona } from "./personas";
+export { launchUnjailed, runProgram } from "./programs";
 export { createRng, type Rng, ulid } from "./random";

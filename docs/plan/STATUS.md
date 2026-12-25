@@ -1,10 +1,10 @@
 # Status
 
 Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
-Current task: none in progress; next WS02-P1-12 (`hn ask`, `hn replay`)
+Current task: none in progress
 Last gate review: none
 Scope valves applied: none
-Updated: 2026-12-24
+Updated: 2026-12-25
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -98,6 +98,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS02-P1-08 | Approvals                                | done   |
 | WS02-P1-09 | Dispatch and run-scope handles           | done   |
 | WS02-P1-11 | Scheduler                                | done   |
+| WS02-P1-12 | CLI: hn ask and hn replay                | done   |
 | WS01-P1-04 | ModelRouting schema                      | done   |
 | WS01-P1-05 | IPC: model calls on the child's socket   | done   |
 | WS01-P1-06 | Agent definition over IPC                | done   |
@@ -124,6 +125,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-25 | WS02-P1-12 done: `hn ask` runs the core pack's main agent in the jail and prints its answer, `hn replay` rebuilds the state and prints its hash, and `hn` alone is hostd with the scheduler's tick. The M1 demo runs both and shows that a child in agentd's place cannot open the database. The model is a scripted stand-in for llama-server. Only the local model tier can answer yet: no cloud provider has a configuration.                                                                                                                                          |
 | 2026-12-24 | WS03-P1-06 done: hostd counts each model request as a turn before it goes out and charges its cost from the provider's answer, also when the run has ended (ADR-0045). `run.usage` no longer limits anything. No run starts above its clearance, and a run on the local tier reaches no cloud model. A property test plays a hostile agentd against the real gateway: no `local_only` text leaves.                                                                                                                                                                        |
 | 2026-12-24 | WS01-P1-06 done: `run.start` and `run.resume` carry the agent's prompt, job, turn limit, tools with their schemas, and the model routing (`ipc-host-request` v2, ADR-0044). The prompt comes from the active registry object, and a paused run ends when that has changed. A brief that cannot be trusted is fenced (C-29). agentd now serves runs. The shipped routing is a draft, so a live model still needs an active one.                                                                                                                                            |
 | 2026-12-24 | WS06-P1-02 done: hostd can call the tools of a user's MCP servers, over stdio in the jail or over HTTP through the egress gateway. A call is refused when the run has seen data that the server may not receive, and an answer with one of the server's secrets is withheld. It uses no MCP SDK, so there is no new host dependency. WS02-P1-12 connects it to hostd; install, pinning, drift and OAuth follow in WS06-P5.                                                                                                                                                |

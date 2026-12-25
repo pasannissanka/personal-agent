@@ -20,7 +20,7 @@ const NEXT: Record<RegistryState, readonly RegistryState[]> = {
 };
 
 /** The pack that ships with the app. */
-const VENDOR_PACK = "core";
+export const VENDOR_PACK = "core";
 /** The pack-architect is a model, so what it writes is untrusted. */
 export const TRUST = { vendor: "system", user: "user", "pack-architect": "untrusted" } as const;
 

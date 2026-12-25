@@ -454,6 +454,12 @@ importers:
 
   tools/codegen:
     dependencies:
+      '@hn/pack-core':
+        specifier: workspace:*
+        version: link:../../packs/core
+      '@hn/pack-format':
+        specifier: workspace:*
+        version: link:../../packages/pack-format
       '@hn/spec-schema':
         specifier: workspace:*
         version: link:../../packages/spec-schema
