@@ -42,7 +42,7 @@ tasks:
     title: "Main agent prompt matches the built tools"
     phase: P2
     depends_on: []
-    paths: ["packs/core/**", "apps/host/src/registry/core-pack.json", "evals/suites/routing/**"]
+    paths: ["packs/core/**", "apps/host/src/registry/core-pack.json", "apps/host/src/registry/core-pack.bun.test.ts", "tools/codegen/src/core-pack.test.ts", "evals/suites/routing/**"]
     acceptance:
       - "The coordinator names no tool that hostd does not offer; a check fails when it does"
       - "It saves a fact that the user states with memory and confirms it briefly, and answers directly when no listed subagent fits"
