@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# `unzip [-o] [-q] <zip> [-d <dir>]` for Windows runners, on the tar of Windows, which reads zip files. It always
+# overwrites and is always quiet. Any other use fails.
+set -euo pipefail
+zip="" dir="."
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o | -q | -oq | -qo) ;;
+    -d) dir="${2:?-d needs a directory}"; shift ;;
+    -*) echo "unzip stand-in: unknown option $1" >&2; exit 10 ;;
+    *) [ -z "$zip" ] || { echo "unzip stand-in: more than one file" >&2; exit 10; }; zip="$1" ;;
+  esac
+  shift
+done
+[ -n "$zip" ] || { echo "unzip stand-in: no file" >&2; exit 10; }
+mkdir -p "$dir"
+exec "${SYSTEMROOT:?}/System32/tar.exe" -xf "$zip" -C "$dir"

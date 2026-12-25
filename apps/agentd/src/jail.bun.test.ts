@@ -77,8 +77,16 @@ describe("agentd started bare", () => {
 
   test("C-07 with HN_DEV_UNJAILED=1 it says so, serves descriptor 4 and ends with the host", async () => {
     const agentd = start(process.execPath, [main], dev);
-    expect(await runStart(agentd)).toMatchObject(SERVES);
+    const served = await runStart(agentd);
     expect(agentd.output.out + agentd.output.err).toMatch(/without a sandbox/i);
+    if (process.platform === "win32") {
+      // Windows gives a child no socket as descriptor 4, so until its launcher comes (P2) agentd refuses there.
+      expect(served).toEqual([]);
+      expect(agentd.output.err).toContain("host.closed");
+      expect(await agentd.code).toBe(78);
+      return;
+    }
+    expect(served).toMatchObject(SERVES);
     agentd.socket.end();
     expect(await agentd.code).toBe(0);
   });

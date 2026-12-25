@@ -32,6 +32,7 @@ jobs:
     continue-on-error: ${{ matrix.tier == 2 }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-unzip
       - uses: jdx/mise-action@v2
         with:
           install_args: node pnpm bun
@@ -53,6 +54,8 @@ jobs:
           cp apps/host/dist/hostd* "$RUNNER_TEMP/out/"
           cd "$RUNNER_TEMP/out" && ./hostd self-test
       - name: Boundary and jail tests
+        # In PowerShell only the last command's failure would count.
+        shell: bash
         run: |
           pnpm boundaries
           cargo test -p hn-jail
@@ -68,8 +71,10 @@ jobs:
           bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/host test
           bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/agentd test
       - name: Host and agentd tests
-        # The boundary suite joins them on macOS with its backend (WS03-P1-03), and on Windows in P2.
-        if: runner.os == 'macOS'
+        # The boundary suite is one of them. It skips where hn-jail has no backend: macOS until WS03-P1-03, Windows
+        # until P2.
+        if: runner.os != 'Linux'
+        shell: bash
         run: |
           pnpm --filter @hn/host test
           pnpm --filter @hn/agentd test

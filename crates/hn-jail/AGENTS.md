@@ -21,7 +21,7 @@ May depend on: hn-specs; landlock/seccompiler/libc only under cfg(target_os=linu
 - `cargo test -p hn-jail --test linux -- --include-ignored` needs bubblewrap, user namespaces and Landlock ABI 4 (Linux 6.7). WSL's 5.15 kernel is too old; the `jail` CI job runs it.
 
 ## Tests
-Unit tests in-crate (`#[cfg(test)]`); `tests/linux.rs` runs the real binary with python3 as the child.
+Unit tests in-crate (`#[cfg(test)]`); `tests/linux.rs` runs the real binary with python3 as the child; `tests/no_backend.rs` checks the refusal on the other OSes.
 
 ## Read first
 README.md (the launcher's contract); docs/architecture/07-sandbox-and-egress.md; ADR-0017

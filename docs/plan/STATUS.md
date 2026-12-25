@@ -120,6 +120,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 | WS03-P1-06 | Per-run taint                            | done   |
 | WS06-P1-02 | Host MCP client                          | done   |
 | WS11-P1-03 | eval:record flow                         | done   |
+| WS10-P1-01 | jail CI job                              | done   |
 
 ## Log
 

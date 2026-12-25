@@ -1,0 +1,10 @@
+name: unzip on Windows
+description: >-
+  Puts an `unzip` on the PATH of a Windows runner, which has none. jdx/mise-action and the host's build.sh need it:
+  bin/unzip is for bash, bin/unzip.cmd for everything else. Does nothing on other runners.
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: Add-Content -Path $env:GITHUB_PATH -Value "$env:GITHUB_ACTION_PATH\bin"
