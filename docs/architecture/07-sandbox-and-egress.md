@@ -116,7 +116,7 @@ One socket per child, created by the launcher as a connected pair and inherited 
 
 ## Build order
 
-Egress gateway and vault-attached tokens → macOS and Linux sandboxes (P1) → Windows (P2) → WASM tools (v2) → per-connector containers for Docker nodes.
+Egress gateway and vault-attached tokens → Linux sandbox (P1) → macOS and Windows (P2) → WASM tools (v2) → per-connector containers for Docker nodes.
 
 ## Known caveats
 

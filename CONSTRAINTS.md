@@ -127,7 +127,7 @@ Known gaps, closed by review:
   - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` on Linux
   - test `C-01 C-03 C-09 agentd reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail, on Linux
-- **Status:** `enforced` (static imports; jailed runtime tests on Linux). Jailed tests on macOS are `stub (P1)`.
+- **Status:** `enforced` (static imports; jailed runtime tests on Linux). Jailed tests on macOS are `stub (P2)`.
 - **Sensitive paths:** `apps/agentd/src/host-socket/**`, `apps/agentd/src/main.ts`, `apps/host/src/vault/**`, `apps/host/src/store/**`, `crates/hn-jail/**`
 - **ADR:** ADR-0002, ADR-0017, ADR-0041
 
@@ -165,7 +165,7 @@ Known gaps, closed by review:
   - test `C-01 C-03 C-09 a stdio MCP server reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
-- **Status:** `enforced` (static; gateway tests; jail tests on Linux). Jail tests on macOS are `stub (P1)`.
+- **Status:** `enforced` (static; gateway tests; jail tests on Linux). Jail tests on macOS are `stub (P2)`.
 - **Sensitive paths:** `apps/host/src/egress/**`, `apps/agentd/src/host-socket/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
 - **ADR:** ADR-0018, ADR-0042
 
