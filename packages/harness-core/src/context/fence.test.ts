@@ -5,6 +5,10 @@ const open = '<untrusted source="query">\n';
 const close = "\n</untrusted>";
 const body = (fenced: string) => fenced.slice(open.length, -close.length);
 
+// The context layers come with WS04-P4.
+it.todo("C-04 context assembly drops local_only canaries");
+it.todo("C-19 MEMORY.md renders fenced");
+
 describe("fenceUntrusted", () => {
   it("wraps the JSON of the content under its source", () => {
     expect(fenceUntrusted("query", { a: 1 })).toBe(`${open}{"a":1}${close}`);

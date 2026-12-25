@@ -116,6 +116,9 @@ describe("hooks", () => {
     }
   });
 
+  // With CEL hooks in P4 (ADR-0028).
+  it.todo("C-12 CEL error denies");
+
   it("C-12 an unknown event name denies the call", () => {
     for (const name of ["PreToolUSe", "PermissionRequest", "", "toString", "__proto__"]) {
       for (const decision of [ALLOW, ASK]) {

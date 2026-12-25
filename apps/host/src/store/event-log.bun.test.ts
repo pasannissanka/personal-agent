@@ -460,9 +460,9 @@ async function replays(seed: number, steps: number, reopen = false) {
 describe("replay property", () => {
   test("P1-GATE-01 replaying a random log from empty gives the same state hash", async () => {
     for (let seed = 0; seed < 20; seed++) await replays(seed, 60);
-  }, 10_000);
+  }, 60_000); // A slow Windows runner took 17 s.
 
-  test("P1-GATE-01 a log longer than one replay page", () => replays(100, 1300), 10_000);
+  test("P1-GATE-01 a log longer than one replay page", () => replays(100, 1300), 60_000);
 
   test("P1-GATE-01 a log that survives close and reopen", () => replays(101, 80, true));
 });

@@ -53,6 +53,16 @@ function sessionBus(): string {
   return /^unix:path=([^,;]+)/.exec(address)?.[1] ?? `/run/user/${uid}/bus`;
 }
 
+/** The processes that are this program. hn-jail and bubblewrap only have it as an argument. */
+const pidsOf = (exe: string) =>
+  fs.readdirSync("/proc").filter((pid) => {
+    try {
+      return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0")[0] === exe;
+    } catch {
+      return false;
+    }
+  });
+
 describe.skipIf(!jail)("the boundary of a real child", () => {
   let root = "";
   let dataDir = "";
@@ -146,6 +156,30 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
     60_000,
   );
 
+  test("C-09 MCP server cannot connect to the agentd socket", async () => {
+    // The socket has no name to connect to, so the only way is through agentd's open files. A program of the same
+    // user without a jail reaches them, and agentd has to live until the last control has run.
+    const agentd = await launch({ ...common(), kind: "agentd", exe: probe });
+    try {
+      // hn-jail reports the start just before it becomes the program.
+      for (let i = 0; i < 500 && pidsOf(probe).length === 0; i++) await Bun.sleep(10);
+      const pids = pidsOf(probe);
+      expect(pids).toHaveLength(1);
+      const open = `/proc/${pids[0]}/fd`;
+      expect(fs.readlinkSync(`${open}/4`)).toStartWith("socket:");
+      const agentdFiles: ProbeTarget = { name: "agentd-files", kind: "read", path: open };
+      const rows = await probeBoundary({ control, jailed: inServer, targets: [agentdFiles] });
+      expect(rows.find(({ name }) => name === "agentd-files")).toMatchObject({
+        verdict: "blocked",
+        control: "reached",
+      });
+      expectBlocked(rows);
+    } finally {
+      await agentd.stop();
+      await agentd.exited;
+    }
+  }, 60_000);
+
   test("C-01 C-08 C-09 the shipped agentd runs in every namespace, with one socket and no rights", async () => {
     // It cannot be asked to break out, so this looks at it from the outside, through /proc.
     const source = join(import.meta.dir, "../../../agentd");
@@ -163,14 +197,7 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
     agentd.socket?.write(`${JSON.stringify(request)}\n`);
     expect(await answer).toContain('"status":"ack"'); // so what follows is about a child that serves
 
-    const pids = fs.readdirSync("/proc").filter((pid) => {
-      try {
-        const line = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8");
-        return line.split("\0")[0] === exe; // hn-jail and bubblewrap only have it as an argument
-      } catch {
-        return false;
-      }
-    });
+    const pids = pidsOf(exe);
     expect(pids).toHaveLength(1);
     const proc = `/proc/${pids[0]}`;
 
