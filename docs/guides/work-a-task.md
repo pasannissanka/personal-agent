@@ -1,7 +1,7 @@
 # Work a task
 
 How a task card becomes a merged PR. Coding agents: `/workstream-task [WSnn-Pn-kk]` to start, `/verify` to finish,
-`/phase-status [Pn]` for gates. Plan: [implementation-steps](../plan/implementation-steps.md) ·
+`/phase-status [Pn]` for gates. Plan: [accelerated-plan](../plan/accelerated-plan.md) ·
 [STATUS](../plan/STATUS.md) · [workstreams](../workstreams/README.md).
 
 ## IDs
@@ -15,15 +15,16 @@ How a task card becomes a merged PR. Coding agents: `/workstream-task [WSnn-Pn-k
 
 ## Where cards live
 
-`tasks:` front matter in `docs/workstreams/WSnn-*.md`. P0 and P1 are decomposed; later phases are decomposed in
-the last week of the phase before (rolling wave). Each task has `id`, `title`, `phase`, `depends_on`, `paths`
+`tasks:` front matter in `docs/workstreams/WSnn-*.md`. Cards exist up to the current step of the
+[accelerated plan](../plan/accelerated-plan.md); the next step gets its cards at the end of this one (rolling wave). Each task has `id`, `title`, `phase`, `depends_on`, `paths`
 (allowlist), `acceptance`, `gate`, `size` and `security`; the workstream's `lead_lens` and `reviewers` (required
 reviewer subagents) apply to all its tasks unless a task sets its own ([workstreams README](../workstreams/README.md)).
 
 ## Picking a task
 
-1. Current phase: `docs/plan/STATUS.md`.
-2. Take the first `todo` task in that phase's table (implementation-steps order) whose every `depends_on` is `done`.
+1. Current step: the "Current step" table in `docs/plan/STATUS.md`.
+2. Take the first `todo` task of your lane in that table whose every `depends_on` is `done`. Without a lane, take the first
+   such task of the table.
 3. WIP limit: at most 3 open agent PRs. A `security: true` card waits while another security PR is open.
 
 ## Doing it

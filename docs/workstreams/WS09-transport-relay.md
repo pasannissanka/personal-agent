@@ -23,6 +23,21 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS09-P2-01
+    title: "hostd serves local clients"
+    phase: P2
+    depends_on: [WS01-P2-01]
+    paths: ["apps/host/src/transport/**", "apps/host/src/cli/**", "packages/testkit/**", ".dependency-cruiser.cjs", "biome.json"]
+    acceptance:
+      - "A running hostd accepts local clients as the ADR says and refuses another OS user; tested on Linux, and on Windows where the test can run"
+      - "The boundary suite shows that a jailed agentd and a jailed stdio MCP server cannot reach the endpoint, with an unjailed control that can (C-09)"
+      - "Every message passes the generated validator; an invalid, oversized or unknown one closes that connection only"
+      - "A client that disconnects or stops reading does not stop a run or grow hostd's memory without limit"
+      - "Logs hold ids and codes, never questions or answers (C-26)"
+    gate: P2-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS09 Transport & relay
@@ -39,12 +54,12 @@ WS01. Lane D (Noise vectors) runs from P1.
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                           | Acceptance                            |
-| ----------- | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| WS09-P1     | Noise IK vectors                                                                                  | Advances `P3-GATE-01`                 |
-| WS09-P2     | Update-rollout endpoint in the relay Worker: cohorts 1%, 10%, 50%, 100%; freeze above 2% failures | `P2-GATE-02` rollout path exercised   |
-| WS09-P3     | Noise IK relay, push, QR pairing; relay availability target set in `docs/ops/slos.md`             | `P3-GATE-01`                          |
-| WS09-P6     | Relay hardening                                                                                   | `P6-GATE-03` rollout without a freeze |
+| Deliverable | Content                                                                                                                                               | Acceptance                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| WS09-P1     | Noise IK vectors                                                                                                                                      | Advances `P3-GATE-01`                 |
+| WS09-P2     | hostd serves local clients (CLI, tray, desktop UI); update-rollout endpoint in the relay Worker: cohorts 1%, 10%, 50%, 100%; freeze above 2% failures | `P2-GATE-02` rollout path exercised   |
+| WS09-P3     | Noise IK relay, push, QR pairing; relay availability target set in `docs/ops/slos.md`                                                                 | `P3-GATE-01`                          |
+| WS09-P6     | Relay hardening                                                                                                                                       | `P6-GATE-03` rollout without a freeze |
 
 ## Constraints touched
 

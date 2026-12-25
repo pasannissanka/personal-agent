@@ -10,7 +10,7 @@ context: fork
 
 # phase-status
 
-Gates as data: `docs/plan/phases.yml`. Checklist and log: `docs/plan/STATUS.md`. Steps: `docs/plan/implementation-steps.md`.
+Gates as data: `docs/plan/phases.yml`. Checklist and log: `docs/plan/STATUS.md`. Steps: `docs/plan/accelerated-plan.md`.
 Procedure: `docs/guides/work-a-task.md#phase-gates`.
 
 ## Steps

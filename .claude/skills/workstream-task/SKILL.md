@@ -10,14 +10,14 @@ disable-model-invocation: true
 # workstream-task
 
 Follow `docs/guides/work-a-task.md`. Cards: `tasks:` front matter in `docs/workstreams/WSnn-*.md` (field names in
-`docs/workstreams/README.md`). Status: `docs/plan/STATUS.md`. Order: `docs/plan/implementation-steps.md`.
+`docs/workstreams/README.md`). Status: `docs/plan/STATUS.md`. Order and lanes: `docs/plan/accelerated-plan.md`.
 
 ## Steps
 
 1. **Pick.**
    - With `$ARGUMENTS`: load that card. Stop if it does not exist.
-   - Without: read the current phase from `STATUS.md`. Take the first task in that phase's task table (which is in
-     implementation-steps order) whose status is `todo` and whose every `depends_on` is `done`. Report the choice
+   - Without: read the "Current step" table in `STATUS.md`. Take the first task of this session's lane, or of the
+     table when no lane was named, whose status is `todo` and whose every `depends_on` is `done`. Report the choice
      and the next two candidates.
 2. **Check.** Every `depends_on` is `done` in `STATUS.md`. Count open agent PRs (`gh pr list`); stop at 3 (WIP limit).
    For `security: true`, stop if another security PR is open.

@@ -1,5 +1,7 @@
 # Implementation steps
 
+> **Reference only since 2026-12-26.** [accelerated-plan.md](accelerated-plan.md) sets the order of work after P1. The phases, deliverables and gates below still say what belongs together; their weeks and order no longer apply.
+
 Status: P0 not started · Owner: WS00 · Scope: [roadmap.md](roadmap.md) · Gates and weeks as data: [phases.yml](phases.yml) · Task cards: `tasks:` front matter in [docs/workstreams](../workstreams/README.md) · Live status: [STATUS.md](STATUS.md)
 
 IDs: task `WSnn-Pn-kk` (one PR) · deliverable `WSnn-Pn` (one workstream's output in one phase) · spike `P0-SPK-a1|a2|a3|b|c|d` · gate check `Pn-GATE-nn` · milestone `M0`–`M7`. Weeks are cumulative full-time weeks (part-time roughly doubles them). Steps inside a phase are listed in dependency order; "target week" inside a phase is a sequencing aid, not an estimate.
