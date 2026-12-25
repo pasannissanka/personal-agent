@@ -1,59 +1,46 @@
 /** agentd's loop over its socket, with the testkit FakeHost as hostd and recorded model answers. */
 import { type Duplex, duplexPair } from "node:stream";
-import { cassetteFor, GatewayProvider, ReplayProvider, targetsFor } from "@hn/llm";
-import type { IpcCassette, ModelRouting } from "@hn/spec-schema";
+import { cassetteFor, ReplayProvider, targetsFor } from "@hn/llm";
+import type { IpcCassette, IpcHostRequest, ModelRouting } from "@hn/spec-schema";
 import { FakeHost, type Frame, ipcCassettes, readFixtureJson } from "@hn/testkit";
 import { type ModelRequest, type ModelResponse, Usage } from "@openai/agents-core";
 import { describe, expect, it } from "vitest";
 import { startAgentd } from "../agentd";
 
 type Connect = NonNullable<Parameters<typeof startAgentd>[1]>;
-type Profile = NonNullable<ReturnType<ReturnType<Connect>["profile"]>>;
 type Step = IpcCassette["frames"][number];
+type StartParams = Extract<IpcHostRequest, { method: "run.start" }>["params"];
 
-const routing = readFixtureJson("model-routing/v0/valid/active.json") as ModelRouting;
+// The agent of the fixture, which every cassette describes too.
+const fixture = readFixtureJson<{ params: StartParams }>(
+  "ipc-host-request/v2/valid/run-start.json",
+).params;
+const { routing, instructions, brief, tools } = fixture;
 const [handle1, handle2] = [1, 2].map((n) => `rh_test-handle-000000000000${n}`);
 const runId = "01JD0000000000000000000001";
 const approvalId = "01JD0000000000000000000005";
 const callHash = `sha256:${"ab".repeat(32)}`;
 const tool = "mcp__notes__create_page";
 const args = { title: "Synthetic note" };
-const brief = "Plan a synthetic test day for the example persona.";
 const summary = "Synthetic plan drafted.";
-const profile: Profile = {
-  instructions: "You plan synthetic days.",
-  job: "main_agent",
-  tools: [
-    {
-      name: tool,
-      description: "Creates a synthetic note.",
-      parameters: {
-        type: "object",
-        properties: { title: { type: "string" } },
-        required: ["title"],
-        additionalProperties: true,
-      },
-    },
-  ],
-  maxTurns: 5,
-};
-
 // The recorded model side, written by hand: any other context is a cassette miss.
 const request = (...after: object[]) =>
   ({
-    systemInstructions: profile.instructions,
+    systemInstructions: instructions,
     input: [{ type: "message", role: "user", content: brief }, ...after],
     modelSettings: {},
-    tools: profile.tools.map((t) => ({
+    tools: tools.map(({ name, description, input_schema }) => ({
       type: "function",
-      ...t,
+      name,
+      description,
+      parameters: input_schema,
       strict: false,
       deferLoading: false,
     })),
     outputType: "text",
     handoffs: [],
     tracing: false,
-  }) as ModelRequest;
+  }) as unknown as ModelRequest;
 const toolCall = {
   type: "function_call" as const,
   callId: "c1",
@@ -78,15 +65,16 @@ const record = (
   const usage = new Usage({ inputTokens, outputTokens });
   return cassetteFor(target, req, { output: [output], usage }, "2026-01-01T00:00:00.000Z");
 };
-const done: ModelResponse["output"][number] = {
+const done = (text: string): ModelResponse["output"][number] => ({
   type: "message",
   role: "assistant",
   status: "completed",
-  content: [{ type: "output_text", text: summary }],
-};
-const turns = (result: string) => [
+  content: [{ type: "output_text", text }],
+});
+/** A tool call and the final answer. The token counts are those of the cassettes' run.usage. */
+const turns = (result: string, text = summary) => [
   record(request(), toolCall, 120, 40),
-  record(request(toolCall, resultItem(result)), done, 200, 20),
+  record(request(toolCall, resultItem(result)), done(text), 120, 40),
 ];
 
 // The host side.
@@ -94,12 +82,12 @@ const step = (from: Step["from"], frame: object): Step => ({
   from,
   frame: { jsonrpc: "2.0", ...frame },
 });
-const runFields = { run_id: runId, agent: "day_planner", tier: "small", tools: [tool] };
+const { handle: _, brief: __, brief_trusted: ___, ...runFields } = fixture;
 const startFrame = (id = 1, over: object = {}) =>
   step("host", {
     id,
     method: "run.start",
-    params: { handle: handle1, ...runFields, brief, ...over },
+    params: { handle: handle1, ...runFields, brief, brief_trusted: true, ...over },
   });
 const resumeFrame = (decision: string, state: string, handle = handle2) =>
   step("host", {
@@ -157,26 +145,26 @@ const pausing = [
     params: { handle: handle1, state: "synthetic state" },
   }),
 ];
-const approval = (decision: "approved" | "rejected") =>
-  cassette(
-    ...pausing,
-    ack("host", 2),
-    resumeFrame(decision, "synthetic state"),
-    ack("agent", 2),
-    ...(decision === "approved"
-      ? [call(3, { handle: handle2, approval_id: approvalId }), result(3, created)]
-      : []),
-    usage(200, 20, handle2),
-    ...finish(4, handle2),
-  );
+const recorded = (file: string) => ipcCassettes()[file] as IpcCassette;
 
+/** A replay provider for each routing that agentd gets from the host. */
 const replayed = (cassettes: unknown[]) => {
-  const llm = new ReplayProvider({ routing, cassettes });
+  const routings: ModelRouting[] = [];
+  const providers: ReplayProvider[] = [];
   const connect: Connect = () => ({
-    llm,
-    profile: (agent) => (agent === "day_planner" ? profile : undefined),
+    llm: (given) => {
+      routings.push(given);
+      const provider = new ReplayProvider({ routing: given, cassettes });
+      providers.push(provider);
+      return provider;
+    },
   });
-  return { llm, connect };
+  /** Also fails when no model was asked for at all. */
+  const finish = () => {
+    expect(providers.length).toBeGreaterThan(0);
+    for (const provider of providers) provider.finish();
+  };
+  return { connect, routings, finish };
 };
 
 /** Reads what agentd writes, one frame at a time. */
@@ -238,53 +226,41 @@ async function play(recording: IpcCassette, connect: Connect, wiring: Wiring = {
 }
 
 const hanging: Connect = () => ({
-  llm: {
+  llm: () => ({
     model: () => ({
       getResponse: () => new Promise<never>(() => {}),
       async *getStreamedResponse() {
         yield await new Promise<never>(() => {});
       },
     }),
-  },
-  profile: () => profile,
+  }),
 });
 
 describe("agentd loop", () => {
-  it("runs from the brief through a tool call to the final answer", async () => {
-    const { llm, connect } = replayed(turns(fenced));
-    await play(
-      cassette(
-        startFrame(),
-        ack("agent", 1),
-        usage(120, 40),
-        call(1),
-        result(1, created),
-        usage(200, 20),
-        ...finish(2),
-      ),
-      connect,
-    );
-    llm.finish();
+  it("plays tool-call.json: from the brief through a tool call to the final answer", async () => {
+    const { connect, routings, finish } = replayed(turns(fenced));
+    await play(recorded("tool-call.json"), connect);
+    finish();
+    expect(routings[0]).toEqual(routing);
   });
 
   it.each([
-    ["approved", fenced],
-    ["rejected", "denied: rejected"],
-  ] as const)("pauses and a fresh agentd resumes it: %s", async (decision, text) => {
-    const { llm, connect } = replayed(turns(text));
-    await play(approval(decision), connect, { restart: true });
-    llm.finish();
+    ["approved", fenced, summary],
+    ["rejected", "denied: rejected", "The synthetic change was not approved."],
+  ] as const)("plays approval-%s.json: a fresh agentd resumes", async (decision, text, answer) => {
+    const { connect, finish } = replayed(turns(text, answer));
+    await play(recorded(`approval-${decision}.json`), connect, { restart: true });
+    finish();
   });
 
   it("accepts a run.resume in the same chunk as the ack of run.pause", async () => {
-    const { llm, connect } = replayed(turns(fenced));
-    await play(approval("approved"), connect, { oneChunk: true });
-    llm.finish();
+    const { connect, finish } = replayed(turns(fenced));
+    await play(recorded("approval-approved.json"), connect, { oneChunk: true });
+    finish();
   });
 
   it("finishes a cancelled run as CANCELLED", async () => {
-    const recording = ipcCassettes()["run-cancel.json"] as IpcCassette;
-    await play(recording, hanging);
+    await play(recorded("run-cancel.json"), hanging);
   });
 
   it("C-10 finishes a run whose cancel crossed its pause", async () => {
@@ -325,7 +301,7 @@ describe("agentd loop", () => {
     ["run.start", startFrame(2, { handle: handle2 })],
     ["run.resume", resumeFrame("approved", "{}")],
   ])("C-10 a second run.start for a run that agentd has is refused (%s)", async (_name, second) => {
-    const { llm, connect } = replayed(turns(fenced));
+    const { connect, finish: checked } = replayed(turns(fenced));
     await play(
       cassette(
         startFrame(),
@@ -335,27 +311,44 @@ describe("agentd loop", () => {
         second,
         refused(2),
         result(1, created),
-        usage(200, 20),
+        usage(120, 40),
         ...finish(2),
       ),
       connect,
     );
-    llm.finish();
+    checked();
   });
 
-  it("refuses a run for an unknown agent", async () => {
-    const { connect } = replayed([]);
-    await play(cassette(startFrame(1, { agent: "unknown_agent" }), refused(1)), connect);
+  it("C-27 refuses a run with a draft routing and goes on serving", async () => {
+    const [host, agent] = duplexPair();
+    const frames: Frame[] = [];
+    let seen = Promise.withResolvers<void>();
+    startAgentd(agent);
+    lines(host, (frame) => {
+      frames.push(frame);
+      if (frame.error || frame.method === "model.call") seen.resolve();
+    });
+    const draft = readFixtureJson("model-routing/v0/valid/draft.json");
+    host.write(`${JSON.stringify(startFrame(1, { routing: draft }).frame)}\n`);
+    await seen.promise;
+    expect(frames).toMatchObject([{ id: 1, error: { hn_code: "IPC_INTERNAL" } }]);
+
+    frames.length = 0;
+    seen = Promise.withResolvers<void>();
+    host.write(`${JSON.stringify(startFrame(2).frame)}\n`);
+    await seen.promise;
+    expect(frames).toMatchObject([
+      { id: 2, result: { status: "ack" } },
+      { method: "model.call", params: { handle: handle1, job: "main_agent", tier: "small" } },
+    ]);
+    host.destroy();
   });
 
-  it("acks run.start first, then sends the model call as model.call (ADR-0042)", async () => {
+  it("without a connect, acks run.start and sends the model call as model.call (ADR-0042)", async () => {
     const [host, agent] = duplexPair();
     const frames: Frame[] = [];
     const seen = Promise.withResolvers<void>();
-    startAgentd(agent, (modelFetch) => ({
-      llm: new GatewayProvider({ fetch: modelFetch, routing }),
-      profile: () => profile,
-    }));
+    startAgentd(agent);
     lines(host, (frame) => {
       frames.push(frame);
       if (frames.length === 2 || frame.error) seen.resolve();

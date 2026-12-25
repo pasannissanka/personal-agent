@@ -22,7 +22,7 @@ May import: spec-schema, validate, llm, log. Must not import: protocol, bun:sqli
 
 - A run pauses with our version around the SDK's own state; raise it with every change that an older state breaks (ADR-0034).
 - `runLoop` never rejects and gives error codes only, never a message (C-26).
-- NEVER put a prompt here: `AgentProfile` brings it (C-27).
+- NEVER put a prompt here: the run's `instructions` bring it (C-27, ADR-0044).
 
 ## Commands
 

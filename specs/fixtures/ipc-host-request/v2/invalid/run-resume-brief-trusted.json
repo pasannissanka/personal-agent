@@ -1,0 +1,98 @@
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "run.resume",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "run_id": "01JD0000000000000000000001",
+    "agent": "day_planner",
+    "instructions": "You plan synthetic days.",
+    "job": "main_agent",
+    "tier": "small",
+    "max_turns": 10,
+    "tools": [
+      {
+        "name": "query",
+        "description": "Read synthetic records.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "mcp__notes__create_page",
+        "description": "Create a synthetic note page.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "routing": {
+      "version": "1.0.0",
+      "status": "active",
+      "maxBudget": 5,
+      "tiers": {
+        "local": {
+          "provider": "local",
+          "models": {
+            "text": "local:example-text"
+          },
+          "maxDataClass": "local_only",
+          "pricePerMtokUsd": {
+            "input": 0,
+            "output": 0
+          }
+        },
+        "small": {
+          "provider": "example-cloud",
+          "models": {
+            "text": "cloud:example-small"
+          },
+          "maxDataClass": "pseudonymizable",
+          "pricePerMtokUsd": {
+            "input": 1,
+            "output": 1
+          }
+        },
+        "large": {
+          "provider": "example-cloud",
+          "models": {
+            "text": "cloud:example-large"
+          },
+          "maxDataClass": "pseudonymizable",
+          "pricePerMtokUsd": {
+            "input": 2,
+            "output": 2
+          }
+        }
+      },
+      "jobs": {
+        "main_agent": {
+          "tier": "small",
+          "offlineTier": "local",
+          "maxDataClass": "pseudonymizable",
+          "fallback": ["queue"],
+          "source": "plan"
+        }
+      },
+      "fallbackOrder": ["large", "small", "queue"],
+      "fallbackRules": {
+        "localOnlyNeverFallsBackToCloud": true,
+        "childNeverWiderThanParent": true,
+        "source": "plan"
+      }
+    },
+    "approval_id": "01JD0000000000000000000005",
+    "call_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "decision": "approved",
+    "state": "{\"synthetic\":\"opaque run state\"}",
+    "brief_trusted": true
+  }
+}

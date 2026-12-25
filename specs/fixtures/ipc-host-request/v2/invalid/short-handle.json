@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "run.cancel",
+  "params": {
+    "handle": "rh_short",
+    "reason": "user"
+  }
+}

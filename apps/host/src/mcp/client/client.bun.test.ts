@@ -5,7 +5,7 @@ import type { CapabilityManifest, DataClass } from "@hn/spec-schema";
 import { parseToolName } from "@hn/validate";
 import { Egress, type Outbound } from "../../egress/index";
 import { Dispatch, type RunRequest } from "../../harness/dispatch/index";
-import { type Json, setup } from "../../harness/dispatch/setup.bun.test";
+import { describeTool, type Json, setup } from "../../harness/dispatch/setup.bun.test";
 import { LaunchError, type LaunchedServer, type ServerOptions } from "../../launcher/index";
 import { type Connector, MAX_ANSWER_BYTES, McpClient, type McpError, remoteServers } from "./index";
 
@@ -29,6 +29,8 @@ const common = {
   },
   limits: { mem_mb: 512, pids: 64, cpu_s: 30, call_timeout_s: 1 },
 } as const;
+/** An approved tool with a definition. */
+const define = (name: string) => ({ name, ...describeTool(name) });
 const stdio = (over: Partial<Stdio> = {}, tools = ["search", "create_page"]): Connector => ({
   manifest: {
     ...common,
@@ -37,7 +39,7 @@ const stdio = (over: Partial<Stdio> = {}, tools = ["search", "create_page"]): Co
     integrity: `sha512-${"A".repeat(86)}==`,
     ...over,
   } as Stdio,
-  tools,
+  tools: tools.map(define),
   files: "/synthetic/files",
 });
 const HOST = { allow: ["mcp.example.com:443"] };
@@ -49,7 +51,7 @@ const http = (over: Partial<Http> = {}, tools = ["search"]): Connector => ({
     network: HOST,
     ...over,
   } as Http,
-  tools,
+  tools: tools.map(define),
 });
 const KINDS = [
   ["stdio", stdio],
@@ -217,6 +219,20 @@ describe("the table", () => {
     expect(table([stdio({}, ["constructor"])]).get("mcp__notes__constructor")).toMatchObject({
       risk: "irreversible",
     });
+  });
+
+  test("a tool has the approved description and argument schema", () => {
+    const { description, inputSchema } = describeTool("search");
+    expect(table([stdio()]).get(SEARCH)).toMatchObject({ description, inputSchema });
+  });
+
+  test("a tool that run.start would refuse makes its connector invalid", () => {
+    const having = (description: string) => () =>
+      table([{ ...stdio(), tools: [{ ...define("search"), description }] }]);
+    const message = expect.objectContaining({ code: "mcp.invalid_connector" });
+    expect(having("")).toThrow(message);
+    expect(having("x".repeat(16_385))).toThrow(message);
+    expect(having("x".repeat(16_384))().size).toBe(1);
   });
 
   test("C-14 a name that does not fit the grammar gets a short hash", () => {

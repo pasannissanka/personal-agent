@@ -17,6 +17,7 @@
   "dependencies": {
     "@hn/log": "workspace:*",
     "@hn/spec-schema": "workspace:*",
+    "@hn/specs": "workspace:*",
     "@hn/validate": "workspace:*"
   },
   "devDependencies": {

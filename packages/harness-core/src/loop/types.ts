@@ -5,24 +5,8 @@ type Params<F, M> = F extends { method: M; params: infer P } ? P : never;
 
 export type StartParams = Params<IpcHostRequest, "run.start">;
 export type ResumeParams = Params<IpcHostRequest, "run.resume">;
+/** They say all there is to know about the agent. The harness has no prompts of its own (C-27, ADR-0044). */
 export type RunParams = StartParams | ResumeParams;
-
-export interface ToolDefinition {
-  name: string;
-  description: string;
-  /** JSON schema of the arguments, for the model. The tool checks them on the host's side. */
-  parameters: object;
-}
-
-/** What an agent is, as the host's registry has it. The harness has no prompts of its own (C-27). */
-export interface AgentProfile {
-  instructions: string;
-  /** Its job in the model routing. */
-  job: string;
-  tools: readonly ToolDefinition[];
-  /** Ends a run that goes in circles. The host counts too, and its count decides (C-12). */
-  maxTurns: number;
-}
 
 /** The part of the host connection that the loop uses. */
 export interface LoopHost {
@@ -39,7 +23,6 @@ export type StopReason = "cancelled" | "expired";
 export interface LoopOptions {
   host: LoopHost;
   llm: LlmProvider;
-  profile: AgentProfile;
   /** Makes a ULID. */
   newId: () => string;
   /** Aborted with a StopReason. */

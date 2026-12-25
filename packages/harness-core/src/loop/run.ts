@@ -1,9 +1,10 @@
 import { LlmError } from "@hn/llm";
 import { Agent, type Model, Runner } from "@openai/agents-core";
+import { fenceUntrusted } from "../context/fence";
 import { codeOf } from "./errors";
 import { type PausedRun, pack, restore, unpack } from "./state";
 import { HostTools } from "./tools";
-import type { LoopEnd, LoopOptions, RunParams, StartParams } from "./types";
+import type { LoopEnd, LoopOptions, ResumeParams, RunParams, StartParams } from "./types";
 
 /** The limit of a summary in the specs, in characters. */
 const MAX_SUMMARY = 8192;
@@ -26,11 +27,11 @@ function completed(text: string): LoopEnd {
 
 /** The run's model. The host hears of every answer: it counts turns and money by it. */
 function modelOf(
-  { handle, tier }: RunParams,
-  { host, llm, profile, signal }: LoopOptions,
+  { handle, job, tier }: RunParams,
+  { host, llm, signal }: LoopOptions,
   tools: HostTools,
 ): Model {
-  const model = llm.model(profile.job, {
+  const model = llm.model(job, {
     run: handle,
     ...(tier !== "inherit" && { parent: tier }),
     // A run on the local tier must not reach a cloud one through its job's routing (C-04).
@@ -58,16 +59,21 @@ function modelOf(
   };
 }
 
+const isResume = (run: RunParams): run is ResumeParams => "state" in run;
+
+/** Only a brief that the host vouches for reaches the model as it is (C-29). */
+const inputOf = ({ brief, brief_trusted }: StartParams) =>
+  brief_trusted ? brief : fenceUntrusted("brief", brief);
+
 async function attempt(run: RunParams, options: LoopOptions): Promise<LoopEnd> {
   let tools: HostTools | undefined;
   try {
-    const { profile, signal } = options;
-    const paused: PausedRun | undefined = "state" in run ? unpack(run) : undefined;
-    const isApproved = "decision" in run && run.decision === "approved";
+    const paused: PausedRun | undefined = isResume(run) ? unpack(run) : undefined;
+    const isApproved = isResume(run) && run.decision === "approved";
     tools = new HostTools(run, options, isApproved ? paused : undefined);
     const agent = new Agent({
       name: run.agent,
-      instructions: profile.instructions,
+      instructions: run.instructions,
       model: modelOf(run, options, tools),
       tools: tools.tools,
     });
@@ -77,12 +83,13 @@ async function attempt(run: RunParams, options: LoopOptions): Promise<LoopEnd> {
       toolExecution: { maxFunctionToolConcurrency: 1 },
     });
     const input =
-      paused && "decision" in run
+      paused && isResume(run)
         ? await restore(agent, paused, run.decision)
-        : (run as StartParams).brief;
+        : inputOf(run as StartParams);
     const { state, finalOutput } = await runner.run(agent, input, {
-      signal,
-      maxTurns: profile.maxTurns,
+      signal: options.signal,
+      // Ends a run that goes in circles. The host counts too, and its count decides (C-12).
+      maxTurns: run.max_turns,
     });
     if (tools.waiting) return { type: "paused", state: pack(run.run_id, tools.waiting, state) };
     return completed(finalOutput ?? "");

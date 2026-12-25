@@ -118,17 +118,17 @@ const edit = (change: (f: any) => void) => (f: any) => {
 const title = 'params.args.title: expected "Synthetic note"';
 // biome-ignore format: one case per row
 const MISMATCHES: Case[] = [
-  ["a changed arg", FakeHost, "tool-call", 2, edit((f) => (f.params.args.title = "Changed")), [`${title}, got "Changed"`]],
-  ["every difference", FakeHost, "tool-call", 2, edit((f) => (f.params.args = { extra: 1 })), [`${title}, got nothing`, "params.args.extra: expected nothing, got 1"]],
-  ["another method", FakeHost, "tool-call", 2, () => frameAt(load("tool-call"), 4), ['method: expected "tool.call", got "run.usage"']],
+  ["a changed arg", FakeHost, "tool-call", 3, edit((f) => (f.params.args.title = "Changed")), [`${title}, got "Changed"`]],
+  ["every difference", FakeHost, "tool-call", 3, edit((f) => (f.params.args = { extra: 1 })), [`${title}, got nothing`, "params.args.extra: expected nothing, got 1"]],
+  ["another method", FakeHost, "tool-call", 3, () => frameAt(load("tool-call"), 5), ['method: expected "tool.call", got "run.usage"']],
   ["another response id", FakeHost, "tool-call", 1, edit((f) => (f.id = 99)), ["id: expected 1, got 99"]],
   ["a changed handle", FakeAgent, "run-cancel", 2, edit((f) => (f.params.handle = "rh_test-handle-0000000000009")), ["params.handle: expected"]],
-  ["the old handle on resume", FakeAgent, "approval-approved", 6, edit((f) => (f.params.handle = "rh_test-handle-0000000000001")), ["params.handle: expected"]],
+  ["the old handle on resume", FakeAgent, "approval-approved", 7, edit((f) => (f.params.handle = "rh_test-handle-0000000000001")), ["params.handle: expected"]],
   ["another brief", FakeAgent, "tool-call", 0, edit((f) => (f.params.brief = "Other")), ["params.brief: expected"]],
   ["a malformed handle", FakeAgent, "tool-call", 0, edit((f) => (f.params.handle = "x")), ["params.handle"]],
   ["run.start from the agent", FakeHost, "tool-call", 1, () => frameAt(load("tool-call"), 0), []],
-  ["null", FakeHost, "tool-call", 2, () => null, []],
-  ["a string", FakeHost, "tool-call", 2, () => "text", []],
+  ["null", FakeHost, "tool-call", 3, () => null, []],
+  ["a string", FakeHost, "tool-call", 3, () => "text", []],
   ["another error code", FakeHost, "unknown-method", 3, edit((f) => (f.error.code = -32600)), ["error.code: expected -32601, got -32600"]],
   ["another hn_code", FakeHost, "unknown-method", 3, edit((f) => (f.error.hn_code = "IPC_INVALID_FRAME")), ["error.hn_code: expected"]],
 ];
@@ -160,9 +160,9 @@ describe("mismatches", () => {
 
   it("does not bind keys nested inside args", () => {
     const cassette = structuredClone(load("tool-call")) as any;
-    cassette.frames[2].frame.params.args = { state: "a", call_id: "b" };
-    const { player } = until(FakeHost, cassette, 2);
-    const frame = frameAt(cassette, 2);
+    cassette.frames[3].frame.params.args = { state: "a", call_id: "b" };
+    const { player } = until(FakeHost, cassette, 3);
+    const frame = frameAt(cassette, 3);
     frame.params.args = { state: "c", call_id: "d" };
     const { message } = thrown(() => player.receive(frame));
     expect(message).toContain('params.args.state: expected "a", got "c"');
@@ -171,7 +171,7 @@ describe("mismatches", () => {
 
   it("refuses a request id that is still open", () => {
     const base = load("tool-call");
-    const [start, ack, call, result] = base.frames as any[];
+    const [start, ack, , call, result] = base.frames as any[];
     const second = (f: any) => ({ from: f.from, frame: { ...f.frame, id: 2 } });
     const twice = IpcCassette.parse({
       ...base,
@@ -186,14 +186,14 @@ describe("mismatches", () => {
     thrown(() => new FakeHost(cassette, () => {}).receive(frameAt(cassette, 1)));
     const { player } = until(FakeHost, cassette, cassette.frames.length);
     expect(() => player.finish()).not.toThrow();
-    thrown(() => player.receive(frameAt(cassette, 5)));
+    thrown(() => player.receive(frameAt(cassette, 6)));
   });
 });
 
 describe("finish and expected", () => {
   it.each([
-    [1, "frame 2 of 7", "answer to run.start"],
-    [2, "frame 3 of 7", "tool.call"],
+    [1, "frame 2 of 8", "answer to run.start"],
+    [2, "frame 3 of 8", "run.usage"],
   ])("says what is missing before frame index %i", (index, position, what) => {
     const { player } = until(FakeHost, load("tool-call"), index);
     const { message } = thrown(() => player.finish());
@@ -206,14 +206,14 @@ describe("finish and expected", () => {
     const real = remade(cassette, "host");
     const player = new FakeAgent(cassette, () => {});
     player.start();
-    for (const i of [0, 3, 5]) player.receive(frameAt(real, i));
+    for (const i of [0, 4, 6]) player.receive(frameAt(real, i));
     const due = player.expected as any;
     expect(due.method).toBe("run.resume");
     expect(due.params.run_id).toBe("01JE0000000000000000000001");
     expect(due.params.approval_id).toBe("01JE0000000000000000000005");
     due.params.run_id = "changed";
     expect((player.expected as any).params.run_id).toBe("01JE0000000000000000000001");
-    expect(() => player.receive(frameAt(real, 6))).not.toThrow();
+    expect(() => player.receive(frameAt(real, 7))).not.toThrow();
   });
 
   it("expects nothing once the cassette is over", () => {

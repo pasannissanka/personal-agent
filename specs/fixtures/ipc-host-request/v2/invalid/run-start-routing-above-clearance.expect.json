@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["params", "routing", "jobs", "main_agent", "maxDataClass"],
+  "refine": "c04-routing-clearance"
+}

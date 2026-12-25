@@ -44,6 +44,17 @@ const HOST_IDS = KERNEL_IDS.filter((id) => KERNEL[id]?.from === "host");
 const AGENT_IDS = KERNEL_IDS.filter((id) => KERNEL[id]?.from === "agent");
 
 const HOST_METHODS = ["run.start", "run.resume", "run.cancel", "run.expired", "model.chunk"];
+/** The required params that run.start and run.resume share, besides the handle. */
+const RUN_FIELDS = [
+  "run_id",
+  "agent",
+  "instructions",
+  "job",
+  "tier",
+  "max_turns",
+  "tools",
+  "routing",
+];
 const AGENT_METHODS = [
   "tool.call",
   "model.call",
@@ -74,7 +85,7 @@ const OBJECT_IDS = [
 
 /** Latest fixture version per spec; unlisted specs are v0. */
 const LATEST: Record<string, number> = {
-  "ipc-host-request": 1,
+  "ipc-host-request": 2,
   "ipc-agent-request": 1,
   "ipc-response": 1,
   "ipc-cassette": 1,
@@ -530,11 +541,57 @@ describe("kernel API coverage", () => {
     expect(parses("ipc-response", { ...doc, result })).toBe(ok);
   });
 
-  it("run.start still carries brief and no state", () => {
-    const start = at(paramsOf("ipc-host-request", "run.start"), "properties") as JsonObject;
-    expect(Object.keys(start).sort()).toEqual(
-      ["agent", "brief", "handle", "parent_run_id", "run_id", "tier", "tools"].sort(),
+  it("run.start carries the run's definition and brief, and no state", () => {
+    const start = paramsOf("ipc-host-request", "run.start");
+    const fields = Object.keys(at(start, "properties") as JsonObject).sort();
+    expect(fields).toEqual(
+      [...RUN_FIELDS, "brief", "brief_trusted", "handle", "parent_run_id"].sort(),
     );
+    expect([...(start.required as string[])].sort()).toEqual(
+      [...RUN_FIELDS, "brief", "brief_trusted", "handle"].sort(),
+    );
+  });
+
+  it("run.start and run.resume are breaking: a v1 frame lacks the run's definition", () => {
+    for (const file of ["run-start.json", "run-resume.json"]) {
+      const v1 = readFixtureJson<unknown>(`ipc-host-request/v1/valid/${file}`);
+      const paths = issuesOf("ipc-host-request", v1).map((i) => i.path);
+      for (const field of ["instructions", "job", "max_turns", "routing"]) {
+        expect(paths).toContainEqual(["params", field]);
+      }
+      expect(paths).toContainEqual(["params", "tools", 0]);
+    }
+  });
+
+  it.each(["run.start", "run.resume"])(
+    "C-04 %s routing is a model-routing, and prompt text is local_only",
+    (method) => {
+      const fields = at(paramsOf("ipc-host-request", method), "properties") as JsonObject;
+      expect(withoutMeta(fields.routing)).toEqual(withoutMeta(jsonSchema(spec("model-routing"))));
+      for (const field of [
+        fields.instructions,
+        at(fields.tools, "items", "properties", "description"),
+        at(fields.tools, "items", "properties", "input_schema"),
+      ]) {
+        expect(at(field, DATA_CLASS_KEY)).toBe("local_only");
+      }
+    },
+  );
+
+  it.each([
+    ["instructions", 65536],
+    ["description", 16384],
+  ] as const)("run.start %s is at most %i characters", (field, max) => {
+    const doc = validDoc("ipc-host-request", "run-start.json");
+    for (const [n, ok] of [
+      [max, true],
+      [max + 1, false],
+    ] as const) {
+      const params = structuredClone(doc.params) as JsonObject & { tools: JsonObject[] };
+      const target = field === "description" ? (params.tools[0] as JsonObject) : params;
+      target[field] = "d".repeat(n);
+      expect({ n, ok: parses("ipc-host-request", { ...doc, params }) }).toEqual({ n, ok });
+    }
   });
 
   it("ipc-error id is a non-negative integer or null (JSON-RPC parse errors reply with id null)", () => {
@@ -669,18 +726,17 @@ describe("approval binding (C-13)", () => {
     const hashType = withoutMeta(jsonSchema(CallHash));
     expect(hashType.pattern).toEqual(expect.any(String));
     const resume = paramsOf("ipc-host-request", "run.resume");
-    expect(Object.keys(at(resume, "properties") as JsonObject).sort()).toEqual([
-      "agent",
-      "approval_id",
-      "call_hash",
-      "decision",
-      "handle",
-      "parent_run_id",
-      "run_id",
-      "state",
-      "tier",
-      "tools",
-    ]);
+    expect(Object.keys(at(resume, "properties") as JsonObject).sort()).toEqual(
+      [
+        ...RUN_FIELDS,
+        "approval_id",
+        "call_hash",
+        "decision",
+        "handle",
+        "parent_run_id",
+        "state",
+      ].sort(),
+    );
     expect(withoutMeta(at(resume, "properties", "call_hash"))).toEqual(hashType);
 
     const interrupted = resultVariant("interrupted");

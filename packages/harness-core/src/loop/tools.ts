@@ -8,9 +8,10 @@ import {
 import { fenceUntrusted } from "../context/fence";
 import { LoopError } from "./errors";
 import type { Waiting } from "./state";
-import type { LoopOptions, RunParams, ToolDefinition } from "./types";
+import type { LoopOptions, RunParams } from "./types";
 
 type Result = IpcResponse["result"];
+type ToolDefinition = RunParams["tools"][number];
 type Args = Record<string, unknown>;
 
 /** Only the shape. The tool checks what is in the arguments, on the host's side (C-29). */
@@ -52,16 +53,14 @@ export class HostTools {
     this.#run = run;
     this.#options = options;
     this.#approved = approved;
-    this.tools = options.profile.tools
-      .filter(({ name }) => run.tools.includes(name))
-      .map((definition) => this.#tool(definition));
+    this.tools = run.tools.map((definition) => this.#tool(definition));
   }
 
-  #tool({ name, description, parameters }: ToolDefinition): FunctionTool {
+  #tool({ name, description, input_schema }: ToolDefinition): FunctionTool {
     return tool({
       name,
       description,
-      parameters: parameters as never,
+      parameters: input_schema as never,
       strict: false,
       // An error ends the run. By default the SDK tells the model about it and goes on.
       errorFunction: null,

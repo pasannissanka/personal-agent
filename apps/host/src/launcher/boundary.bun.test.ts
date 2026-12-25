@@ -15,6 +15,7 @@ import {
   probeBoundary,
   probeOver,
   type RunProbe,
+  readFixtureJson,
 } from "@hn/testkit";
 import { type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
 
@@ -157,18 +158,10 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
 
     const agentd = await launch({ ...common(), kind: "agentd", exe });
     child = agentd;
-    const params = {
-      handle: "rh_test-handle-0000000000001",
-      run_id: "01JD0000000000000000000001",
-      agent: "day_planner",
-      tier: "small",
-      tools: [],
-      brief: "Synthetic brief.",
-    };
     const answer = new Promise((resolve) => agentd.socket?.once("data", (d) => resolve(String(d))));
-    const request = { jsonrpc: "2.0", id: 1, method: "run.start", params };
+    const request = readFixtureJson("ipc-host-request/v2/valid/run-start.json");
     agentd.socket?.write(`${JSON.stringify(request)}\n`);
-    expect(await answer).toContain('"id":1'); // so what follows is about a child that serves
+    expect(await answer).toContain('"status":"ack"'); // so what follows is about a child that serves
 
     const pids = fs.readdirSync("/proc").filter((pid) => {
       try {

@@ -628,7 +628,7 @@ describe("protocol", () => {
   test("a request that breaks the IPC spec is not sent", async () => {
     const n = await setup();
     const wire = n.connect();
-    const sent = wire.conn.start(request({ agent: "Not A Name", scope: scope() }));
+    const sent = wire.conn.start(request({ tier: "huge" as never, scope: scope() }));
     await expect(sent).rejects.toMatchObject({ code: "dispatch.invalid_request" });
     expect(wire.received).toEqual([]);
   });

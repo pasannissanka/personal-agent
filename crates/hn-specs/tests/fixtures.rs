@@ -229,17 +229,20 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/tool-call-answered",        // x-hn-refine c09-cassette-frames
     "ipc-cassette/unanswered-request",        // x-hn-refine c09-cassette-frames
     "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
-    "ipc-response/answered-status-too-high",  // integer maximum (emitted as i64)
-    "ipc-response/answered-status-too-low",   // integer minimum (emitted as i64)
-    "log-event/negative-logical",             // integer minimum 0
-    "model-routing/active-with-todo",         // x-hn-refine c27-active-routing-complete
-    "model-routing/cloud-fallback-allowed",   // boolean const (emitted as bool)
+    "ipc-host-request/run-start-negative-max-turns", // integer minimum 0 (emitted as i64)
+    "ipc-host-request/run-start-routing-above-clearance", // x-hn-refine c04-routing-clearance
+    "ipc-host-request/run-start-routing-active-with-todo", // x-hn-refine c27-active-routing-complete
+    "ipc-response/answered-status-too-high",               // integer maximum (emitted as i64)
+    "ipc-response/answered-status-too-low",                // integer minimum (emitted as i64)
+    "log-event/negative-logical",                          // integer minimum 0
+    "model-routing/active-with-todo", // x-hn-refine c27-active-routing-complete
+    "model-routing/cloud-fallback-allowed", // boolean const (emitted as bool)
     "model-routing/local-only-job-falls-back-to-cloud", // x-hn-refine c04-routing-clearance
     "model-routing/local-only-job-on-cloud-tier", // x-hn-refine c04-routing-clearance
-    "model-routing/queue-not-last",           // x-hn-refine c04-routing-clearance
-    "trait-actionable/negative-effort",       // minimum
-    "trait-located/lat-out-of-range",         // number minimum/maximum
-    "trait-located/lon-out-of-range",         // number minimum/maximum
+    "model-routing/queue-not-last",   // x-hn-refine c04-routing-clearance
+    "trait-actionable/negative-effort", // minimum
+    "trait-located/lat-out-of-range", // number minimum/maximum
+    "trait-located/lon-out-of-range", // number minimum/maximum
 ];
 
 #[test]
