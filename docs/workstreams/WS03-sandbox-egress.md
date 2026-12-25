@@ -118,7 +118,7 @@ tasks:
     labels: ["risk:security"]
   - id: WS03-P1-03
     title: "macOS backend"
-    phase: P1
+    phase: P2
     depends_on: [WS03-P1-01]
     paths: ["crates/hn-jail/src/**"]
     acceptance:
@@ -129,7 +129,7 @@ tasks:
       - "Memory, process and CPU limits are enforced outside the child without cgroups, or the launch is refused (C-07, C-08, ADR-0041)"
       - "The grants a manifest takes away, the secrets of a server and pipes for its stdio work as on Linux, or the launch is refused (C-07, C-08, WS03-P1-09)"
       - "The boundary suite (`apps/host/src/launcher/boundary.bun.test.ts`) passes on macOS with the real children, and nightly runs it there (WS03-P1-07)"
-    gate: P1-GATE-05
+    gate: P2-GATE-06
     size: M
     security: true
     labels: ["risk:security"]
@@ -262,15 +262,15 @@ After P1 exits, no agentd or connector work merges unjailed in CI. A PR touching
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                                                              | Acceptance                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                  | `P0-GATE-01`, `P0-GATE-05`               |
-| WS03-P1     | Profiles as data, Linux and macOS backends, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                             | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05` |
-| WS03-P2     | Windows sandbox user, restricted token and WFP rules; boundary tests on Windows                                                                                                      | `P2-GATE-04` (red applies scope valve 2) |
-| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                       | `P4-GATE-03`                             |
-| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus | `P5-GATE-03`                             |
-| WS03-P6     | Release egress audit                                                                                                                                                                 | `P6-GATE-01`                             |
-| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                              | `P7-GATE-05`                             |
+| Deliverable | Content                                                                                                                                                                              | Acceptance                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                  | `P0-GATE-01`, `P0-GATE-05`                             |
+| WS03-P1     | Profiles as data, Linux backend, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                                        | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05`               |
+| WS03-P2     | macOS backend (`WS03-P1-03`, moved from P1); Windows sandbox user, restricted token and WFP rules; boundary tests on both                                                            | `P2-GATE-06`; `P2-GATE-04` (red applies scope valve 2) |
+| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                       | `P4-GATE-03`                                           |
+| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus | `P5-GATE-03`                                           |
+| WS03-P6     | Release egress audit                                                                                                                                                                 | `P6-GATE-01`                                           |
+| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                              | `P7-GATE-05`                                           |
 
 ## Constraints touched
 

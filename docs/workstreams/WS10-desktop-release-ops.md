@@ -112,7 +112,7 @@ tasks:
     acceptance:
       - "The jail job runs on PRs touching crates/hn-jail/** or apps/host/src/launcher/** or apps/host/src/egress/**, or labelled ci:full, on Linux, macOS and Windows runners"
       - "jail feeds ci-ok; a skipped jail job counts as success only when no matching path changed"
-      - "nightly.yml runs the boundary suite on all OSes"
+      - "nightly.yml runs the boundary suite on Linux; macOS and Windows follow with their backends (P2)"
     gate: P1-GATE-02
     size: S
     security: true

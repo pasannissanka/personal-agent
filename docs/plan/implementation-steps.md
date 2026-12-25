@@ -91,7 +91,7 @@ Day 5
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | 4           | `WS02-P1-01` @hn/log + `Redacted<T>`; `WS02-P1-02` store open, platform port, migrations; `WS01-P1-01` IPC v1 + cassettes; `WS01-P1-02` registry envelope | `WS03-P1-01` jail profiles as data                                         | `WS04-P1-01` @hn/llm + ReplayProvider; `WS01-P1-04` ModelRouting schema                                                         |
 | 5           | `WS02-P1-03` event log, projectors, state hash; `WS02-P1-04` vault; `WS01-P1-03` @hn/validate v0                                                          | `WS03-P1-02` Linux backend, fail closed                                    | `WS11-P1-01` FakeHost + contract cassettes; `WS11-P1-02` boundary probe harness; `WS10-P1-01` `jail` CI job                     |
-| 6           | `WS02-P1-05` registry state machine; `WS02-P1-06` permissions; `WS02-P1-07` hooks                                                                         | `WS03-P1-03` macOS backend; `WS03-P1-04` launcher, per-child sockets       |                                                                                                                                 |
+| 6           | `WS02-P1-05` registry state machine; `WS02-P1-06` permissions; `WS02-P1-07` hooks                                                                         | `WS03-P1-04` launcher, per-child sockets                                   |                                                                                                                                 |
 | 7           | `WS02-P1-08` approvals; `WS02-P1-09` dispatch + run-scope handles; `WS06-P1-01` node MCP server                                                           | `WS03-P1-05` egress gateway + audit log; `WS01-P1-05` model calls over IPC | `WS04-P1-02` agentd skeleton (jailed, tracing off)                                                                              |
 | 8           | `WS02-P1-10` sessions + memory rows; `WS02-P1-11` scheduler; `WS06-P1-02` host MCP client; `WS01-P1-06` agent definition over IPC                         | `WS03-P1-06` per-run taint                                                 | `WS04-P1-03` harness-core loop v0                                                                                               |
 | 9           | `WS02-P1-12` CLI (`hn ask`, `hn replay`)                                                                                                                  | `WS03-P1-07` boundary suite                                                | `WS11-P1-03` `eval:record` flow; `WS11-P1-04` `eval:record` through the real hostd; `WS00-P1-01` gate review + P2 decomposition |
@@ -118,12 +118,12 @@ Ordered deliverables
 1. `WS02-P2` boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1.
 2. `WS10-P2` Tauri tray (every action also a menu item), keychain and socket bridge; OS service (launchd, systemd, Windows Service); `apps/desktop/src-tauri` joins the Cargo workspace; signed and notarized installers with the atomic bundle; updater 2.12.0 or later with `requireSignedVersion`; Docker image with a non-root user.
 3. `WS09-P2` update-rollout endpoint in the relay Worker (cohorts 1%, 10%, 50%, 100%; freeze above 2% failures).
-4. `WS03-P2` Windows sandbox user, restricted token and WFP rules in hn-jail; boundary tests on Windows.
+4. `WS03-P2` macOS backend in hn-jail (`WS03-P1-03`, moved from P1; it keeps its ID) with its boundary tests, before the signed macOS install ships; Windows sandbox user, restricted token and WFP rules in hn-jail; boundary tests on Windows.
 5. `WS11-P2` install-smoke on three OSes and Docker.
 6. Lanes: `WS05-P2` CP-SAT over stdio; `WS07-P2` 15 more catalog components.
 7. `WS00` gate review; decompose P3.
 
-**Exit gate:** `P2-GATE-01`…`P2-GATE-05`. The plan's gate: install smoke tests on three OSes and Docker; a forced rollback restores the previous version.
+**Exit gate:** `P2-GATE-01`…`P2-GATE-06`. The plan's gate: install smoke tests on three OSes and Docker; a forced rollback restores the previous version.
 **Demo (M2, week 12):** signed macOS install; quitting the tray leaves the node running; a forced bad update rolls back to N-1.
 
 ---

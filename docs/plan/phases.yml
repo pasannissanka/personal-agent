@@ -53,7 +53,7 @@ phases:
         check: "Replay determinism: replaying the event log gives the same state hash."
         ci_job: ts
       - id: P1-GATE-02
-        check: "Boundary tests pass: jailed agentd cannot open the database or keychain or reach any socket but its own host socket (Linux on PRs, all OSes nightly)."
+        check: "Boundary tests pass: jailed agentd cannot open the database or keychain or reach any socket but its own host socket (Linux, on PRs and nightly; macOS is P2-GATE-06, Windows P2-GATE-04)."
         ci_job: jail
       - id: P1-GATE-03
         check: "Recorded IPC cassettes drive both the real hostd and the testkit FakeHost."
@@ -62,7 +62,7 @@ phases:
         check: "The egress gateway is the single choke point: no network import outside apps/host/src/egress, every outbound request is in the egress audit log, and per-run taint blocks egress above clearance."
         ci_job: ts
       - id: P1-GATE-05
-        check: "hn-jail fails closed: a missing sandbox primitive stops the child from starting; HN_DEV_UNJAILED is refused when CI=true."
+        check: "hn-jail fails closed: a missing sandbox primitive stops the child from starting, and an OS without a backend (macOS and Windows until P2) starts no child; HN_DEV_UNJAILED is refused when CI=true."
         ci_job: jail
       - id: P1-GATE-06
         check: "Policy kernel tests pass: permissions and hooks only tighten and fail closed; approvals bind to hash(tool, canonical args); run-scope handles are checked on every call."
@@ -92,6 +92,9 @@ phases:
         ci_job: nightly
       - id: P2-GATE-05
         check: "Gate review recorded in STATUS.md; P3 tasks decomposed and issued."
+      - id: P2-GATE-06
+        check: "macOS hn-jail backend: the boundary suite runs, not skipped, and passes with the real children on both macOS runners (arm64 and x64); a missing primitive stops the child; limits are enforced outside the child or the launch is refused. macOS does not ship without it (C-07)."
+        ci_job: nightly
     workstreams: [WS00, WS02, WS03, WS05, WS07, WS09, WS10, WS11]
 
   - id: P3
