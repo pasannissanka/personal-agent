@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Duplex } from "node:stream";
 import { redact } from "@hn/log";
-import type { RegistryKind } from "@hn/spec-schema";
-import { createRng, FakeClock, ulid } from "@hn/testkit";
+import type { RegistryAuthor, RegistryKind } from "@hn/spec-schema";
+import { createRng, FakeClock, readFixtureJson, ulid } from "@hn/testkit";
 import type { CallingRun, ChildRuns } from "../../egress/index";
 import type { PlatformPort } from "../../platform";
 import { contentHash, Registry, registryProjector } from "../../registry/index";
@@ -28,6 +28,18 @@ export type Frame = any;
 export const READ = "query";
 export const WRITE = "mcp__notes__create_page";
 export const ARGS = { title: "Synthetic note" };
+/** The run that the v2 fixtures and every cassette describe: its agent, tools and routing. */
+export const RUN = readFixtureJson<{ params: Frame }>(
+  "ipc-host-request/v2/valid/run-start.json",
+).params;
+/** What a tool of that name says about itself. */
+export const describeTool = (name: string) => {
+  const known = (RUN.tools as Frame[]).find((t) => t.name === name);
+  return {
+    description: (known?.description ?? `Synthetic tool ${name}.`) as string,
+    inputSchema: (known?.input_schema ?? { type: "object", properties: {} }) as Json,
+  };
+};
 
 const dirs: string[] = [];
 const stores: Store[] = [];
@@ -75,8 +87,10 @@ export async function tempStore() {
   return store;
 }
 
-export type SetupOptions = Omit<Partial<DispatchOptions>, "tools"> & {
+export type SetupOptions = Omit<Partial<DispatchOptions>, "tools" | "egress"> & {
   tools?: Record<string, Json>;
+  /** A part that is left out is the default. `{ routing: undefined }` is a node without a routing. */
+  egress?: Partial<DispatchOptions["egress"]>;
 };
 /** For a module that keeps state: its projectors, who owns the Dispatch, and the store of an earlier hostd. */
 export interface Host {
@@ -90,7 +104,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const own = host.projectors ?? [];
   const log = new EventLog(store, [entityProjector, approvalProjector, registryProjector, ...own]);
   const approvals = new Approvals({ store, log, stamp });
-  const checks = { permission: () => [], hook: () => [] };
+  const checks = { permission: () => [], hook: () => [], agent: () => [] };
   const registry = new Registry({ store, log, stamp, checks });
   const ran: { tool: string; args: Json }[] = [];
   const paused: { runId: string; state: string }[] = [];
@@ -102,7 +116,8 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const tool = (name: string, over: Json): [string, HostTool] => {
     const dataClass = name === WRITE ? "local_only" : "shareable";
     const run = async () => ({ status: "ok", content: { created: true }, dataClass });
-    const base = { risk: name === WRITE ? "reversible" : "read", dataClass, run, ...over };
+    const risk = name === WRITE ? "reversible" : "read";
+    const base = { ...describeTool(name), risk, dataClass, run, ...over };
     const spied = async (args: Json, context: unknown) => {
       ran.push({ tool: name, args });
       return (base.run as (a: Json, c: unknown) => Promise<unknown>)(args, context);
@@ -110,6 +125,9 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     return [name, { ...base, run: spied } as unknown as HostTool];
   };
   const table: Record<string, Json> = { [READ]: {}, [WRITE]: {}, ...options.tools };
+  const { egress: out, tools: _, ...rest } = options;
+  // A method of a real Egress needs its object.
+  const llm = out?.llm;
   const all: DispatchOptions = {
     approvals,
     registry: {
@@ -121,10 +139,13 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     secret: () => undefined,
     newId,
     egress: {
-      llm: async (_request, child) => {
-        children.push(child);
-        return new Response(null, { status: 503 });
-      },
+      llm: llm
+        ? (req, child) => llm.call(out, req, child)
+        : async (_request, child) => {
+            children.push(child);
+            return new Response(null, { status: 503 });
+          },
+      routing: out && "routing" in out ? out.routing : RUN.routing,
     },
     onStart: (run, brief) => {
       started.push([run, brief]);
@@ -140,19 +161,26 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
       finals.push(run);
       ended.push([run.id, end]);
     },
-    ...options,
+    ...rest,
     tools: new Map(Object.entries(table).map(([name, over]) => tool(name, over))),
   };
   const dispatch = host.dispatch?.(all, { store, log }) ?? new Dispatch(all);
-  /** Puts a `permission` or `hook` object in force. */
-  const activate = (kind: "permission" | "hook", body: Json) => {
-    const claim = { kind, id: `o${newId().toLowerCase()}`, version: "1.0.0", author: "user", body };
+  /** Puts an object in force and gives its reference. An active version of the same object is deprecated. */
+  const activate = (kind: "permission" | "hook" | "agent", body: Json, over: Json = {}) => {
+    const id = `o${newId().toLowerCase()}`;
+    const claim = { kind, id, version: "1.0.0", author: "user", body, ...over };
     const object = { ...claim, state: "draft", content_hash: contentHash(claim) };
-    const ref = registry.submit(object, "user");
+    const ref = registry.submit(object, claim.author as RegistryAuthor);
     for (const to of ["validated", "shadow", "active"] as const) {
       registry.changeState(ref, to, "user");
     }
+    return ref;
   };
+  /** Puts an agent definition in force. The vendor's, so that its prompt leaves the mark of a run alone. */
+  const agent = (id: string, prompt: unknown = RUN.instructions, over: Json = {}) =>
+    activate("agent", { prompt }, { id, author: "vendor", ...over });
+  // A second hostd on the same store has what the first one stored.
+  const planner = host.store ? "" : agent(RUN.agent);
   const connect = () => new Wire(dispatch);
   /** A connection with one accepted run. */
   const running = async (granted: Partial<RunScope> = {}, over: Partial<RunRequest> = {}) => {
@@ -174,9 +202,9 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     if (!charge) throw new Error("the run may make no request");
     charge(usd);
   };
-  const meter = { gate, model };
-  const node = { dispatch, approvals, activate, connect, running, ...meter, options: all };
-  return { ...node, store, log, ran, paused, started, ended, finals, flags };
+  const node = { dispatch, approvals, registry, activate, agent, planner };
+  const seen = { ran, paused, started, ended, finals, flags };
+  return { ...node, ...seen, connect, running, gate, model, options: all, store, log };
 }
 export type Node = Awaited<ReturnType<typeof setup>>;
 

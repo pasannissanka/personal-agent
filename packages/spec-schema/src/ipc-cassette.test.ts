@@ -169,6 +169,21 @@ describe("ipc-cassette", () => {
     expect(all().map((c) => c.source)).toEqual(all().map(() => "authored"));
   });
 
+  it("every valid cassette starts and resumes the run of the run.start fixture", () => {
+    const fields = ["agent", "instructions", "job", "tier", "max_turns", "tools", "routing"];
+    const pick = (p: Record<string, unknown> = {}) => fields.map((f) => p[f]);
+    const fixture = readFixtureJson<Frame["frame"]>("ipc-host-request/v2/valid/run-start.json");
+    const runs = all()
+      .flatMap((c) => c.frames)
+      .filter((f) => f.frame.method === "run.start" || f.frame.method === "run.resume")
+      .map((f) => f.frame);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const { method, params } of runs) {
+      expect(pick(params)).toEqual(pick(fixture.params));
+      if (method === "run.start") expect(params?.brief_trusted).toBe(true);
+    }
+  });
+
   it.each(["approval-approved.json", "approval-rejected.json"])(
     "C-13 %s keeps approval_id and call_hash from interrupted to run.resume",
     (file) => {

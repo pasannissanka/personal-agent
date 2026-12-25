@@ -403,6 +403,16 @@ describe("data class and tier of a run", () => {
     expect(n.dispatch.size).toBe(0);
   });
 
+  test("C-04 no run starts with a prompt above its clearance", async () => {
+    const n = await setup();
+    n.agent("written_by_user", "Synthetic prompt.", { author: "user" });
+    const agent = "written_by_user";
+    await refused(n.connect(), [{ agent }, { dataClearance: "pseudonymizable" }]);
+    expect(n.started).toEqual([]);
+    const run = await n.running({}, { agent });
+    expect(n.dispatch.record(run.runId)?.mark).toBe("local_only");
+  });
+
   test("C-04 a brief of the clearance itself is allowed", async () => {
     const n = await setup();
     const run = await n.running({ dataClearance: "shareable" }, { briefClass: "shareable" });
@@ -810,7 +820,7 @@ describe("protocol", () => {
   test("a request that breaks the IPC spec is not sent", async () => {
     const n = await setup();
     const wire = n.connect();
-    const sent = wire.conn.start(request({ agent: "Not A Name", scope: scope() }));
+    const sent = wire.conn.start(request({ tier: "huge" as never, scope: scope() }));
     await expect(sent).rejects.toMatchObject({ code: "dispatch.invalid_request" });
     expect(wire.received).toEqual([]);
   });

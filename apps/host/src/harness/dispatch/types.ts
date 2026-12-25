@@ -16,6 +16,10 @@ export type DispatchErrorCode =
   /** No such run, or it is not one that this operation accepts. */
   | "dispatch.unknown_run"
   | "dispatch.not_paused"
+  /** The registry has no definition in force for the agent, or more than one. */
+  | "dispatch.unknown_agent"
+  /** The paused run started with another definition. It has ended (ADR-0044). */
+  | "dispatch.agent_changed"
   /** A request to agentd that breaks the IPC spec, or a record that is not one of a run. */
   | "dispatch.invalid_request"
   /** agentd answered with an error. */
@@ -24,7 +28,7 @@ export type DispatchErrorCode =
   | "dispatch.too_many_subagents"
   /** The run has no turn left to start a subagent with. */
   | "dispatch.out_of_turns"
-  /** The brief of a new run is more private than its scope allows (C-04). */
+  /** The brief or the prompt of a new run is more private than its scope allows (C-04). */
   | "dispatch.above_clearance"
   | "dispatch.closed";
 
@@ -78,7 +82,11 @@ export interface Over {
 type RunTool = (args: Record<string, unknown>, context: ToolContext) => Promise<ToolResult>;
 
 /** An entry of the host's own tables or of a connector's manifest. Nothing in it comes from agentd. */
-export type HostTool =
+export type HostTool = {
+  /** This and the JSON Schema of the arguments are for the model. `run` checks the arguments itself. */
+  readonly description: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+} & (
   | {
       /** A function when it depends on the arguments, as for `propose`. */
       readonly risk: RiskClass | ((args: Record<string, unknown>) => RiskClass);
@@ -87,7 +95,8 @@ export type HostTool =
       readonly run: RunTool;
     }
   /** A pack tool: as risky and as private as the worst of its steps, and never allowed when one of them is not. */
-  | { readonly steps: readonly string[]; readonly run: RunTool };
+  | { readonly steps: readonly string[]; readonly run: RunTool }
+);
 
 export type ToolTable = ReadonlyMap<string, HostTool>;
 
@@ -96,6 +105,8 @@ export interface RunRecord {
   readonly id: string;
   readonly parentId?: string;
   readonly agent: string;
+  /** The content hash of the agent's definition when the run started. Empty for a run from before ADR-0044. */
+  readonly definition: string;
   readonly tier: ModelTier;
   readonly scope: RunScope;
   readonly turns: number;
@@ -140,8 +151,11 @@ export interface DispatchOptions {
   registry: Pick<Registry, "active">;
   approvals: Approvals;
   tools: ToolTable;
-  /** The way out for model calls. It decides where a call may go and what it costs (C-03, ADR-0045). */
-  egress: Pick<Egress, "llm">;
+  /**
+   * The way out for model calls. It decides where a call may go and what it costs (C-03, ADR-0045). Its routing goes to
+   * agentd for reading. Without an active one no run starts or resumes.
+   */
+  egress: Pick<Egress, "llm" | "routing">;
   secret: (ref: string) => Redacted<string> | undefined;
   newId: () => string;
   /** Stores a new run before agentd hears of it. When it throws, the run does not start. */
@@ -171,7 +185,10 @@ export type CallResult = Exclude<IpcResponse["result"], { status: "ack" | "answe
 export interface AgentConnection {
   /** Resolves with the run id once agentd has accepted the run. */
   start(request: RunRequest): Promise<string>;
-  /** Continues a paused run, here or from another connection, under a new handle. The old one is dead. */
+  /**
+   * Continues a paused run, here or from another connection, under a new handle. The old one is dead. When the agent's
+   * definition is no longer the one that the run started with, the run ends instead.
+   */
   resume(runId: string, resume: Resume): Promise<void>;
   /** No call of the run or its subagents is allowed any more, but agentd may still report the end. */
   cancel(runId: string, reason: "user" | "budget" | "expired" | "shutdown"): Promise<void>;

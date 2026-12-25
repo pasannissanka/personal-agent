@@ -1,6 +1,6 @@
 # @hn/agentd — agentd: the jailed agent runtime process
 
-Zone: runtime · Workstream: WS04 · Active from: P1 · Status: loop v0; `main.ts` still refuses every run, because the host does not send the agent's definition yet
+Zone: runtime · Workstream: WS04 · Active from: P1 · Status: loop v0; each run brings its agent's definition and routing (ADR-0044)
 
 ## Purpose
 

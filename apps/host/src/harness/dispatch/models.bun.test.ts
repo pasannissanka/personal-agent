@@ -565,7 +565,7 @@ const ROUTING = join(
 );
 
 /** The real gateway behind the real Dispatch; only the dial to the provider is replaced. */
-async function real(dialRemote: Dial) {
+async function real(dialRemote: Dial, author = "vendor") {
   const store = await tempStore();
   const egress = new Egress({
     store,
@@ -577,6 +577,7 @@ async function real(dialRemote: Dial) {
     dialRemote,
   });
   const n = await setup({ egress }, { store });
+  n.agent("day_planner", undefined, { author });
   const rows = () => store.all("SELECT * FROM egress_log ORDER BY seq");
   return { n, rows };
 }
@@ -603,6 +604,19 @@ describe("model calls through the gateway", () => {
       return new Response("synthetic");
     });
     const { wire, handle } = await n.running({}, { briefClass: "local_only" });
+    const { id } = post(wire, handle);
+    expect((await until(wire, id)).results).toEqual([answered(403)]);
+    expect(dialled).toBe(0);
+    expect(rows()).toHaveLength(0);
+  });
+
+  test("C-04 a user-written agent with a shareable brief gets 403, and nothing is dialled", async () => {
+    let dialled = 0;
+    const { n, rows } = await real(async () => {
+      dialled++;
+      return new Response("synthetic");
+    }, "user");
+    const { wire, handle } = await n.running();
     const { id } = post(wire, handle);
     expect((await until(wire, id)).results).toEqual([answered(403)]);
     expect(dialled).toBe(0);

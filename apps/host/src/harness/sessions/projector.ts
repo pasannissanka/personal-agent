@@ -53,6 +53,7 @@ export function toRecord(row: Row): RunRecord {
     id: String(row.id),
     ...(row.parent_id !== null && { parentId: String(row.parent_id) }),
     agent: String(row.agent),
+    definition: String(row.definition ?? ""),
     tier: row.tier as RunRecord["tier"],
     scope: JSON.parse(String(row.scope)),
     turns: Number(row.turns),
@@ -105,11 +106,15 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
   requireKeys(payload, ["record", "brief"]);
   const record = payload.record as RunRecord;
   const keys = ["id", "agent", "tier", "scope", "turns", "spent", "mark", "untrusted"];
-  requireKeys(record, keys, ["parentId"]);
-  const { parentId, agent, tier, turns, spent, mark, untrusted } = record;
+  // A log from before ADR-0044 has no definition, and must stay readable.
+  requireKeys(record, keys, ["parentId", "definition"]);
+  const { parentId, agent, definition, tier, turns, spent, mark, untrusted } = record;
   const scope = parseScope(record.scope);
   const isNew = record.id === id && isUsage(record) && getRun(store, id) === undefined;
-  const isNamed = typeof agent === "string" && ModelTier.safeParse(tier).success;
+  const isNamed =
+    typeof agent === "string" &&
+    (typeof definition === "string" || !Object.hasOwn(record, "definition")) &&
+    ModelTier.safeParse(tier).success;
   if (!isNew || !isNamed || typeof payload.brief !== "string") throw invalidEvent("not a new run");
   if (parentId !== undefined) {
     const row = getRun(store, String(parentId));
@@ -122,10 +127,11 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
     if (!isWithin) throw invalidEvent("the parent cannot have this subagent");
   }
   store.run(
-    "INSERT INTO run (id, parent_id, agent, tier, scope, turns, spent, mark, untrusted, state, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '[]')",
+    "INSERT INTO run (id, parent_id, agent, definition, tier, scope, turns, spent, mark, untrusted, state, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '[]')",
     id,
     parentId ?? null,
     agent,
+    definition ?? null,
     tier,
     canonicalJson(scope),
     turns,
@@ -218,6 +224,7 @@ export const runProjector: Projector = {
         "id",
         "parent_id",
         "agent",
+        "definition",
         "tier",
         "scope",
         "turns",

@@ -1,25 +1,27 @@
 import type { Duplex } from "node:stream";
-import { type ModelFetch, silenceSdk } from "@hn/llm";
-import { HostConnection, HostSocketError } from "./host-socket/index";
+import { GatewayProvider, type ModelFetch, silenceSdk } from "@hn/llm";
+import { HostConnection } from "./host-socket/index";
 import { type Harness, RunTable } from "./loop/index";
+
+/** Each run brings its own routing (ADR-0044). The provider refuses a draft (C-27). */
+const gateway = (modelFetch: ModelFetch): Harness => ({
+  llm: (routing) => new GatewayProvider({ fetch: modelFetch, routing }),
+});
 
 /**
  * Turns the SDK's tracing off (C-20) and serves the host. `connect` gives what the runs need; `modelFetch` is the only
- * way to a model. Without it every run request is answered with IPC_UNKNOWN_METHOD.
+ * way to a model.
  */
 export function startAgentd(
   stream: Duplex,
-  connect?: (modelFetch: ModelFetch) => Harness,
+  connect: (modelFetch: ModelFetch) => Harness = gateway,
 ): HostConnection {
   silenceSdk();
-  let runs: RunTable | undefined;
   const host = new HostConnection(stream, {
-    request: (frame) => {
-      if (!runs) throw new HostSocketError("host.unknown_method");
-      runs.request(frame);
-    },
-    event: ({ params }) => runs?.stop(params.handle, "expired"),
+    // Neither is called before this function returns.
+    request: (frame) => runs.request(frame),
+    event: ({ params }) => runs.stop(params.handle, "expired"),
   });
-  if (connect) runs = new RunTable(host, connect(host.modelFetch));
+  const runs = new RunTable(host, connect(host.modelFetch));
   return host;
 }

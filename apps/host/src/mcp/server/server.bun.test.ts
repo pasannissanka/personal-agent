@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CoreToolName, type LogEvent } from "@hn/spec-schema";
+import { readRepoFile } from "@hn/testkit";
 import { parseToolName } from "@hn/validate";
 import {
   type Dispatch,
@@ -49,6 +50,7 @@ async function node(options: SetupOptions = {}) {
       return new Sessions({ ...on, stamp, dispatch }).dispatch;
     },
   });
+  for (const id of Object.keys(AGENTS)) n.agent(id, `You are the synthetic agent ${id}.`);
   /** A trusted run, so that whatever marks it later shows. */
   const main = (granted: Parameters<typeof scope>[0] = {}, over: Partial<RunRequest> = {}) =>
     n.running({ tools: TOOLS, ...granted }, { briefTrusted: true, ...over });
@@ -104,6 +106,33 @@ test("C-14 the table is memory and run_subagent, both core tool names", async ()
   }
   expect(table.get("memory")).toMatchObject({ risk: "draft", dataClass: "shareable" });
   expect(table.get("run_subagent")).toMatchObject({ risk: "read", dataClass: "shareable" });
+});
+
+/** The tool's description and schema, from the spec without what only the spec tools read. */
+function ofSpec(name: string) {
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(strip);
+    if (typeof value !== "object" || value === null) return value;
+    const kept = Object.entries(value).filter(([key]) => !key.startsWith("x-hn-"));
+    return Object.fromEntries(kept.map(([key, v]) => [key, strip(v)]));
+  };
+  const file = JSON.parse(readRepoFile(`specs/dist/tool-args-${name}.schema.json`)) as Json;
+  const { $schema: _, $id: __, description, ...schema } = file;
+  return { description, inputSchema: strip(schema) };
+}
+
+test.each([
+  ["memory", "memory"],
+  ["run_subagent", "run-subagent"],
+])("C-14 %s is described by its spec in specs/dist", async (tool, spec) => {
+  const n = await node();
+  const table = nodeTools({ memory: n.memory, agent: () => undefined });
+  const expected = ofSpec(spec);
+  expect(table.get(tool)).toMatchObject(expected);
+  const { params } = await n.main();
+  const sent = (params.tools as Json[]).find((t) => t.name === tool);
+  const { description, inputSchema: input_schema } = expected;
+  expect(sent).toEqual({ name: tool, description, input_schema });
 });
 
 describe("memory", () => {
@@ -213,7 +242,13 @@ describe("run_subagent", () => {
     const frame = await delegate(parent, { agent, brief: BRIEF });
     const { params } = frame;
     expect(params).toMatchObject({ agent, tier, brief: BRIEF, parent_run_id: parent.runId });
-    expect([...params.tools].sort()).toEqual([...TOOLS].sort());
+    const names = (params.tools as { name: string }[]).map((t) => t.name);
+    expect(names.sort()).toEqual([...TOOLS].sort());
+    expect(params).toMatchObject({
+      instructions: `You are the synthetic agent ${agent}.`,
+      job: "subagent_default",
+      brief_trusted: true,
+    });
     expect(n.dispatch.record(params.run_id)).toMatchObject({
       parentId: parent.runId,
       mark: "pseudonymizable",
@@ -351,6 +386,26 @@ describe("run_subagent", () => {
     expect(await ask(child, 99)).toEqual(denied);
     // Another run is not affected.
     expect(await ask(await n.main(), 1)).toMatchObject({ status: "interrupted" });
+  });
+
+  test("C-12 a changed child ends on resume, and its waiting parent gets a failed result", async () => {
+    const n = await node({ tools: { [READ]: { risk: "irreversible" } } });
+    const parent = await n.main();
+    const { wire, handle, runId } = await spawned(parent);
+    wire.post("tool.call", { handle, call_id: newId(), tool: READ, args: {} });
+    const { approval_id, call_hash } = await wire.answer();
+    await wire.pause(handle);
+    n.agent("researcher", "You find other synthetic facts.", { version: "1.1.0" });
+    n.approvals.decide(approval_id, "approved");
+
+    const how = { approvalId: approval_id, callHash: call_hash, state: "synthetic state" };
+    const resumed = wire.conn.resume(runId, { ...how, decision: "approved" });
+    await expect(resumed).rejects.toMatchObject({ code: "dispatch.agent_changed" });
+    const result = await answerTo(wire, CALL);
+    expect(result).toMatchObject({ status: "failed", code: "tool_error" });
+    expect(n.approvals.get(approval_id)?.state).toBe("closed");
+    expect(n.ended.map(([id]) => id)).toEqual([runId]);
+    expect(n.dispatch.record(parent.runId)).toBeDefined();
   });
 
   test("C-13 a child that waits for the user still gives its summary", async () => {

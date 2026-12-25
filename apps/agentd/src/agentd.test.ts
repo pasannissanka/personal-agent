@@ -1,4 +1,5 @@
 import { duplexPair } from "node:stream";
+import { readFixtureJson } from "@hn/testkit";
 import {
   addTraceProcessor,
   getGlobalTraceProvider,
@@ -42,24 +43,18 @@ describe("startAgentd", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("answers run.start with IPC_UNKNOWN_METHOD while there is no loop", async () => {
+  it("serves run.start without a connect argument, as main.ts calls it", async () => {
     const [host, agent] = duplexPair();
     const answer = new Promise<string>((resolve) =>
       host.once("data", (chunk) => resolve(String(chunk))),
     );
     startAgentd(agent);
-    const params = {
-      handle: "rh_test-handle-0000000000001",
-      run_id: "01JD0000000000000000000001",
-      agent: "day_planner",
-      tier: "small",
-      tools: [],
-      brief: "Synthetic brief.",
-    };
-    host.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "run.start", params })}\n`);
-    expect(JSON.parse(await answer)).toMatchObject({
+    const request = readFixtureJson("ipc-host-request/v2/valid/run-start.json");
+    host.write(`${JSON.stringify(request)}\n`);
+    expect(JSON.parse((await answer).split("\n")[0] ?? "")).toMatchObject({
       id: 1,
-      error: { code: -32601, hn_code: "IPC_UNKNOWN_METHOD" },
+      result: { status: "ack" },
     });
+    host.destroy();
   });
 });

@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { LogEvent } from "@hn/spec-schema";
+import type { Row } from "../../store";
 import {
   ARGS,
   type Node as Base,
   type Json,
   newId,
   READ,
+  RUN,
   request,
   type SetupOptions,
   setup,
@@ -14,9 +16,20 @@ import {
   WRITE,
 } from "../dispatch/setup.bun.test";
 import { runProjector, Sessions } from "./index";
+import { toRecord } from "./projector";
 
-/** One hostd. `down.on` makes Sessions unable to stamp an event, so that nothing of a run can be stored. */
-async function boot(options: SetupOptions = {}, store?: Base["store"]) {
+/** `run.started` as an earlier build wrote it: the record has no definition (C-17). */
+const asOld = (event: LogEvent): LogEvent => {
+  if (event.kind !== "run.started") return event;
+  const { definition: _, ...record } = event.payload.record as Json;
+  return { ...event, payload: { ...event.payload, record } };
+};
+
+/**
+ * One hostd. `down.on` makes Sessions unable to stamp an event, so that nothing of a run can be stored. An `old` one
+ * stores its runs as an earlier build did.
+ */
+async function boot(options: SetupOptions = {}, store?: Base["store"], old = false) {
   const down = { on: false };
   let sessions!: Sessions;
   const n = await setup(options, {
@@ -27,7 +40,9 @@ async function boot(options: SetupOptions = {}, store?: Base["store"]) {
         if (down.on) throw new Error("synthetic disk failure");
         return stamp();
       };
-      sessions = new Sessions({ ...on, stamp: at, dispatch: all });
+      const append = (events: readonly LogEvent[]) => on.log.append(events.map(asOld));
+      const log = old ? ({ append } as typeof on.log) : on.log;
+      sessions = new Sessions({ ...on, log, stamp: at, dispatch: all });
       return sessions.dispatch;
     },
   });
@@ -103,6 +118,95 @@ describe("restart", () => {
     });
     expect(next.sessions.waiting()).toEqual([]);
     await use(resumed, asked.approval_id);
+  });
+
+  test("the definition of a run survives a restart, and resumes it", async () => {
+    const n = await boot();
+    const hash = n.registry.get(n.planner)?.content_hash as string;
+    const run = await waitingRun(n);
+    expect(n.dispatch.record(run.runId)?.definition).toBe(hash);
+    expect(JSON.stringify(eventsOf(n, run.runId)[0])).toContain(hash);
+
+    const { next } = await crash(n);
+    expect(next.dispatch.record(run.runId)?.definition).toBe(hash);
+    next.approvals.decide(run.id, "approved");
+    const { sent } = await deliver(next, run.runId);
+    expect(sent).toMatchObject({ instructions: RUN.instructions, job: "main_agent" });
+  });
+
+  test("C-12 an agent changed while hostd was down ends the run and closes its approvals", async () => {
+    const n = await boot();
+    const run = await n.running();
+    const decided = await ask(run);
+    const open = await ask(run, "Another synthetic note");
+    await pause(run);
+    n.agent("day_planner", "You plan other synthetic days.", { version: "1.1.0" });
+
+    const { next, restored } = await crash(n);
+    expect(restored).toEqual([run.runId]);
+    next.approvals.decide(decided, "approved");
+    const wire = next.connect();
+    const sent = next.sessions.resume(wire.conn, run.runId).then(
+      () => "accepted",
+      (e: { code: string }) => e.code,
+    );
+    const late = wire.hostRequest().then(
+      () => "sent",
+      () => "closed",
+    );
+    expect(await Promise.race([sent, late])).toBe("dispatch.agent_changed");
+    expect(wire.received).toEqual([]);
+    expect([decided, open].map((id) => stateOf(next, id))).toEqual(["closed", "closed"]);
+    expect(next.ended.map(([id]) => id)).toEqual([run.runId]);
+    const kinds = eventsOf(next, run.runId).map((e) => e.kind);
+    expect(kinds).toEqual(["run.started", "run.paused", "run.ended"]);
+    expect(states(next)).toEqual([]);
+    expect(next.sessions.waiting()).toEqual([]);
+    expect(await crash(next)).toMatchObject({ restored: [], lost: [] });
+  });
+
+  test("C-17 a paused run of an old log comes back, and ends as changed on resume", async () => {
+    const n = await boot({}, undefined, true);
+    const run = await waitingRun(n);
+
+    const { next, restored } = await crash(n);
+    expect(restored).toEqual([run.runId]);
+    expect(next.dispatch.record(run.runId)?.definition).toBe("");
+    const hash = next.log.stateHash();
+    expect(next.log.replay()).toBe(hash);
+    next.approvals.decide(run.id, "approved");
+    const wire = next.connect();
+    const sent = next.sessions.resume(wire.conn, run.runId);
+    await expect(sent).rejects.toMatchObject({ code: "dispatch.agent_changed" });
+    expect(wire.received).toEqual([]);
+    expect(stateOf(next, run.id)).toBe("closed");
+    expect(next.ended.map(([id]) => id)).toEqual([run.runId]);
+  });
+
+  test("C-12 a changed parent ends with its paused child, and their approvals close", async () => {
+    const n = await boot();
+    n.agent("researcher", "You find synthetic facts.");
+    const parent = await n.running();
+    const started = await parent.wire.start(
+      request({ parentId: parent.runId, agent: "researcher" }),
+    );
+    const sub = { ...started, wire: parent.wire };
+    const below = await ask(sub);
+    await pause(sub);
+    const above = await ask(parent);
+    await pause(parent);
+    n.agent("day_planner", "You plan other synthetic days.", { version: "1.1.0" });
+    n.approvals.decide(above, "approved");
+
+    const wire = n.connect();
+    const sent = n.sessions.resume(wire.conn, parent.runId);
+    await expect(sent).rejects.toMatchObject({ code: "dispatch.agent_changed" });
+    expect(wire.received).toEqual([]);
+    expect([above, below].map((id) => stateOf(n, id))).toEqual(["closed", "closed"]);
+    expect(n.ended.map(([id]) => id).sort()).toEqual(sorted(parent.runId, sub.runId));
+    expect(n.dispatch.size).toBe(0);
+    expect(states(n)).toEqual([]);
+    expect(await crash(n)).toMatchObject({ restored: [], lost: [] });
   });
 
   test("C-11 a paused parent and child come back, and the child spends against it", async () => {
@@ -711,6 +815,39 @@ describe("events", () => {
       expect.objectContaining({ code: "session.invalid_event" }),
     );
     expect(n.log.append([copy((leaf) => leaf)])).toBe(1);
+  });
+
+  /** A copy of the real start of `run` under a new id, with another definition. */
+  async function started() {
+    const { n, run, real } = await history();
+    const first = real("run.started");
+    const copy = (definition: unknown) => {
+      const id = newId();
+      const moved = edit(first.payload, swap(run.runId, id)) as { record: Json };
+      // JSON leaves an undefined key out.
+      const record = { ...moved.record, definition };
+      const payload = JSON.parse(JSON.stringify({ ...moved, record })) as Json;
+      return { id, event: forge(first, { entity_ref: about(first, id), payload }) };
+    };
+    return { n, copy };
+  }
+
+  test("C-17 a start of an old log, without a definition, is stored and replayed", async () => {
+    const { n, copy } = await started();
+    const { id, event } = copy(undefined);
+    expect(n.log.append([event])).toBe(1);
+    const row = n.store.get("SELECT * FROM run WHERE id = ?", id) as Row;
+    expect(row.definition).toBeNull();
+    expect(toRecord(row).definition).toBe("");
+    const hash = n.log.stateHash();
+    expect(n.log.replay()).toBe(hash);
+  });
+
+  test.each([1, null])("a start whose definition is %p is refused", async (definition) => {
+    const { n, copy } = await started();
+    expect(() => n.log.append([copy(definition).event])).toThrow(
+      expect.objectContaining({ code: "session.invalid_event" }),
+    );
   });
 
   test.each(bad)("%s is refused", async (_name, make) => {

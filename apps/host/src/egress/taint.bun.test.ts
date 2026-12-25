@@ -91,6 +91,7 @@ async function node(cloudStatus: () => number = () => 200) {
   });
   const tools = { [READ]: { run: read }, [SPAWN]: { run: delegate } };
   const n = await setup({ egress, tools }, { store });
+  n.agent("day_planner");
   const rowsOf = (runId: string) =>
     Number(store.get("SELECT COUNT(*) AS n FROM egress_log WHERE run_id = ?", runId)?.n);
   const close = () => {

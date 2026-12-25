@@ -1,20 +1,16 @@
 import { duplexPair } from "node:stream";
 import { IpcAgentEvent, IpcAgentRequest, IpcHostRequest } from "@hn/spec-schema";
-import { FakeHost, type Frame, ipcCassettes } from "@hn/testkit";
+import { FakeHost, type Frame, ipcCassettes, readFixtureJson } from "@hn/testkit";
 import { describe, expect, it, vi } from "vitest";
 import { FrameReader } from "./frames";
 import { HostConnection, type HostHandlers, HostSocketError, MAX_FRAME_BYTES } from "./index";
 
 const handle = "rh_test-handle-0000000000001";
-const run = {
-  run_id: "01JD0000000000000000000001",
-  agent: "day_planner",
-  tier: "small",
-  tools: [],
-};
+const fixture = readFixtureJson<{ params: Frame }>("ipc-host-request/v2/valid/run-start.json");
+const { handle: _, brief: __, brief_trusted: ___, ...run } = fixture.params;
 const rpc = (rest: Frame) => ({ jsonrpc: "2.0", ...rest });
 const start = (id: number, brief = "Synthetic brief.") =>
-  rpc({ id, method: "run.start", params: { handle, ...run, brief } });
+  rpc({ id, method: "run.start", params: { handle, ...run, brief, brief_trusted: true } });
 const cancel = (id: unknown, reason = "user") =>
   rpc({ id, method: "run.cancel", params: { handle, reason } });
 const ack = (id: unknown) => rpc({ id, result: { status: "ack" } });
@@ -73,7 +69,8 @@ describe("frames", () => {
     expect(request.mock.calls.map(([frame]) => frame)).toEqual(frames);
   });
 
-  const max = 300;
+  /** Room for 300 bytes of brief. */
+  const max = Buffer.byteLength(JSON.stringify(start(1, ""))) + 300;
   /** A frame of exactly `bytes` bytes without its newline, mostly two-byte characters. */
   const sized = (bytes: number) => {
     const room = bytes - Buffer.byteLength(JSON.stringify(start(1, "")));
@@ -117,6 +114,7 @@ describe("frames", () => {
       params: {
         handle,
         ...run,
+        instructions: "\u0001".repeat(65_536),
         approval_id: run.run_id,
         call_hash: `sha256:${"0".repeat(64)}`,
         decision: "approved",

@@ -100,6 +100,8 @@ type AgentDefinition = {
 
 - `version` is the semver of **this definition**, not of its pack (clarifies an ambiguity in the source plan).
 - Triggers are not fields: a `trigger` registry object points at its agent.
+- The host sends the definition with every `run.start` and `run.resume`, from the active registry object. A paused run ends when that object has changed ([ADR-0044](../adr/README.md#adr-0044)).
+- A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, any other is `local_only` until the agent body has a spec that can say more. No job in the shipped routing takes `local_only`, not even on the local tier. So a run of an agent that the user wrote cannot call a model yet, and a run that delegates to one cannot call one afterwards.
 - A prompt hash (sha256 of normalized body, frontmatter and resolved tool descriptions) is computed at build time, never stored in the file, and recorded in every session trace and eval cassette ([14](14-testing-and-evals.md)).
 
 Example:

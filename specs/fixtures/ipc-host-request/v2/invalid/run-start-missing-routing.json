@@ -1,0 +1,40 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "run.start",
+  "params": {
+    "handle": "rh_test-handle-0000000000001",
+    "run_id": "01JD0000000000000000000001",
+    "agent": "day_planner",
+    "instructions": "You plan synthetic days.",
+    "job": "main_agent",
+    "tier": "small",
+    "max_turns": 10,
+    "tools": [
+      {
+        "name": "query",
+        "description": "Read synthetic records.",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "mcp__notes__create_page",
+        "description": "Create a synthetic note page.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "brief": "Plan a synthetic test day for the example persona.",
+    "brief_trusted": true
+  }
+}

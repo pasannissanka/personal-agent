@@ -5,6 +5,8 @@
  * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0006, ADR-0043 (see CONSTRAINTS.md for rules).
  */
 import type { CoreToolName, MemoryToolArgs, ModelTier, RunSubagentToolArgs } from "@hn/spec-schema";
+import memorySchema from "@hn/specs/tool-args-memory.schema.json";
+import runSubagentSchema from "@hn/specs/tool-args-run-subagent.schema.json";
 import { validate } from "@hn/validate";
 import {
   DispatchError,
@@ -31,6 +33,15 @@ const badArgs = (error?: string): ToolResult => ({
   code: "invalid_args",
   ...(error && { content: { error } }),
 });
+
+/** What the model gets of a generated schema: the description on its own, and none of our `x-hn-` marks (C-18). */
+function forModel(generated: { $schema: string; $id: string; description: string }) {
+  const { $schema: _, $id: __, description, ...schema } = generated;
+  const text = JSON.stringify(schema, (key, value) =>
+    key.startsWith("x-hn-") ? undefined : value,
+  );
+  return { description, inputSchema: JSON.parse(text) as Record<string, unknown> };
+}
 
 /** The fields that go with each action. */
 const FIELDS = { view: [], write: ["text", "global"], remove: ["id"] } as const;
@@ -83,6 +94,7 @@ async function runSubagent(
     });
   } catch (e) {
     const refused = e instanceof DispatchError ? e.code : undefined;
+    if (refused === "dispatch.unknown_agent") return badArgs("unknown_agent");
     if (refused === "dispatch.above_clearance") return badArgs("above_clearance");
     const isLimit =
       refused === "dispatch.too_many_subagents" || refused === "dispatch.out_of_turns";
@@ -106,12 +118,14 @@ async function runSubagent(
 export function nodeTools({ memory, agent }: NodeToolsOptions): ToolTable {
   const tools = {
     memory: {
+      ...forModel(memorySchema),
       risk: "draft",
       dataClass: "shareable",
       run: async (args, context) => useMemory(memory, args, context),
     },
     // It changes nothing itself, and each call of the subagent is checked on its own.
     run_subagent: {
+      ...forModel(runSubagentSchema),
       risk: "read",
       dataClass: "shareable",
       run: (args, context) => runSubagent(agent, args, context),

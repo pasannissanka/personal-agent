@@ -10,6 +10,7 @@ import { validate } from "@hn/validate";
 import type { CallingRun } from "../../egress/index";
 import { isGranted } from "../permissions/scope";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
+import { type Definition, definitionOf } from "./definition";
 import { passOn, STOPPED } from "./models";
 import { halt, isRunning, type Run, type Runs, recordOf, stopCalls } from "./runs";
 import {
@@ -87,16 +88,32 @@ export class Connection implements AgentConnection {
 
   async start(request: RunRequest): Promise<string> {
     if (this.#closed) throw closed();
-    const run = this.#runs.add(request, this);
-    await this.#launch(run, request.brief);
+    const definition = this.#define(request.agent);
+    const run = this.#runs.add(request, definition, this);
+    await this.#launch(run, definition, request);
     return run.id;
+  }
+
+  /** What a new run needs before anything is stored of it. */
+  #define(agent: string): Definition {
+    const definition = definitionOf(this.#options.registry, agent);
+    if (!definition) throw new DispatchError("dispatch.unknown_agent", "it has no definition");
+    this.#needRouting();
+    return definition;
+  }
+
+  /** agentd refuses a draft too, but only after the start or the resume is stored (C-27). */
+  #needRouting(): void {
+    if (this.#options.egress.routing?.status === "active") return;
+    throw new DispatchError("dispatch.invalid_request", "there is no active routing");
   }
 
   /** Waits for a subagent, however long it is paused. It ends at the latest with its parent. */
   async #spawn(request: RunRequest): Promise<Over> {
     const { promise, resolve } = Promise.withResolvers<Over>();
-    const run = this.#runs.add(request, this, resolve);
-    this.#launch(run, request.brief).catch((error: unknown) => {
+    const definition = this.#define(request.agent);
+    const run = this.#runs.add(request, definition, this, resolve);
+    this.#launch(run, definition, request).catch((error: unknown) => {
       if (!(error instanceof DispatchError)) this.#options.onFault?.(error);
       // Its handle was good before agentd refused it, so it can have read something. The end says what (C-04, C-19).
       if (run.owner === this) this.#runs.end(run, { by: "host" });
@@ -104,16 +121,22 @@ export class Connection implements AgentConnection {
     return promise;
   }
 
-  async #launch(run: Run, brief: string): Promise<void> {
+  async #launch(
+    run: Run,
+    definition: Definition,
+    { brief, briefTrusted }: RunRequest,
+  ): Promise<void> {
+    // A run that has read nothing untrusted writes a clean brief for its subagent (C-29, ADR-0044).
+    const brief_trusted = run.parent ? !run.parent.untrusted : briefTrusted === true;
     try {
       this.#options.onStart(recordOf(run), brief);
     } catch (e) {
       this.#runs.end(run, { by: "host" });
       throw e;
     }
-    const params = this.#attach(run);
+    const params = this.#attach(run, definition);
     try {
-      await this.#request("run.start", { ...params, brief });
+      await this.#request("run.start", { ...params, brief, brief_trusted });
     } catch (e) {
       // It can have been paused in the meantime, and then even run elsewhere (C-09).
       const isOurs = run.handle === params.handle && run.state !== "paused";
@@ -130,8 +153,14 @@ export class Connection implements AgentConnection {
     }
     // A parent that waits for this run can be paused itself. One that runs elsewhere would never get the result.
     if (run.parent?.state === "running" && run.parent.owner !== this) throw unknownRun();
+    const definition = definitionOf(this.#options.registry, run.agent);
+    if (definition?.hash !== run.definition) {
+      this.#runs.end(run, { by: "host" });
+      throw new DispatchError("dispatch.agent_changed", "the run started with another definition");
+    }
+    this.#needRouting();
     this.#options.onResume(run.id, resume.approvalId);
-    const params = this.#attach(run);
+    const params = this.#attach(run, definition);
     try {
       await this.#request("run.resume", {
         ...params,
@@ -191,7 +220,7 @@ export class Connection implements AgentConnection {
   }
 
   /** A fresh handle for a run; the one it had is dead. Returns what agentd must know about the run. */
-  #attach(run: Run) {
+  #attach(run: Run, { instructions }: Definition) {
     const handle = `rh_${randomBytes(32).toString("base64url")}`;
     run.handle = handle;
     run.owner = this;
@@ -201,8 +230,19 @@ export class Connection implements AgentConnection {
       handle,
       run_id: run.id,
       agent: run.agent,
+      instructions,
+      job: run.parent ? "subagent_default" : "main_agent",
       tier: run.tier,
-      tools: [...this.#options.tools.keys()].filter((name) => isGranted(run.scope, name)),
+      max_turns: run.scope.maxTurns,
+      // Only for the model. A call outside the scope is denied, whatever agentd makes of this (C-10).
+      tools: [...this.#options.tools]
+        .filter(([name]) => isGranted(run.scope, name))
+        .map(([name, { description, inputSchema }]) => ({
+          name,
+          description,
+          input_schema: inputSchema,
+        })),
+      routing: this.#options.egress.routing,
       ...(run.parent && { parent_run_id: run.parent.id }),
     };
   }

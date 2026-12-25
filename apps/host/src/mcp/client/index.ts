@@ -22,8 +22,11 @@ export { MAX_ANSWER_BYTES, McpError, type McpErrorCode } from "./session";
  */
 export interface Connector {
   readonly manifest: CapabilityManifest;
-  /** The names of its approved tools, as the server calls them. */
-  readonly tools: readonly string[];
+  /** Its approved tools, with the names that the server has for them. The rest is the server's text for the model. */
+  readonly tools: readonly ({ readonly name: string } & Pick<
+    HostTool,
+    "description" | "inputSchema"
+  >)[];
   /** Only for a stdio server: the absolute path of its installed files. */
   readonly files?: string;
 }
@@ -80,6 +83,9 @@ const MAX_SECRETS = 10;
 /** Each one is looked for in every answer, which takes hostd's time. Room for those in use and at least two before. */
 const MAX_GIVEN = 3 * MAX_SECRETS;
 
+/** What `run.start` takes. One tool that breaks it would stop every run that may use the tool. */
+const MAX_DESCRIPTION = 16_384;
+
 const invalid = (detail: string) => new McpError("mcp.invalid_connector", detail);
 
 function serverOf(connector: Connector): Server {
@@ -124,11 +130,15 @@ export class McpClient {
       const { id, tools: risks } = server.manifest;
       if (this.#servers.has(id)) throw invalid("two servers have the same id");
       this.#servers.set(id, server);
-      for (const tool of server.tools) {
+      for (const { name: tool, description, inputSchema } of server.tools) {
+        if (description === "" || description.length > MAX_DESCRIPTION)
+          throw invalid("a tool has no description, or one that is too long");
         const name = toolName(id, tool);
         if (tools.has(name)) throw invalid("two tools have the same name");
         const risk = Object.hasOwn(risks.risk, tool) ? risks.risk[tool] : undefined;
         tools.set(name, {
+          description,
+          inputSchema,
           risk: risk ?? risks.default_risk,
           // The manifest does not say how private its answers are. This is the best guess (OQ-17).
           dataClass: server.clearance,

@@ -2,17 +2,16 @@
  * agentd module `loop`: the runs that this agentd has. Owning workstream: WS04. Constraints: C-01, C-10, C-11.
  * Architecture: docs/architecture/02-harness.md.
  */
-import { type AgentProfile, type RunParams, runLoop, type StopReason } from "@hn/harness-core";
+import { type RunParams, runLoop, type StopReason } from "@hn/harness-core";
 import type { LlmProvider } from "@hn/llm";
-import type { IpcHostRequest } from "@hn/spec-schema";
+import type { IpcHostRequest, ModelRouting } from "@hn/spec-schema";
 import type { HostConnection } from "../host-socket/index";
 import { ulid } from "../host-socket/model-calls";
 
 /** What the runs need besides the host. */
 export interface Harness {
-  llm: LlmProvider;
-  /** Undefined for an agent that this agentd does not know. */
-  profile(agent: string): AgentProfile | undefined;
+  /** The models of a routing. Throws for one that is not fit for use. */
+  llm(routing: ModelRouting): LlmProvider;
 }
 
 interface OpenRun {
@@ -37,13 +36,12 @@ export class RunTable {
       this.stop(params.handle, "cancelled");
       return;
     }
-    const profile = this.#harness.profile(params.agent);
-    if (!profile) throw new Error("unknown agent");
     if (this.#runs.has(params.run_id)) throw new Error("the run is here already");
+    const llm = this.#harness.llm(params.routing);
     const run = { handle: params.handle, stop: new AbortController() };
     this.#runs.set(params.run_id, run);
     // After the caller has acknowledged the request.
-    queueMicrotask(() => this.#serve(params, profile, run.stop.signal));
+    queueMicrotask(() => this.#serve(params, llm, run.stop.signal));
   }
 
   /** Does nothing for a run that has just ended here. */
@@ -51,13 +49,12 @@ export class RunTable {
     for (const run of this.#runs.values()) if (run.handle === handle) run.stop.abort(reason);
   }
 
-  async #serve(params: RunParams, profile: AgentProfile, signal: AbortSignal): Promise<void> {
+  async #serve(params: RunParams, llm: LlmProvider, signal: AbortSignal): Promise<void> {
     const { handle, run_id } = params;
     const host = this.#host;
     const end = await runLoop(params, {
       host,
-      llm: this.#harness.llm,
-      profile,
+      llm,
       newId: ulid,
       signal,
     });

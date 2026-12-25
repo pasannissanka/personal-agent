@@ -52,7 +52,7 @@ describe("IPC contract", () => {
     for (let due = agent.expected as Json; due; due = agent.expected as Json) {
       const params = due.params as Record<string, string>;
       let started: Promise<string> | undefined;
-      if (due.method === "run.start") started = wire.conn.start(request());
+      if (due.method === "run.start") started = wire.conn.start(request({ briefTrusted: true }));
       if (due.method === "run.cancel") track(wire.conn.cancel(runId, params.reason as "user"));
       if (due.method === "run.expired") n.dispatch.expire(runId);
       if (due.method === "run.resume") {

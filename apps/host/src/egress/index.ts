@@ -72,6 +72,11 @@ export class Egress {
     this.#dialRemote = options.dialRemote ?? remoteDial();
   }
 
+  /** What the routing file says. Undefined when it is missing or invalid. A draft is not fit for use. */
+  get routing(): ModelRouting | undefined {
+    return this.#routing;
+  }
+
   /** `/llm/*`: a model call of a child. Always gives a response, whose errors have fixed texts. */
   llm(request: Request, child: ChildRuns): Promise<Response> {
     return this.#guard(async () => {

@@ -16,10 +16,24 @@ const callHash = `sha256:${"ab".repeat(32)}`;
 const fields = {
   run_id: "01JD0000000000000000000001",
   agent: "day_planner",
+  instructions: "You plan synthetic days.",
+  job: "main_agent",
   tier: "small" as const,
-  tools: ["query", "mcp__notes__create_page"],
+  max_turns: 5,
+  tools: ["query", "mcp__notes__create_page"].map((name) => ({
+    name,
+    description: `Synthetic tool ${name}.`,
+    input_schema: { type: "object", properties: {}, required: [], additionalProperties: true },
+  })),
+  // The loop gets its models ready made, so it reads no routing.
+  routing: {} as Extract<Run, { brief: string }>["routing"],
 };
-const first: Run = { ...fields, handle: handle1 as string, brief: "Synthetic brief." };
+const first = {
+  ...fields,
+  handle: handle1 as string,
+  brief: "Synthetic brief.",
+  brief_trusted: true,
+};
 const resume = (state: string, over: object = {}): Run => ({
   ...fields,
   handle: handle2 as string,
@@ -49,7 +63,7 @@ const interrupted = (approval_id = approval1 as string): Result => ({
   call_hash: callHash,
 });
 
-/** One agentd life: fresh model, host and profile every time. */
+/** One agentd life: fresh model and host every time. */
 async function life(params: Run, answers: ModelResponse[], ...results: Result[]) {
   const model = new ScriptedModel(answers);
   const sent: Parameters<Options["host"]["call"]>[1][] = [];
@@ -62,20 +76,9 @@ async function life(params: Run, answers: ModelResponse[], ...results: Result[])
     },
     notify() {},
   };
-  const profile: Options["profile"] = {
-    instructions: "You plan synthetic days.",
-    job: "main_agent",
-    tools: fields.tools.map((name) => ({
-      name,
-      description: `Synthetic tool ${name}.`,
-      parameters: { type: "object", properties: {}, required: [], additionalProperties: true },
-    })),
-    maxTurns: 5,
-  };
   const end = await runLoop(params, {
     host,
     llm: { model: () => model },
-    profile,
     newId,
     signal: new AbortController().signal,
   });
@@ -109,6 +112,16 @@ function otherSdkSchema(state: string): string {
 }
 
 describe("runLoop resume", () => {
+  it("C-29 an untrusted brief is still fenced after a resume", async () => {
+    const params = { ...first, brief_trusted: false };
+    const before = await life(params, [turn(create("c1"))], interrupted());
+    const after = await life(resume(before.state), [final()], ok("one"));
+    expect(after.end).toEqual(completed);
+    const input = after.model.calls[0]?.request.input as { role?: string; content?: unknown }[];
+    const content = fenceUntrusted("brief", first.brief);
+    expect(input[0]).toMatchObject({ role: "user", content });
+  });
+
   it("repeats the approved call once with the approval, then sends the rest", async () => {
     const before = await life(
       first,
