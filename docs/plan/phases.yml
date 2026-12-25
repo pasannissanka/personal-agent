@@ -1,7 +1,8 @@
 # Phases, milestones and exit gates as data. Consumed by tools/gh-bootstrap
 # (one GitHub milestone per phase; milestone description = demo + exit gate).
-# Scope lives in roadmap.md; ordered steps in implementation-steps.md;
-# tasks in docs/workstreams/WSnn-*.md front matter (P0 and P1 only, rolling wave).
+# Scope lives in roadmap.md; the order of work in accelerated-plan.md, which does work of
+# P2 to P4 before a phase is closed. The gates below stay as they are.
+# Tasks in docs/workstreams/WSnn-*.md front matter (rolling wave).
 # Weeks are full-time weeks from the implementation plan. Part-time is roughly
 # double (gh-bootstrap --pace part). Buffer is applied to due dates (--buffer).
 # ci_job names: changes, ts, rust, guard, jail, secrets, ci-ok (ci.yml),
@@ -95,7 +96,7 @@ phases:
       - id: P2-GATE-06
         check: "macOS hn-jail backend: the boundary suite runs, not skipped, and passes with the real children on both macOS runners (arm64 and x64); a missing primitive stops the child; limits are enforced outside the child or the launch is refused. macOS does not ship without it (C-07)."
         ci_job: nightly
-    workstreams: [WS00, WS02, WS03, WS05, WS07, WS09, WS10, WS11]
+    workstreams: [WS00, WS01, WS02, WS03, WS05, WS07, WS09, WS10, WS11]
 
   - id: P3
     title: "Clients + surfaces"

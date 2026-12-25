@@ -214,6 +214,64 @@ tasks:
     gate: P1-GATE-01
     size: M
     security: false
+  - id: WS02-P2-01
+    title: "hn talks to the running hostd"
+    phase: P2
+    depends_on: [WS09-P2-01]
+    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts", "packages/testkit/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "hn ask uses the running hostd and prints progress and the answer; two questions one after another need no restart"
+      - "Without a running hostd, hn ask works as it does today or says how to start it; the choice is in the ADR of WS01-P2-01"
+      - "hn status shows whether hostd runs, its version, the model routing in force and whether agents can start here"
+      - "Only text that the user typed in this command is marked briefTrusted (C-19)"
+      - "Setup on Linux and WSL is described in dev-setup, with the cgroup that hostd needs"
+    gate: P2-GATE-01
+    size: M
+    security: false
+  - id: WS02-P2-02
+    title: "Approvals and memory in the CLI"
+    phase: P2
+    depends_on: [WS02-P2-01]
+    paths: ["apps/host/src/cli/**", "apps/host/src/harness/sessions/**", "packages/testkit/**"]
+    acceptance:
+      - "hn approvals lists what waits, with the tool, its arguments, the risk and the reason; control characters are removed"
+      - "hn approve and hn reject decide one approval by id; the paused run goes on in a fresh agentd and its answer is shown (ADR-0034)"
+      - "A changed call, a used approval and an ended run are refused; there is no way to approve everything at once, and money is never automated (C-13)"
+      - "hn memory lists notes and candidates with their agent and class, and promotes or discards one by id (C-19)"
+      - "A resume that keeps failing is tried a limited number of times, not in a loop"
+    gate: P2-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P2-03
+    title: "hn setup: model and provider key"
+    phase: P2
+    depends_on: [WS02-P2-01, WS03-P2-01]
+    paths: ["apps/host/src/cli/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "hn setup writes a valid model-routing.json for a local model server or a cloud provider and says what it wrote; it never overwrites a file without asking"
+      - "A provider key is read from the terminal without echo, or from stdin, goes to the vault and is never an argument, in a log or in the event log (C-21)"
+      - "It checks the setup with one small call and explains a failure in plain words"
+      - "The daily budget is asked for; without an answer paid calls stay off"
+    gate: P2-GATE-05
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P2-04
+    title: "Safe start: snapshot, self-test, roll back"
+    phase: P2
+    depends_on: []
+    paths: ["apps/host/src/platform/**", "apps/host/src/store/**", "apps/host/src/main.ts", "packages/testkit/**"]
+    acceptance:
+      - "Before a new version migrates the database, hostd makes an encrypted snapshot; without room or on an error it does not migrate"
+      - "The self-test runs after the migration; a failure restores the snapshot and reports which version must run"
+      - "A power cut at any step leaves either the old or the new state, never a mix; a test stops the process at each step"
+      - "Old snapshots are removed after a version is marked good, never before (C-17)"
+      - "Swapping the program files is not in this card; it comes with the updater in A3"
+    gate: P2-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS02 Host kernel
@@ -230,16 +288,16 @@ WS01 (IPC, registry envelope, validator). WS03 for the launcher before dispatch 
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                                                                      | Acceptance                          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| WS02-P0     | P0-SPK-a1, a2, a3                                                                                                                                                                            | Evidence in ADR-0003 (`P0-GATE-01`) |
-| WS02-P1     | log, store, event log and state hash, vault, registry, permissions, hooks, approvals, dispatch with run-scope handles, sessions and memory rows, scheduler, CLI                              | `P1-GATE-01`, `P1-GATE-06`; M1 demo |
-| WS02-P2     | Boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1                                                                                                  | `P2-GATE-02`                        |
-| WS02-P3     | Bundle builder (per-device signed 48-hour bundle, slices of 500 rows max, aggregates with `asOf`) and query compile                                                                          | `P3-GATE-01`                        |
-| WS02-P4     | Activation pipeline (7-day shadow replay, capability-diff card, probation, quarantine on validation failure); CEL pack rules per ADR-0028; `RunState` pause and resume persisted by the host | `P4-GATE-04`                        |
-| WS02-P5     | Tokens bound to their server (RFC 8707), attached only by the gateway                                                                                                                        | `P5-GATE-03`                        |
-| WS02-P6     | Backups and Doctor checks                                                                                                                                                                    | `P6-GATE-02`                        |
-| WS02-P7     | `Skill` registry kind and activation                                                                                                                                                         | `P7-GATE-02`                        |
+| Deliverable | Content                                                                                                                                                                                                                                                                                                              | Acceptance                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| WS02-P0     | P0-SPK-a1, a2, a3                                                                                                                                                                                                                                                                                                    | Evidence in ADR-0003 (`P0-GATE-01`) |
+| WS02-P1     | log, store, event log and state hash, vault, registry, permissions, hooks, approvals, dispatch with run-scope handles, sessions and memory rows, scheduler, CLI                                                                                                                                                      | `P1-GATE-01`, `P1-GATE-06`; M1 demo |
+| WS02-P2     | `hn` as a client of the running hostd; approvals, memory and setup in the CLI. Boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1                                                                                                                                           | `P2-GATE-02`                        |
+| WS02-P3     | Bundle builder (per-device signed 48-hour bundle, slices of 500 rows max, aggregates with `asOf`) and query compile                                                                                                                                                                                                  | `P3-GATE-01`                        |
+| WS02-P4     | Core tools `query`, `get_entity`, `propose`, `ask_user`, `search`, `catalog_search`, `catalog_get` and `validate_pack`. Activation pipeline (7-day shadow replay, capability-diff card, probation, quarantine on validation failure); CEL pack rules per ADR-0028; `RunState` pause and resume persisted by the host | `P4-GATE-04`                        |
+| WS02-P5     | Tokens bound to their server (RFC 8707), attached only by the gateway                                                                                                                                                                                                                                                | `P5-GATE-03`                        |
+| WS02-P6     | Backups and Doctor checks                                                                                                                                                                                                                                                                                            | `P6-GATE-02`                        |
+| WS02-P7     | `Skill` registry kind and activation                                                                                                                                                                                                                                                                                 | `P7-GATE-02`                        |
 
 ## Constraints touched
 

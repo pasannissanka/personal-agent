@@ -38,6 +38,20 @@ tasks:
     gate: P4-GATE-04
     size: M
     security: false
+  - id: WS05-P2-01
+    title: "Main agent prompt matches the built tools"
+    phase: P2
+    depends_on: []
+    paths: ["packs/core/**", "apps/host/src/registry/core-pack.json", "evals/suites/routing/**"]
+    acceptance:
+      - "The coordinator names no tool that hostd does not offer; a check fails when it does"
+      - "It saves a fact that the user states with memory and confirms it briefly, and answers directly when no listed subagent fits"
+      - "No example can be mistaken for the user's own words, and answers do not mention fences or tool errors"
+      - "Prompt and pack version are raised, with a CHANGELOG entry (C-27)"
+      - "The PR reports how often 'gym is at 15:30 on weekdays' was really saved in 10 runs each on a 3B and an 8B local model, before and after; information for the reviewer, not a gate (ADR-0026)"
+    gate: P2-GATE-05
+    size: S
+    security: false
 ---
 
 # WS05 Packs & engines
@@ -54,14 +68,14 @@ WS01 (registry kinds, validator), WS04 (main agent and subagents from P4). Lane 
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                           | Acceptance                               |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| WS05-P1     | engined skeleton; pack-format codec; core pack compiled to registry JSON                                          | Advances `P4-GATE-02`, `P4-GATE-04`      |
-| WS05-P2     | CP-SAT over stdio under the engined jail profile (no network, C-08)                                               | Solver property tests in the rust job    |
-| WS05-P3     | `specs/fixtures/packs/day-planner` reference pack; 40 golden intents and routing cases written before P4 features | M3 demo runs on the hand-written pack    |
-| WS05-P4     | pack-architect prompt v1.0 with validator and repair loop (2 passes max); engined CP-SAT behind `solve`           | `P4-GATE-01`, `P4-GATE-02`               |
-| WS05-P5     | `specs/fixtures/packs/work-todos` reference pack (priority-ranking engine question settled first)                 | Pack validates; M5 demo                  |
-| WS05-P6     | Eval stability; the pack-architect reproduces both reference packs                                                | `P6-GATE-04`, `P6-GATE-05`, `P6-GATE-07` |
+| Deliverable | Content                                                                                                             | Acceptance                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| WS05-P1     | engined skeleton; pack-format codec; core pack compiled to registry JSON                                            | Advances `P4-GATE-02`, `P4-GATE-04`      |
+| WS05-P2     | Main agent prompt that matches the built tools; CP-SAT over stdio under the engined jail profile (no network, C-08) | Solver property tests in the rust job    |
+| WS05-P3     | `specs/fixtures/packs/day-planner` reference pack; 40 golden intents and routing cases written before P4 features   | M3 demo runs on the hand-written pack    |
+| WS05-P4     | pack-architect prompt v1.0 with validator and repair loop (2 passes max); engined CP-SAT behind `solve`             | `P4-GATE-01`, `P4-GATE-02`               |
+| WS05-P5     | `specs/fixtures/packs/work-todos` reference pack (priority-ranking engine question settled first)                   | Pack validates; M5 demo                  |
+| WS05-P6     | Eval stability; the pack-architect reproduces both reference packs                                                  | `P6-GATE-04`, `P6-GATE-05`, `P6-GATE-07` |
 
 ## Constraints touched
 

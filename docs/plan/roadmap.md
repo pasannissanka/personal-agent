@@ -1,6 +1,6 @@
 # Roadmap: v1, v1.1, v2
 
-Status: plan of record, 2026-12-17 · Owner: WS00 · Timing and gates as data: [phases.yml](phases.yml) · Ordered steps: [implementation-steps.md](implementation-steps.md) · Milestones and risks: [milestones-and-risks.md](milestones-and-risks.md)
+Status: plan of record, 2026-12-17 · Owner: WS00 · Timing and gates as data: [phases.yml](phases.yml) · Order of work: [accelerated-plan.md](accelerated-plan.md) (original order: [implementation-steps.md](implementation-steps.md)) · Milestones and risks: [milestones-and-risks.md](milestones-and-risks.md)
 
 This file is the only place that defines release scope. Other docs link here; they do not restate it.
 

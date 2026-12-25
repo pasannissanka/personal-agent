@@ -1,10 +1,10 @@
 # Status
 
-Current phase: P1 (in progress; P0 gate still open, week 3 deferred)
+Current phase: P1 (cards done, gate review open; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A1
 Current task: none in progress
 Last gate review: none
 Scope valves applied: none
-Updated: 2026-12-25
+Updated: 2026-12-26
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -22,6 +22,24 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 | P7    | v1.1 skills import                      | 3     | M7        | not started                  | —           |
 
 Status values: not started · in progress · gate review · done · re-baselined.
+
+## Current step: A1, hostd that can be used every day
+
+Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-three-sessions). Each lane is in the order to work in.
+
+| Lane | Task       | Title                                      | Needs                  | Security | Status |
+| ---- | ---------- | ------------------------------------------ | ---------------------- | -------- | ------ |
+| 1    | WS01-P2-01 | Local clients: contract and ADR            | —                      | yes      | todo   |
+| 1    | WS09-P2-01 | hostd serves local clients                 | WS01-P2-01             | yes      | todo   |
+| 1    | WS02-P2-01 | hn talks to the running hostd              | WS09-P2-01             | no       | todo   |
+| 1    | WS02-P2-02 | Approvals and memory in the CLI            | WS02-P2-01             | yes      | todo   |
+| 2    | WS03-P2-01 | Cloud model providers and a daily limit    | —                      | yes      | todo   |
+| 2    | WS02-P2-04 | Safe start: snapshot, self-test, roll back | —                      | yes      | todo   |
+| 2    | WS02-P2-03 | hn setup: model and provider key           | WS02-P2-01, WS03-P2-01 | yes      | todo   |
+| 3    | WS05-P2-01 | Main agent prompt matches the built tools  | —                      | no       | todo   |
+| 3    | WS00-P1-01 | P1 gate review                             | —                      | no       | todo   |
+| 3    | WS05-P1-01 | engined skeleton                           | —                      | no       | todo   |
+| 3    | WS07-P1-01 | Tokens and first 10 catalog entries        | —                      | no       | todo   |
 
 ## P0 gate checklist
 
@@ -126,6 +144,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | The maintainer adopted the [accelerated plan](accelerated-plan.md): hostd, the agent harness, the tray and the desktop UI come before macOS, the phone apps and the connectors, because a Mac is expected in late January. Scope and gates are unchanged. Eight cards for step A1 are in the workstream files, in three lanes. `implementation-steps.md` stays as a reference.                                                                                                                                                                                            |
 | 2026-12-25 | P1 constraint checks: no constraint in CONSTRAINTS.md is a P1 stub any more, apart from the macOS jail tests of C-01 and C-03, which move to P2 with WS03-P1-03. New tests: an MCP server cannot reach agentd's socket (C-09), memory reaches the model only fenced (C-19), hostd's log holds no content (C-26). The tests of the context layers (C-04, C-19) and of CEL hooks (C-12) are P4 stubs, because WS04-P4 and ADR-0028 bring what they test.                                                                                                                    |
 | 2026-12-25 | The maintainer moved the macOS jail (WS03-P1-03) from P1 to P2. P1-GATE-02 and P1-GATE-05 now ask for the Linux jail, and for a refusal to start any child on an OS without a backend. The new P2-GATE-06 asks for the macOS boundary suite, and macOS does not ship without it. No code changes: `hn-jail` still refuses on macOS.                                                                                                                                                                                                                                       |
 | 2026-12-25 | WS02-P1-12 done: `hn ask` runs the core pack's main agent in the jail and prints its answer, `hn replay` rebuilds the state and prints its hash, and `hn` alone is hostd with the scheduler's tick. The M1 demo runs both and shows that a child in agentd's place cannot open the database. The model is a scripted stand-in for llama-server. Only the local model tier can answer yet: no cloud provider has a configuration.                                                                                                                                          |

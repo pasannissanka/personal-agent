@@ -13,7 +13,7 @@ owns:
   - "tools/spec-lint/**"
   - "tools/schema-compat/**"
 depends_on: []
-phases: [P0, P1, P3, P4, P5, P6, P7]
+phases: [P0, P1, P2, P3, P4, P5, P6, P7]
 tasks:
   - id: WS01-P0-01
     title: "codegen: Zod to JSON Schema"
@@ -179,6 +179,21 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS01-P2-01
+    title: "Local clients: contract and ADR"
+    phase: P2
+    depends_on: []
+    paths: ["packages/spec-schema/**", "specs/**", "crates/hn-specs/src/generated/**", "docs/adr/**", "docs/architecture/**"]
+    acceptance:
+      - "An ADR decides how a local client (CLI, tray, desktop UI) reaches hostd on Linux, macOS and Windows, how hostd knows it is the user, and why this is no egress (C-03)"
+      - "The ADR says what a client may do that agentd may not, and why no jailed child can reach the endpoint (C-01, C-09)"
+      - "Requests for: ask with progress, list and decide approvals, list, promote and discard memory, status and stop; each has valid and invalid fixtures"
+      - "Every field that can hold user data declares its data class (C-04)"
+      - "The contract has a version, and a client with another major version gets a typed refusal"
+    gate: P2-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts
@@ -199,6 +214,7 @@ Nothing upstream; WS10 provides the repo and CI (`WS10-P0-01`). Every other work
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | WS01-P0     | codegen, tool-name grammar, spec-schema v0 (data model, traits, IPC/kernel API, capability manifest), typify output, conformance                          | `P0-GATE-03`                                                                                            |
 | WS01-P1     | IPC v1 and cassettes, registry envelope, `@hn/validate` v0, ModelRouting schema                                                                           | `P1-GATE-03`, `P1-GATE-06`                                                                              |
+| WS01-P2     | Contract and ADR for local clients of hostd                                                                                                               | `WS01-P2-01`; `WS09-P2-01` implements it                                                                |
 | WS01-P3     | `surface/1` schema: A2UI-shaped, intents only, no code (ADR-0010)                                                                                         | Renderer fixtures validate; schema has no executable fields (C-15)                                      |
 | WS01-P4     | agent, pack, tool, hook and remaining registry kind specs; `AgentDefinition` (version semantics and role/status fields settled first, see open questions) | Validator rejects a generated `AgentDefinition` that lists `run_subagent` (`P4-GATE-04`)                |
 | WS01-P5     | `mcp_server` spec and capability manifest v1                                                                                                              | Install-card fixtures validate; pinned hash required (C-16)                                             |

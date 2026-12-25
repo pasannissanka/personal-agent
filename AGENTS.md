@@ -138,7 +138,7 @@ Accepted ADRs are superseded, never edited.
 
 ## Task flow
 
-- Work comes from task cards: `tasks:` front matter in `docs/workstreams/WSnn-*.md` (P0 and P1 now; later phases are
+- Work comes from task cards: `tasks:` front matter in `docs/workstreams/WSnn-*.md` (later steps are
   decomposed at the end of the previous one). Task ID `WSnn-Pn-kk`, e.g. `WS02-P1-03`.
 - **One task = one PR = one session.** One primary package, ≤400 changed lines excluding generated files, tests included.
   Stay inside the card's `paths`. Start only when every `depends_on` task is done in `docs/plan/STATUS.md`.
@@ -166,17 +166,17 @@ Accepted ADRs are superseded, never edited.
 
 ## Where docs live
 
-| Need                                    | Where                                                                                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Why the system is shaped this way       | [docs/architecture/](docs/architecture/README.md), [docs/adr/](docs/adr/README.md)                                                                            |
-| Product and privacy design              | `docs/design/`                                                                                                                                                |
-| Threat model, reporting                 | [docs/security/threat-model.md](docs/security/threat-model.md), [SECURITY.md](SECURITY.md)                                                                    |
-| Scope, phases, steps, status            | [roadmap](docs/plan/roadmap.md), [phases.yml](docs/plan/phases.yml), [implementation-steps](docs/plan/implementation-steps.md), [STATUS](docs/plan/STATUS.md) |
-| Workstreams and task cards              | [docs/workstreams/](docs/workstreams/README.md)                                                                                                               |
-| How-to procedures                       | `docs/guides/`                                                                                                                                                |
-| Code and test conventions               | `docs/dev/`                                                                                                                                                   |
-| Release, rollback, keys, nightly triage | `docs/ops/`                                                                                                                                                   |
-| Contributing                            | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                            |
+| Need                                    | Where                                                                                                                                                                                                                                        |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Why the system is shaped this way       | [docs/architecture/](docs/architecture/README.md), [docs/adr/](docs/adr/README.md)                                                                                                                                                           |
+| Product and privacy design              | `docs/design/`                                                                                                                                                                                                                               |
+| Threat model, reporting                 | [docs/security/threat-model.md](docs/security/threat-model.md), [SECURITY.md](SECURITY.md)                                                                                                                                                   |
+| Scope, phases, steps, status            | [roadmap](docs/plan/roadmap.md), [phases.yml](docs/plan/phases.yml), [accelerated-plan](docs/plan/accelerated-plan.md) (order of work), [implementation-steps](docs/plan/implementation-steps.md) (reference), [STATUS](docs/plan/STATUS.md) |
+| Workstreams and task cards              | [docs/workstreams/](docs/workstreams/README.md)                                                                                                                                                                                              |
+| How-to procedures                       | `docs/guides/`                                                                                                                                                                                                                               |
+| Code and test conventions               | `docs/dev/`                                                                                                                                                                                                                                  |
+| Release, rollback, keys, nightly triage | `docs/ops/`                                                                                                                                                                                                                                  |
+| Contributing                            | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                                                                                                                                                           |
 
 ## Hooks are UX, CI is the authority
 

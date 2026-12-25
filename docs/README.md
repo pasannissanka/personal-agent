@@ -13,7 +13,8 @@ Find what you need by what you want to do. Folders are described once here; each
 | Find out why something was decided                         | [adr/](adr/README.md) (index of all ADRs)                                                |
 | Write a new ADR                                            | [adr/0000-template.md](adr/0000-template.md)                                             |
 | Know what ships in v1, v1.1 and v2                         | [plan/roadmap.md](plan/roadmap.md)                                                       |
-| See the ordered build steps and exit gates                 | [plan/implementation-steps.md](plan/implementation-steps.md)                             |
+| See what is being built now, and in which order            | [plan/accelerated-plan.md](plan/accelerated-plan.md)                                     |
+| See the original order of build steps                      | [plan/implementation-steps.md](plan/implementation-steps.md)                             |
 | Check the current phase and next task                      | [plan/STATUS.md](plan/STATUS.md)                                                         |
 | Pick up a task or see who owns what                        | [workstreams/](workstreams/) (one file per workstream, task IDs `WSnn-Pn-kk`)            |
 | Set up a dev machine and run things                        | [dev/](dev/)                                                                             |
