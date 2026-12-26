@@ -150,13 +150,14 @@ Known gaps, closed by review:
 
 ### C-03 — all egress through the host gateway
 
-- **Rule:** Every outbound connection the node makes (LLM providers, remote MCP, Google and Microsoft APIs, relay transport) goes through `apps/host/src/egress`. The gateway enforces a per-caller host:port allowlist and a private-IP and DNS-rebinding denylist. It attaches server-bound tokens (RFC 8707) and writes the egress audit log. Children have no direct network and reach only their host proxy socket. In the host, network modules and network globals are used only in `egress/`. Other host modules import only its entry, so that nothing is sent without the audit log. In the runtime zone they are used only in `apps/agentd/src/host-socket`; `@hn/llm` gets its `fetch` from there (ADR-0042).
+- **Rule:** Every outbound connection the node makes (LLM providers, remote MCP, Google and Microsoft APIs, relay transport) goes through `apps/host/src/egress`. The gateway enforces a per-caller host:port allowlist and a private-IP and DNS-rebinding denylist. It attaches server-bound tokens (RFC 8707) and writes the egress audit log. Children have no direct network and reach only their host proxy socket. In the host, network modules and network globals are used only in `egress/`. The one exception is `transport/socket.ts`, which opens the endpoint for local clients: a Unix socket or a named pipe, by its path, never a host or a port (ADR-0046). It is no way out: both ends are programs of the user on this machine. Other host modules import only its entry, so that nothing is sent without the audit log. In the runtime zone they are used only in `apps/agentd/src/host-socket`; `@hn/llm` gets its `fetch` from there (ADR-0042).
 - **Why:** One choke point can be audited, and it is where taint (C-04) and token binding are enforced.
 - **Enforced by:**
   - depcruise `C-03-net-only-in-egress`
   - depcruise `C-03-runtime-net-only-in-transport`
   - depcruise `C-03-egress-entry-only`
   - biome `noRestrictedGlobals` (host: `fetch`, `WebSocket` outside `egress/`, `Bun` outside `egress/`, `launcher/`, `store/`, `vault/`; runtime zone: all three outside `host-socket/`)
+  - biome `noRestrictedImports` (`apps/host/src/transport/`: no network module but `node:net`)
   - biome `./tools/repo-guard/biome-plugins/host-global-egress.grit` (host: the same globals read off `globalThis`, `global` or `self`)
   - biome `./tools/repo-guard/biome-plugins/global-object.grit` (the global object only as `globalThis.name`)
   - ci `ts`
@@ -166,8 +167,8 @@ Known gaps, closed by review:
   - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
 - **Status:** `enforced` (static; gateway tests; jail tests on Linux). Jail tests on macOS are `stub (P2)`.
-- **Sensitive paths:** `apps/host/src/egress/**`, `apps/agentd/src/host-socket/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
-- **ADR:** ADR-0018, ADR-0042
+- **Sensitive paths:** `apps/host/src/egress/**`, `apps/host/src/transport/**`, `apps/agentd/src/host-socket/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
+- **ADR:** ADR-0018, ADR-0042, ADR-0046
 
 <a id="c-04"></a>
 
@@ -272,17 +273,20 @@ Known gaps, closed by review:
 
 ### C-09 — one socket per child; identity = socket
 
-- **Rule:** The host creates a separate IPC endpoint for each child: a Unix socket with mode 0600 owned by the host user, or the platform equivalent that WS03 fixes for Windows. Peer credentials are checked where the OS provides them. A caller's identity is the socket the call arrived on, never a field in the message. A child cannot reach another child's socket.
+- **Rule:** The host creates a separate IPC endpoint for each child: a Unix socket with mode 0600 owned by the host user, or the platform equivalent that WS03 fixes for Windows. Peer credentials are checked where the OS provides them. A caller's identity is the socket the call arrived on, never a field in the message. A child cannot reach another child's socket, nor the endpoint for local clients, where whoever connects counts as the user (ADR-0046).
 - **Why:** If identity came from message content, a compromised child could claim to be agentd or another server.
 - **Enforced by:**
   - ci `jail`
   - test `C-01 C-08 C-09 the shipped agentd runs in every namespace, with one socket and no rights` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-09 MCP server cannot connect to the agentd socket` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-09 agentd cannot reach the endpoint for local clients in the real home` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-09 a stdio MCP server cannot reach the endpoint for local clients in the real home` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-09 another OS user cannot connect; the same probe reaches an open socket` in apps/host
   - test `C-09 identity ignores message fields` in apps/host
   - test `C-09 the socket has no path and nothing is created for it on disk` in apps/host
 - **Status:** `enforced` (jail tests on Linux). Jail tests on macOS are `stub (P2)`. Peer credentials are not checked: the socket is an unnamed pair that only the child inherits, so nobody else can connect.
-- **Sensitive paths:** `apps/host/src/launcher/**`, `apps/host/src/egress/**`, `apps/host/src/mcp/server/**`, `apps/agentd/src/host-socket/**`
-- **ADR:** ADR-0019
+- **Sensitive paths:** `apps/host/src/launcher/**`, `apps/host/src/egress/**`, `apps/host/src/transport/**`, `apps/host/src/mcp/server/**`, `apps/agentd/src/host-socket/**`
+- **ADR:** ADR-0019, ADR-0046
 
 <a id="c-10"></a>
 
