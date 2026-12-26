@@ -15,7 +15,7 @@ type StartParams = Extract<IpcHostRequest, { method: "run.start" }>["params"];
 const fixture = readFixtureJson<{ params: StartParams }>(
   "ipc-host-request/v2/valid/run-start.json",
 ).params;
-const { routing, instructions, brief, tools } = fixture;
+const { routing, harness, instructions, brief, tools } = fixture;
 const [handle1, handle2] = [1, 2].map((n) => `rh_test-handle-000000000000${n}`);
 const runId = "01JD0000000000000000000001";
 const approvalId = "01JD0000000000000000000005";
@@ -26,7 +26,7 @@ const summary = "Synthetic plan drafted.";
 // The recorded model side, written by hand: any other context is a cassette miss.
 const request = (...after: object[]) =>
   ({
-    systemInstructions: instructions,
+    systemInstructions: `${harness}\n\n${instructions}`,
     input: [{ type: "message", role: "user", content: brief }, ...after],
     modelSettings: {},
     tools: tools.map(({ name, description, input_schema }) => ({

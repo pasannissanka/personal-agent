@@ -55,6 +55,8 @@ const RUN_FIELDS = [
   "tools",
   "routing",
 ];
+/** The optional params that run.start and run.resume share. */
+const OPTIONAL_RUN_FIELDS = ["harness", "home", "notes", "parent_run_id"];
 const AGENT_METHODS = [
   "tool.call",
   "model.call",
@@ -545,7 +547,7 @@ describe("kernel API coverage", () => {
     const start = paramsOf("ipc-host-request", "run.start");
     const fields = Object.keys(at(start, "properties") as JsonObject).sort();
     expect(fields).toEqual(
-      [...RUN_FIELDS, "brief", "brief_trusted", "handle", "parent_run_id"].sort(),
+      [...RUN_FIELDS, ...OPTIONAL_RUN_FIELDS, "brief", "brief_trusted", "handle"].sort(),
     );
     expect([...(start.required as string[])].sort()).toEqual(
       [...RUN_FIELDS, "brief", "brief_trusted", "handle"].sort(),
@@ -569,7 +571,10 @@ describe("kernel API coverage", () => {
       const fields = at(paramsOf("ipc-host-request", method), "properties") as JsonObject;
       expect(withoutMeta(fields.routing)).toEqual(withoutMeta(jsonSchema(spec("model-routing"))));
       for (const field of [
+        fields.harness,
         fields.instructions,
+        at(fields.home, "properties", "entries", "items"),
+        at(fields.notes, "properties", "entries", "items"),
         at(fields.tools, "items", "properties", "description"),
         at(fields.tools, "items", "properties", "input_schema"),
       ]) {
@@ -579,6 +584,7 @@ describe("kernel API coverage", () => {
   );
 
   it.each([
+    ["harness", 65536],
     ["instructions", 65536],
     ["description", 16384],
   ] as const)("run.start %s is at most %i characters", (field, max) => {
@@ -591,6 +597,25 @@ describe("kernel API coverage", () => {
       const target = field === "description" ? (params.tools[0] as JsonObject) : params;
       target[field] = "d".repeat(n);
       expect({ n, ok: parses("ipc-host-request", { ...doc, params }) }).toEqual({ n, ok });
+    }
+  });
+
+  it.each(["home", "notes"])("run.start %s holds 1..200 entries of 1..4096 characters", (layer) => {
+    const doc = validDoc("ipc-host-request", "run-start.json");
+    for (const [count, length, ok] of [
+      [1, 4096, true],
+      [200, 1, true],
+      [201, 1, false],
+      [1, 4097, false],
+      [1, 0, false],
+    ] as const) {
+      const entries = Array.from({ length: count }, () => "d".repeat(length));
+      const params = { ...(doc.params as JsonObject), [layer]: { entries, left_out: 0 } };
+      expect({ count, length, ok: parses("ipc-host-request", { ...doc, params }) }).toEqual({
+        count,
+        length,
+        ok,
+      });
     }
   });
 
@@ -732,8 +757,8 @@ describe("approval binding (C-13)", () => {
         "approval_id",
         "call_hash",
         "decision",
+        ...OPTIONAL_RUN_FIELDS,
         "handle",
-        "parent_run_id",
         "state",
       ].sort(),
     );

@@ -39,6 +39,70 @@
               "pattern": "^[a-z][a-z0-9_-]{0,63}$",
               "x-hn-data-class": "shareable"
             },
+            "harness": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65536,
+              "x-hn-data-class": "local_only"
+            },
+            "home": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "x-hn-data-class": "local_only"
+                  },
+                  "x-hn-data-class": "local_only"
+                },
+                "left_out": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "entries",
+                "left_out"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "local_only"
+            },
+            "notes": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "x-hn-data-class": "local_only"
+                  },
+                  "x-hn-data-class": "local_only"
+                },
+                "left_out": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "entries",
+                "left_out"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "local_only"
+            },
             "instructions": {
               "type": "string",
               "minLength": 1,
@@ -703,6 +767,70 @@
               "type": "string",
               "pattern": "^[a-z][a-z0-9_-]{0,63}$",
               "x-hn-data-class": "shareable"
+            },
+            "harness": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65536,
+              "x-hn-data-class": "local_only"
+            },
+            "home": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "x-hn-data-class": "local_only"
+                  },
+                  "x-hn-data-class": "local_only"
+                },
+                "left_out": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "entries",
+                "left_out"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "local_only"
+            },
+            "notes": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "x-hn-data-class": "local_only"
+                  },
+                  "x-hn-data-class": "local_only"
+                },
+                "left_out": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "entries",
+                "left_out"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "local_only"
             },
             "instructions": {
               "type": "string",

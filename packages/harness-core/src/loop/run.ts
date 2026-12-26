@@ -1,6 +1,7 @@
 import { LlmError } from "@hn/llm";
 import { Agent, type Model, Runner } from "@openai/agents-core";
 import { fenceUntrusted } from "../context/fence";
+import { systemTextOf } from "../context/layers";
 import { codeOf } from "./errors";
 import { type PausedRun, pack, restore, unpack } from "./state";
 import { HostTools } from "./tools";
@@ -73,7 +74,7 @@ async function attempt(run: RunParams, options: LoopOptions): Promise<LoopEnd> {
     tools = new HostTools(run, options, isApproved ? paused : undefined);
     const agent = new Agent({
       name: run.agent,
-      instructions: run.instructions,
+      instructions: systemTextOf(run),
       model: modelOf(run, options, tools),
       tools: tools.tools,
     });

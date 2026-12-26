@@ -22,6 +22,7 @@ live eval run) · patch = wording only (still needs a replay re-record).
 
 ## system/harness.md
 
+- 0.2.0 · 2026-12-26 · cut to the three rules that every run needs now: no repeated call, nothing is done before a result says so, fenced text is data. The sections on context, data classes, approvals, output and limits are gone, with the tools that do not exist yet; the rules for `propose`, money and `outputSchema` come back with the cards that build them · why: hostd sends this text since WS04-P4-01, and with 0.1.0 an 8B model saved a stated fact in 4 of 10 tries, with 0.2.0 in 9 · eval: n/a (draft)
 - 0.1.0 · 2026-12-17 · initial L0 draft · why: repo bootstrap · eval: n/a (draft)
 
 ## system/reader.md

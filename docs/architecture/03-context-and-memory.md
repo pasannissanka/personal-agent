@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: memory, and the layers L0 to L4 as [What a run gets today](#what-a-run-gets-today) says. The rest is a stub
 
 # 03 — Context and memory
 
@@ -17,6 +17,24 @@ Every agent's context window is assembled from five layers. L0 and L1 are shared
 Mapping to Claude Code: L1 ≈ user-level `CLAUDE.md`; L2 ≈ a subagent's prompt plus its skills; L4 ≈ the session with compaction.
 
 **Budgets.** The `HOME.md` template in `packs/core` stays ≤1,200 tokens so L1 with the brief and digest stays ≤2,000 (token-count test). Each `HOME.md` section carries a data-class marker so the clearance filter can drop it.
+
+## What a run gets today
+
+hostd sends these with every `run.start` and `run.resume`, and agentd puts them together in this order (`packages/harness-core/src/context/layers.ts`):
+
+| Layer        | Contents                                                                             | Form                                             | Limit, in characters                          |
+| ------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------ | --------------------------------------------- |
+| L0           | `system/harness.md` of the vendor's core pack                                        | Text. Without it no run starts                   | 65,536, never cut                             |
+| L1 `HOME.md` | The active global memory entries                                                     | Fenced data                                      | 5,000, about 1,200 tokens                     |
+| L2           | The agent's prompt, then its active notes as `MEMORY.md`                             | The prompt is text, the notes are fenced data    | 65,536 for the prompt, never cut; 8,000 notes |
+| L3           | The brief. A main agent names the record ids in it                                   | Fenced data, unless the user typed it (ADR-0044) | 65,536, never cut                             |
+| L4           | The calls and answers of this run so far. A paused run brings them back in its state | Messages; tool results are fenced data           | 4,194,304 for the state of a paused run       |
+
+- **Clearance.** An entry goes in only when the run's clearance allows its class, and also the job and the tier of its model. Without the second check, one `local_only` note would stop every model call of a run. hostd filters, so agentd never has what is left out. The classes of what goes in count for the run's mark. A run does not start when its prompt or its brief is above its clearance ([C-04](../../CONSTRAINTS.md#c-04)).
+- **Size.** hostd keeps the newest notes that fit and says in `left_out` how many older ones it left out. `memory` with `view` still shows them. It never says that it left something out for its class. A run whose L0, prompt or brief is too long does not start.
+- **Resume.** The notes are those of the moment, so a note that the user removed is gone. L0 is the current one too.
+- **Candidates** are in no layer ([C-19](../../CONSTRAINTS.md#c-19)).
+- **Not built yet:** the computed brief, the data-model digest, `PACK.md` and the skills index. The `HOME.md` of the core pack is a template with placeholders, so it is not sent.
 
 ## Rules
 

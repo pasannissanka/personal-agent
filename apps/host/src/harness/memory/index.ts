@@ -36,6 +36,26 @@ export interface MemoryOptions {
 /** From most to least private. */
 const CLASSES = DataClass.options;
 
+/** Characters of the notes in a context, about 1,200 and 2,000 tokens. Older notes than fit are left out. */
+export const MAX_HOME = 5000;
+export const MAX_NOTES = 8000;
+
+/** Notes for a context, oldest first. */
+export interface ContextLayer {
+  entries: string[];
+  /** How many older ones are left out because of the size. Notes that the run may not see are not counted. */
+  left_out: number;
+}
+
+export interface MemoryLayers {
+  /** L1, HOME.md: the active global notes. */
+  home?: ContextLayer;
+  /** The agent's own part of L2, MEMORY.md: its active notes. */
+  notes?: ContextLayer;
+  /** The most private class in them. */
+  dataClass: DataClass;
+}
+
 const toEntry = (row: Row): MemoryEntry => ({
   id: String(row.id),
   owner: row.owner === GLOBAL ? null : String(row.owner),
@@ -43,9 +63,27 @@ const toEntry = (row: Row): MemoryEntry => ({
   text: String(row.text),
   dataClass: row.data_class as DataClass,
 });
+/** Those that a reader with this clearance may see (C-04). */
+const upTo = (clearance: DataClass) => {
+  const mayRead = CLASSES.slice(CLASSES.indexOf(clearance));
+  return ({ dataClass }: MemoryEntry) => mayRead.includes(dataClass);
+};
+const classOf = (entries: readonly MemoryEntry[]): DataClass =>
+  CLASSES.find((c) => entries.some(({ dataClass }) => dataClass === c)) ?? "shareable";
+
+/** The newest entries that fit, in one piece: what is left out is older than all of them. */
+function newest(entries: readonly MemoryEntry[], max: number): MemoryEntry[] {
+  let size = 0;
+  const tooMuch = entries.findLastIndex(({ text }) => {
+    size += text.length;
+    return size > max;
+  });
+  return entries.slice(tooMuch + 1);
+}
+
 const notFound = () => new MemoryError("memory.not_found", "there is no such entry");
 
-/** Entries leave only as a tool result for an agent, which agentd fences as data (C-29), or to the user. */
+/** Entries leave only for an agent, as a tool result or in its context, which agentd fences as data (C-29), or to the user. */
 export class Memory {
   readonly #options: MemoryOptions;
 
@@ -65,19 +103,40 @@ export class Memory {
 
   /** What the run's agent may read: its own and the global entries, up to the run's clearance. */
   view(run: RunRecord): ToolResult {
-    const mayRead = CLASSES.slice(CLASSES.indexOf(run.scope.dataClearance));
-    const entries = this.list().filter(
-      ({ owner, dataClass }) =>
-        (owner === null || owner === run.agent) && mayRead.includes(dataClass),
-    );
+    const entries = this.list()
+      .filter(({ owner }) => owner === null || owner === run.agent)
+      .filter(upTo(run.scope.dataClearance));
     const isTrusted = entries.every(({ state }) => state === "active");
     return {
       status: "ok",
       content: {
         entries: entries.map(({ id, owner, state, text }) => ({ id, owner, state, text })),
       },
-      dataClass: CLASSES.find((c) => entries.some((e) => e.dataClass === c)) ?? "shareable",
+      dataClass: classOf(entries),
       ...(isTrusted && { trusted: true }),
+    };
+  }
+
+  /**
+   * What every run of an agent starts with, up to this clearance. Never a candidate: the user has not agreed to it, or
+   * it can come from somebody else (C-19).
+   */
+  layers(agent: string, clearance: DataClass): MemoryLayers {
+    const active = this.list()
+      .filter(({ state }) => state === "active")
+      .filter(upTo(clearance));
+    const pick = (owner: string | null, max: number) => {
+      const all = active.filter((entry) => entry.owner === owner);
+      const kept = newest(all, max);
+      const layer = { entries: kept.map(({ text }) => text), left_out: all.length - kept.length };
+      return { kept, layer };
+    };
+    const home = pick(null, MAX_HOME);
+    const notes = pick(agent, MAX_NOTES);
+    return {
+      ...(home.kept.length > 0 && { home: home.layer }),
+      ...(notes.kept.length > 0 && { notes: notes.layer }),
+      dataClass: classOf([...home.kept, ...notes.kept]),
     };
   }
 
