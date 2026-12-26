@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "object.list",
+  "params": {
+    "kind": "permission",
+    "after": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "questions",
+    "items": [
+      {
+        "id": "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+        "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        "agent": "coordinator",
+        "text": "When do you want to train?",
+        "choices": [
+          "Choice 0",
+          "Choice 1",
+          "Choice 2",
+          "Choice 3",
+          "Choice 4",
+          "Choice 5",
+          "Choice 6",
+          "Choice 7",
+          "Choice 8"
+        ],
+        "untrusted": false
+      }
+    ],
+    "more": false
+  }
+}

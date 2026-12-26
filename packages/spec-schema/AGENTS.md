@@ -21,7 +21,7 @@ May import: npm zod only. Must not import: any @hn package, node:/bun:, react (C
 - Every object property is wrapped in `classed(schema, dataClass)` (C-04); a test fails on a property without one.
 - `CORE_ENTITIES` / `CORE_ENTITY_TRAITS` are the closed, shipped entity types (ADR-0008); agent-invented types live in the registry, never here.
 - Kernel IPC has one schema per direction; hostd validates agentd's requests and events only against `IpcAgentRequest` / `IpcAgentEvent`; agentd replies with `ack` or an error only. Every message carries `handle: RunHandle` (C-10); no field names the caller, which is the socket (C-09).
-- Local clients (`local-request`, `local-response`, `local-event`, ADR-0046) share no request or event with kernel IPC and carry no handle. The shapes of `hello` and `unsupported_version` never change; any other change raises `LOCAL_VERSION`.
+- Local clients (`local-request`, `local-response`, `local-event`, ADR-0046) share no request or event with kernel IPC and carry no handle. The shapes of `hello` and `unsupported_version` never change; any other change raises `LOCAL_VERSION`, and `LOCAL_SINCE` names what is new. Only the kinds `permission` and `agent` can be added there (ADR-0050).
 - The solver contract (`solve-request`, `solve-result`) carries whole minutes and ids only: no title, note, date or time zone (ADR-0021).
 - UI catalog (`surface-component`, `ui-catalog-entry`, `UI_CATALOG`): intents, pointers and command ids only; no colour, pixel, code or risk class, and no raw value where a pointer is needed (C-13, C-15, ADR-0010).
 - A Zod rule JSON Schema cannot express goes in `REFINEMENTS` and is named in the spec's `x-hn-refine`; fixtures only it rejects carry `"refine"` in their `.expect.json`.

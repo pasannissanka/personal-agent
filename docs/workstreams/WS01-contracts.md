@@ -241,7 +241,7 @@ tasks:
     title: "Local contract 1.1: budget, questions and the user's own objects"
     phase: P4
     depends_on: [WS01-P2-01]
-    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/protocol/**", "docs/adr/**"]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/protocol/**", "apps/host/src/transport/**", "apps/host/src/cli/local.ts", "apps/host/src/cli/client.ts", "docs/adr/**", "docs/architecture/01-trust-zones-and-processes.md", "docs/architecture/11-contracts.md", "docs/security/threat-model.md"]
     acceptance:
       - "A minor version of the local contract: an older client still works with a newer hostd, and the other way round"
       - "status can say what is spent and left of the window and of the week, and when each resets (ADR-0047)"

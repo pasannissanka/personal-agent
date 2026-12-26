@@ -849,7 +849,21 @@ export type IpcError = z.infer<typeof IpcError>;
  * Version of the three local specs together. Another major version is refused. A change that a peer of the same major
  * version would refuse needs a new minor version, and each side sends only what the lower minor version knows.
  */
-export const LOCAL_VERSION = { major: 1, minor: 0 } as const;
+export const LOCAL_VERSION = { major: 1, minor: 1 } as const;
+
+/**
+ * The minor version that brought each later request, event and field. A side never sends one that the other does not
+ * know. An answer that only a later request can get needs no entry.
+ */
+export const LOCAL_SINCE = {
+  "question.list": 1,
+  "question.answer": 1,
+  "object.list": 1,
+  "object.preview": 1,
+  "object.apply": 1,
+  "run.asked": 1,
+  "host.budget": 1,
+} as const;
 
 const localVersion = () =>
   classed(
@@ -871,6 +885,39 @@ const failureCode = () =>
 /** The id of the last item of the page before. */
 const page = { after: classed(Ulid, S).optional() };
 const runId = classed(Ulid, S);
+
+/** An id of a registry object, without its pack or version: a tool-name segment (C-14), lower case and never `__`. */
+const objectId = () =>
+  classed(
+    z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/),
+    S,
+  );
+/** The kinds that a local client may add and retire. No other kind, and never a vendor's object (ADR-0050). */
+const LocalObjectKind = z.enum(["permission", "agent"]);
+/** What the user wants to change. hostd sets the author, the state and the content hash itself. */
+const objectChange = classed(
+  z.discriminatedUnion("action", [
+    // Replaces the version of the user's object with this id that is in force.
+    z
+      .object({
+        action: classed(z.literal("add"), S),
+        kind: classed(LocalObjectKind, S),
+        id: objectId(),
+        version: classed(z.string().max(64).regex(SEMVER), S),
+        // hostd checks it against the spec of its kind.
+        body: opaque(),
+      })
+      .strict(),
+    z.object({ action: classed(z.literal("retire"), S), ref: classed(Ulid, S) }).strict(),
+  ]),
+  L,
+);
+/** Of the change and of all that hostd said about it. */
+const changeHash = classed(z.string().regex(/^sha256:[0-9a-f]{64}$/), L);
 
 const localRequest = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
   z
@@ -898,6 +945,37 @@ export const LocalRequest = z.discriminatedUnion("method", [
   localRequest("memory.list", page),
   localRequest("memory.promote", { id: classed(Ulid, S) }),
   localRequest("memory.discard", { id: classed(Ulid, S) }),
+  // Since 1.1. The questions that runs wait for.
+  localRequest("question.list", page),
+  localRequest("question.answer", {
+    question_id: classed(Ulid, S),
+    answer: classed(
+      z.discriminatedUnion("kind", [
+        // `typed` as in `ask`.
+        z
+          .object({
+            kind: classed(z.literal("text"), S),
+            text: briefText,
+            typed: classed(z.boolean(), S),
+          })
+          .strict(),
+        // One of the question's choices, from 0. A model wrote its text, so it never counts as typed by the user (C-19).
+        z
+          .object({
+            kind: classed(z.literal("choice"), S),
+            index: classed(z.int().min(0).max(7), S),
+          })
+          .strict(),
+      ]),
+      L,
+    ),
+  }),
+  // Since 1.1. The objects of one kind that are in force, the vendor's included.
+  localRequest("object.list", { kind: classed(LocalObjectKind, S), ...page }),
+  // Changes nothing. The answer says what the change would do, and gives the hash that `object.apply` needs.
+  localRequest("object.preview", { change: objectChange }),
+  // Refused as `changed` when hostd would now give another hash than the one that the user agreed to.
+  localRequest("object.apply", { change: objectChange, change_hash: changeHash }),
   localRequest("status", {}),
   // Stops hostd, and with it every run that is not paused.
   localRequest("stop", {}),
@@ -929,6 +1007,8 @@ export const LocalEvent = z.discriminatedUnion("method", [
   }),
   // Goes on once the user has decided these.
   localEvent("run.paused", { approvals: classed(z.array(Ulid).min(1), S) }),
+  // Since 1.1. Goes on once the user has answered these.
+  localEvent("run.asked", { questions: classed(z.array(Ulid).min(1), S) }),
   localEvent("run.ended", {
     end: classed(
       z.discriminatedUnion("outcome", [
@@ -972,6 +1052,88 @@ const localMemory = z
   })
   .strict();
 
+const localQuestion = z
+  .object({
+    id: classed(Ulid, S),
+    run_id: runId,
+    // The one that asks: the main agent or a subagent.
+    agent: classed(z.string().regex(AGENT_ID), S),
+    // A model wrote the question and the choices: clients show them as plain text.
+    text: text(L, 4096),
+    choices: classed(z.array(text(L, 256)).max(8), L),
+    // The run has read text that the user did not write.
+    untrusted: classed(z.boolean(), S),
+  })
+  .strict();
+
+const localObject = z
+  .object({
+    ref: classed(Ulid, S),
+    kind: classed(LocalObjectKind, S),
+    id: objectId(),
+    version: classed(z.string().max(64).regex(SEMVER), S),
+    // Only the objects of the user can be retired.
+    author: classed(z.enum(["vendor", "pack-architect", "user"]), S),
+    body: opaque(),
+  })
+  .strict();
+
+const ruleEffect = () => classed(z.enum(["allow", "ask", "deny"]), S);
+/** Calls that get another answer. */
+const ruleChange = z
+  .object({
+    // A tool name, or a prefix that ends in `*`.
+    tools: classed(
+      z
+        .string()
+        .min(1)
+        .max(64)
+        .regex(/^[A-Za-z0-9_-]*\*?$/),
+      S,
+    ),
+    risk: classed(RiskClass, S),
+    from: ruleEffect(),
+    to: ruleEffect(),
+  })
+  .strict();
+
+/** What an agent may do, as hostd reads its body. */
+const agentGrants = () =>
+  classed(
+    z
+      .object({
+        tools: classed(z.array(text(S, 64)), S),
+        // Taken away again from `tools`.
+        disallowed_tools: classed(z.array(text(S, 64)), S),
+        tier: classed(ModelTier, S),
+        data_clearance: classed(DataClass, S),
+        risk_ceiling: classed(RiskClass, S),
+        // Decides which models may read it (C-04).
+        prompt_class: classed(DataClass, S),
+        max_turns: classed(z.int().min(0), S),
+        max_budget_usd: classed(z.number().min(0), P),
+      })
+      .strict()
+      .nullable(),
+    P,
+  );
+
+const usd = () => z.number().min(0);
+/** What paid model calls may cost and have cost (ADR-0047). What is left is the difference, or nothing. */
+const localBudget = (resets: z.ZodType) =>
+  classed(
+    z
+      .object({
+        // Null when none is set. Then no paid call is made.
+        limit_usd: classed(usd().nullable(), P),
+        // Can be above the limit: an open request counts, too.
+        spent_usd: classed(usd(), P),
+        resets_at: classed(resets, P),
+      })
+      .strict(),
+    P,
+  );
+
 const listOf = <N extends string, T extends z.ZodType>(status: N, item: T) =>
   z
     .object({
@@ -1008,10 +1170,42 @@ export const LocalResponse = z
             version: localVersion(),
           })
           .strict(),
-        // To `ask` and `approval.decide`: the events of this run follow.
+        // To `ask`, `approval.decide` and `question.answer`: the events of this run follow.
         z.object({ status: classed(z.literal("started"), S), run_id: runId }).strict(),
         listOf("approvals", localApproval),
         listOf("memory", localMemory),
+        listOf("questions", localQuestion),
+        listOf("objects", localObject),
+        // To `object.preview`.
+        z
+          .object({
+            status: classed(z.literal("change"), S),
+            change_hash: changeHash,
+            // The user's object that would no longer be in force. Null when there is none.
+            replaces: classed(Ulid.nullable(), S),
+            effect: classed(
+              z.discriminatedUnion("kind", [
+                // Nothing in either list: no call gets another answer.
+                z
+                  .object({
+                    kind: classed(z.literal("permission"), S),
+                    looser: classed(z.array(ruleChange), S),
+                    stricter: classed(z.array(ruleChange), S),
+                  })
+                  .strict(),
+                // Null when there is no such agent before or after.
+                z
+                  .object({
+                    kind: classed(z.literal("agent"), S),
+                    before: agentGrants(),
+                    after: agentGrants(),
+                  })
+                  .strict(),
+              ]),
+              P,
+            ),
+          })
+          .strict(),
         // To `status`.
         z
           .object({
@@ -1051,6 +1245,17 @@ export const LocalResponse = z
                 .nullable(),
               S,
             ),
+            // Since 1.1. Absent when hostd is older or cannot tell.
+            budget: classed(
+              z
+                .object({
+                  // Of 8 hours. It opens with a paid call, so `resets_at` is null while none is open.
+                  window: localBudget(Timestamp.nullable()),
+                  week: localBudget(Timestamp),
+                })
+                .strict(),
+              P,
+            ).optional(),
           })
           .strict(),
         z.object({ status: classed(z.literal("ack"), S) }).strict(),
@@ -1067,6 +1272,12 @@ export const LocalResponse = z
                 "no_agent",
                 "agents_unavailable",
                 "stopping",
+                // Since 1.1, only to `object.preview` and `object.apply`.
+                "invalid_object",
+                // An object of the vendor, or an id that the vendor uses.
+                "not_yours",
+                // What hostd said about the change no longer holds: preview it again.
+                "changed",
               ]),
               S,
             ),
@@ -1550,17 +1761,6 @@ export type RegistryState = z.infer<typeof RegistryState>;
 export const RegistryAuthor = z.enum(["vendor", "pack-architect", "user"]);
 export type RegistryAuthor = z.infer<typeof RegistryAuthor>;
 
-// A tool-name segment (C-14): lower case and never `__`.
-const registryId = () =>
-  classed(
-    z
-      .string()
-      .min(1)
-      .max(64)
-      .regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/),
-    S,
-  );
-
 /**
  * One envelope for every kind; identity is kind + pack + id. This checks shape only. In a submitted object
  * `state`, `author` and `content_hash` are claims: the registry (WS02-P1-05) starts it at `draft`, takes the
@@ -1570,9 +1770,9 @@ const registryId = () =>
 export const RegistryObject = z
   .object({
     kind: classed(RegistryKind, S),
-    id: registryId(),
+    id: objectId(),
     // The owning pack's id; absent for a pack and for objects the user registered directly.
-    pack: registryId().optional(),
+    pack: objectId().optional(),
     version: classed(z.string().regex(SEMVER), S),
     state: classed(RegistryState, S),
     author: classed(RegistryAuthor, S),

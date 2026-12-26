@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A2
-Current task: none in progress; the cards of step A2 wait for the maintainer's review
+Current task: none in progress
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
 Updated: 2026-12-26
@@ -25,7 +25,7 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 ## Current step: A2, agent harness
 
-Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a2). Each lane is in the order to work in. "Needs" names only cards of this step. No card starts before the maintainer has reviewed them.
+Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a2). Each lane is in the order to work in. "Needs" names only cards of this step.
 
 | Lane | Task       | Title                                                            | Needs                                                      | Security | Status |
 | ---- | ---------- | ---------------------------------------------------------------- | ---------------------------------------------------------- | -------- | ------ |
@@ -34,7 +34,7 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a2). Each l
 | 1    | WS02-P4-02 | Read tools: query and get_entity                                 | WS01-P4-02                                                 | yes      | todo   |
 | 1    | WS02-P4-03 | propose: changes that the user approves                          | WS02-P4-02                                                 | yes      | todo   |
 | 1    | WS02-P4-05 | hostd's side of solve                                            | WS02-P4-02                                                 | yes      | todo   |
-| 2    | WS01-P4-03 | Local contract 1.1: budget, questions and the user's own objects | —                                                          | yes      | todo   |
+| 2    | WS01-P4-03 | Local contract 1.1: budget, questions and the user's own objects | —                                                          | yes      | done   |
 | 2    | WS02-P2-05 | Remaining budget in hn status                                    | WS01-P4-03                                                 | no       | todo   |
 | 2    | WS02-P4-01 | Permission rules in force, and hn rules                          | WS01-P4-03                                                 | yes      | todo   |
 | 2    | WS02-P4-06 | Add an agent to the node                                         | WS01-P4-01, WS02-P4-01                                     | yes      | todo   |
@@ -213,6 +213,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | WS01-P4-03 done: local contract 1.1 (ADR-0050, Proposed) for the remaining budget, questions of a run, and the user's own rules and agents. hostd does not serve these yet: WS02-P2-05, WS02-P4-01, WS02-P4-04 and WS02-P4-06 do. An older client or hostd gets nothing that it does not know. The card's paths grew by the transport and two CLI files. The maintainer merged the A2 cards the same day.                                                                                                                                                                 |
 | 2026-12-26 | The 18 cards of step A2 are written and wait for the maintainer's review. They include two points that step A1 left open: permission rules cannot be put in force, so nothing asks for approval, and `hn status` does not show what is left of the budget. Ten are security cards.                                                                                                                                                                                                                                                                                        |
 | 2026-12-26 | WS02-P2-03 done: `hn setup` asks for a local model server or a cloud provider, writes `model-routing.json` and `model-providers.json`, stores the key in the vault and makes one small call. It opens the node itself, so hostd must be stopped, and the key never goes over the local contract. Without both budgets paid calls stay off. The port of a local server is still given with `HN_LLAMA_PORT` at each start. No real provider was called.                                                                                                                     |
 | 2026-12-26 | WS02-P2-02 done: `hn approvals`, `hn approve`, `hn reject` and `hn memory` work through the running `hostd`. A decided run goes on in a fresh agentd, or in the same one when a subagent waits, because the end of its parent would end it too. A decision that no agentd takes is kept: hostd tries 3 times, and 3 times again after a restart or when the user gives the decision again. Not usable for real yet: no built tool is irreversible, and hostd has no check that puts a permission rule in force, so nothing asks. A later card needs that check.           |

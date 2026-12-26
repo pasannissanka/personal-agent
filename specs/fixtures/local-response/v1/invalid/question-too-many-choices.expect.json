@@ -1,0 +1,4 @@
+{
+  "code": "too_big",
+  "path": ["result", "items", 0, "choices"]
+}
