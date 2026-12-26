@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler, egress, launcher (agentd, engined, stdio MCP servers), node MCP server (`memory`, `run_subagent`), MCP client (not wired up yet), CLI (`hn ask`, `hn replay`) and transport (local clients of a running hostd; `hn` is not one yet) active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler, egress, launcher (agentd, engined, stdio MCP servers), node MCP server (`memory`, `run_subagent`), MCP client (not wired up yet), CLI (`hn ask` and `hn status` as clients of the running hostd, `hn replay`) and transport (local clients) active, other modules stub
 
 ## Purpose
 
@@ -23,13 +23,13 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 - NEVER parse untrusted pack/skill files in-process (C-30). `src/registry/core-pack.json` comes from `pnpm specs:gen`; never edit it (ADR-0016). Only `src/cli` marks a brief as typed by the user (C-19).
 - ONLY `src/store` opens the database; it never falls back to an unencrypted or new one (C-01). Values go in as parameters, never inside SQL text (C-21).
 - ONLY `src/vault` uses the OS keychain (`Bun.secrets`). Secrets stay `Redacted`, live in the `vault` table and never enter the event log (C-21, ADR-0037).
-- Entity state changes only through `EventLog.append`; projectors read events only, so replay gives the same state hash (ADR-0036). Registry objects change only through `Registry`; only `active` ones are in force (ADR-0038). Migrations are expand-only and never edited after release (C-17); `bun:ffi` stays in `src/store` (ADR-0033).
+- Entity state changes only through `EventLog.append`; projectors read events only, so replay gives the same state hash (ADR-0036). Registry objects change only through `Registry`; only `active` ones are in force (ADR-0038). Migrations are expand-only and never edited after release (C-17), and only `openStore` runs them, with a snapshot it can go back to (ADR-0048); `bun:ffi` stays in `src/store` (ADR-0033).
 
 ## Commands
 
 - `pnpm --filter @hn/host typecheck|test|lint`
 - `pnpm --filter @hn/host native` builds SQLite (once; needs bash, curl, unzip, a C compiler). `test` and `build` run it.
-- `bun apps/host/src/main.ts ask <text>|replay` runs `hn`; `pnpm --filter @hn/host demo` runs the M1 demo in the real jail (needs `HN_JAIL_BIN` and `HN_TEST_CGROUP`). `self-test` checks encryption, FTS5 and sqlite-vec.
+- `bun apps/host/src/main.ts` is hostd; with `ask <text>`, `status` or `replay` it is `hn` ([dev-setup](../../docs/guides/dev-setup.md)). `pnpm --filter @hn/host demo` runs the M1 demo in the real jail (needs `HN_JAIL_BIN` and `HN_TEST_CGROUP`). `self-test` checks encryption, FTS5 and sqlite-vec.
 
 ## Tests
 

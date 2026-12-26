@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { redact } from "@hn/log";
-import { openStore, StoreError } from "./index";
+import { StoreError } from "./errors";
+import { connector } from "./open";
+import type { Store } from "./sqlite";
 
 const vector = (...v: number[]) => new Uint8Array(new Float32Array(v).buffer);
 
@@ -14,25 +16,14 @@ function check(ok: boolean, what: string): void {
 /** Proves encryption, FTS5 and sqlite-vec in this binary, on a throwaway database. */
 export async function selfTest(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "hostd-self-test-"));
-  const open = (key: Uint8Array) =>
-    openStore({
-      path: join(dir, "self-test.db"),
-      platform: { databaseKey: async () => redact(key) },
-      migrations: [
-        {
-          version: 1,
-          name: "self_test",
-          statements: [
-            "CREATE VIRTUAL TABLE note USING fts5(body)",
-            "CREATE VIRTUAL TABLE embedding USING vec0(v float[3])",
-          ],
-        },
-      ],
-    });
+  const open = async (key: Uint8Array) =>
+    (await connector(join(dir, "self-test.db"), { databaseKey: async () => redact(key) }))();
   try {
     const key = randomBytes(32);
     const store = await open(key);
     try {
+      store.run("CREATE VIRTUAL TABLE note USING fts5(body)");
+      store.run("CREATE VIRTUAL TABLE embedding USING vec0(v float[3])");
       store.run("INSERT INTO note(rowid, body) VALUES (1, 'gym'), (2, 'dentist')");
       const note = store.get("SELECT rowid FROM note WHERE note MATCH ?", "dentist");
       check(note?.rowid === 2, "FTS5");
@@ -56,5 +47,13 @@ export async function selfTest(): Promise<void> {
     check(refused, "a wrong key was not refused");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Reads the whole database: its structure, its indexes and its foreign keys. */
+export function checkDatabase(store: Store): void {
+  const damage = store.get("PRAGMA integrity_check(1)");
+  if (damage?.integrity_check !== "ok" || store.get("PRAGMA foreign_key_check")) {
+    throw new StoreError("store.database_damaged", "self-test: the database is not consistent");
   }
 }

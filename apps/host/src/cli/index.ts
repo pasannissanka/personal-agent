@@ -1,6 +1,6 @@
 /**
- * hostd module `cli`: `hn ask`, `hn replay`, and hostd itself. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
- * hostd serves local clients, but `hn` is not one yet: each command opens the node, works and closes it.
+ * hostd module `cli`: hostd itself and `hn`. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
+ * `hn ask` and `hn status` talk to the running hostd. `hn replay` opens the event log itself, so hostd must be stopped.
  * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
  */
 import { existsSync } from "node:fs";
@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { LaunchError, launch } from "../launcher/index";
 import { listenLocal } from "../transport/index";
+import { ask, printable, status } from "./client";
 import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
 
@@ -24,13 +25,10 @@ export interface Io {
 }
 
 const TICK_MS = 30_000;
-const USAGE = `usage: hn ask <text>   ask the main agent
+const USAGE = `usage: hn ask <text>   ask the main agent of the running hostd
+       hn status       show whether hostd runs, its models, and whether agents can start
        hn replay       rebuild the state from the event log and print its hash
        hn              run hostd until it is stopped`;
-
-/** A model wrote the text. A terminal acts on control characters, and overrides of the direction hide what it says. */
-const printable = (text: string) =>
-  text.replace(/(?![\n\t])[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "");
 
 function portOf(text: string | undefined): number | undefined {
   if (!text) return undefined;
@@ -39,46 +37,34 @@ function portOf(text: string | undefined): number | undefined {
   throw new CliError("cli.bad_setting", "HN_LLAMA_PORT is not a port");
 }
 
-function optionsOf({ env, err, launch: given }: Io): NodeOptions {
-  const dataDir = resolve(env.HN_DATA_DIR || join(homedir(), ".homenode"));
+const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".homenode"));
+
+function optionsOf(io: Io): NodeOptions {
+  const { env, err } = io;
+  const dataDir = dataDirOf(io);
   const beside = (name: string) => join(dirname(process.execPath), name);
   const jail = env.HN_JAIL_BIN || beside("hn-jail");
   const exe = env.HN_AGENTD_BIN || beside("agentd");
   const cgroup = env.HN_CGROUP;
   const llamaServerPort = portOf(env.HN_LLAMA_PORT);
+  const start =
+    io.launch ?? (() => launch({ kind: "agentd", jail, exe, dataDir, ...(cgroup && { cgroup }) }));
   return {
     dataDir,
     log: createLogger({ sink: err, now: Date.now }),
     // Weaker than the keychain, so only on request (ADR-0037).
     ...(env.HN_NODE_KEY_PLACE === "file" && { keys: { newKey: "file" } }),
     ...(llamaServerPort !== undefined && { llamaServerPort }),
-    launch:
-      given ?? (() => launch({ kind: "agentd", jail, exe, dataDir, ...(cgroup && { cgroup }) })),
+    async launch() {
+      try {
+        return await start();
+      } catch (error) {
+        // A client gets only the code. This names what is missing on the machine.
+        if (error instanceof LaunchError && error.jailReason) err(printable(error.jailReason));
+        throw error;
+      }
+    },
   };
-}
-
-async function ask(text: string, io: Io): Promise<number> {
-  const node = await openNode(optionsOf(io));
-  // The close below reports a failure.
-  const stop = () => void node.close().catch(() => {});
-  io.stop.addEventListener("abort", stop, { once: true });
-  if (io.stop.aborted) stop();
-  try {
-    const answer = await node.ask(text, { typed: true });
-    if (answer.outcome === "completed") {
-      io.out(printable(answer.text));
-      return 0;
-    }
-    io.err(
-      answer.outcome === "paused"
-        ? "The run waits for an approval, which hn cannot give yet."
-        : `The run failed: ${printable("code" in answer ? answer.code : answer.outcome)}`,
-    );
-    return 1;
-  } finally {
-    io.stop.removeEventListener("abort", stop);
-    await node.close();
-  }
 }
 
 async function replay(io: Io): Promise<number> {
@@ -135,12 +121,13 @@ export async function runCli(args: readonly string[], io: Io): Promise<number> {
   const text = rest.join(" ").trim();
   try {
     if (command === undefined) return await serve(io);
-    if (command === "ask" && text !== "") return await ask(text, io);
+    if (command === "ask" && text !== "") return await ask(text, { ...io, dataDir: dataDirOf(io) });
+    if (command === "status" && rest.length === 0)
+      return await status({ ...io, dataDir: dataDirOf(io) });
     if (command === "replay" && rest.length === 0) return await replay(io);
   } catch (error) {
     // The messages of our own errors hold no content. Any other can (C-26).
     io.err(error instanceof Error && codeOf(error) ? error.message : "internal error");
-    if (error instanceof LaunchError && error.jailReason) io.err(printable(error.jailReason));
     return 1;
   }
   io.err(USAGE);

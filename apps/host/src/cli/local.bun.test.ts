@@ -1,13 +1,22 @@
-// A running hostd and its local clients, end to end but without a jail: the real agentd source and a scripted model.
+// A running hostd and its local clients, `hn` among them, end to end but without a jail: the real agentd source and a scripted model.
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createLogger } from "@hn/log";
+import type { LogEvent } from "@hn/spec-schema";
 import { launchUnjailed, localRouting, type ModelScript, serveModel } from "@hn/testkit";
 import { LaunchError } from "../launcher/index";
-import { connectLocal, type Notice } from "../transport/index";
+import {
+  connectLocal,
+  type LocalCall,
+  type LocalPeer,
+  listenLocal,
+  type Notice,
+} from "../transport/index";
 import { type Io, runCli } from "./index";
-import { marksOf } from "./node";
+import { HOST_VERSION } from "./local";
+import { marksOf, openLog } from "./node";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
 const CANARY = "zzcanaryqqqqqqqq";
@@ -27,28 +36,57 @@ async function until<T>(get: () => T | undefined | false): Promise<T> {
   throw new Error("condition never held");
 }
 
+function tempDir(): string {
+  const dir = fs.mkdtempSync(join(tmpdir(), "hn-serve-"));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** `hn <args>` as a client of the hostd of `dataDir`. */
+function hn(args: string[], dataDir: string, stop = new AbortController().signal) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const env = { HN_DATA_DIR: dataDir, HN_NODE_KEY_PLACE: "file" };
+  const io = { out: (l: string) => void out.push(l), err: (l: string) => void err.push(l) };
+  return { out, err, done: runCli(args, { ...io, env, stop }) };
+}
+
 interface Setup {
   script?: ModelScript;
   routing?: boolean;
   launch?: Io["launch"];
+  /** hostd starts agents itself, with this as its jail. */
+  jail?: string;
+  /** Whether hostd knows where the model is. */
+  port?: boolean;
 }
 /** `hn` without arguments, once it takes clients. */
-async function hostd({ script, routing = true, launch }: Setup = {}) {
-  const dataDir = fs.mkdtempSync(join(tmpdir(), "hn-serve-"));
-  cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+async function hostd({ script, routing = true, launch, jail, port = true }: Setup = {}) {
+  const dataDir = tempDir();
   if (routing)
     fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(localRouting()));
   const llm = await serveModel(script);
   cleanups.push(() => llm.stop());
   const said: string[] = [];
   const stop = new AbortController();
-  const HN_LLAMA_PORT = String(llm.port);
+  let launched = 0;
+  const start = launch ?? (() => launchUnjailed(MAIN));
   const code = runCli([], {
-    env: { HN_DATA_DIR: dataDir, HN_NODE_KEY_PLACE: "file", HN_LLAMA_PORT },
+    env: {
+      HN_DATA_DIR: dataDir,
+      HN_NODE_KEY_PLACE: "file",
+      ...(port && { HN_LLAMA_PORT: String(llm.port) }),
+      ...(jail !== undefined && { HN_JAIL_BIN: jail, HN_AGENTD_BIN: process.execPath }),
+    },
     out: (line) => void said.push(line),
     err: (line) => void said.push(line),
     stop: stop.signal,
-    launch: launch ?? (() => launchUnjailed(MAIN)),
+    ...(jail === undefined && {
+      launch: () => {
+        launched++;
+        return start();
+      },
+    }),
   });
   cleanups.push(() => {
     stop.abort();
@@ -75,7 +113,7 @@ async function hostd({ script, routing = true, launch }: Setup = {}) {
       );
     return { ...connection, events, ask, start, endOf };
   }
-  return { llm, said, code, client };
+  return { dataDir, llm, said, code, client, launched: () => launched };
 }
 
 test("status says what is in force; stop is acknowledged and ends hostd", async () => {
@@ -178,7 +216,8 @@ test.skipIf(WIN)(
     await second.request("run.cancel", { run_id: next.run_id });
     expect(await second.endOf(next.run_id)).toEqual({ outcome: "cancelled" });
     // It asked for one run only, and heard of no other.
-    expect(second.events).toHaveLength(1);
+    expect(second.events.filter((e) => e.method !== "run.progress")).toHaveLength(1);
+    expect(new Set(second.events.map((e) => e.params.run_id))).toEqual(new Set([next.run_id]));
   },
   30_000,
 );
@@ -195,3 +234,253 @@ test.skipIf(WIN)(
   },
   30_000,
 );
+
+test.skipIf(WIN)(
+  "the connection that asked hears each step of its run, and no other does",
+  async () => {
+    const node = await hostd();
+    const [me, other] = [await node.client(), await node.client()];
+    const run_id = await me.start("hi");
+    await me.endOf(run_id);
+    const step = (step: object) => ({
+      method: "run.progress",
+      params: { run_id, agent: "coordinator", step },
+    });
+    const model = step({ kind: "model" });
+    expect(me.events.slice(0, -1)).toEqual([
+      model,
+      step({ kind: "tool", tool: "memory" }),
+      model,
+    ] as never);
+    expect(me.events.at(-1)?.method).toBe("run.ended");
+    expect(other.events).toEqual([]);
+  },
+  30_000,
+);
+
+// hn as a client.
+
+const STEPS = ["coordinator: thinking", "coordinator: uses memory", "coordinator: thinking"];
+
+test.skipIf(WIN)(
+  "hn ask prints the progress to err and the answer to out, twice without a restart",
+  async () => {
+    const node = await hostd();
+    for (let i = 0; i < 2; i++) {
+      const run = hn(["ask", "gym", "is", "at", "15:30"], node.dataDir);
+      expect([await run.done, run.out, run.err]).toEqual([0, ["Noted."], STEPS]);
+    }
+  },
+  30_000,
+);
+
+test.skipIf(WIN)(
+  "hn ask prints the answer without control characters",
+  async () => {
+    const node = await hostd({ script: { answer: "hi\u001b[31m \u202ethere\u0007\n\tx" } });
+    const run = hn(["ask", "gym", "at", "15:30"], node.dataDir);
+    expect([await run.done, run.out]).toEqual([0, ["hi[31m there\n\tx"]]);
+    const sent = node.llm.requests[0]?.messages[1]?.content;
+    expect(JSON.stringify(sent)).toContain("gym at 15:30");
+  },
+  30_000,
+);
+
+test.skipIf(WIN)(
+  "C-19 hn ask marks the words as typed, so the run is trusted",
+  async () => {
+    const node = await hostd();
+    expect(await hn(["ask", "hi"], node.dataDir).done).toBe(0);
+    await (await node.client()).request("stop", {});
+    expect(await node.code).toBe(0);
+    const log = createLogger({ sink: () => {}, now: () => 0 });
+    const keys = { newKey: "file" as const, credentials: [] };
+    const base = await openLog({ dataDir: node.dataDir, log, keys });
+    const events = base.store
+      .all("SELECT body FROM event ORDER BY seq")
+      .map((r): LogEvent => JSON.parse(String(r.body)));
+    base.close();
+    const started = events.find((e) => e.kind === "run.started");
+    expect(started?.payload.record).toMatchObject({ untrusted: false });
+  },
+  30_000,
+);
+
+test.skipIf(WIN)(
+  "C-26 hn ask leaves neither question nor answer in the log of hostd",
+  async () => {
+    const node = await hostd({ script: { answer: `${CANARY}.answer` } });
+    const run = hn(["ask", `${CANARY}.question`], node.dataDir);
+    expect([await run.done, run.out]).toEqual([0, [`${CANARY}.answer`]]);
+    expect(run.err.join("\n")).not.toContain(CANARY);
+    expect(node.said.join("\n")).not.toContain(CANARY);
+  },
+  30_000,
+);
+
+test.skipIf(WIN)(
+  "a failed run makes hn ask exit with 1 and its code",
+  async () => {
+    const node = await hostd({ port: false }); // so the model call fails
+    const run = hn(["ask", "hi"], node.dataDir);
+    expect([await run.done, run.out]).toEqual([1, []]);
+    expect(run.err.join("\n")).toContain("LLM_QUEUED");
+  },
+  30_000,
+);
+
+test("hn ask without a routing names the file, and nothing is launched", async () => {
+  const node = await hostd({ routing: false });
+  const run = hn(["ask", "hi"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toContain("model-routing.json");
+  expect(node.launched()).toBe(0);
+}, 30_000);
+
+test.skipIf(WIN)(
+  "hn ask says that another question is open",
+  async () => {
+    const node = await hostd({ script: { silent: true } });
+    await (await node.client()).start("hi");
+    const run = hn(["ask", "me", "too"], node.dataDir);
+    expect([await run.done, run.out]).toEqual([1, []]);
+    expect(run.err.join("\n")).toContain("another question");
+  },
+  30_000,
+);
+
+test("hn ask gives the code when agents cannot start; hostd prints the jail's reason", async () => {
+  const launch = async () => {
+    const reason = "user namespaces\u001b[31m are off\u0007";
+    throw new LaunchError("launcher.refused", "no jail here", "userns-blocked", reason);
+  };
+  const node = await hostd({ launch });
+  const run = hn(["ask", "hi"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toContain("launcher.refused");
+  expect(node.said).toContain("user namespaces[31m are off");
+}, 30_000);
+
+test("C-07 without a jail nothing is launched, and there is no answer", async () => {
+  const node = await hostd({ jail: "/nonexistent/hn-jail" });
+  const run = hn(["ask", "hi"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toContain("launcher.");
+  expect(node.llm.requests).toEqual([]);
+}, 30_000);
+
+test("hn ask refuses a text that is too long, and hostd does not see it", async () => {
+  const node = await hostd();
+  const run = hn(["ask", "a".repeat(65_537)], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toContain("too long");
+  expect(node.said.join("\n")).not.toContain("local.client_dropped");
+  expect(node.launched()).toBe(0);
+}, 30_000);
+
+test.skipIf(WIN)(
+  "stopping hn ask cancels its run and waits for the end",
+  async () => {
+    const node = await hostd({ script: { silent: true } });
+    const stop = new AbortController();
+    const run = hn(["ask", "hi"], node.dataDir, stop.signal);
+    await Promise.race([until(() => node.llm.requests.length === 1), run.done]);
+    expect(node.llm.requests).toHaveLength(1);
+    stop.abort();
+    expect([await run.done, run.out]).toEqual([1, []]);
+    expect(run.err.at(-1)).toBe("The run was cancelled.");
+    // At once: the run is over.
+    expect(await (await node.client()).ask("again")).toMatchObject({ status: "started" });
+  },
+  30_000,
+);
+
+test.skipIf(WIN)(
+  "hn ask ends when hostd stops",
+  async () => {
+    const node = await hostd({ script: { silent: true } });
+    const run = hn(["ask", "hi"], node.dataDir);
+    await Promise.race([until(() => node.llm.requests.length === 1), run.done]);
+    expect(node.llm.requests).toHaveLength(1);
+    await (await node.client()).request("stop", {});
+    expect([await run.done, run.out]).toEqual([1, []]);
+    expect(run.err.join("\n")).toMatch(/run\.stopped|transport\.closed/);
+  },
+  30_000,
+);
+
+const RUN = "01JD0000000000000000000001";
+/** The real endpoint with a script behind it, for what a real run cannot be made to do. */
+async function scripted(after: (peer: LocalPeer, close: () => void) => void) {
+  const dataDir = tempDir();
+  const calls: Pick<LocalCall, "method" | "params">[] = [];
+  const log = createLogger({ sink: () => {}, now: () => 0 });
+  const endpoint = await listenLocal({
+    dataDir,
+    hostVersion: HOST_VERSION,
+    log,
+    handle: async ({ method, params }, peer) => {
+      calls.push({ method, params });
+      return {
+        result: { status: "started", run_id: RUN },
+        after: () => after(peer, () => void endpoint.close()),
+      };
+    },
+  });
+  cleanups.push(() => endpoint.close());
+  return { dataDir, calls };
+}
+
+test("C-19 hn ask sends the words as typed, and never says a step twice in a row", async () => {
+  const node = await scripted((peer) => {
+    const model = { kind: "model" } as const;
+    const tool = { kind: "tool", tool: "memory" } as const;
+    for (const step of [model, model, tool, tool, model]) {
+      peer.send({ method: "run.progress", params: { run_id: RUN, agent: "coordinator", step } });
+    }
+    const end = { outcome: "completed", text: "a\u001b[2J\u202eb" } as const;
+    peer.send({ method: "run.ended", params: { run_id: RUN, end } });
+  });
+  const run = hn(["ask", "two", "words"], node.dataDir);
+  expect([await run.done, run.out, run.err]).toEqual([0, ["a[2Jb"], STEPS]);
+  expect(node.calls).toEqual([{ method: "ask", params: { text: "two words", typed: true } }]);
+}, 30_000);
+
+test("hn ask ends when the connection is lost", async () => {
+  const node = await scripted((_, close) => close());
+  const run = hn(["ask", "hi"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(node.calls.map((c) => c.method)).toEqual(["ask"]);
+}, 30_000);
+
+test("hn status says what hostd has in force", async () => {
+  const node = await hostd({ launch: async () => fakeChild });
+  const run = hn(["status"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([
+    0,
+    [
+      `hostd: running, version ${HOST_VERSION}`,
+      "agents: can start here",
+      `models: routing ${localRouting().version}, active`,
+      "  local: local, local:example-text",
+      "  small: example-cloud, cloud:example-small",
+      "  large: example-cloud, cloud:example-large",
+    ],
+  ]);
+}, 30_000);
+
+test("hn status says why agents cannot start, and that there is no routing", async () => {
+  const launch = async () => {
+    throw new LaunchError("launcher.refused", "no jail here");
+  };
+  const node = await hostd({ routing: false, launch });
+  const run = hn(["status"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([
+    0,
+    [
+      `hostd: running, version ${HOST_VERSION}`,
+      "agents: cannot start here (launcher.refused)",
+      "models: no usable model-routing.json",
+    ],
+  ]);
+}, 30_000);

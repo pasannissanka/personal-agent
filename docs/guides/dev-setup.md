@@ -34,6 +34,65 @@ drift check, the docs checks and the Rust checks. If it is red on a clean clone,
 - `pnpm --filter @hn/<name> test` runs one package's tests; `pnpm verify:fast` covers affected packages.
 - `pnpm eval:replay` runs keyless replay evals. Recording (`pnpm eval:record`) needs model keys and is maintainer-only.
 
+## Running hostd with real agents (Linux and WSL)
+
+An agent starts only in its jail ([ADR-0017](../adr/README.md#adr-0017)) and in a cgroup with limits ([ADR-0041](../adr/README.md#adr-0041)).
+Without one of them hostd still runs, but starts no agent (C-07). macOS and Windows have no jail yet: on Windows, use WSL.
+
+**1. What the machine needs**
+
+| Need                                | Check                                                                                                                         | Fix                                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Linux 6.7 or later (Landlock ABI 4) | `uname -r`                                                                                                                    | WSL 3.0.5 or later has it: `wsl --update` in Windows, then `wsl --shutdown`. The kernel 5.15 of older ones is too old |
+| systemd with a user session         | `systemctl --user is-system-running` prints `running` or `degraded`                                                           | WSL: `systemd=true` under `[boot]` in `/etc/wsl.conf`, then `wsl --shutdown`                                          |
+| cgroup v2, delegated to the user    | `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` names `cpu`, `memory` and `pids` | a newer systemd, or `Delegate=cpu memory pids` in a drop-in for `user@.service`                                       |
+| bubblewrap                          | `/usr/bin/bwrap --version`                                                                                                    | `sudo apt install bubblewrap`                                                                                         |
+| User namespaces for bubblewrap      | `bwrap --unshare-user --ro-bind / / true`                                                                                     | Ubuntu 24.04 and later: the AppArmor profile below                                                                    |
+
+```sh
+# Only where AppArmor blocks user namespaces. The profile keeps what bubblewrap starts restricted.
+sudo apt install apparmor-profiles
+sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+In WSL, keep the repository and `HN_DATA_DIR` on the Linux disk. hostd does not serve from `/mnt/c`, where files have no owner that it can trust.
+
+**2. Build**
+
+```sh
+pnpm --filter @hn/host build      # apps/host/dist/hostd, and hn as another name for it
+pnpm --filter @hn/agentd build
+cargo build --release -p hn-jail
+```
+
+**3. Set up the data directory.** Put a `model-routing.json` with `"status": "active"` into `HN_DATA_DIR` (default `~/.homenode`).
+`apps/host/config/model-routing.default.json` is a draft to start from. For the `local` tier, start a `llama-server` on a port of this machine.
+
+**4. Start hostd in a cgroup of its own**, in one terminal:
+
+```sh
+systemd-run --user --scope -p Delegate=yes \
+  env HN_JAIL_BIN="$PWD/target/release/hn-jail" HN_AGENTD_BIN="$PWD/apps/agentd/dist/agentd" \
+  HN_LLAMA_PORT=8080 apps/host/dist/hostd
+```
+
+hostd must be the only process in that scope, so do not start it through a script or `pnpm`. Without an OS keychain, as in WSL, add `HN_NODE_KEY_PLACE=file`.
+
+**5. Use it** from another terminal, with the same `HN_DATA_DIR`:
+
+```sh
+apps/host/dist/hn status          # does it run, with which models, and can agents start here?
+apps/host/dist/hn ask "gym is at 15:30 on weekdays"
+```
+
+`hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn replay` needs hostd stopped.
+
+| `agents: cannot start here (…)` | Meaning                                               |
+| ------------------------------- | ----------------------------------------------------- |
+| `launcher.no_limits`            | hostd has no cgroup of its own: start it as in step 4 |
+| `launcher.refused`              | the jail lacks something; hostd's own output names it |
+
 ## HN_DEV_UNJAILED (dev only)
 
 `pnpm dev` sets `HN_DEV_UNJAILED=1` for agentd so you can iterate without a working sandbox on your machine. It

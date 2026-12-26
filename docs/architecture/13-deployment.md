@@ -36,9 +36,11 @@ flowchart LR
   B --> C[apply expand-only migrations]
   C --> D[self-test]
   D -- pass --> E[commit: mark version good]
-  D -- fail --> F[roll back to previous bundle]
-  F --> G[restore DB snapshot]
+  D -- fail --> F[restore DB snapshot]
+  F --> G[roll back to previous bundle]
 ```
+
+`openStore` does everything up to the restored snapshot, and a start that was cut off goes on from the files it finds ([ADR-0048](../adr/README.md#adr-0048)). Going back to the previous bundle comes with the updater (step A3); until then the error `store.rolled_back` names the version to run.
 
 A pack that fails validation at boot is disabled, never crashes the node.
 
