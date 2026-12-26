@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "method": "run.ended",
+  "params": {
+    "run_id": "01JD0000000000000000000001",
+    "end": {
+      "outcome": "completed",
+      "text": "Three synthetic notes mention the garden."
+    }
+  }
+}

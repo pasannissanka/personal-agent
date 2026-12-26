@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "method": "hello",
+  "params": {
+    "version": {
+      "major": 2,
+      "minor": 3
+    }
+  }
+}

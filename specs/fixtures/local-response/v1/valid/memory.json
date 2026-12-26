@@ -1,0 +1,24 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "memory",
+    "items": [
+      {
+        "id": "01JD0000000000000000000003",
+        "owner": "main",
+        "state": "candidate",
+        "text": "Prefers short synthetic summaries.",
+        "data_class": "local_only"
+      },
+      {
+        "id": "01JD0000000000000000000004",
+        "owner": null,
+        "state": "active",
+        "text": "Prefers short synthetic summaries.",
+        "data_class": "local_only"
+      }
+    ],
+    "more": true
+  }
+}

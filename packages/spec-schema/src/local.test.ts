@@ -1,0 +1,191 @@
+import { listFixtures, readFixtureJson } from "@hn/testkit";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+  DATA_CLASS_KEY,
+  IpcAgentEvent,
+  IpcAgentRequest,
+  IpcHostEvent,
+  IpcHostRequest,
+  LOCAL_VERSION,
+  LocalEvent,
+  LocalRequest,
+  LocalResponse,
+  specs,
+} from "./index";
+
+// WS01-P2-01: frames between a local client (CLI, tray, desktop UI) and hostd.
+
+const IDS = ["local-request", "local-event", "local-response"] as const;
+type Id = (typeof IDS)[number];
+type Doc = Record<string, unknown>;
+type Frame = Doc & { method?: string; params: Doc; result: Doc };
+
+const spec = (id: string): z.ZodType => {
+  const schema = specs[id];
+  if (!schema) throw new Error(`specs has no ${JSON.stringify(id)}`);
+  return schema;
+};
+const files = (dir: string) =>
+  listFixtures(dir).filter((f) => f.endsWith(".json") && !f.endsWith(".expect.json"));
+const cases = (id: Id, kind: "valid" | "invalid") =>
+  files(`${id}/v1/${kind}`).map((file) => [`${id}/v1/${kind}/${file}`, id] as const);
+const valid = (id: Id, file: string) => readFixtureJson<Frame>(`${id}/v1/valid/${file}.json`);
+const ok = (id: Id, doc: unknown) => spec(id).safeParse(doc).success;
+/** The named valid fixture with `patch` applied to params or result. */
+const patched = (id: Id, file: string, patch: Doc) => {
+  const doc = valid(id, file);
+  const key = id === "local-response" ? "result" : "params";
+  return { ...doc, [key]: { ...doc[key], ...patch } };
+};
+/** Every [property name, schema] pair anywhere in an emitted JSON Schema. */
+const properties = (s: unknown): [string, Doc][] => {
+  if (typeof s !== "object" || s === null) return [];
+  const own = Object.entries((s as { properties?: Record<string, Doc> }).properties ?? {}) as [
+    string,
+    Doc,
+  ][];
+  return [...own, ...Object.values(s).flatMap(properties)];
+};
+const emitted = (id: Id) => properties(z.toJSONSchema(spec(id), { target: "draft-2020-12" }));
+
+describe("local client contract fixtures", () => {
+  it.each([...IDS.flatMap((id) => cases(id, "valid"))])("accepts %s", (path, id) => {
+    expect(spec(id).safeParse(readFixtureJson(path)).error?.issues ?? []).toEqual([]);
+  });
+
+  it.each([...IDS.flatMap((id) => cases(id, "invalid"))])("rejects %s", (path, id) => {
+    const want = readFixtureJson<Doc>(path.replace(/\.json$/, ".expect.json"));
+    const issues = spec(id).safeParse(readFixtureJson(path)).error?.issues ?? [];
+    expect(issues.map((i) => ({ code: i.code, path: i.path }))).toContainEqual(want);
+  });
+
+  it.each([
+    [
+      "local-request",
+      "method",
+      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard status stop",
+    ],
+    ["local-event", "method", "run.progress run.paused run.ended"],
+    [
+      "local-response",
+      "status",
+      "welcome unsupported_version started approvals memory host ack refused",
+    ],
+  ] as const)("%s has a valid fixture for every %s", (id, key, list) => {
+    const seen = files(`${id}/v1/valid`).map((f) => {
+      const doc = readFixtureJson<Frame>(`${id}/v1/valid/${f}`);
+      return key === "method" ? doc.method : doc.result.status;
+    });
+    expect([...new Set(seen)].sort()).toEqual(list.split(" ").sort());
+  });
+
+  it("specs maps the three ids to the exports, and the version is 1.0", () => {
+    expect(LocalRequest).toBeDefined();
+    expect(LocalEvent).toBeDefined();
+    expect(LocalResponse).toBeDefined();
+    expect(IDS.map((id) => specs[id])).toEqual([LocalRequest, LocalEvent, LocalResponse]);
+    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 0 });
+  });
+
+  it("a hello of another major parses and hostd can refuse it in a typed way", () => {
+    expect(valid("local-request", "hello-other-major").params.version).toMatchObject({ major: 2 });
+    expect(ok("local-request", valid("local-request", "hello-other-major"))).toBe(true);
+    const refusal = valid("local-response", "unsupported-version");
+    expect(refusal.result).toEqual({ status: "unsupported_version", version: LOCAL_VERSION });
+    expect(ok("local-response", refusal)).toBe(true);
+  });
+});
+
+describe("local client contract rules", () => {
+  it("C-13 one approval per request: a list or `all` is refused", () => {
+    const id = valid("local-request", "approval-decide").params.approval_id;
+    for (const approval_id of [[id], "all", "*"]) {
+      expect(
+        ok("local-request", patched("local-request", "approval-decide", { approval_id })),
+      ).toBe(false);
+    }
+    expect(
+      ok("local-request", patched("local-request", "approval-decide", { approval_ids: [id] })),
+    ).toBe(false);
+  });
+
+  it("C-13 an approval item cannot have risk money", () => {
+    const [item] = valid("local-response", "approvals").result.items as Doc[];
+    for (const [risk, want] of [
+      ["read", true],
+      ["draft", true],
+      ["irreversible", true],
+      ["money", false],
+    ] as const) {
+      const doc = patched("local-response", "approvals", { items: [{ ...item, risk }] });
+      expect({ risk, ok: ok("local-response", doc) }).toEqual({ risk, ok: want });
+    }
+  });
+
+  it("C-19 ask without `typed`, or with a non-boolean one, is refused", () => {
+    expect(ok("local-request", valid("local-request", "ask"))).toBe(true);
+    for (const typed of [undefined, "true", 1]) {
+      expect(ok("local-request", patched("local-request", "ask", { typed }))).toBe(false);
+    }
+  });
+
+  it.each([
+    ["ipc-host-request", IpcHostRequest, 2],
+    ["ipc-agent-request", IpcAgentRequest, 1],
+    ["ipc-host-event", IpcHostEvent, 0],
+    ["ipc-agent-event", IpcAgentEvent, 0],
+  ] as const)("C-09 no local request or event is an %s frame, nor the reverse", (dir, ipc, v) => {
+    const local = (["local-request", "local-event"] as const).flatMap((id) =>
+      files(`${id}/v1/valid`).map((f) => readFixtureJson(`${id}/v1/valid/${f}`)),
+    );
+    const frames = files(`${dir}/v${v}/valid`).map((f) =>
+      readFixtureJson(`${dir}/v${v}/valid/${f}`),
+    );
+    expect(local.length * frames.length).toBeGreaterThan(0);
+    expect(local.filter((doc) => ipc.safeParse(doc).success)).toEqual([]);
+    for (const id of ["local-request", "local-event"] as const) {
+      expect(frames.filter((doc) => ok(id, doc))).toEqual([]);
+    }
+  });
+
+  it.each(IDS)("C-09 %s has no handle or caller-identity property", (id) => {
+    const names = emitted(id).map(([name]) => name);
+    expect(names).toContain("jsonrpc");
+    expect(names.filter((n) => /(^|_)(handle|caller|pid|uid|peer)(_|$)/.test(n))).toEqual([]);
+  });
+
+  it.each([
+    ["local-request", ["text"]],
+    ["local-event", ["text"]],
+    ["local-response", ["args", "reason", "text"]],
+  ] as const)("C-04 %s user content is local_only: %j", (id, names) => {
+    const found = emitted(id).filter(([n]) => (names as readonly string[]).includes(n));
+    expect(found.map(([n]) => n).sort()).toEqual(names);
+    expect(found.map(([, s]) => s[DATA_CLASS_KEY])).toEqual(names.map(() => "local_only"));
+  });
+
+  it("bounds: ask.text, ids, versions, approvals and failure codes", () => {
+    const check = (id: Id, file: string, patch: Doc, want: boolean) =>
+      expect(ok(id, patched(id, file, patch))).toBe(want);
+    for (const [n, want] of [
+      [65536, true],
+      [65537, false],
+    ] as const) {
+      check("local-request", "ask", { text: "a".repeat(n) }, want);
+    }
+    for (const bad of [-1, 1.5]) {
+      expect(ok("local-request", { ...valid("local-request", "hello"), id: bad })).toBe(false);
+      check("local-request", "hello", { version: { major: bad, minor: 0 } }, false);
+      check("local-request", "hello", { version: { major: 1, minor: bad } }, false);
+    }
+    check("local-event", "run-paused", { approvals: [] }, false);
+    for (const [n, want] of [
+      [64, true],
+      [65, false],
+    ] as const) {
+      const end = { outcome: "failed", code: "A".repeat(n) };
+      check("local-event", "run-ended-failed", { end }, want);
+    }
+  });
+});

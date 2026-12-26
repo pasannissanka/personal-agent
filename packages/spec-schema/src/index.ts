@@ -836,6 +836,246 @@ export const IpcError = z
   .strict();
 export type IpcError = z.infer<typeof IpcError>;
 
+// ==== Local clients: hn, tray, desktop UI <-> hostd (ADR-0046) ====================================
+// JSON-RPC 2.0 shaped, newline-delimited, on an endpoint that only the user can open. A frame carries no run handle
+// and names no caller. hostd never accepts one of these from a child's socket (C-09). Errors use `ipc-error`.
+
+/**
+ * Version of the three local specs together. Another major version is refused. A change that a peer of the same major
+ * version would refuse needs a new minor version, and each side sends only what the lower minor version knows.
+ */
+export const LOCAL_VERSION = { major: 1, minor: 0 } as const;
+
+const localVersion = () =>
+  classed(
+    z.object({ major: classed(z.int().min(0), S), minor: classed(z.int().min(0), S) }).strict(),
+    S,
+  );
+/**
+ * Code of a failure: from agentd (`CANCELLED`) or from hostd (`launcher.refused`). Never content (C-26).
+ * agentd's codes have no limit in `run.finish`, so hostd replaces a longer one.
+ */
+const failureCode = () =>
+  classed(
+    z
+      .string()
+      .max(64)
+      .regex(/^(?:[A-Z][A-Z0-9_]*|[a-z]+\.[a-z_]+)$/),
+    S,
+  );
+/** The id of the last item of the page before. */
+const page = { after: classed(Ulid, S).optional() };
+const runId = classed(Ulid, S);
+
+const localRequest = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
+  z
+    .object({
+      jsonrpc: JSONRPC,
+      id: RPC_ID,
+      method: classed(z.literal(method), S),
+      params: classed(z.object(params).strict(), L),
+    })
+    .strict();
+
+/** client -> hostd. */
+export const LocalRequest = z.discriminatedUnion("method", [
+  // The first message. Its shape never changes, so that every hostd can read the version of every client.
+  localRequest("hello", { version: localVersion() }),
+  // `typed`: the user typed all of the text. Otherwise it is untrusted (C-19, C-29) and local_only (C-04).
+  localRequest("ask", { text: briefText, typed: classed(z.boolean(), S) }),
+  localRequest("run.cancel", { run_id: runId }),
+  localRequest("approval.list", page),
+  // One approval, by its id. There is no way to approve several at once (C-13).
+  localRequest("approval.decide", {
+    approval_id: classed(Ulid, S),
+    decision: classed(z.enum(["approved", "rejected"]), S),
+  }),
+  localRequest("memory.list", page),
+  localRequest("memory.promote", { id: classed(Ulid, S) }),
+  localRequest("memory.discard", { id: classed(Ulid, S) }),
+  localRequest("status", {}),
+  // Stops hostd, and with it every run that is not paused.
+  localRequest("stop", {}),
+]);
+export type LocalRequest = z.infer<typeof LocalRequest>;
+
+const localEvent = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
+  z
+    .object({
+      jsonrpc: JSONRPC,
+      method: classed(z.literal(method), S),
+      // The run of the question, also when a subagent does the work.
+      params: classed(z.object({ run_id: runId, ...params }).strict(), L),
+    })
+    .strict();
+
+/** hostd -> client, about a run that this connection asked for or decided an approval of (no id, no reply). */
+export const LocalEvent = z.discriminatedUnion("method", [
+  localEvent("run.progress", {
+    // The one that works: the main agent or a subagent.
+    agent: classed(z.string().regex(AGENT_ID), S),
+    step: classed(
+      z.discriminatedUnion("kind", [
+        z.object({ kind: classed(z.literal("model"), S) }).strict(),
+        z.object({ kind: classed(z.literal("tool"), S), tool: classed(ToolName, S) }).strict(),
+      ]),
+      S,
+    ),
+  }),
+  // Goes on once the user has decided these.
+  localEvent("run.paused", { approvals: classed(z.array(Ulid).min(1), S) }),
+  localEvent("run.ended", {
+    end: classed(
+      z.discriminatedUnion("outcome", [
+        // The text is untrusted model output: clients show it as plain text.
+        z
+          .object({ outcome: classed(z.literal("completed"), S), text: text(L, 8192).optional() })
+          .strict(),
+        z.object({ outcome: classed(z.literal("failed"), S), code: failureCode() }).strict(),
+        z.object({ outcome: classed(z.literal("cancelled"), S) }).strict(),
+      ]),
+      L,
+    ),
+  }),
+]);
+export type LocalEvent = z.infer<typeof LocalEvent>;
+
+const localApproval = z
+  .object({
+    id: classed(Ulid, S),
+    run_id: runId,
+    agent: classed(z.string().regex(AGENT_ID), S),
+    tool: classed(ToolName, S),
+    // What the approval covers, exactly (C-13). A model wrote it: clients show it as plain text.
+    args: opaque(),
+    // Never `money`, which no approval can allow (C-13).
+    risk: classed(RiskClass.exclude(["money"]), S),
+    // Why it waits, in the words of the host. Absent when there is nothing to add to the risk.
+    reason: text(L, 1024).optional(),
+  })
+  .strict();
+
+const localMemory = z
+  .object({
+    id: classed(Ulid, S),
+    // Null for global memory.
+    owner: classed(z.string().regex(AGENT_ID).nullable(), S),
+    // A candidate has no effect until the user promotes it (C-19).
+    state: classed(z.enum(["active", "candidate"]), S),
+    text: text(L, 4096),
+    data_class: classed(DataClass, S),
+  })
+  .strict();
+
+const listOf = <N extends string, T extends z.ZodType>(status: N, item: T) =>
+  z
+    .object({
+      status: classed(z.literal(status), S),
+      items: classed(z.array(item), L),
+      // Ask again with `after`.
+      more: classed(z.boolean(), S),
+    })
+    .strict();
+
+const hostVersion = () => classed(z.string().max(64).regex(SEMVER), S);
+
+/** hostd's answer to a request. */
+export const LocalResponse = z
+  .object({
+    jsonrpc: JSONRPC,
+    id: RPC_ID,
+    result: classed(
+      z.discriminatedUnion("status", [
+        // To `hello`.
+        z
+          .object({
+            status: classed(z.literal("welcome"), S),
+            version: localVersion(),
+            host_version: hostVersion(),
+            // Of `local/key`. The client goes on only when it is the same, so that no other program can play hostd.
+            key: classed(z.string().regex(/^[A-Za-z0-9_-]{22,86}$/), L),
+          })
+          .strict(),
+        // To `hello` from another major version. Its shape never changes, so that every client can read it.
+        z
+          .object({
+            status: classed(z.literal("unsupported_version"), S),
+            version: localVersion(),
+          })
+          .strict(),
+        // To `ask` and `approval.decide`: the events of this run follow.
+        z.object({ status: classed(z.literal("started"), S), run_id: runId }).strict(),
+        listOf("approvals", localApproval),
+        listOf("memory", localMemory),
+        // To `status`.
+        z
+          .object({
+            status: classed(z.literal("host"), S),
+            host_version: hostVersion(),
+            // Whether an agent can start on this machine.
+            agents: classed(
+              z.discriminatedUnion("status", [
+                z.object({ status: classed(z.literal("ready"), S) }).strict(),
+                z
+                  .object({ status: classed(z.literal("unavailable"), S), code: failureCode() })
+                  .strict(),
+              ]),
+              S,
+            ),
+            // The model routing in force. Null when there is none.
+            routing: classed(
+              z
+                .object({
+                  version: classed(z.string().max(64).regex(SEMVER), S),
+                  status: classed(z.enum(["draft", "active"]), S),
+                  tiers: classed(
+                    z.array(
+                      z
+                        .object({
+                          tier: classed(ModelTier.exclude(["inherit"]), S),
+                          provider: text(S, 64),
+                          // Its text model.
+                          model: text(S, 128),
+                        })
+                        .strict(),
+                    ),
+                    S,
+                  ),
+                })
+                .strict()
+                .nullable(),
+              S,
+            ),
+          })
+          .strict(),
+        z.object({ status: classed(z.literal("ack"), S) }).strict(),
+        z
+          .object({
+            status: classed(z.literal("refused"), S),
+            code: classed(
+              z.enum([
+                "not_found",
+                // Decided, used or closed already (C-13).
+                "not_pending",
+                "busy",
+                "no_routing",
+                "no_agent",
+                "agents_unavailable",
+                "stopping",
+              ]),
+              S,
+            ),
+            // The code of the cause, where there is one.
+            detail: failureCode().optional(),
+          })
+          .strict(),
+      ]),
+      L,
+    ),
+  })
+  .strict();
+export type LocalResponse = z.infer<typeof LocalResponse>;
+
 // ==== Core tool arguments (docs/architecture/03, 04) ==============================================
 // hostd validates these and the model sees them as the tool's input schema, so every description is prompt
 // surface (C-27). Each is one flat object, not a union: model providers refuse a union at the root.
@@ -1161,6 +1401,9 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "ipc-response": IpcResponse,
   "ipc-error": IpcError,
   "ipc-cassette": IpcCassette,
+  "local-request": LocalRequest,
+  "local-event": LocalEvent,
+  "local-response": LocalResponse,
   "tool-args-memory": MemoryToolArgs,
   "tool-args-run-subagent": RunSubagentToolArgs,
   "capability-manifest": CapabilityManifest,

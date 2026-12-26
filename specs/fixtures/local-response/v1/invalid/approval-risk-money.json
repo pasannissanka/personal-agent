@@ -1,0 +1,21 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "approvals",
+    "items": [
+      {
+        "id": "01JD0000000000000000000002",
+        "run_id": "01JD0000000000000000000001",
+        "agent": "main",
+        "tool": "mcp__notes__create_page",
+        "args": {
+          "title": "Synthetic page"
+        },
+        "risk": "money",
+        "reason": "Writes a new page."
+      }
+    ],
+    "more": false
+  }
+}

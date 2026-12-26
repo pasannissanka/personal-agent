@@ -23,16 +23,17 @@ flowchart LR
 
 ## Contract modules (`packages/spec-schema`)
 
-| Module                                                                                                             | Covers                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| data model                                                                                                         | Core entities, traits, event, provenance, data class                                                 |
-| pack, agent, tool, hook, permission, mcp_server, memory, skill, trigger, engine, entity_type, lens, query, surface | The 14 registry kinds ([05](05-registry.md))                                                         |
-| catalog                                                                                                            | `homenode.core@1` component metadata (`lowersTo`, fallback, `widgetSlot`) ([09](09-generated-ui.md)) |
-| capability                                                                                                         | Connector capability manifest, device capabilities ([08](08-integrations.md))                        |
-| ipc                                                                                                                | agentd ↔ host kernel API, run-scope handles ([01](01-trust-zones-and-processes.md))                  |
-| protocol                                                                                                           | Node ↔ client wire types, bundle, commands ([10](10-transport-and-sync.md))                          |
-| routing                                                                                                            | `ModelRouting` (host-owned config, [02](02-harness.md))                                              |
-| tools                                                                                                              | `CoreToolName` enum and core-tool argument/result schemas ([04](04-tools-permissions-hooks.md))      |
+| Module                                                                                                             | Covers                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| data model                                                                                                         | Core entities, traits, event, provenance, data class                                                                                  |
+| pack, agent, tool, hook, permission, mcp_server, memory, skill, trigger, engine, entity_type, lens, query, surface | The 14 registry kinds ([05](05-registry.md))                                                                                          |
+| catalog                                                                                                            | `homenode.core@1` component metadata (`lowersTo`, fallback, `widgetSlot`) ([09](09-generated-ui.md))                                  |
+| capability                                                                                                         | Connector capability manifest, device capabilities ([08](08-integrations.md))                                                         |
+| ipc                                                                                                                | agentd ↔ host kernel API, run-scope handles ([01](01-trust-zones-and-processes.md))                                                   |
+| local                                                                                                              | Local clients ↔ hostd: `local-request`, `local-response`, `local-event`, with `LOCAL_VERSION` ([ADR-0046](../adr/README.md#adr-0046)) |
+| protocol                                                                                                           | Node ↔ client wire types, bundle, commands ([10](10-transport-and-sync.md))                                                           |
+| routing                                                                                                            | `ModelRouting` (host-owned config, [02](02-harness.md))                                                                               |
+| tools                                                                                                              | `CoreToolName` enum and core-tool argument/result schemas ([04](04-tools-permissions-hooks.md))                                       |
 
 ## `specs/` layout (`@hn/specs`)
 
