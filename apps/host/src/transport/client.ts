@@ -11,6 +11,8 @@ import { connectTo } from "./socket";
 /** One message of hostd: a page of a list. */
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 const WELCOME_MS = 5000;
+/** After this much, hostd hears that we still read. It must be well below the server's MAX_UNREAD_BYTES. */
+const CONFIRM_BYTES = 1024 * 1024;
 
 export interface LocalConnection {
   readonly hostVersion: string;
@@ -56,6 +58,7 @@ export async function connectLocal(options: {
   let lastId = 0;
   let isGone = false;
   let isKnown = false;
+  let unconfirmed = 0;
 
   const stop = (error = new TransportError("transport.closed", "hostd closed the connection")) => {
     isGone = true;
@@ -77,7 +80,17 @@ export async function connectLocal(options: {
       socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
 
+  /** hostd cannot see on Windows whether we read, and drops who is silent for too long. */
+  const confirm = (bytes: number) => {
+    unconfirmed += bytes;
+    if (!isKnown || unconfirmed < CONFIRM_BYTES) return;
+    unconfirmed = 0;
+    // Only the message counts. When the connection is lost, `closed` says so.
+    request("status", {}).catch(() => {});
+  };
+
   const receive = (line: Buffer): boolean => {
+    confirm(line.length);
     const frame = parseLine(line);
     // Nobody hears an event of a program that has not shown the key.
     if (isKnown && validate("local-event", frame).ok) {

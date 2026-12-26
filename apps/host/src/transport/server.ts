@@ -81,6 +81,8 @@ class Client implements LocalPeer {
   readonly gone: Promise<void>;
   /** The ids of the requests that have no answer yet. */
   readonly #open = new Set<number>();
+  /** What was sent since the client last said something. */
+  #unconfirmed = 0;
   #state: "new" | "greeted" | "closed" = "new";
 
   constructor(options: LocalOptions, key: string, socket: Socket) {
@@ -147,8 +149,13 @@ class Client implements LocalPeer {
 
   #write(frame: object): void {
     if (this.#state === "closed") return;
-    this.#socket.write(`${JSON.stringify(frame)}\n`);
-    if (this.#socket.writableLength > MAX_UNREAD_BYTES) this.#drop("local.too_slow");
+    const text = `${JSON.stringify(frame)}\n`;
+    this.#socket.write(text);
+    this.#unconfirmed += Buffer.byteLength(text);
+    // On a Windows pipe Bun keeps all that is unread and reports it as sent, so only the client can
+    // tell that it still reads. `connectLocal` does so with a `status` for each MiB.
+    const unread = IS_WINDOWS ? this.#unconfirmed : this.#socket.writableLength;
+    if (unread > MAX_UNREAD_BYTES) this.#drop("local.too_slow");
   }
 
   #sendError(id: number | null, hn_code: keyof typeof ERRORS): void {
@@ -158,6 +165,7 @@ class Client implements LocalPeer {
 
   #receive(line: Buffer): void {
     if (this.#state === "closed") return;
+    this.#unconfirmed = 0;
     const frame = parseLine(line);
     if (frame === undefined) {
       this.#break("IPC_PARSE_ERROR", "local.not_json");

@@ -249,6 +249,22 @@ describe("a client", () => {
     await stillServes(other);
   }, 15_000);
 
+  test("one that reads and asks nothing itself stays, however much it gets", async () => {
+    const node = await start();
+    const me = await client(node.dataDir);
+    await stillServes(me);
+    const peer = node.peers[0] as LocalPeer;
+    const notice = ENDED("x".repeat(8000));
+    for (let sent = 0; sent < 1000; ) {
+      for (let i = 0; i < 100; i++, sent++) peer.send(notice);
+      await until(() => me.events.length === sent);
+    }
+    // 8 MB came. On Windows only these messages tell hostd that the client reads.
+    expect(node.calls.length).toBeGreaterThan(5);
+    expect(node.calls.every(({ method }) => method === "status")).toBe(true);
+    await stillServes(me);
+  }, 15_000);
+
   test("that is gone can still be sent to, to no effect", async () => {
     const node = await start();
     const gone = await client(node.dataDir);
