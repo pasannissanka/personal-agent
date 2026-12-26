@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:solve-result",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "solved",
+          "x-hn-data-class": "shareable"
+        },
+        "optimal": {
+          "type": "boolean",
+          "x-hn-data-class": "shareable"
+        },
+        "placed": {
+          "maxItems": 128,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "x-hn-data-class": "pseudonymizable"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 44640,
+                "x-hn-data-class": "pseudonymizable"
+              },
+              "reasons": {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "const": "window",
+                          "x-hn-data-class": "shareable"
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "const": "blocked",
+                          "x-hn-data-class": "shareable"
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                          "x-hn-data-class": "pseudonymizable"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "const": "rule",
+                          "x-hn-data-class": "shareable"
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                          "x-hn-data-class": "pseudonymizable"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "x-hn-data-class": "pseudonymizable"
+              }
+            },
+            "required": [
+              "id",
+              "start",
+              "reasons"
+            ],
+            "additionalProperties": false
+          },
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "unplaced": {
+          "maxItems": 128,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "x-hn-data-class": "pseudonymizable"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "x-hn-data-class": "pseudonymizable"
+        }
+      },
+      "required": [
+        "status",
+        "optimal",
+        "placed",
+        "unplaced"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "infeasible",
+          "x-hn-data-class": "shareable"
+        },
+        "conflict": {
+          "minItems": 1,
+          "maxItems": 704,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "x-hn-data-class": "pseudonymizable"
+        }
+      },
+      "required": [
+        "status",
+        "conflict"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "refused",
+          "x-hn-data-class": "shareable"
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "invalid_request",
+            "limit"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "status",
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "x-hn-refine": [
+    "solve-result-ids"
+  ],
+  "description": "Also enforced outside JSON Schema: A task is in placed or in unplaced, and only once; an id is in conflict only once."
+}

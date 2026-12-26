@@ -17,10 +17,12 @@ tasks:
   - id: WS05-P1-01
     title: "engined skeleton"
     phase: P1
-    depends_on: [WS00-P0-03]
+    depends_on: [WS00-P0-03, WS01-P2-02]
     paths: ["crates/engined/**"]
     acceptance:
       - "engined reads a solve request on stdin and writes the result on stdout using hn-specs types"
+      - "engined checks what the Rust types do not: every limit of solve-request and its x-hn-refine rule; a request that breaks one is refused as invalid_request (test with the invalid fixtures and one over each limit)"
+      - "engined reads no more than a fixed number of bytes, and writes nothing of a request to stderr (C-26)"
       - "cp_sat sits behind feature cpsat, off by default; the default build passes cargo check and cargo-deny (C-25)"
       - "Same input and seed give the same output (test)"
     gate: P4-GATE-02
@@ -88,6 +90,10 @@ ADR-0004, ADR-0016, ADR-0021, ADR-0026, ADR-0028 (decided before P4).
 ## Done when
 
 Both reference packs run end to end on Android and the pack-architect reproduces each, validator-equivalent, from its golden intent (v1 product exit criteria).
+
+## Open items
+
+- **hostd's side of `solve`** has no card yet; it belongs to step A2. It must check a result against its request, limit bytes and time, treat any other result as a failure, and give the result the strictest data class of the rows that the request came from (C-04).
 
 ## Risks
 
