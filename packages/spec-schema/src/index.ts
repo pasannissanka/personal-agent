@@ -399,7 +399,7 @@ export const REFINEMENTS = {
   "solve-result-ids":
     "A task is in placed or in unplaced, and only once; an id is in conflict only once.",
   "proposal-fields":
-    "The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. No object in them has a key `__proto__`.",
+    "The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. A key `__proto__` is refused or removed.",
   "proposal-changes":
     "An update has at least one field, and no record is updated or deleted by more than one change.",
 } as const;

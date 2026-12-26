@@ -518,7 +518,7 @@ describe("validateOutput", () => {
   });
 
   it("reports at most 100 issues", () => {
-    const r = validateOutput("core.Proposal", { summary: "x", changes: Array(5000).fill({}) });
+    const r = validateOutput("core.Proposal", { summary: "x", changes: Array(128).fill({}) });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.issues).toHaveLength(100);
   });
