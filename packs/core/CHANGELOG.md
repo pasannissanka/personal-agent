@@ -13,6 +13,7 @@ live eval run) · patch = wording only (still needs a replay re-record).
 
 ## agents/coordinator.md
 
+- 0.2.0 · 2026-12-26 · names only the tools that hostd offers, saves stated facts with `memory` and does not delete notes, answers directly when no subagent is listed, plain-text answers, examples without quoted requests · why: 3B and 8B models called `run_subagent` for a plain fact and gave up (WS05-P2-01) · eval: n/a (draft)
 - 0.1.0 · 2026-12-17 · initial section skeleton · why: repo bootstrap · eval: n/a (draft)
 
 ## agents/pack-architect.md
