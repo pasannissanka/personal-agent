@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:local-event",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0",
+          "x-hn-data-class": "shareable"
+        },
+        "method": {
+          "type": "string",
+          "const": "run.progress",
+          "x-hn-data-class": "shareable"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "x-hn-data-class": "shareable"
+            },
+            "step": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "model",
+                      "x-hn-data-class": "shareable"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "tool",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "tool": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|mcp__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*|pack__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)$",
+                      "x-hn-data-class": "shareable"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "tool"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "run_id",
+            "agent",
+            "step"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0",
+          "x-hn-data-class": "shareable"
+        },
+        "method": {
+          "type": "string",
+          "const": "run.paused",
+          "x-hn-data-class": "shareable"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "approvals": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+              },
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "run_id",
+            "approvals"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0",
+          "x-hn-data-class": "shareable"
+        },
+        "method": {
+          "type": "string",
+          "const": "run.ended",
+          "x-hn-data-class": "shareable"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "end": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "const": "completed",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 8192,
+                      "x-hn-data-class": "local_only"
+                    }
+                  },
+                  "required": [
+                    "outcome"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "const": "failed",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^(?:[A-Z][A-Z0-9_]*|[a-z]+\\.[a-z_]+)$",
+                      "x-hn-data-class": "shareable"
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "const": "cancelled",
+                      "x-hn-data-class": "shareable"
+                    }
+                  },
+                  "required": [
+                    "outcome"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "x-hn-data-class": "local_only"
+            }
+          },
+          "required": [
+            "run_id",
+            "end"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "unsupported_version",
+    "version": {
+      "major": 1,
+      "minor": 0
+    }
+  }
+}

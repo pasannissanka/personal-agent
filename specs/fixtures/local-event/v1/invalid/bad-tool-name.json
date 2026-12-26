@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "method": "run.progress",
+  "params": {
+    "run_id": "01JD0000000000000000000001",
+    "agent": "main",
+    "step": {
+      "kind": "tool",
+      "tool": "notes.search"
+    }
+  }
+}

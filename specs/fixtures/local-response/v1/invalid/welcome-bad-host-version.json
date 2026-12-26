@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "welcome",
+    "version": {
+      "major": 1,
+      "minor": 0
+    },
+    "host_version": "v1",
+    "key": "synthetic-key-000000000001"
+  }
+}
