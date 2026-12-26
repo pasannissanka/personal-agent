@@ -1,7 +1,7 @@
 ---
 id: ADR-0048
 title: Go back to a copy of the database when an update of it fails
-status: Proposed
+status: Accepted
 date: 2026-12-26
 deciders: [maintainer]
 source: WS02-P2-04
@@ -50,7 +50,7 @@ The copy is the same encrypted bytes, under the same key, readable only by the u
 - **Easier:** a bad update costs a restart with the previous version, not the data. The updater of step A3 only has to swap the program files and read the error.
 - **Harder:** an update needs free space for one more copy of the database, and a start with a migration takes longer.
 - **Debt accepted:** only failures up to the mark are rolled back. If hostd fails later in its start, the database stays migrated and the previous version refuses it. The new version tries again at each start, so a service manager must limit restarts. Damage that was there before the update stops the update too. The databases of builds before this one name no version, and until releases have version numbers every build is called 0.0.0. If the migrated database cannot even be opened at the next start, hostd stops and changes nothing, because it cannot read the mark. A build from before this one ignores the marks. If it already knows the new schema, it can write to an unproven database, and the next start of a newer build would undo that. No release is that old, and migration 10 and later exist only in builds that know the marks. If SQLite reports an error for a mark that it did write, hostd says it went back although the update stands; nothing is lost, and the next start works. Windows gives no way to sync a directory, so there we rely on the order in which NTFS records renames.
-- **Follow-up:** WS10 swaps the program files and tests a real update from N-1 on each system (step A3).
+- **Follow-up:** WS10 swaps the program files and tests a real update from N-1 on each system (step A3). `store.rolled_back` keeps the code of the failure, not its stack trace. Before v1, every failed update must leave its stack traces (OQ-18).
 
 ## Revisit when
 
