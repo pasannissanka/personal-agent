@@ -241,6 +241,23 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "model-routing/local-only-job-on-cloud-tier", // x-hn-refine c04-routing-clearance
     "model-routing/negative-weekly-budget", // number minimum
     "model-routing/queue-not-last",   // x-hn-refine c04-routing-clearance
+    "solve-request/fixed-block-after-the-horizon", // x-hn-refine solve-request-references
+    "solve-request/gap-names-a-task-twice", // x-hn-refine solve-request-references
+    "solve-request/gap-of-one-task",  // minItems
+    "solve-request/horizon-too-long", // integer maximum
+    "solve-request/id-used-twice",    // x-hn-refine solve-request-references
+    "solve-request/negative-seed",    // integer minimum 0
+    "solve-request/negative-start",   // integer minimum 0
+    "solve-request/no-tasks",         // minItems
+    "solve-request/no-window",        // minItems
+    "solve-request/priority-too-high", // integer maximum
+    "solve-request/rule-names-no-task", // x-hn-refine solve-request-references
+    "solve-request/task-before-itself", // x-hn-refine solve-request-references
+    "solve-request/window-after-the-horizon", // x-hn-refine solve-request-references
+    "solve-result/conflict-names-one-twice", // x-hn-refine solve-result-ids
+    "solve-result/empty-conflict",    // minItems
+    "solve-result/placed-and-unplaced", // x-hn-refine solve-result-ids
+    "solve-result/placed-twice",      // x-hn-refine solve-result-ids
     "trait-actionable/negative-effort", // minimum
     "trait-located/lat-out-of-range", // number minimum/maximum
     "trait-located/lon-out-of-range", // number minimum/maximum

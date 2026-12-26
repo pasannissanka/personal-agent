@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["fixed", 0],
+  "refine": "solve-request-references"
+}

@@ -1,0 +1,12 @@
+{
+  "status": "solved",
+  "optimal": false,
+  "placed": [
+    {
+      "id": "t1",
+      "start": 30,
+      "reasons": []
+    }
+  ],
+  "unplaced": []
+}
