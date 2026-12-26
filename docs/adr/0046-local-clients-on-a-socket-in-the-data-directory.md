@@ -1,7 +1,7 @@
 ---
 id: ADR-0046
 title: Serve local clients on a socket in the data directory
-status: Proposed
+status: Accepted
 date: 2026-12-25
 deciders: [maintainer]
 source: WS01-P2-01
