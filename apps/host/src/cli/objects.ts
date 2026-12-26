@@ -44,7 +44,8 @@ interface Words {
 /** Whether hostd said what the change does. Nobody can agree to a change that they were not shown. */
 const isComplete = ({ effect }: Preview, { action }: Change, kind: Words["kind"]) =>
   effect.kind === kind &&
-  (effect.kind !== "agent" || (action === "add" ? effect.after : effect.before) !== null);
+  // Any agent can be removed, also one whose grants a later hostd cannot read.
+  (effect.kind !== "agent" || action === "retire" || effect.after !== null);
 
 /**
  * Lets hostd say what the change does, and makes exactly that change. `show` shows it and gives the question to the
