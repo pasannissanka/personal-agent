@@ -1,7 +1,7 @@
 ---
 id: ADR-0050
 title: Let local clients add permission rules and agents after a preview
-status: Proposed
+status: Accepted
 date: 2026-12-26
 deciders: [maintainer]
 source: WS01-P4-03
