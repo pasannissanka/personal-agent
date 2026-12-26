@@ -1,0 +1,7 @@
+{
+  "component": "Stat",
+  "group": "display",
+  "states": ["ready", "stale", "missing"],
+  "fallback": "Text",
+  "widget": "w.map"
+}

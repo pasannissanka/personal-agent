@@ -1,0 +1,8 @@
+{
+  "component": "Text",
+  "id": "my text",
+  "text": {
+    "path": "/title"
+  },
+  "variant": "body"
+}

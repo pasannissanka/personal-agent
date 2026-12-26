@@ -1,0 +1,9 @@
+{
+  "component": "Stat",
+  "id": "sets",
+  "label": "Sets this week",
+  "value": {
+    "path": "week.sets * 2"
+  },
+  "unit": "sets"
+}

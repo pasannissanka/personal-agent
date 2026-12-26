@@ -1,6 +1,6 @@
 # @hn/tokens — Design tokens
 
-Zone: client · Workstream: WS07 · Active from: P3 · Status: stub
+Zone: client · Workstream: WS07 · Active from: P1 · Status: v0 (colour, type and spacing for light and dark)
 
 ## Purpose
 
@@ -17,6 +17,7 @@ May import: nothing (C-24). .dependency-cruiser.cjs is authoritative.
 ## Invariants
 
 - MUST stay dependency-free.
+- Every `text` colour is AA on every `surface`, and each `onFill` on its `fill`; `src/contrast.test.ts` fails otherwise.
 
 ## Commands
 
@@ -24,7 +25,7 @@ May import: nothing (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`.
 
 ## Read first
 

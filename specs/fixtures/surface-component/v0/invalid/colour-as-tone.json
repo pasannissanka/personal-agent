@@ -1,0 +1,6 @@
+{
+  "component": "Badge",
+  "id": "late",
+  "text": "Late",
+  "tone": "#ff0000"
+}

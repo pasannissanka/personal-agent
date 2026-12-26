@@ -1,0 +1,6 @@
+{
+  "component": "Stack",
+  "id": "root",
+  "children": ["today", "log-set"],
+  "gap": 12
+}

@@ -1,0 +1,10 @@
+{
+  "component": "Progress",
+  "id": "goal",
+  "label": "Weekly goal",
+  "value": {
+    "path": "/week/sets"
+  },
+  "max": 0,
+  "tone": "success"
+}

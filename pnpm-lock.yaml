@@ -410,6 +410,12 @@ importers:
       '@hn/config':
         specifier: workspace:*
         version: link:../config
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../spec-schema
+      '@hn/tokens':
+        specifier: workspace:*
+        version: link:../tokens
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
