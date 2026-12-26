@@ -12,11 +12,11 @@ use crate::ffi::{
 use crate::plan;
 use crate::problem::{Problem, RuleKind};
 
-/// Steps of the solver, in its unit, for the plan and again for a conflict. The time that they take depends on the
-/// machine and the request: 20 s was measured for the largest one. The time limit of hostd must stay well above that
-/// (ADR-0053), so that it only ends an engined that hangs.
-const PLAN_STEPS: f64 = 1.0;
-const CONFLICT_STEPS: f64 = 1.0;
+/// Steps of the solver, in its unit, for the plan and again for a conflict. How long they take depends on the machine and
+/// the request: ADR-0053 has the numbers. The time limit of hostd must stay well above them, so that it only ends an
+/// engined that hangs.
+const PLAN_STEPS: f64 = 0.5;
+const CONFLICT_STEPS: f64 = 0.5;
 
 pub fn solve(problem: &Problem) -> SolveResult {
     let all = Scope::all(problem);

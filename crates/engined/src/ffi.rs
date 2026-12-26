@@ -136,7 +136,8 @@ pub struct Response {
     pub deterministic_time: f64,
 }
 
-unsafe extern "C" {
+// "C-unwind": an exception of the C++ library then ends engined instead of being undefined.
+unsafe extern "C-unwind" {
     fn SolveCpModelWithParameters(
         model: *const c_void,
         model_len: c_int,

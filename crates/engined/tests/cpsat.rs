@@ -173,7 +173,9 @@ fn a_request_that_ends_at_the_limit_gives_the_same_bytes() {
         "rules": [{ "kind": "gap", "id": "gap", "tasks": ["t0", "t1", "t2", "t3"], "minutes": 60 }] })
     .to_string();
     // The second one has to share the machine with others.
-    let first = run(request.as_bytes()).stdout;
+    let output = run(request.as_bytes());
+    assert_eq!(output.stderr, b""); // the C++ library could write there too (C-26)
+    let first = output.stdout;
     let others: Vec<_> = (0..4)
         .map(|_| {
             let request = request.clone();

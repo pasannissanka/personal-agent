@@ -8,6 +8,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use common::{read, run};
 use serde_json::{Value, json};
@@ -66,6 +67,7 @@ impl Jail {
             .env_remove("CI")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("hn-jail starts");
         let _ = child.stdin.take().expect("stdin").write_all(request);
@@ -75,6 +77,7 @@ impl Jail {
             "{\"status\":\"started\"}\n"
         );
         assert!(output.status.success(), "{:?}", output.status);
+        assert_eq!(output.stderr, b"");
         output.stdout
     }
 
@@ -93,8 +96,8 @@ impl Drop for Jail {
     }
 }
 
-/// The most of everything that the contract allows, so that the solver works up to its limit.
-fn largest() -> Value {
+/// The most of everything that the contract allows. When all tasks are required, there is no plan.
+fn largest(required: bool) -> Value {
     let id = |kind: &str, n: i64| format!("{kind}{n}");
     let fixed: Vec<Value> = (0..512)
         .map(|n| json!({ "id": id("f", n), "start": n * 87, "minutes": 5 + n * 7 % 40 }))
@@ -104,7 +107,7 @@ fn largest() -> Value {
             let windows: Vec<Value> = (0..64)
                 .map(|w| json!({ "start": (n * 331 + w * 677) % 40_000, "minutes": 100 + n * w % 900 }))
                 .collect();
-            json!({ "id": id("t", n), "minutes": 30 + n * 37 % 300, "windows": windows, "required": false,
+            json!({ "id": id("t", n), "minutes": 30 + n * 37 % 300, "windows": windows, "required": required,
                 "priority": 1 + n * 7 % 10 })
         })
         .collect();
@@ -118,17 +121,30 @@ fn largest() -> Value {
 }
 
 #[test]
+fn the_limits_are_those_of_the_launcher() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let launcher = fs::read_to_string(root.join("apps/host/src/launcher/index.ts")).expect("it");
+    let limits = "[\"engined\", { socket: false, limits: { memMb: 1024, pids: 64, cpus: 1 } }]";
+    assert!(launcher.contains(limits), "change LIMITS too");
+}
+
+#[test]
 #[ignore = "needs the real jail"]
 fn c_08_engined_solves_in_its_jail_within_its_limits() {
     let jail = Jail::new();
-    let requests = [
-        read("solve-request/v0/valid/two-days-with-rules.json"),
-        largest(),
+    let small = read("solve-request/v0/valid/two-days-with-rules.json");
+    let cases = [
+        (small, "solved"),
+        (largest(false), "solved"),
+        (largest(true), "infeasible"),
     ];
-    for request in requests.map(|request| request.to_string()) {
+    for (request, status) in cases {
+        let request = request.to_string();
+        let start = Instant::now();
         let inside = jail.run(request.as_bytes());
+        eprintln!("{} bytes, {status}: {:?}", request.len(), start.elapsed());
         let answer: Value = serde_json::from_slice(&inside).expect("JSON");
-        assert_eq!(answer["status"], "solved");
+        assert_eq!(answer["status"], status);
         assert_eq!(inside, run(request.as_bytes()).stdout);
     }
     let events = fs::read_to_string(jail.group.join("memory.events")).expect("memory.events");

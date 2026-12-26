@@ -60,9 +60,9 @@ jobs:
             if [ "$found" = 1 ]; then echo "$1=false"; else echo "$1=true"; fi >> "$GITHUB_OUTPUT"
           }
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
-          flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
+          flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
-          flag jail '^(crates/(hn-jail|engined)|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/dispatch)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/dispatch)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes

@@ -34,6 +34,7 @@ unzip -q "$work/wheel" 'ortools/.libs/*' 'ortools.libs/*' '*.dist-info/licenses/
 ln -s libortools.so.9 "$work/files/ortools/.libs/libortools.so"
 chmod -R u=rwX,go=rX "$work/files"
 mkdir -p "$(dirname "$target")"
+rm -rf "$target.new" # of a run that was interrupted
 cp -r --no-preserve=ownership "$work/files" "$target.new"
 mv -T "$target.new" "$target"
 echo "$target"

@@ -40,7 +40,8 @@ engined calls OR-Tools through its own C interface (`ortools/sat/c_api`), behind
 
 - **Easier:** CI and a developer's machine get CP-SAT with one script. A plan can be proved the best, and a conflict has names.
 - **Harder:** a new OR-Tools version changes the script, `build.rs` and maybe the plans. The numbers in `ffi.rs` must be compared with its `.proto` files.
-- **Accepted:** a large request can take tens of seconds (20 s measured for the largest), because steps are not seconds. hostd's own limit must stay above that; 60 s is the advice for WS02-P4-05.
+- **Accepted:** steps are not seconds. Up to 30 tasks took 0.1 to 2.5 s, and the slowest request of the largest size 13 s; a conflict has a limit of the same size. hostd's own limit must stay well above that: 60 s is the advice for WS02-P4-05.
+- **Accepted:** cargo-deny does not see the libraries inside the wheel, neither for security advisories nor for licences. Some of them, such as Cbc and Clp, are under the EPL, which `deny.toml` does not allow for crates. WS10-P2 must settle both before a build with them is given to users.
 - **Follow-up:** Linux only. The release (WS10-P2) decides how the libraries reach a user's machine, and the macOS and Windows builds come with their jails. The architecture docs still name the crate `cp_sat`.
 
 ## Revisit when
