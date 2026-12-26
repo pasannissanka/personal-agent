@@ -11,13 +11,16 @@ import { listenAt } from "./socket";
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** Connects, then blocks its only thread, so nothing in that process can read. */
 const BLOCKED = `
+let got = 0, woke = 0;
 const s = require("node:net").connect({ path: process.argv[1] }, () => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
+  const from = Date.now();
+  const how = Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6000);
+  woke = Date.now();
+  console.log("PROBE child waited", how, woke - from, "got", got);
 });
-let got = 0;
-s.on("data", (d) => { got += d.length; });
+s.on("data", (d) => { if (got === 0) console.log("PROBE child first data after waking", Date.now() - woke); got += d.length; });
 s.on("error", () => {});
-s.on("close", () => { console.log("PROBE child got", got); });
+s.on("close", () => { console.log("PROBE child got", got, "closed after waking", Date.now() - woke); });
 `;
 
 test("what a pipe says when nobody reads", async () => {
@@ -40,14 +43,21 @@ test("what a pipe says when nobody reads", async () => {
   };
   for (let round = 0; round < 8; round++) {
     for (let i = 0; i < 50; i++)
-      s.write(Buffer.alloc(40_000, 65), () => {
+      s.write(Buffer.alloc(400_000, 65), () => {
         done++;
       });
     say(`round ${round} at once`);
     await sleep(150);
     say(`round ${round} later`);
   }
+  const handle = (s as unknown as { _handle: Record<string, unknown> })._handle;
+  for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(handle)))
+    try {
+      if (typeof handle[k] === "number") console.log("PROBE handle", k, handle[k]);
+    } catch {}
   s.destroy();
+  await sleep(300);
+  say("destroyed");
   console.log((await child).out.trim());
   say("end");
   server.close();
