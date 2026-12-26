@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: tokens and the first 10 catalog entries as data; nothing is drawn yet
 
 # 09 — Generated UI
 
@@ -18,7 +18,7 @@ Agents never write UI code. They write a **surface spec** (`surface/1`): signed 
 
 ## Catalog `homenode.core@1`
 
-About 40 components. Component metadata (IDs, prop schemas, `lowersTo`, fallback, `widgetSlot`) lives in `packages/spec-schema` so the host's linter and compile-down need no React; `packages/ui-catalog` implements the components against it.
+About 40 components. Component metadata (IDs, prop schemas, `lowersTo`, fallback, `widgetSlot`) lives in `packages/spec-schema` so the host's linter and compile-down need no React; `packages/ui-catalog` implements the components against it. In v0 these are `surface-component` (props), `ui-catalog-entry` (group, states, `fallback`, `widget`) and `UI_CATALOG` for Stack, Section, Card, List, Text, Badge, Stat, Progress, Agenda and Button; `lowersTo` comes with compile-down in P3.
 
 | Group   | Components                                                                                                                   | Binds to                                                                       | Limits                                                               |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |

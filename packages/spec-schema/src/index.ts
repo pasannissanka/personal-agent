@@ -1582,6 +1582,135 @@ export const RegistryObject = z
   .strict();
 export type RegistryObject = z.infer<typeof RegistryObject>;
 
+// ==== UI catalog homenode.core@1 (docs/architecture/09-generated-ui.md, ADR-0010) ================
+// A surface/1 spec is a flat list of these components. What a surface adds arrives with surface/1 in P3: the root,
+// queries, formatters, arguments of commands, and the lint that every id in `children` and `item` exists.
+
+/** Intents only: a client turns each into a colour, size or distance of its own theme. */
+export const UiTone = z.enum(["neutral", "accent", "success", "warning", "danger"]);
+export type UiTone = z.infer<typeof UiTone>;
+export const UiGap = z.enum(["none", "xs", "s", "m", "l", "xl"]);
+export type UiGap = z.infer<typeof UiGap>;
+export const UiTextVariant = z.enum(["caption", "label", "body", "heading", "title"]);
+export type UiTextVariant = z.infer<typeof UiTextVariant>;
+
+const uiId = classed(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), P);
+const children = classed(z.array(uiId).min(1).max(32), P);
+/** Words of the surface's author. */
+const words = () => text(P, 200);
+/** A JSON Pointer (RFC 6901) into a query result; inside a List `item`, into its row. The value itself is never in the spec. */
+const bound = classed(
+  z
+    .object({
+      path: classed(
+        z
+          .string()
+          .max(256)
+          .regex(/^(?:\/(?:[^~/]|~[01])*)+$/),
+        P,
+      ),
+    })
+    .strict(),
+  P,
+);
+const wordsOrBound = classed(z.union([words(), bound]), P);
+const tone = classed(UiTone, S).optional();
+const maxRows = classed(z.int().min(1).max(50), S).optional();
+
+const component = <N extends string, T extends z.ZodRawShape>(name: N, props: T) =>
+  z.object({ component: classed(z.literal(name), S), id: uiId, ...props }).strict();
+
+const UI_COMPONENTS = [
+  component("Stack", { children, gap: classed(UiGap, S).optional() }),
+  component("Section", { title: words(), children }),
+  component("Card", { title: wordsOrBound.optional(), tone, children }),
+  // Draws `item` once for each row.
+  component("List", { rows: bound, item: uiId, max_rows: maxRows, empty: words() }),
+  component("Text", { text: wordsOrBound, variant: classed(UiTextVariant, S).optional(), tone }),
+  component("Badge", { text: wordsOrBound, tone }),
+  component("Stat", { label: words(), value: bound, unit: text(P, 32).optional(), tone }),
+  component("Progress", {
+    label: words(),
+    value: bound,
+    max: classed(z.union([z.number().positive(), bound]), P),
+    tone,
+  }),
+  // Rows with the `timed` trait, in the order of their start.
+  component("Agenda", { rows: bound, max_rows: maxRows, empty: words() }),
+  // `command` is the id of a registered command, not a tool name. The risk class comes from there; a spec cannot state it (C-13).
+  component("Button", {
+    label: words(),
+    command: classed(z.string().regex(TOOL_ID).max(64), S),
+    emphasis: classed(z.enum(["primary", "secondary", "quiet"]), S).optional(),
+  }),
+] as const;
+
+/** One component of a surface, with its props. */
+export const SurfaceComponent = z.discriminatedUnion("component", UI_COMPONENTS);
+export type SurfaceComponent = z.infer<typeof SurfaceComponent>;
+export type UiComponentName = SurfaceComponent["component"];
+
+/**
+ * What a client can have to draw. `stale`: the data is from an earlier time, which is shown. `missing`: the bound value
+ * is not there. `empty`: the query has no rows. `busy`, `failed`, `disabled`: the command runs, did not run, cannot run.
+ */
+export const UiState = z.enum(["ready", "stale", "missing", "empty", "busy", "failed", "disabled"]);
+export type UiState = z.infer<typeof UiState>;
+
+const uiName = z.string().regex(/^[A-Z][A-Za-z]{0,31}$/);
+
+/** What the host's linter and every client know about a component besides its props. Data only (C-15). */
+export const UiCatalogEntry = z
+  .object({
+    component: classed(uiName, S),
+    group: classed(z.enum(["layout", "input", "display", "chart", "action", "media"]), S),
+    states: classed(z.array(UiState).min(1).max(7), S),
+    // The simpler component for a client that does not know this one. Null: every client knows it.
+    fallback: classed(uiName.nullable(), S),
+    // The widget template that can show it.
+    widget: classed(
+      z.enum(["w.stat", "w.progress", "w.agenda3", "w.list5", "w.action"]),
+      S,
+    ).optional(),
+  })
+  .strict();
+export type UiCatalogEntry = z.infer<typeof UiCatalogEntry>;
+
+const VALUE: UiState[] = ["ready", "stale", "missing"];
+const ROWS: UiState[] = ["ready", "stale", "missing", "empty"];
+
+/** The first 10 of about 40 components. The catalog only grows (ADR-0010). */
+export const UI_CATALOG = {
+  Stack: { component: "Stack", group: "layout", states: ["ready"], fallback: null },
+  Section: { component: "Section", group: "layout", states: ["ready"], fallback: "Stack" },
+  Card: { component: "Card", group: "layout", states: VALUE, fallback: "Stack" },
+  List: { component: "List", group: "layout", states: ROWS, fallback: "Stack", widget: "w.list5" },
+  Text: { component: "Text", group: "display", states: VALUE, fallback: null },
+  Badge: { component: "Badge", group: "display", states: VALUE, fallback: "Text" },
+  Stat: { component: "Stat", group: "display", states: VALUE, fallback: "Text", widget: "w.stat" },
+  Progress: {
+    component: "Progress",
+    group: "display",
+    states: VALUE,
+    fallback: "Stat",
+    widget: "w.progress",
+  },
+  Agenda: {
+    component: "Agenda",
+    group: "display",
+    states: ROWS,
+    fallback: "List",
+    widget: "w.agenda3",
+  },
+  Button: {
+    component: "Button",
+    group: "action",
+    states: ["ready", "busy", "failed", "disabled"],
+    fallback: "Text",
+    widget: "w.action",
+  },
+} as const satisfies { [N in UiComponentName]: UiCatalogEntry & { component: N } };
+
 /**
  * Every spec `pnpm specs:gen` emits, by spec id (kebab-case). Each becomes specs/dist/<id>.schema.json,
  * the validator of record (ADR-0009). Add a spec here to publish it.
@@ -1609,5 +1738,7 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "tool-args-run-subagent": RunSubagentToolArgs,
   "capability-manifest": CapabilityManifest,
   "registry-object": RegistryObject,
+  "surface-component": SurfaceComponent,
+  "ui-catalog-entry": UiCatalogEntry,
   "model-routing": ModelRouting,
 });

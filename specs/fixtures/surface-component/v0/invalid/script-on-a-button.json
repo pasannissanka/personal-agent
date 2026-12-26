@@ -1,0 +1,8 @@
+{
+  "component": "Button",
+  "id": "log-set",
+  "label": "Log a set",
+  "command": "log-set",
+  "emphasis": "primary",
+  "on_press": "log()"
+}
