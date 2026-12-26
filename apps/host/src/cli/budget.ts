@@ -18,16 +18,17 @@ function left(limit: number, spent: number): string {
   return whole === 0 ? "less than $0.01 left" : `${inCents(whole)} left`;
 }
 
-/** On the clock and in the time zone of who reads it. */
-const localTime = (at: string) =>
-  new Date(at).toLocaleString("en-GB", {
+/** On the clock and in the time zone of who reads it. In two parts, because each OS joins them in its own way. */
+function localTime(at: string): string {
+  const time = new Date(at);
+  const day = time.toLocaleDateString("en-GB", {
     weekday: "short",
     day: "numeric",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZoneName: "short",
   });
+  const hour = { hour: "2-digit", minute: "2-digit", timeZoneName: "short" } as const;
+  return `${day}, ${time.toLocaleTimeString("en-GB", hour)}`;
+}
 
 function line(name: string, part: Part, isOver = false): string {
   const { limit_usd: limit, spent_usd: spent, resets_at } = part;

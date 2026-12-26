@@ -28,10 +28,10 @@ test("says what is spent, what is left and when each resets, in the time zone of
   expect(lines).toEqual([
     "budget for paid models:",
     expect.stringMatching(
-      /^ {2}8-hour window: \$1\.10 spent, \$3\.90 left of \$5\.00, resets Wed,? 11 Mar,? 01:30 (IST|GMT\+5:30)$/,
+      /^ {2}8-hour window: \$1\.10 spent, \$3\.90 left of \$5\.00, resets Wed,? 11 Mar, 01:30 (IST|GMT\+5:30)$/,
     ),
     expect.stringMatching(
-      /^ {2}week: \$7\.25 spent, \$12\.75 left of \$20\.00, resets Mon,? 16 Mar,? 00:00 (IST|GMT\+5:30)$/,
+      /^ {2}week: \$7\.25 spent, \$12\.75 left of \$20\.00, resets Mon,? 16 Mar, 00:00 (IST|GMT\+5:30)$/,
     ),
   ]);
 });
