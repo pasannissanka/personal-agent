@@ -16,7 +16,7 @@ Authoring conventions:
 
 - `<!-- ... -->` comments are authoring guidance; the compiler strips them before the prompt reaches a
   model (open question: confirm in the AgentDefinition compiler, WS04/WS05).
-- `status: draft` and `role` are authoring fields; all prompts are v0.1 drafts until their P4/P5 evals pass.
+- `status: draft` and `role` are authoring fields; all prompts are drafts until their P4/P5 evals pass.
 - `promptHash` is computed at build time and never stored in a file.
 - No `.mcp.json`, hooks or pack tools here: core ships no MCP servers, and packs never change model
   routing (that is `apps/host/config/model-routing.default.json`, ADR-0025).

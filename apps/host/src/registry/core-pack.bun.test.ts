@@ -3,10 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { redact } from "@hn/log";
-import type { RegistryObject } from "@hn/spec-schema";
+import { CoreToolName, type RegistryObject } from "@hn/spec-schema";
 import { createRng, FakeClock, ulid } from "@hn/testkit";
+import type { Memory } from "../harness/memory/index";
+import { nodeTools } from "../mcp/server/index";
 import { EventLog, openStore, type Store } from "../store";
 import { agentDefinition, coreChecks, installPack } from "./core-pack";
+import corePack from "./core-pack.json";
 import { contentHash, Registry, registryProjector } from "./index";
 
 type Json = Record<string, unknown>;
@@ -53,7 +56,8 @@ const code = (fn: () => unknown) => {
   }
   return "no error";
 };
-const ALL = ["core", "coordinator", "pack-architect", "home"].map((id) => `${id}@0.1.0`);
+const ALL = corePack.map(({ id, version }) => `${id}@${version}`);
+const NEXT = "99.0.0";
 
 async function installed() {
   const n = await setup();
@@ -74,10 +78,10 @@ describe("installPack", () => {
     const n = await installed();
     installPack(
       n.registry,
-      n.objects.map((o) => sealed(o, { version: "0.2.0" })),
+      n.objects.map((o) => sealed(o, { version: NEXT })),
     );
-    expect(names(n)).toEqual(ALL.map((name) => name.replace("0.1.0", "0.2.0")));
-    const sql = "SELECT state FROM registry_object WHERE version = '0.1.0'";
+    expect(names(n)).toEqual(ALL.map((name) => name.replace(/@.*/, `@${NEXT}`)));
+    const sql = `SELECT state FROM registry_object WHERE version <> '${NEXT}'`;
     expect(n.store.all(sql).map((r) => r.state)).toEqual(ALL.map(() => "deprecated"));
     expect(installPack(n.registry)).toBeGreaterThan(0);
     expect(names(n)).toEqual(ALL);
@@ -128,6 +132,37 @@ describe("installPack", () => {
     const n = await setup();
     expect(code(() => installPack(n.registry, bad))).toBe("registry.invalid_object");
     expect(n.registry.active("agent").map((o) => o.id)).not.toContain("coordinator");
+  });
+});
+
+describe("the main agent's prompt", () => {
+  const offered = [...nodeTools({ memory: {} as Memory, agent: () => undefined }).keys()];
+  /** The tools that the definition lists, and the core tools that its text names. */
+  const named = ({ tools, prompt }: { tools: string[]; prompt: string }) => {
+    const words = new Set(prompt.match(/[a-z]+(?:_[a-z]+)*/g));
+    // `skill`, `search` and the like are also plain words, so a name of one word counts only as code.
+    const isNamed = (tool: string) =>
+      tool.includes("_") ? words.has(tool) : new RegExp(`\`${tool}\\b`).test(prompt);
+    return [...new Set([...tools, ...CoreToolName.options.filter(isNamed)])];
+  };
+  const missing = (body: { tools: string[]; prompt: string }) =>
+    named(body).filter((tool) => !offered.includes(tool));
+  const main = corePack.find(({ id }) => id === "coordinator")?.body as unknown as {
+    tools: string[];
+    prompt: string;
+  };
+
+  test("C-27 names only tools that hostd offers", () => {
+    expect(named(main).sort()).toEqual(["memory", "run_subagent"]);
+    expect(missing(main)).toEqual([]);
+  });
+
+  test.each<[string, Json, string]>([
+    ["its list", { tools: ["memory", "solve"] }, "solve"],
+    ["its text", { prompt: "Ask with ask_user." }, "ask_user"],
+    ["its text, as a call", { prompt: "Then `search(text)`." }, "search"],
+  ])("C-27 the check finds a tool that hostd does not offer in %s", (_where, change, tool) => {
+    expect(missing({ ...main, ...change })).toEqual([tool]);
   });
 });
 
