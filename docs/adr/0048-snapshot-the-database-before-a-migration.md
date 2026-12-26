@@ -8,7 +8,7 @@ source: WS02-P2-04
 supersedes: []
 constraints: [C-01, C-17, C-21, C-26]
 tags: [storage, host, updates]
-decision: hostd copies the encrypted database file before it migrates it. The copy is an undo record. It is put back at the next start unless the database itself says that the new version passed its self-test.
+decision: hostd copies the encrypted database file before it migrates it. The migration marks the result as unproven until it passes a self-test, and hostd puts the copy back over an unproven database only.
 ---
 
 # ADR-0048: Go back to a copy of the database when an update of it fails
@@ -21,15 +21,15 @@ decision: hostd copies the encrypted database file before it migrates it. The co
 
 `openStore` does all of this, so no caller can skip it. It happens only when a database that holds migrations has new ones to apply.
 
-1. **Snapshot.** If nothing has marked the current schema good yet, because an older build wrote the database, mark it first, without a version. Otherwise a leftover snapshot could replace what an older build wrote after it. Close the database, so that everything is in the one file. Copy that file to `node.db.snapshot.tmp`, sync it, and rename it to `node.db.snapshot`. On any error, such as a full disk, hostd does not migrate and stops with `store.snapshot_failed`.
-2. **Migrate** in one transaction, as before.
+1. **Snapshot.** Close the database, so that everything is in the one file. Copy that file to `node.db.snapshot.tmp`, sync it, and rename it to `node.db.snapshot`. On any error, such as a full disk, hostd does not migrate and stops with `store.snapshot_failed`.
+2. **Migrate** in one transaction, as before. The same transaction marks the new schema version as unproven in the table `schema_good`.
 3. **Self-test.** Encryption, keyword search and vectors work in this build (on a throwaway database). The migrated database passes SQLite's integrity and foreign key checks.
-4. **Mark good.** Write the schema version and hostd's version to the table `schema_good`, in the database itself. This is the commit point.
+4. **Mark good.** Write hostd's version in place of the unproven mark. This is the commit point.
 5. **Remove the snapshot**, only after the mark is written.
 
-**After a failure in 2, 3 or 4** hostd puts the snapshot back and stops with `store.rolled_back`. The message names the hostd version that last marked the old schema good, which is the one that must run.
+**After a failure in 2, 3 or 4** hostd goes back to the old database and stops with `store.rolled_back`. The message names the hostd version that last marked the old schema good, which is the one that must run.
 
-**At every start**, a snapshot that is still there means that a start was cut off. If the database marks its own schema version good, the migration was finished or never happened, and hostd removes the snapshot. Otherwise it puts the snapshot back and starts again from step 1.
+**At every start**, a snapshot that is still there means that a start was cut off. If the database is marked unproven, hostd puts the snapshot back and starts again from step 1. Otherwise it removes the snapshot: the update was finished, or never changed anything, or an older build that knows nothing of snapshots has migrated the database since.
 
 **Putting back** first renames the snapshot to `node.db.restore`. From then on the restore is always finished, also at the next start. Then hostd deletes the write-ahead log of the migrated database, because SQLite could replay it into the old file, and renames the copy to `node.db`. A rename needs no free space. If one of these steps fails, hostd stops with `store.snapshot_failed`, and the next start goes on.
 
@@ -49,7 +49,7 @@ The copy is the same encrypted bytes, under the same key, readable only by the u
 
 - **Easier:** a bad update costs a restart with the previous version, not the data. The updater of step A3 only has to swap the program files and read the error.
 - **Harder:** an update needs free space for one more copy of the database, and a start with a migration takes longer.
-- **Debt accepted:** only failures up to the mark are rolled back. If hostd fails later in its start, the database stays migrated and the previous version refuses it. The new version tries again at each start, so a service manager must limit restarts. Damage that was there before the update stops the update too. The databases of builds before this one name no version, and until releases have version numbers every build is called 0.0.0. If the migrated database cannot even be opened at the next start, hostd stops and changes nothing, because it cannot read the mark. Windows gives no way to sync a directory, so there we rely on the order in which NTFS records renames.
+- **Debt accepted:** only failures up to the mark are rolled back. If hostd fails later in its start, the database stays migrated and the previous version refuses it. The new version tries again at each start, so a service manager must limit restarts. Damage that was there before the update stops the update too. The databases of builds before this one name no version, and until releases have version numbers every build is called 0.0.0. If the migrated database cannot even be opened at the next start, hostd stops and changes nothing, because it cannot read the mark. A build from before this one ignores the marks. If it already knows the new schema, it can write to an unproven database, and the next start of a newer build would undo that. No release is that old, and migration 10 and later exist only in builds that know the marks. If SQLite reports an error for a mark that it did write, hostd says it went back although the update stands; nothing is lost, and the next start works. Windows gives no way to sync a directory, so there we rely on the order in which NTFS records renames.
 - **Follow-up:** WS10 swaps the program files and tests a real update from N-1 on each system (step A3).
 
 ## Revisit when

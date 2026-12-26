@@ -151,8 +151,19 @@ export function pendingMigrations(
   return migrations.slice(applied.length);
 }
 
-/** Applies the pending migrations, all or none. */
-export function migrate(store: Store, migrations: readonly Migration[]): void {
+/** `hostd` is the version that found the schema good, or `UNPROVEN`. */
+function mark(store: Store, hostd: string): void {
+  store.run(
+    "CREATE TABLE IF NOT EXISTS schema_good (version INTEGER PRIMARY KEY, hostd TEXT NOT NULL) STRICT",
+  );
+  store.run("INSERT OR REPLACE INTO schema_good VALUES (?, ?)", schemaVersion(store), hostd);
+}
+
+/** The mark of an update that has not passed its self-test. Only then may the old database come back (ADR-0048). */
+export const UNPROVEN = "";
+
+/** Applies the pending migrations, all or none. `isUpdate` marks the result as unproven, in the same transaction. */
+export function migrate(store: Store, migrations: readonly Migration[], isUpdate = false): void {
   store.transaction(() => {
     store.run(
       "CREATE TABLE IF NOT EXISTS schema_migration (version INTEGER PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL) STRICT",
@@ -161,23 +172,18 @@ export function migrate(store: Store, migrations: readonly Migration[]): void {
       for (const sql of m.statements) store.run(sql);
       store.run("INSERT INTO schema_migration VALUES (?, ?, ?)", m.version, m.name, digest(m));
     }
+    if (isUpdate) mark(store, UNPROVEN);
   });
 }
 
-/** The hostd version that last marked this schema version good, if one did (ADR-0048). Empty when it is not known. */
-export function markedGoodBy(store: Store): string | undefined {
+/** The mark of the schema that the database has now. There is none from a hostd before ADR-0048. */
+export function currentMark(store: Store): string | undefined {
   if (!hasTable(store, "schema_good")) return undefined;
   const row = store.get("SELECT hostd FROM schema_good WHERE version = ?", schemaVersion(store));
   return row && String(row.hostd);
 }
 
 export function markGood(store: Store, hostd: string): void {
-  const version = schemaVersion(store);
-  if (version === 0 || markedGoodBy(store) === hostd) return;
-  store.transaction(() => {
-    store.run(
-      "CREATE TABLE IF NOT EXISTS schema_good (version INTEGER PRIMARY KEY, hostd TEXT NOT NULL) STRICT",
-    );
-    store.run("INSERT OR REPLACE INTO schema_good VALUES (?, ?)", version, hostd);
-  });
+  if (schemaVersion(store) === 0 || currentMark(store) === hostd) return;
+  store.transaction(() => mark(store, hostd));
 }

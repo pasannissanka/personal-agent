@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { runProgram } from "@hn/testkit";
 import { NEW, OLD, platform } from "./__fixtures__/upgrade";
 import { openStore, type Store, type UpgradeStep } from "./index";
-import { MIGRATIONS, type Migration } from "./migrations";
+import { MIGRATIONS, type Migration, migrate } from "./migrations";
 import { connector } from "./open";
 
 const CHILD = join(import.meta.dir, "__fixtures__", "upgrade.ts");
@@ -221,7 +221,7 @@ describe("roll back", () => {
   const none = () => {};
   const noMark = (s: Store) =>
     s.run(
-      "CREATE TRIGGER no_mark BEFORE INSERT ON schema_good WHEN NEW.version = 2 BEGIN SELECT RAISE(ABORT, 'no'); END",
+      "CREATE TRIGGER no_mark BEFORE INSERT ON schema_good WHEN NEW.version = 2 AND NEW.hostd <> '' BEGIN SELECT RAISE(ABORT, 'no'); END",
     );
   const orphan = (s: Store) => {
     s.run("PRAGMA foreign_keys = OFF");
@@ -255,6 +255,21 @@ describe("roll back", () => {
     await expectState(path, NEW);
   });
 
+  // Windows does not delete an open file.
+  test.skipIf(process.platform === "win32")(
+    "a database that the update made unreadable is replaced by the old one",
+    async () => {
+      const path = await oldDatabase();
+      const onStep = (step: UpgradeStep) => {
+        if (step !== "tested") return;
+        rmSync(`${path}-wal`);
+        writeFileSync(path, "not a database".repeat(1000));
+        throw new Error("injected failure");
+      };
+      await expectRolledBack(path, { onStep });
+    },
+  );
+
   test("a restore that fails goes on at the next start", async () => {
     const path = await oldDatabase();
     const fails = (step: UpgradeStep) => {
@@ -277,15 +292,21 @@ describe("roll back", () => {
     await expectState(path, OLD);
   });
 
-  test("C-17 what an older hostd wrote after a stopped update is kept", async () => {
+  /** The older hostd knows nothing of snapshots and marks. It goes on with the database that it finds. */
+  test.each<[string, UpgradeStep, UpgradeStep | "", readonly Migration[]]>([
+    ["the snapshot was taken", "snapshot", "", OLD],
+    ["the update failed without a change", "restoring", "snapshot", OLD],
+    ["the snapshot was taken, and that hostd migrates it", "snapshot", "", NEW],
+  ])("C-17 what an older hostd writes is kept: %s", async (_name, at, fail, known) => {
     const path = await unmarked();
-    await die(path, "snapshot");
-    // The older hostd knows nothing of the snapshot, and goes on with the database.
+    await runProgram(process.execPath, [CHILD, path, at, fail]);
     const older = (await connector(path, platform))();
+    migrate(older, known);
     older.run("INSERT INTO child VALUES (1)");
     older.close();
     const store = await expectState(path, NEW);
     expect(store.all("SELECT a_id FROM child")).toEqual([{ a_id: 1 }]);
+    expect(files(path).filter((f) => /snapshot|restore/.test(f))).toEqual([]);
   });
 });
 

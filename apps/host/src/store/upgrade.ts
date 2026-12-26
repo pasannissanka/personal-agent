@@ -15,12 +15,13 @@ import pkg from "../../package.json";
 import { StoreError } from "./errors";
 import { protectEventLog } from "./event-log";
 import {
+  currentMark,
   type Migration,
-  markedGoodBy,
   markGood,
   migrate,
   pendingMigrations,
   schemaVersion,
+  UNPROVEN,
 } from "./migrations";
 import { checkDatabase, selfTest } from "./self-test";
 import type { Store } from "./sqlite";
@@ -127,7 +128,10 @@ function restore({ path, onStep }: SafeOpen): void {
   }
 }
 
-/** Ends an update that was cut off: all of it stays, or nothing. */
+/**
+ * Ends an update that was cut off. The snapshot goes back only over a database that is marked unproven. Any other one
+ * is newer: the update changed nothing or was finished, or a hostd that knows no snapshots has migrated it since.
+ */
 function recover(open: SafeOpen): Store {
   const { path, connect } = open;
   const files = filesOf(path);
@@ -136,7 +140,7 @@ function recover(open: SafeOpen): Store {
   try {
     discard(files.draft);
     if (!existsSync(files.snapshot)) return store;
-    if (markedGoodBy(store) !== undefined) {
+    if (currentMark(store) !== UNPROVEN) {
       discard(files.snapshot);
       return store;
     }
@@ -149,9 +153,22 @@ function recover(open: SafeOpen): Store {
   return connect();
 }
 
-function prepare(store: Store, { migrations, hasEventLog }: SafeOpen): void {
-  migrate(store, migrations);
+function prepare(store: Store, { migrations, hasEventLog }: SafeOpen, isUpdate: boolean): void {
+  migrate(store, migrations, isUpdate);
   if (hasEventLog) protectEventLog(store);
+}
+
+/** Whether an update that just failed left no trace. When that cannot be read, the snapshot is the safe choice. */
+function isUntouched({ connect }: SafeOpen): boolean {
+  let store: Store | undefined;
+  try {
+    store = connect();
+    return currentMark(store) !== UNPROVEN;
+  } catch {
+    return false;
+  } finally {
+    store?.close();
+  }
 }
 
 /** Migrates a database that is in use. Afterwards it is in the new state and good, or back in the old one. */
@@ -162,7 +179,7 @@ async function update(open: SafeOpen, old: { version: number; hostd: string | un
   try {
     onStep("snapshot");
     store = connect();
-    prepare(store, open);
+    prepare(store, open, true);
     onStep("migrated");
     await selfTest();
     checkDatabase(store);
@@ -170,7 +187,8 @@ async function update(open: SafeOpen, old: { version: number; hostd: string | un
     markGood(store, pkg.version);
   } catch (error) {
     store?.close();
-    restore(open);
+    if (isUntouched(open)) discard(filesOf(path).snapshot);
+    else restore(open);
     const run = old.hostd ? `hostd ${old.hostd}` : "the version before this one";
     const detail = `the update of the database failed (${codeOf(error)}), and it is back at version ${old.version}: run ${run}`;
     const sqliteCode = error instanceof StoreError ? error.sqliteCode : undefined;
@@ -193,13 +211,11 @@ export async function openSafely(open: SafeOpen): Promise<Store> {
   try {
     const version = schemaVersion(store);
     if (version === 0 || pendingMigrations(store, open.migrations).length === 0) {
-      prepare(store, open);
+      prepare(store, open, false);
       markGood(store, pkg.version);
       return store;
     }
-    const old = { version, hostd: markedGoodBy(store) };
-    // From a hostd that wrote no marks. Without one, a leftover snapshot would replace what that hostd wrote since.
-    if (old.hostd === undefined) markGood(store, "");
+    const old = { version, hostd: currentMark(store) };
     store.close();
     return await update(open, old);
   } catch (error) {
