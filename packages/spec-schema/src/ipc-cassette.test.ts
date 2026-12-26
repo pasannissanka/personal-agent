@@ -244,6 +244,15 @@ describe("ipc-cassette", () => {
     expect(issuePaths([finish(1), reply("host", denied)])).toEqual([]);
   });
 
+  it("only the host may refuse the answer of a run.finish, which then may come again", () => {
+    const failed = { status: "failed", code: "invalid_args", content: {}, taint: "shareable" };
+    expect(issuePaths([finish(1), reply("host", 1, failed), finish(2), ack("host", 2)])).toEqual(
+      [],
+    );
+    expect(issuePaths([cancel(1), reply("agent", 1, failed)])).toEqual([["frames", 1]]);
+    expect(issuePaths([modelCall(1), reply("host", 1, failed)])).toEqual([["frames", 1]]);
+  });
+
   it("C-04 a call hash is local_only: short arguments can be guessed from it", () => {
     const classes = new Set<unknown>();
     const visit = (node: unknown): void => {

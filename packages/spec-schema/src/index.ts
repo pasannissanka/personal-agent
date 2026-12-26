@@ -655,6 +655,30 @@ const contextLayer = z
   })
   .strict();
 
+/** The agents that a run may start. hostd makes the list for each run (C-11). */
+const agentList = z
+  .object({
+    entries: classed(
+      z
+        .array(
+          z
+            .object({
+              id: classed(z.string().regex(AGENT_ID), S),
+              description: text(L, 1024),
+              // False: it is not from the vendor, so it enters the context only through fenceUntrusted (C-29).
+              trusted: classed(z.boolean(), S),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(32),
+      L,
+    ),
+    // Agents that the run may start too, left out because the list has a size limit.
+    left_out: classed(z.int().min(0), S),
+  })
+  .strict();
+
 /** What the loop needs for a run; run.start and run.resume both carry it, so a fresh agentd can resume. */
 const runFields = {
   run_id: classed(Ulid, S),
@@ -667,6 +691,11 @@ const runFields = {
   notes: classed(contextLayer, L).optional(),
   // L2: the agent's prompt.
   instructions: text(L, 65536),
+  // L2: the agents that `run_subagent` can start.
+  agents: classed(agentList, L).optional(),
+  // The JSON Schema of the last answer, for the model. With it the answer goes into `proposal` of run.finish, and
+  // hostd checks it (ADR-0049). Without it the answer is plain text.
+  output_schema: opaque().optional(),
   job: classed(JobName, S),
   tier: classed(ModelTier, S),
   max_turns: classed(z.int().min(0), S),
@@ -744,6 +773,8 @@ export const IpcAgentRequest = z.discriminatedUnion("method", [
   }),
   // Sent after an `interrupted` result.
   request("run.pause", { state: runState }),
+  // Answered with `failed` when the run has an `output_schema` and `proposal` does not match it: the run then goes on
+  // and may finish once more. `content` says what is wrong.
   request("run.finish", {
     outcome: classed(z.enum(["completed", "failed"]), S),
     summary: text(L, 8192).optional(),
@@ -780,7 +811,8 @@ export const AGENT_TO_HOST_METHODS = methods(IpcAgentRequest, IpcAgentEvent);
 /**
  * Reply to a request. `ok` and `failed` content is tool output and always untrusted: it is fenced as data
  * downstream (C-29), so there is no flag to say otherwise. `interrupted` names the host's approval and the
- * call hash it binds (C-13). `failed` means the tool was allowed but did not succeed. `answered` ends a model call:
+ * call hash it binds (C-13). `failed` means the tool was allowed but did not succeed, or that a run's last answer does
+ * not match its `output_schema`. `answered` ends a model call:
  * only a 2xx says that the pieces before it are the whole answer. Any other status after pieces means the answer was
  * cut off (502) or stopped (499).
  */
@@ -1692,11 +1724,12 @@ const FRAME_SPECS = {
 
 /**
  * A tool call gets a tool result and a model call gets `answered`; any other request gets `ack`. The host may
- * answer any request with `denied`.
+ * answer any request with `denied`, and a `run.finish` with `failed` when it refuses the answer in it.
  */
 const mayAnswer = (from: "host" | "agent", method: string, status: string) => {
   if (method === "tool.call") return status !== "ack" && status !== "answered";
   if (from === "host" && status === "denied") return true;
+  if (method === "run.finish" && status === "failed") return true;
   return status === (method === "model.call" ? "answered" : "ack");
 };
 

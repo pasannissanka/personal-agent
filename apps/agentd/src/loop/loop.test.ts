@@ -259,6 +259,53 @@ describe("agentd loop", () => {
     finish();
   });
 
+  it("sends an answer again that the host has refused, and finishes once", async () => {
+    const output_schema = { type: "object" };
+    const answer = { summary, changes: [] };
+    const errors = { errors: [{ code: "not_a_json_object", path: "" }] };
+    const system = `${harness}\n\n${instructions}\n\n# Your last answer\n\nOnly one JSON object of this schema, with no other text and no code fence:\n\n${JSON.stringify(output_schema)}`;
+    const asked = (...after: object[]) => ({ ...request(...after), systemInstructions: system });
+    const again = `Your last answer does not match its schema. Send the whole JSON object again.\n\n<untrusted source="errors">\n${JSON.stringify(errors)}\n</untrusted>`;
+    const { connect, finish: checked } = replayed([
+      record(asked(), done(summary), 120, 40),
+      record(
+        asked(done(summary), {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: again }],
+        }),
+        done(JSON.stringify(answer)),
+        120,
+        40,
+      ),
+    ]);
+    const finishing = (id: number, params: object) =>
+      step("agent", {
+        id,
+        method: "run.finish",
+        params: { handle: handle1, outcome: "completed", ...params },
+      });
+    await play(
+      cassette(
+        startFrame(1, { output_schema }),
+        ack("agent", 1),
+        usage(120, 40),
+        finishing(1, { summary }),
+        result(1, {
+          status: "failed",
+          code: "invalid_args",
+          content: errors,
+          taint: "shareable",
+        }),
+        usage(120, 40),
+        finishing(2, { proposal: answer }),
+        ack("host", 2),
+      ),
+      connect,
+    );
+    checked();
+  });
+
   it("finishes a cancelled run as CANCELLED", async () => {
     await play(recorded("run-cancel.json"), hanging);
   });

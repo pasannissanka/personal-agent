@@ -157,7 +157,7 @@ describe("runLoop", () => {
     const order: unknown[] = [];
     const host: Options["host"] = {
       async call(_method, params) {
-        const { q } = params.args as { q: string };
+        const { q } = (params as unknown as { args: { q: string } }).args;
         order.push(`start ${q}`);
         await new Promise(setImmediate);
         order.push(`end ${q}`);
@@ -401,5 +401,73 @@ describe("runLoop", () => {
     await end;
     expect(llm.model.mock.calls[0]?.[1]).toMatchObject({ run: handle });
     expect(llm.model.mock.calls[0]?.[1].parent).toBeUndefined();
+  });
+});
+
+describe("an answer with an output_schema", () => {
+  const typed = { ...run, output_schema: { type: "object" } };
+  const answer = { summary: "Synthetic plan.", changes: [] };
+  const ack: Result = { status: "ack" };
+  const refused: Result = {
+    status: "failed",
+    code: "invalid_args",
+    content: { errors: [{ code: "invalid_type", path: "changes" }] },
+    taint: "shareable",
+  };
+  const done = { handle, outcome: "completed" };
+
+  it("goes to the host as an object, and then there is nothing left to say", async () => {
+    const { host, log } = hostWith(ack);
+    const model = new ScriptedModel([final(` ${JSON.stringify(answer)}\n`)]);
+    expect(await start(model, host, {}, typed).end).toEqual({ type: "gone" });
+    expect(log.at(-1)).toEqual(["run.finish", { ...done, proposal: answer }]);
+  });
+
+  it("goes back to the model with the errors in a fence, as often as the host refuses it", async () => {
+    const { host, log } = hostWith(ok("Synthetic record."), refused, ack);
+    const model = new ScriptedModel([
+      turn(callOf("c1")),
+      final("Synthetic text."),
+      final(JSON.stringify(answer)),
+    ]);
+    expect(await start(model, host, {}, typed).end).toEqual({ type: "gone" });
+    const finishes = log.filter(([method]) => method === "run.finish").map(([, params]) => params);
+    expect(finishes).toEqual([
+      { ...done, summary: "Synthetic text." },
+      { ...done, proposal: answer },
+    ]);
+    // The whole conversation, and then what is wrong.
+    const input = items(model, 2);
+    expect(input.map(({ type, role }) => role ?? type)).toEqual([
+      "user",
+      "function_call",
+      "function_call_result",
+      "assistant",
+      "user",
+    ]);
+    expect(JSON.stringify(input.at(-1))).toContain(
+      JSON.stringify(fenceUntrusted("errors", refused.content)).slice(1, -1),
+    );
+  });
+
+  it.each(["[1]", "null", "7", '```json\n{"a":1}\n```'])("sends %j as text", async (text) => {
+    const { host, log } = hostWith(ack);
+    await start(new ScriptedModel([final(text)]), host, {}, typed).end;
+    expect(log.at(-1)).toEqual(["run.finish", { ...done, summary: text }]);
+  });
+
+  it("is over when the host does not know the run any more", async () => {
+    const { host } = hostWith({ status: "denied", code: "handle_expired" });
+    const model = new ScriptedModel([final("{}")]);
+    expect(await start(model, host, {}, typed).end).toEqual({ type: "gone" });
+  });
+
+  it("fails like any other run when the second try finds no model", async () => {
+    const { host } = hostWith(refused);
+    const model = new ScriptedModel([
+      final("{}"),
+      modelError(new LlmError("llm.unavailable", "x")),
+    ]);
+    expect(await start(model, host, {}, typed).end).toMatchObject({ outcome: "failed" });
   });
 });

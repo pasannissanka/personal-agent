@@ -229,6 +229,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/tool-call-answered",        // x-hn-refine c09-cassette-frames
     "ipc-cassette/unanswered-request",        // x-hn-refine c09-cassette-frames
     "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
+    "ipc-host-request/run-start-agents-empty-entries", // minItems
     "ipc-host-request/run-start-context-empty-entries", // minItems
     "ipc-host-request/run-start-context-negative-left-out", // integer minimum 0 (emitted as i64)
     "ipc-host-request/run-start-negative-max-turns", // integer minimum 0 (emitted as i64)

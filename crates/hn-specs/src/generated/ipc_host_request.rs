@@ -279,6 +279,12 @@ impl ::std::str::FromStr for IpcHostRequestRunResumeJsonrpc {
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunResumeParams {
     pub agent: IpcHostRequestRunResumeParamsAgent,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub agents: ::std::option::Option<IpcHostRequestRunResumeParamsAgents>,
     pub approval_id: IpcHostRequestRunResumeParamsApprovalId,
     pub call_hash: IpcHostRequestRunResumeParamsCallHash,
     pub decision: IpcHostRequestRunResumeParamsDecision,
@@ -304,6 +310,8 @@ pub struct IpcHostRequestRunResumeParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub notes: ::std::option::Option<IpcHostRequestRunResumeParamsNotes>,
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub output_schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
@@ -367,6 +375,175 @@ impl ::std::str::FromStr for IpcHostRequestRunResumeParamsAgent {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for IpcHostRequestRunResumeParamsAgent {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostRequestRunResumeParamsAgents`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostRequestRunResumeParamsAgents {
+    pub entries: ::std::vec::Vec<IpcHostRequestRunResumeParamsAgentsEntriesItem>,
+    pub left_out: i64,
+}
+///`IpcHostRequestRunResumeParamsAgentsEntriesItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostRequestRunResumeParamsAgentsEntriesItem {
+    pub description: IpcHostRequestRunResumeParamsAgentsEntriesItemDescription,
+    pub id: IpcHostRequestRunResumeParamsAgentsEntriesItemId,
+    pub trusted: bool,
+}
+///`IpcHostRequestRunResumeParamsAgentsEntriesItemDescription`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostRequestRunResumeParamsAgentsEntriesItemDescription(
+    ::std::string::String,
+);
+impl ::std::ops::Deref for IpcHostRequestRunResumeParamsAgentsEntriesItemDescription {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostRequestRunResumeParamsAgentsEntriesItemDescription>
+for ::std::string::String {
+    fn from(value: IpcHostRequestRunResumeParamsAgentsEntriesItemDescription) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for IpcHostRequestRunResumeParamsAgentsEntriesItemDescription {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostRequestRunResumeParamsAgentsEntriesItemDescription {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostRequestRunResumeParamsAgentsEntriesItemDescription {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostRequestRunResumeParamsAgentsEntriesItemDescription {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for IpcHostRequestRunResumeParamsAgentsEntriesItemDescription {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostRequestRunResumeParamsAgentsEntriesItemId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostRequestRunResumeParamsAgentsEntriesItemId(::std::string::String);
+impl ::std::ops::Deref for IpcHostRequestRunResumeParamsAgentsEntriesItemId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostRequestRunResumeParamsAgentsEntriesItemId>
+for ::std::string::String {
+    fn from(value: IpcHostRequestRunResumeParamsAgentsEntriesItemId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcHostRequestRunResumeParamsAgentsEntriesItemId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z][a-z0-9_-]{0,63}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_-]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostRequestRunResumeParamsAgentsEntriesItemId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostRequestRunResumeParamsAgentsEntriesItemId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostRequestRunResumeParamsAgentsEntriesItemId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for IpcHostRequestRunResumeParamsAgentsEntriesItemId {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -4207,6 +4384,12 @@ impl ::std::str::FromStr for IpcHostRequestRunStartJsonrpc {
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunStartParams {
     pub agent: IpcHostRequestRunStartParamsAgent,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub agents: ::std::option::Option<IpcHostRequestRunStartParamsAgents>,
     pub brief: IpcHostRequestRunStartParamsBrief,
     pub brief_trusted: bool,
     pub handle: IpcHostRequestRunStartParamsHandle,
@@ -4231,6 +4414,8 @@ pub struct IpcHostRequestRunStartParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub notes: ::std::option::Option<IpcHostRequestRunStartParamsNotes>,
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub output_schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
@@ -4293,6 +4478,174 @@ impl ::std::str::FromStr for IpcHostRequestRunStartParamsAgent {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for IpcHostRequestRunStartParamsAgent {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostRequestRunStartParamsAgents`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostRequestRunStartParamsAgents {
+    pub entries: ::std::vec::Vec<IpcHostRequestRunStartParamsAgentsEntriesItem>,
+    pub left_out: i64,
+}
+///`IpcHostRequestRunStartParamsAgentsEntriesItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostRequestRunStartParamsAgentsEntriesItem {
+    pub description: IpcHostRequestRunStartParamsAgentsEntriesItemDescription,
+    pub id: IpcHostRequestRunStartParamsAgentsEntriesItemId,
+    pub trusted: bool,
+}
+///`IpcHostRequestRunStartParamsAgentsEntriesItemDescription`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostRequestRunStartParamsAgentsEntriesItemDescription(
+    ::std::string::String,
+);
+impl ::std::ops::Deref for IpcHostRequestRunStartParamsAgentsEntriesItemDescription {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostRequestRunStartParamsAgentsEntriesItemDescription>
+for ::std::string::String {
+    fn from(value: IpcHostRequestRunStartParamsAgentsEntriesItemDescription) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for IpcHostRequestRunStartParamsAgentsEntriesItemDescription {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostRequestRunStartParamsAgentsEntriesItemDescription {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostRequestRunStartParamsAgentsEntriesItemDescription {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostRequestRunStartParamsAgentsEntriesItemDescription {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for IpcHostRequestRunStartParamsAgentsEntriesItemDescription {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostRequestRunStartParamsAgentsEntriesItemId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostRequestRunStartParamsAgentsEntriesItemId(::std::string::String);
+impl ::std::ops::Deref for IpcHostRequestRunStartParamsAgentsEntriesItemId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostRequestRunStartParamsAgentsEntriesItemId>
+for ::std::string::String {
+    fn from(value: IpcHostRequestRunStartParamsAgentsEntriesItemId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for IpcHostRequestRunStartParamsAgentsEntriesItemId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z][a-z0-9_-]{0,63}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_-]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostRequestRunStartParamsAgentsEntriesItemId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostRequestRunStartParamsAgentsEntriesItemId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostRequestRunStartParamsAgentsEntriesItemId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IpcHostRequestRunStartParamsAgentsEntriesItemId {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

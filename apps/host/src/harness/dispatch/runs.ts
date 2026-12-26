@@ -1,6 +1,7 @@
 import { DataClass } from "@hn/spec-schema";
 import { childScope, mintScope } from "../permissions/index";
 import { parseScope, type RunScope } from "../permissions/scope";
+import type { OutputName } from "./answer";
 import type { Definition } from "./definition";
 import {
   DispatchError,
@@ -28,6 +29,10 @@ export interface Run {
   /** The connection that holds the run, and the one handle that is good there. */
   owner: object | undefined;
   handle: string | undefined;
+  /** The spec of its last answer, as its definition names it. Undefined for plain text. */
+  output: OutputName | undefined;
+  /** Whether hostd has refused an answer of it. The next wrong one ends it. Not stored: a restart ends a subagent. */
+  wasRefused: boolean;
   /** Its open model calls. */
   readonly modelCalls: Set<AbortController>;
   /** Tells the tool call that started this subagent. */
@@ -156,6 +161,8 @@ export class Runs {
       state: "running",
       owner,
       handle: undefined,
+      output: undefined,
+      wasRefused: false,
       modelCalls: new Set(),
       onOver,
     });
@@ -181,6 +188,8 @@ export class Runs {
       state: "paused",
       owner: undefined,
       handle: undefined,
+      output: undefined,
+      wasRefused: false,
       modelCalls: new Set(),
       // The call that waited for it is gone with the old hostd.
       onOver: undefined,

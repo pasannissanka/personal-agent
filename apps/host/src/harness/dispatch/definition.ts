@@ -1,5 +1,6 @@
-import type { DataClass } from "@hn/spec-schema";
+import { DataClass, type RegistryObject } from "@hn/spec-schema";
 import { VENDOR_PACK } from "../../registry/projector";
+import { isOutputName, type OutputName } from "./answer";
 import type { DispatchOptions } from "./types";
 
 /** What an agent is, as the registry has it now (ADR-0044). */
@@ -12,6 +13,35 @@ export interface Definition {
    * to hold nothing private: an agent's body has no spec yet that could say more.
    */
   readonly dataClass: DataClass;
+  /** What the main agent chooses by. Undefined when it is not fit for a list. */
+  readonly description: string | undefined;
+  /** Whether the vendor wrote it. Any other text is data for a model that did not get it as its prompt (C-29). */
+  readonly isVendors: boolean;
+  /** The clearance that it asks for. */
+  readonly dataClearance: DataClass | undefined;
+  /** The spec of its last answer. Undefined for plain text, and "unknown" when it names one that does not exist. */
+  readonly output: OutputName | "unknown" | undefined;
+}
+
+/** The limit of a description in the specs, in characters. */
+const MAX_DESCRIPTION = 1024;
+
+function toDefinition({ author, body, content_hash }: RegistryObject): Definition | undefined {
+  const { prompt, description, dataClearance, outputSchema } = body;
+  if (typeof prompt !== "string" || prompt === "") return undefined;
+  const isVendors = author === "vendor";
+  const isFit =
+    typeof description === "string" && description !== "" && description.length <= MAX_DESCRIPTION;
+  const known = isOutputName(outputSchema) ? outputSchema : "unknown";
+  return {
+    hash: content_hash,
+    instructions: prompt,
+    dataClass: isVendors ? "shareable" : "local_only",
+    description: isFit ? description : undefined,
+    isVendors,
+    dataClearance: DataClass.safeParse(dataClearance).data,
+    output: outputSchema === undefined ? undefined : known,
+  };
 }
 
 /**
@@ -23,10 +53,18 @@ export function definitionOf(
   agent: string,
 ): Definition | undefined {
   const [object, ...others] = registry.active("agent").filter(({ id }) => id === agent);
-  const prompt = object?.body.prompt;
-  if (!object || others.length > 0 || typeof prompt !== "string" || prompt === "") return undefined;
-  const dataClass = object.author === "vendor" ? "shareable" : "local_only";
-  return { hash: object.content_hash, instructions: prompt, dataClass };
+  return object && others.length === 0 ? toDefinition(object) : undefined;
+}
+
+/** Every agent that has a definition, by id. */
+export function definitionsIn(registry: DispatchOptions["registry"]): [string, Definition][] {
+  const objects = registry.active("agent");
+  const ids = objects.map(({ id }) => id);
+  return objects.flatMap((object): [string, Definition][] => {
+    const isOne = ids.indexOf(object.id) === ids.lastIndexOf(object.id);
+    const definition = isOne ? toDefinition(object) : undefined;
+    return definition ? [[object.id, definition]] : [];
+  });
 }
 
 /** L0: the text about the harness that every run gets first. Only the vendor's core pack can bring it (C-27). */

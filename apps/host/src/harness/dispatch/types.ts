@@ -143,6 +143,7 @@ export interface Resume {
   state: string;
 }
 
+/** `proposal` is there only when hostd has checked it against the `outputSchema` of the agent. */
 export type RunEnd =
   | (Omit<Extract<IpcAgentRequest, { method: "run.finish" }>["params"], "handle"> & {
       by: "agent";

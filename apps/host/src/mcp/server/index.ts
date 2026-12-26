@@ -10,6 +10,7 @@ import runSubagentSchema from "@hn/specs/tool-args-run-subagent.schema.json";
 import { validate } from "@hn/validate";
 import {
   DispatchError,
+  forModel,
   type HostTool,
   type Over,
   type ToolContext,
@@ -34,13 +35,10 @@ const badArgs = (error?: string): ToolResult => ({
   ...(error && { content: { error } }),
 });
 
-/** What the model gets of a generated schema: the description on its own, and none of our `x-hn-` marks (C-18). */
-function forModel(generated: { $schema: string; $id: string; description: string }) {
-  const { $schema: _, $id: __, description, ...schema } = generated;
-  const text = JSON.stringify(schema, (key, value) =>
-    key.startsWith("x-hn-") ? undefined : value,
-  );
-  return { description, inputSchema: JSON.parse(text) as Record<string, unknown> };
+/** What the model gets of a tool's spec: the description on its own, and the schema. */
+function described(generated: Parameters<typeof forModel>[0] & { description: string }) {
+  const { description, ...inputSchema } = forModel(generated);
+  return { description: String(description), inputSchema };
 }
 
 /** The fields that go with each action. */
@@ -106,9 +104,10 @@ async function runSubagent(
   // Never trusted: a model wrote it (C-19). Its class is the last mark, not the one at the start (C-04).
   const { mark: dataClass } = last;
   if (end.by === "host") return { status: "failed", code: "tool_error", dataClass };
-  // `proposal` stays here until something validates it.
-  const { outcome, summary, error_code } = end;
-  const content = { ...(error_code && { error_code }), ...(summary && { summary }) };
+  const { outcome, summary, error_code, proposal } = end;
+  // hostd has checked the form of `proposal`, which holds the summary too. A Proposal changes nothing here: only
+  // `propose` does, after the user's yes (ADR-0049).
+  const content = proposal ?? { ...(error_code && { error_code }), ...(summary && { summary }) };
   return outcome === "completed"
     ? { status: "ok", content, dataClass }
     : { status: "failed", code: "tool_error", content, dataClass };
@@ -118,14 +117,14 @@ async function runSubagent(
 export function nodeTools({ memory, agent }: NodeToolsOptions): ToolTable {
   const tools = {
     memory: {
-      ...forModel(memorySchema),
+      ...described(memorySchema),
       risk: "draft",
       dataClass: "shareable",
       run: async (args, context) => useMemory(memory, args, context),
     },
     // It changes nothing itself, and each call of the subagent is checked on its own.
     run_subagent: {
-      ...forModel(runSubagentSchema),
+      ...described(runSubagentSchema),
       risk: "read",
       dataClass: "shareable",
       run: (args, context) => runSubagent(agent, args, context),
