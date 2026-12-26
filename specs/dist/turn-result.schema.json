@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:turn-result",
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192,
+      "x-hn-data-class": "local_only"
+    },
+    "based_on": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+      },
+      "x-hn-data-class": "shareable"
+    }
+  },
+  "required": [
+    "text",
+    "based_on"
+  ],
+  "additionalProperties": false
+}

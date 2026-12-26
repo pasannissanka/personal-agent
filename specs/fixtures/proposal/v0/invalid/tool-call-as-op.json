@@ -1,0 +1,13 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "call",
+      "type": "task",
+      "tool": "mcp__calendar__create_event",
+      "arguments": {},
+      "reason": "A synthetic case.",
+      "based_on": []
+    }
+  ]
+}

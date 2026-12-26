@@ -1,0 +1,13 @@
+{
+  "description": "Shortens an example text.",
+  "prompt": "Shorten the text you get.",
+  "promptClass": "pseudonymizable",
+  "mode": "worker",
+  "model": "inherit",
+  "tools": [],
+  "disallowedTools": [],
+  "dataClearance": "shareable",
+  "riskCeiling": "read",
+  "maxTurns": 1,
+  "maxBudget": 0
+}
