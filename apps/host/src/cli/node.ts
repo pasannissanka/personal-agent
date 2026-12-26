@@ -6,6 +6,7 @@ import type { LogCode, Logger } from "@hn/log";
 import type { LogEvent } from "@hn/spec-schema";
 import { Egress } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
+import type { RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
 import type { LaunchedChild } from "../launcher/index";
@@ -27,6 +28,8 @@ const PROJECTORS = [
   scheduleProjector,
 ];
 const SQLITE_BUSY = 5;
+/** How long agentd may take to end a cancelled run by itself. */
+const CANCEL_MS = 3000;
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 type CliErrorCode =
@@ -65,11 +68,28 @@ export interface NodeOptions extends LogOptions {
 export type Answer =
   | { outcome: "completed"; text: string }
   | { outcome: "failed"; code: string }
-  /** It waits for an approval. */
-  | { outcome: "paused" };
+  /** By `cancel`. */
+  | { outcome: "cancelled" }
+  /** It, or a subagent, waits for these approvals. */
+  | { outcome: "paused"; approvals: string[] };
+
+export interface AskOptions {
+  /**
+   * Whether the user typed all of the text. Any other text, such as a file, counts as untrusted (C-19) and as
+   * local_only, so that it reaches no cloud model (C-04).
+   */
+  typed: boolean;
+  /** Called once agentd has accepted the run, before its end. */
+  onStarted?: (runId: string) => void;
+}
 
 export type Jobs = Readonly<Record<string, (firing: Firing) => void | Promise<void>>>;
 export type HostNode = Awaited<ReturnType<typeof openNode>>;
+
+/** The marks of a question. The main agent's job may see words of the user (model routing, C-04). */
+export const marksOf = (typed: boolean): Pick<RunRequest, "briefClass" | "briefTrusted"> =>
+  // Only here, where the user typed the text. A trigger or a file must not say this (C-19).
+  typed ? { briefClass: "pseudonymizable", briefTrusted: true } : { briefClass: "local_only" };
 
 function ulid(time: number): string {
   let head = "";
@@ -177,21 +197,29 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
 
   /** Of the one question that is open. */
   let answer: ((answer: Answer) => void) | undefined;
+  const approvals = new Approvals(on);
   const sessions = new Sessions({
     ...on,
     dispatch: {
       registry,
-      approvals: new Approvals(on),
+      approvals,
       tools: nodeTools({ memory, agent: (id) => agentDefinition(registry, id) }),
       egress,
       secret,
       newId: () => stamp().id,
       // Also when a subagent waits: nobody can approve from here yet.
-      onPause: () => answer?.({ outcome: "paused" }),
+      onPause: (runId) => {
+        const waiting = approvals.pending().filter((approval) => approval.runId === runId);
+        // agentd can also pause without a call that waits. Then nobody can let the run go on.
+        if (waiting.length === 0) answer?.({ outcome: "failed", code: "run.stopped" });
+        else answer?.({ outcome: "paused", approvals: waiting.map(({ id }) => id) });
+      },
       onEnd: (run, end) => {
         if (run.parentId !== undefined) return;
         if (end.by === "agent" && end.outcome === "completed") {
           answer?.({ outcome: "completed", text: end.summary ?? "" });
+        } else if (run.id === current?.id && current.isCancelled) {
+          answer?.({ outcome: "cancelled" });
         } else {
           const code = (end.by === "agent" && end.error_code) || "run.stopped";
           answer?.({ outcome: "failed", code });
@@ -217,8 +245,23 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   let isClosed = false;
   let child: Awaited<ReturnType<NodeOptions["launch"]>> | undefined;
   let asked: Promise<Answer> | undefined;
+  /** The run of the open question, once agentd has accepted it. */
+  let current: { id: string; isCancelled: boolean; cancel: () => Promise<void> } | undefined;
+  let trial: Promise<string | undefined> | undefined;
 
-  async function run(text: string): Promise<Answer> {
+  /** The code of what keeps an agent from starting on this machine. */
+  async function tryLaunch(): Promise<string | undefined> {
+    try {
+      const tried = await options.launch();
+      await tried.stop();
+      await tried.exited;
+      return undefined;
+    } catch (error) {
+      return codeOf(error) ?? "host.internal";
+    }
+  }
+
+  async function run(text: string, { typed, onStarted }: AskOptions): Promise<Answer> {
     const definition = agentDefinition(registry, MAIN_AGENT);
     if (!definition) throw new CliError("cli.no_agent", "the main agent is not in force");
     if (egress.routing?.status !== "active") {
@@ -231,18 +274,19 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       const over = new Promise<Answer>((resolve) => {
         answer = resolve;
       });
-      await sessions.dispatch.connect(child.socket).start({
+      const connection = sessions.dispatch.connect(child.socket);
+      const id = await connection.start({
         agent: MAIN_AGENT,
         ...definition,
         brief: text,
-        // Words of the user, which the main agent's job may see (model routing, C-04).
-        briefClass: "pseudonymizable",
-        // Only here, where the user typed the text. A trigger or a file must not say this (C-19).
-        briefTrusted: true,
+        ...marksOf(typed),
       });
+      current = { id, isCancelled: false, cancel: () => connection.cancel(id, "user") };
+      onStarted?.(id);
       return await over;
     } finally {
       answer = undefined;
+      current = undefined;
       await child.stop();
       await child.exited;
       child = undefined;
@@ -257,15 +301,42 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     scheduler,
     sessions,
 
-    /** Asks the main agent. `text` is what the user typed, nothing else. */
-    async ask(text: string): Promise<Answer> {
+    /** The model routing in force, as the file says. */
+    get routing() {
+      return egress.routing;
+    },
+
+    /** Asks the main agent. Rejects when no run could start. */
+    async ask(text: string, options: AskOptions): Promise<Answer> {
       if (asked) throw new CliError("cli.busy", "one question at a time");
-      asked = run(text);
+      asked = run(text, options);
       try {
         return await asked;
       } finally {
         asked = undefined;
       }
+    },
+
+    /** Stops the open question, if this is its run. `ask` then resolves. */
+    cancel(runId: string): boolean {
+      const [run, agentd] = [current, child];
+      if (!run || !agentd || run.id !== runId) return false;
+      run.isCancelled = true;
+      const kill = () => void agentd.stop().catch(onFault);
+      const timer = setTimeout(kill, CANCEL_MS);
+      const clear = () => clearTimeout(timer);
+      agentd.exited.then(clear, clear);
+      run.cancel().catch(kill);
+      return true;
+    },
+
+    /** Starts an agentd and stops it again. Gives the code of what went wrong. */
+    async launchFault(): Promise<string | undefined> {
+      if (current) return undefined;
+      trial ??= tryLaunch().finally(() => {
+        trial = undefined;
+      });
+      return trial;
     },
 
     /** Runs the job of every schedule that is due. Never rejects (ADR-0040). */
@@ -300,6 +371,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       try {
         await child?.stop();
         await asked?.catch(() => {});
+        await trial;
       } finally {
         base.close();
       }

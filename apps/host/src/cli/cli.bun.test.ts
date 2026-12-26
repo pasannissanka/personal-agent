@@ -83,7 +83,7 @@ async function cli(args: string[], dir: string, port?: number, stop?: AbortSigna
  */
 const WIN = process.platform === "win32";
 async function expectRefused(node: HostNode, llm: { requests: unknown[] }) {
-  await expect(node.ask(TEXT)).rejects.toMatchObject({ code: "dispatch.closed" });
+  await expect(node.ask(TEXT, { typed: true })).rejects.toMatchObject({ code: "dispatch.closed" });
   expect(llm.requests).toEqual([]);
 }
 const events = ({ store }: HostNode): LogEvent[] =>
@@ -103,7 +103,7 @@ describe("ask", () => {
       expect(node.memory.list()).toEqual([]);
       return;
     }
-    expect(await node.ask(TEXT)).toEqual({ outcome: "completed", text: "Noted." });
+    expect(await node.ask(TEXT, { typed: true })).toEqual({ outcome: "completed", text: "Noted." });
     expect(node.memory.list()).toMatchObject([
       { owner: "coordinator", state: "active", text: TEXT, dataClass: "pseudonymizable" },
     ]);
@@ -136,7 +136,7 @@ describe("ask", () => {
     const bare = dataDir(false);
     const { node } = await open(bare);
     const before = launched;
-    await expect(node.ask(TEXT)).rejects.toMatchObject({ code: "cli.no_routing" });
+    await expect(node.ask(TEXT, { typed: true })).rejects.toMatchObject({ code: "cli.no_routing" });
     await node.close();
     const said = await cli(["ask", TEXT], bare);
     expect(said.code).toBe(1);
@@ -177,7 +177,7 @@ describe("the command line", () => {
     const dir = dataDir();
     const { node } = await open(dir, llm.port);
     if (WIN) await expectRefused(node, llm);
-    else await node.ask(TEXT);
+    else await node.ask(TEXT, { typed: true });
     const live = node.log.stateHash();
     await node.close();
     expect(live).toMatch(/^[0-9a-f]{64}$/);
@@ -270,16 +270,21 @@ describe("openNode", () => {
     const llm = await model({ answer });
     const { node, lines } = await open(dataDir(), llm.port);
     if (WIN) {
-      await expect(node.ask(question)).rejects.toMatchObject({ code: "dispatch.closed" });
+      await expect(node.ask(question, { typed: true })).rejects.toMatchObject({
+        code: "dispatch.closed",
+      });
       expect(lines).not.toEqual([]);
       expect(JSON.stringify(lines)).not.toContain(CANARY);
       return;
     }
-    expect(await node.ask(question)).toEqual({ outcome: "completed", text: answer });
+    expect(await node.ask(question, { typed: true })).toEqual({
+      outcome: "completed",
+      text: answer,
+    });
     node.store.run(
       `CREATE TRIGGER fault BEFORE INSERT ON egress_log BEGIN SELECT RAISE(ABORT, '${CANARY}.fault'); END`,
     );
-    expect(await node.ask(question)).toMatchObject({ outcome: "failed" });
+    expect(await node.ask(question, { typed: true })).toMatchObject({ outcome: "failed" });
     expect(lines.filter((l) => l.event === "host.fault")).not.toEqual([]);
     expect(JSON.stringify(lines)).not.toContain(CANARY);
   }, 30_000);
@@ -313,7 +318,7 @@ describe("openNode", () => {
       await expectRefused(node, llm);
       return;
     }
-    const pending = node.ask(TEXT);
+    const pending = node.ask(TEXT, { typed: true });
     while (llm.requests.length === 0) await sleep(10);
     // What the disk holds while the run is running.
     const copy = dataDir();

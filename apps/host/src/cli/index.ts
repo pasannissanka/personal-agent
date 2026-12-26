@@ -1,6 +1,6 @@
 /**
  * hostd module `cli`: `hn ask`, `hn replay`, and hostd itself. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
- * There is no way to talk to a running hostd yet, so each command is one: it opens the node, works and closes it.
+ * hostd serves local clients, but `hn` is not one yet: each command opens the node, works and closes it.
  * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
  */
 import { existsSync } from "node:fs";
@@ -8,6 +8,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { LaunchError, launch } from "../launcher/index";
+import { listenLocal } from "../transport/index";
+import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
 
 export interface Io {
@@ -62,7 +64,7 @@ async function ask(text: string, io: Io): Promise<number> {
   io.stop.addEventListener("abort", stop, { once: true });
   if (io.stop.aborted) stop();
   try {
-    const answer = await node.ask(text);
+    const answer = await node.ask(text, { typed: true });
     if (answer.outcome === "completed") {
       io.out(printable(answer.text));
       return 0;
@@ -70,7 +72,7 @@ async function ask(text: string, io: Io): Promise<number> {
     io.err(
       answer.outcome === "paused"
         ? "The run waits for an approval, which hn cannot give yet."
-        : `The run failed: ${printable(answer.code)}`,
+        : `The run failed: ${printable("code" in answer ? answer.code : answer.outcome)}`,
     );
     return 1;
   } finally {
@@ -97,18 +99,33 @@ async function replay(io: Io): Promise<number> {
 }
 
 async function serve(io: Io): Promise<number> {
-  const node = await openNode(optionsOf(io));
-  // Nothing sets a schedule yet, so there is no job either. No timer for a slot: it would be late after a sleep.
-  const timer = setInterval(() => void node.tick(), TICK_MS);
+  const options = optionsOf(io);
+  const node = await openNode(options);
+  const byClient = new AbortController();
+  const stop = AbortSignal.any([io.stop, byClient.signal]);
+  const { dataDir, log } = options;
+  const handle = localHandler(node, stop, () => byClient.abort());
+  let endpoint: Awaited<ReturnType<typeof listenLocal>> | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
   try {
+    endpoint = await listenLocal({ dataDir, hostVersion: HOST_VERSION, log, handle });
+    // Nothing sets a schedule yet, so there is no job either. No timer for a slot: it would be late after a sleep.
+    timer = setInterval(() => void node.tick(), TICK_MS);
     await node.tick();
-    if (!io.stop.aborted) {
-      await new Promise((done) => io.stop.addEventListener("abort", done, { once: true }));
+    if (!stop.aborted) {
+      await new Promise((done) => stop.addEventListener("abort", done, { once: true }));
     }
     return 0;
   } finally {
     clearInterval(timer);
-    await node.close();
+    // First, because closing the node gives up the lock, and the next hostd puts its own files there.
+    endpoint?.stopListening();
+    try {
+      await node.close();
+    } finally {
+      // Last, so that a client hears how its run ended.
+      await endpoint?.close();
+    }
   }
 }
 

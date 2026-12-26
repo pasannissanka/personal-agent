@@ -27,7 +27,7 @@ tasks:
     title: "hostd serves local clients"
     phase: P2
     depends_on: [WS01-P2-01]
-    paths: ["apps/host/src/transport/**", "apps/host/src/cli/**", "packages/testkit/**", ".dependency-cruiser.cjs", "biome.json"]
+    paths: ["apps/host/src/transport/**", "apps/host/src/cli/**", "packages/testkit/**", ".dependency-cruiser.cjs", "biome.json", "CONSTRAINTS.md", "docs/security/threat-model.md"]
     acceptance:
       - "A running hostd accepts local clients as the ADR says and refuses another OS user; tested on Linux, and on Windows where the test can run"
       - "The boundary suite shows that a jailed agentd and a jailed stdio MCP server cannot reach the endpoint, with an unjailed control that can (C-09)"
