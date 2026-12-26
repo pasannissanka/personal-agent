@@ -3,11 +3,12 @@
  * Architecture: docs/architecture/07-sandbox-and-egress.md, ADR-0018 (see CONSTRAINTS.md for rules).
  */
 import type { ModelRouting } from "@hn/spec-schema";
-import { type EgressEntry, EgressLog, type Outcome, weekStart } from "./audit";
+import { type EgressEntry, EgressLog, type Outcome, weekEnd, weekStart, windowEnd } from "./audit";
 import { chatBody } from "./chat";
 import { localDial, remoteDial } from "./dial";
 import { loadRouting, routeOf } from "./routing";
 import {
+  type Budget,
   type ChildRuns,
   type Dial,
   EgressError,
@@ -81,6 +82,20 @@ export class Egress {
   /** What the routing file says. Undefined when it is missing or invalid. A draft is not fit for use. */
   get routing(): ModelRouting | undefined {
     return this.#routing;
+  }
+
+  /** What paid calls may cost and have cost. Only reads: it opens no window (ADR-0047). */
+  budget(): Budget {
+    const { window, week } = this.#spending(this.#options.now());
+    const { start } = window;
+    return {
+      window: {
+        limit: window.limit,
+        spent: window.spent,
+        resetsAt: start === undefined ? null : windowEnd(start),
+      },
+      week: { limit: week.limit, spent: week.spent, resetsAt: weekEnd(week.start) },
+    };
   }
 
   /** `/llm/*`: a model call of a child. Always gives a response, whose errors have fixed texts. */
@@ -158,15 +173,27 @@ export class Egress {
   /** The start of the window that a paid request belongs to, or the limit that all runs together have reached. */
   #window(): number | LimitCode {
     const now = this.#options.now();
-    const week = weekStart(now);
-    const window = this.#log.windowStart(now);
-    const spent = window === undefined ? 0 : this.#log.spentInWindow(window);
-    const { maxBudget, maxWeeklyBudget } = this.#routing ?? {};
+    const { window, week } = this.#spending(now);
     // Not `<` turned around: a sum that is no number must refuse. Without an amount there is nothing to spend.
-    if (!(this.#log.spentInWeek(week) < (maxWeeklyBudget ?? 0)))
-      return this.#reached("egress.weekly_limit", week);
-    if (!(spent < (maxBudget ?? 0))) return this.#reached("egress.window_limit", window ?? 0);
-    return window ?? now;
+    if (!(week.spent < (week.limit ?? 0))) return this.#reached("egress.weekly_limit", week.start);
+    if (!(window.spent < (window.limit ?? 0)))
+      return this.#reached("egress.window_limit", window.start ?? 0);
+    return window.start ?? now;
+  }
+
+  /** The sums that the limits hold against. `budget` shows the same ones. */
+  #spending(now: number) {
+    const { maxBudget, maxWeeklyBudget } = this.#routing ?? {};
+    const window = this.#log.windowStart(now);
+    const week = weekStart(now);
+    return {
+      window: {
+        limit: maxBudget ?? null,
+        spent: window === undefined ? 0 : this.#log.spentInWindow(window),
+        start: window,
+      },
+      week: { limit: maxWeeklyBudget ?? null, spent: this.#log.spentInWeek(week), start: week },
+    };
   }
 
   /** Tells it once for each window and week, because agentd can ask without end. */

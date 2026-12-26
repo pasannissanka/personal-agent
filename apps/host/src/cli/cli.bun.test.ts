@@ -145,6 +145,14 @@ describe("the command line", () => {
     expect(fs.existsSync(join(dir, "node.db"))).toBe(false);
   });
 
+  test("C-26 a budget that cannot be read is left out, and only a code is logged", async () => {
+    const { node, lines } = await open(dataDir());
+    expect(node.budget()).toBeDefined();
+    node.store.close();
+    expect(node.budget()).toBeUndefined();
+    expect(lines.at(-1)).toMatchObject({ event: "host.fault", error_code: "store.closed" });
+  });
+
   test("C-26 a system error is not printed, because it names a path", async () => {
     const file = join(dataDir(false), CANARY);
     fs.writeFileSync(file, "");
