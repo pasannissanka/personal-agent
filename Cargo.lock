@@ -119,6 +119,10 @@ dependencies = [
 [[package]]
 name = "engined"
 version = "0.0.0"
+dependencies = [
+ "hn-specs",
+ "serde_json",
+]
 
 [[package]]
 name = "enumflags2"
