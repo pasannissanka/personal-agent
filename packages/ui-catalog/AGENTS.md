@@ -1,6 +1,6 @@
 # @hn/ui-catalog — Concrete UI components implementing the catalog
 
-Zone: client · Workstream: WS07 · Active from: P3 · Status: stub
+Zone: client · Workstream: WS07 · Active from: P3 · Status: stub; the first 10 entries are data in spec-schema (`UI_CATALOG`)
 
 ## Purpose
 
@@ -24,7 +24,7 @@ May import: spec-schema, tokens. Must not import: host, agentd libs (C-24). .dep
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest, colocated `src/**/*.test.ts`. `vocabulary.test.ts` keeps the intents of the catalog and the names of the tokens the same.
 
 ## Read first
 

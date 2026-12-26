@@ -17,10 +17,10 @@ tasks:
     title: "Tokens and first 10 catalog entries"
     phase: P1
     depends_on: [WS01-P0-05]
-    paths: ["packages/tokens/**", "packages/ui-catalog/**"]
+    paths: ["packages/tokens/**", "packages/ui-catalog/**", "packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "docs/architecture/**"]
     acceptance:
       - "Design tokens for colour, type and spacing in light and dark themes; an AA contrast check over every text/background pair passes"
-      - "10 catalog component specs (props schema, states) validate against fixtures; plain TS, no Expo dependencies until P3"
+      - "10 catalog component specs (props schema, states) in `spec-schema` (ADR-0010) validate against fixtures; plain TS, no Expo dependencies until P3"
       - "Catalog entries are data only, with no executable fields (C-15)"
     gate: P3-GATE-02
     size: M
@@ -62,6 +62,10 @@ ADR-0010, ADR-0027.
 ## Done when
 
 The full catalog renders every fixture surface with fallbacks, AA contrast and renderer snapshots are green, and widgets ship within the scope valves.
+
+## Open items
+
+- `lowersTo`, formatters, command arguments and the check that every id in `children` and `item` exists come with `surface/1` in P3.
 
 ## Risks
 

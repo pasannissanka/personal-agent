@@ -32,6 +32,7 @@ pub mod risk_class;
 pub mod run_handle;
 pub mod solve_request;
 pub mod solve_result;
+pub mod surface_component;
 pub mod tool_args_memory;
 pub mod tool_args_run_subagent;
 pub mod tool_name;
@@ -42,6 +43,7 @@ pub mod trait_measurable;
 pub mod trait_monetary;
 pub mod trait_participatory;
 pub mod trait_timed;
+pub mod ui_catalog_entry;
 
 /// Every spec id in specs/dist, sorted.
 pub const SPEC_IDS: &[&str] = &[
@@ -76,6 +78,7 @@ pub const SPEC_IDS: &[&str] = &[
     "run-handle",
     "solve-request",
     "solve-result",
+    "surface-component",
     "tool-args-memory",
     "tool-args-run-subagent",
     "tool-name",
@@ -86,6 +89,7 @@ pub const SPEC_IDS: &[&str] = &[
     "trait-monetary",
     "trait-participatory",
     "trait-timed",
+    "ui-catalog-entry",
 ];
 
 /// Why [`parse`] refused a document.
@@ -131,6 +135,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "run-handle" => ::serde_json::from_str::<run_handle::RunHandle>(json).map(drop).map_err(ParseError::Json),
         "solve-request" => ::serde_json::from_str::<solve_request::SolveRequest>(json).map(drop).map_err(ParseError::Json),
         "solve-result" => ::serde_json::from_str::<solve_result::SolveResult>(json).map(drop).map_err(ParseError::Json),
+        "surface-component" => ::serde_json::from_str::<surface_component::SurfaceComponent>(json).map(drop).map_err(ParseError::Json),
         "tool-args-memory" => ::serde_json::from_str::<tool_args_memory::ToolArgsMemory>(json).map(drop).map_err(ParseError::Json),
         "tool-args-run-subagent" => ::serde_json::from_str::<tool_args_run_subagent::ToolArgsRunSubagent>(json).map(drop).map_err(ParseError::Json),
         "tool-name" => ::serde_json::from_str::<tool_name::ToolName>(json).map(drop).map_err(ParseError::Json),
@@ -141,6 +146,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "trait-monetary" => ::serde_json::from_str::<trait_monetary::TraitMonetary>(json).map(drop).map_err(ParseError::Json),
         "trait-participatory" => ::serde_json::from_str::<trait_participatory::TraitParticipatory>(json).map(drop).map_err(ParseError::Json),
         "trait-timed" => ::serde_json::from_str::<trait_timed::TraitTimed>(json).map(drop).map_err(ParseError::Json),
+        "ui-catalog-entry" => ::serde_json::from_str::<ui_catalog_entry::UiCatalogEntry>(json).map(drop).map_err(ParseError::Json),
         _ => Err(ParseError::UnknownSpec),
     }
 }

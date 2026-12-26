@@ -1,0 +1,6 @@
+{
+  "component": "Stat",
+  "group": "display",
+  "states": ["ready", "stale", "missing"],
+  "widget": "w.stat"
+}

@@ -1,0 +1,8 @@
+{
+  "component": "WebView",
+  "id": "task",
+  "text": {
+    "path": "/title"
+  },
+  "variant": "body"
+}

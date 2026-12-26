@@ -1,0 +1,9 @@
+{
+  "component": "List",
+  "id": "tasks",
+  "rows": {
+    "path": "/open_tasks"
+  },
+  "item": "task",
+  "max_rows": 5
+}

@@ -258,9 +258,13 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "solve-result/empty-conflict",    // minItems
     "solve-result/placed-and-unplaced", // x-hn-refine solve-result-ids
     "solve-result/placed-twice",      // x-hn-refine solve-result-ids
+    "surface-component/no-children",  // minItems
+    "surface-component/progress-of-zero", // number exclusiveMinimum
+    "surface-component/too-many-rows", // integer maximum
     "trait-actionable/negative-effort", // minimum
     "trait-located/lat-out-of-range", // number minimum/maximum
     "trait-located/lon-out-of-range", // number minimum/maximum
+    "ui-catalog-entry/no-states",     // minItems
 ];
 
 #[test]

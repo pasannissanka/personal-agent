@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:ui-catalog-entry",
+  "type": "object",
+  "properties": {
+    "component": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z]{0,31}$",
+      "x-hn-data-class": "shareable"
+    },
+    "group": {
+      "type": "string",
+      "enum": [
+        "layout",
+        "input",
+        "display",
+        "chart",
+        "action",
+        "media"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "states": {
+      "minItems": 1,
+      "maxItems": 7,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "stale",
+          "missing",
+          "empty",
+          "busy",
+          "failed",
+          "disabled"
+        ]
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "fallback": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z]{0,31}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "widget": {
+      "type": "string",
+      "enum": [
+        "w.stat",
+        "w.progress",
+        "w.agenda3",
+        "w.list5",
+        "w.action"
+      ],
+      "x-hn-data-class": "shareable"
+    }
+  },
+  "required": [
+    "component",
+    "group",
+    "states",
+    "fallback"
+  ],
+  "additionalProperties": false
+}

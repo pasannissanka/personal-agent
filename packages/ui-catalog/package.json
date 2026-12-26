@@ -14,6 +14,8 @@
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
+    "@hn/spec-schema": "workspace:*",
+    "@hn/tokens": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

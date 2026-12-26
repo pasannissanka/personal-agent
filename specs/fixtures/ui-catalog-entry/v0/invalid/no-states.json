@@ -1,0 +1,7 @@
+{
+  "component": "Stat",
+  "group": "display",
+  "states": [],
+  "fallback": "Text",
+  "widget": "w.stat"
+}

@@ -1,0 +1,7 @@
+{
+  "component": "Stat",
+  "group": "display",
+  "states": ["ready", "spinning"],
+  "fallback": "Text",
+  "widget": "w.stat"
+}

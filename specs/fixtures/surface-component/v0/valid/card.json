@@ -1,0 +1,9 @@
+{
+  "component": "Card",
+  "id": "next",
+  "title": {
+    "path": "/next/title"
+  },
+  "tone": "accent",
+  "children": ["next-time"]
+}

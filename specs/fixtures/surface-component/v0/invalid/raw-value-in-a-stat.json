@@ -1,0 +1,7 @@
+{
+  "component": "Stat",
+  "id": "sets",
+  "label": "Sets this week",
+  "value": 42,
+  "unit": "sets"
+}

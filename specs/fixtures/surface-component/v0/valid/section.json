@@ -1,0 +1,6 @@
+{
+  "component": "Section",
+  "id": "today",
+  "title": "Today",
+  "children": ["agenda"]
+}

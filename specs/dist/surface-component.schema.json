@@ -1,0 +1,579 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:surface-component",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Stack",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "children": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "gap": {
+          "type": "string",
+          "enum": [
+            "none",
+            "xs",
+            "s",
+            "m",
+            "l",
+            "xl"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Section",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "children": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "x-hn-data-class": "pseudonymizable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "title",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Card",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "x-hn-data-class": "pseudonymizable"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "pseudonymizable"
+            }
+          ],
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "accent",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "x-hn-data-class": "shareable"
+        },
+        "children": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "x-hn-data-class": "pseudonymizable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "List",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "rows": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+              "x-hn-data-class": "pseudonymizable"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "item": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "x-hn-data-class": "shareable"
+        },
+        "empty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-hn-data-class": "pseudonymizable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "rows",
+        "item",
+        "empty"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Text",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "x-hn-data-class": "pseudonymizable"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "pseudonymizable"
+            }
+          ],
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "caption",
+            "label",
+            "body",
+            "heading",
+            "title"
+          ],
+          "x-hn-data-class": "shareable"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "accent",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Badge",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "x-hn-data-class": "pseudonymizable"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "pseudonymizable"
+            }
+          ],
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "accent",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Stat",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "value": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+              "x-hn-data-class": "pseudonymizable"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-hn-data-class": "shareable"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "accent",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Progress",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "value": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+              "x-hn-data-class": "pseudonymizable"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "pseudonymizable"
+            }
+          ],
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "accent",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "label",
+        "value",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Agenda",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "rows": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+              "x-hn-data-class": "pseudonymizable"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "x-hn-data-class": "shareable"
+        },
+        "empty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-hn-data-class": "pseudonymizable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "rows",
+        "empty"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string",
+          "const": "Button",
+          "x-hn-data-class": "shareable"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-hn-data-class": "pseudonymizable"
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$",
+          "x-hn-data-class": "shareable"
+        },
+        "emphasis": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary",
+            "quiet"
+          ],
+          "x-hn-data-class": "shareable"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "label",
+        "command"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
