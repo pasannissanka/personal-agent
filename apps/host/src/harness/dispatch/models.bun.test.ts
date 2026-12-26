@@ -565,7 +565,7 @@ const ROUTING = join(
 );
 
 /** The real gateway behind the real Dispatch; only the dial to the provider is replaced. */
-async function real(dialRemote: Dial, author = "vendor") {
+async function real(dialRemote: Dial, over: Json = {}) {
   const store = await tempStore();
   const egress = new Egress({
     store,
@@ -577,7 +577,7 @@ async function real(dialRemote: Dial, author = "vendor") {
     dialRemote,
   });
   const n = await setup({ egress }, { store });
-  n.agent("day_planner", undefined, { author });
+  n.agent("day_planner", undefined, over);
   const rows = () => store.all("SELECT * FROM egress_log ORDER BY seq");
   return { n, rows };
 }
@@ -612,16 +612,37 @@ describe("model calls through the gateway", () => {
 
   test("C-04 a user-written agent with a shareable brief gets 403, and nothing is dialled", async () => {
     let dialled = 0;
-    const { n, rows } = await real(async () => {
-      dialled++;
-      return new Response("synthetic");
-    }, "user");
+    const { n, rows } = await real(
+      async () => {
+        dialled++;
+        return new Response("synthetic");
+      },
+      { author: "user" },
+    );
     const { wire, handle } = await n.running();
     const { id } = post(wire, handle);
     expect((await until(wire, id)).results).toEqual([answered(403)]);
     expect(dialled).toBe(0);
     expect(rows()).toHaveLength(0);
   });
+
+  test.each([
+    ["shareable", 200],
+    ["local_only", 403],
+  ])(
+    "C-04 a user-written agent whose prompt is %s gets %d from a cloud model",
+    async (promptClass, status) => {
+      const body = { prompt: "You shorten synthetic texts.", promptClass };
+      const { n, rows } = await real(async () => new Response("synthetic"), {
+        author: "user",
+        body,
+      });
+      const { wire, handle } = await n.running();
+      const { id } = post(wire, handle);
+      expect((await until(wire, id)).results).toEqual([answered(status)]);
+      expect(rows()).toHaveLength(status === 200 ? 1 : 0);
+    },
+  );
 
   test("C-03 a stopped call is logged cancelled", async () => {
     const provider = answer();

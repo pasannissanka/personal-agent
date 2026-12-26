@@ -1,5 +1,5 @@
 import type { DataClass } from "@hn/spec-schema";
-import { VENDOR_PACK } from "../../registry/projector";
+import { promptClassOf, VENDOR_PACK } from "../../registry/projector";
 import type { DispatchOptions } from "./types";
 
 /** What an agent is, as the registry has it now (ADR-0044). */
@@ -7,10 +7,7 @@ export interface Definition {
   /** The content hash of the registry object. */
   readonly hash: string;
   readonly instructions: string;
-  /**
-   * The class of the prompt, which counts for the run's mark (C-04). Only a prompt that came with the product is known
-   * to hold nothing private: an agent's body has no spec yet that could say more.
-   */
+  /** The class of the prompt, which counts for the run's mark (C-04). */
   readonly dataClass: DataClass;
 }
 
@@ -25,8 +22,7 @@ export function definitionOf(
   const [object, ...others] = registry.active("agent").filter(({ id }) => id === agent);
   const prompt = object?.body.prompt;
   if (!object || others.length > 0 || typeof prompt !== "string" || prompt === "") return undefined;
-  const dataClass = object.author === "vendor" ? "shareable" : "local_only";
-  return { hash: object.content_hash, instructions: prompt, dataClass };
+  return { hash: object.content_hash, instructions: prompt, dataClass: promptClassOf(object) };
 }
 
 /** L0: the text about the harness that every run gets first. Only the vendor's core pack can bring it (C-27). */

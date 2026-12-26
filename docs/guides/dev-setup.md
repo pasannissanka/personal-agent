@@ -124,6 +124,39 @@ apps/host/dist/hn rules remove ask-memory
 `hn` shows which calls get a stricter or a looser answer. Before it replaces or removes a rule it asks, and anything but `y` or `yes` changes nothing.
 The strictest rule wins, and no rule loosens a default (C-12). So `hn rules` has no `allow`. An agent has no way to change a rule.
 
+**8. Your own agents.** An agent is one JSON file. Save this one as `shorten.json`:
+
+```json
+{
+  "kind": "agent",
+  "id": "shorten",
+  "version": "1.0.0",
+  "body": {
+    "description": "Shortens a text.",
+    "prompt": "Shorten the text you get. Keep names, dates and numbers.",
+    "promptClass": "shareable",
+    "mode": "worker",
+    "model": "small",
+    "tools": [],
+    "disallowedTools": [],
+    "dataClearance": "pseudonymizable",
+    "riskCeiling": "read",
+    "maxTurns": 2,
+    "maxBudget": 0.05
+  }
+}
+```
+
+```sh
+apps/host/dist/hn agents add shorten.json    # shows the prompt and what the agent may do, then asks
+apps/host/dist/hn agents                     # all agents in force
+apps/host/dist/hn agents remove shorten
+```
+
+To change an agent, give the file a new `version` and add it again: `hn` shows what differs. The spec of `body` is `specs/dist/agent-definition.schema.json`.
+`promptClass` says who may read the prompt. With `local_only`, no cloud model may, and the shipped routing has no model for such a run (C-04).
+An id that an agent of someone else has is taken, and your agent cannot list `run_subagent` (C-11). When an update of Home Node brings an agent with your id, yours goes out of force.
+
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |
 | `launcher.no_limits`            | hostd has no cgroup of its own: start it as in step 4 |

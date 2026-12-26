@@ -97,11 +97,11 @@ type AgentDefinition = {
 };
 ```
 
-- `validateAgent` in `@hn/validate` also checks that the tools and the `outputSchema` exist, and that only an agent of the vendor lists `run_subagent`. hostd does not use it yet (WS02-P4-06).
+- `validateAgent` in `@hn/validate` also checks that the tools and the `outputSchema` exist, and that only an agent of the vendor lists `run_subagent`. hostd uses it before an agent comes into force, except for the vendor's, which name tools that are not built yet. At most one agent of an id is in force in all packs. The user adds, replaces and removes their own with `hn agents` ([ADR-0050](../adr/README.md#adr-0050)): hostd says what the agent may do, `hn` also shows its prompt, and asks.
 - `outputSchema` names a spec that ships with the app. hostd will check the answer with `validateOutput` (WS04-P4-03, [ADR-0049](../adr/README.md#adr-0049)). A `core.Proposal` is a summary and a list of changes to core entities, each with a reason and the ids it rests on. A `core.TurnResult` is the text for the user and the ids it rests on.
 - Triggers are not fields: a `trigger` registry object points at its agent.
 - The host sends the definition with every `run.start` and `run.resume`, from the active registry object. A paused run ends when that object has changed ([ADR-0044](../adr/README.md#adr-0044)).
-- A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, any other is `local_only` until hostd reads `promptClass` (WS02-P4-06). No job in the shipped routing takes `local_only`, not even on the local tier. So a run of an agent that the user wrote cannot call a model yet, and a run that delegates to one cannot call one afterwards.
+- A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, one from the user has the `promptClass` that the user agreed to, and any other is `local_only`. No job in the shipped routing takes `local_only`, not even on the local tier. So a run with such a prompt cannot call a model, and a run that delegates to one cannot call one afterwards.
 - A prompt hash (sha256 of normalized body, frontmatter and resolved tool descriptions) is computed at build time, never stored in the file, and recorded in every session trace and eval cassette ([14](14-testing-and-evals.md)).
 
 Example:

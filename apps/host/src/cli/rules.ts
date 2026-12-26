@@ -1,16 +1,17 @@
 /** `hn rules`: the permission rules of the user, through the running hostd (ADR-0050). */
 import { RegistryObject, RiskClass } from "@hn/spec-schema";
-import type { LocalConnection, LocalResult } from "../transport/index";
-import { all, reject, type Terminal, visible, withHost } from "./client";
+import { reject, type Terminal, visible, withHost } from "./client";
+import {
+  type AskingTerminal,
+  makeChange,
+  named,
+  objectsOf,
+  type Preview,
+  type Reasons,
+  whoseOf,
+} from "./objects";
 
-type LocalObject = Extract<LocalResult, { status: "objects" }>["items"][number];
-type Preview = Extract<LocalResult, { status: "change" }>;
 type RuleChange = Extract<Preview["effect"], { kind: "permission" }>["looser"][number];
-
-/** For a command that can ask before it changes something. */
-export interface AskingTerminal extends Terminal {
-  confirm: (question: string) => Promise<boolean>;
-}
 
 export interface UserRule {
   id: string;
@@ -40,9 +41,6 @@ export function parseRule(id: string, [effect, ...rest]: readonly string[]): Use
   };
 }
 
-const allRules = ({ request }: LocalConnection) =>
-  all<LocalObject>((from) => request("object.list", { kind: "permission", ...from }));
-
 /** One line for each rule. hostd lets only well-formed rules in force. */
 function linesOf(body: unknown): string[] {
   const { rules = [] } = body as { rules?: Omit<UserRule, "id">[] };
@@ -54,12 +52,12 @@ function linesOf(body: unknown): string[] {
 
 export const rules = (terminal: Terminal) =>
   withHost(terminal, async (connection) => {
-    const objects = await allRules(connection);
+    const objects = await objectsOf(connection, "permission");
     if (!Array.isArray(objects)) return reject(objects, terminal);
     if (objects.length === 0) terminal.out("There are no rules. The defaults apply.");
-    for (const { id, author, body } of objects) {
-      const whose = author === "user" ? "yours" : `from ${author}`;
-      terminal.out(visible([`${id} (${whose})`, ...linesOf(body)].join("\n")));
+    for (const object of objects) {
+      const lines = [`${object.id} (${whoseOf(object)})`, ...linesOf(object.body)];
+      terminal.out(visible(lines.join("\n")));
     }
     return 0;
   });
@@ -81,70 +79,62 @@ function changesOf(title: string, changes: readonly RuleChange[]): string[] {
   return lines.length === 0 ? [] : [title, ...lines];
 }
 
-function whyNot(answer: LocalResult, terminal: Terminal): 1 {
-  if (answer.status !== "refused") return reject(answer, terminal);
-  const why: Partial<Record<typeof answer.code, string>> = {
-    not_found: "There is no such rule any more.",
-    not_yours: "You did not make the rule with that name, so you cannot replace or remove it.",
-    changed: "The rules have changed since, so nothing was done. Try again.",
-    invalid_object:
-      "hostd refused the rule. Name tools as `memory`, `mcp__<server>__<tool>` or `'mcp__<server>__*'`.",
-  };
-  const text = why[answer.code];
-  if (text === undefined) return reject(answer, terminal);
-  terminal.err(text);
-  return 1;
-}
+const reasons: Reasons = ({ code }) => {
+  if (code === "not_found") return "There is no such rule any more.";
+  if (code === "not_yours") {
+    return "You did not make the rule with that name, so you cannot replace or remove it.";
+  }
+  return code === "invalid_object"
+    ? "hostd refused the rule. Name tools as `memory`, `mcp__<server>__<tool>` or `'mcp__<server>__*'`."
+    : undefined;
+};
 
-/** Shows what the change does, asks when it takes something away, and makes exactly that change. */
-async function apply(
-  { request }: LocalConnection,
-  change: Parameters<typeof request<"object.preview">>[1]["change"],
-  terminal: AskingTerminal,
-): Promise<number> {
-  const { out, err, confirm } = terminal;
-  const preview = await request("object.preview", { change });
-  if (preview.status !== "change" || preview.effect.kind !== "permission") {
-    return whyNot(preview, terminal);
-  }
-  const { looser, stricter } = preview.effect;
-  const lines = [...changesOf("Looser:", looser), ...changesOf("Stricter:", stricter)];
-  for (const line of lines) err(visible(line));
-  if (lines.length === 0) err("No call gets another answer: a default or another rule decides.");
-  if (new Set([...looser, ...stricter].map(({ tools }) => tools)).size > 1) {
-    err("Where more than one line fits a tool, its full name counts, else the longest pattern.");
-  }
-  if (preview.replaces !== null || looser.length > 0) {
-    const question = change.action === "add" ? "Replace your rule?" : "Remove your rule?";
-    if (!(await confirm(question))) {
-      err("Nothing was changed.");
-      return 1;
+/** Shows what the change does. Only a change that takes something away needs a yes. */
+const showWith =
+  (question: string, { err }: Terminal) =>
+  ({ replaces, effect }: Preview) => {
+    // hostd answers a change of a rule with nothing else.
+    if (effect.kind !== "permission") return question;
+    const { looser, stricter } = effect;
+    const lines = [...changesOf("Looser:", looser), ...changesOf("Stricter:", stricter)];
+    for (const line of lines) err(visible(line));
+    if (lines.length === 0) err("No call gets another answer: a default or another rule decides.");
+    if (new Set([...looser, ...stricter].map(({ tools }) => tools)).size > 1) {
+      err("Where more than one line fits a tool, its full name counts, else the longest pattern.");
     }
-  }
-  const { change_hash } = preview;
-  const answer = await request("object.apply", { change, change_hash });
-  if (answer.status !== "ack") return whyNot(answer, terminal);
-  out(change.action === "add" ? "The rule is in force." : "The rule is removed.");
-  return 0;
-}
+    return replaces !== null || looser.length > 0 ? question : undefined;
+  };
 
 export const addRule = ({ id, ...rule }: UserRule, terminal: AskingTerminal) =>
   withHost(terminal, (connection) => {
     // hostd takes each version once. The user never sees it.
     const version = `1.0.${Date.now()}`;
     const body = { rules: [rule] };
-    return apply(connection, { action: "add", kind: "permission", id, version, body }, terminal);
+    const change = { action: "add", kind: "permission", id, version, body } as const;
+    const show = showWith("Replace your rule?", terminal);
+    return makeChange(
+      connection,
+      change,
+      { kind: "permission", show, done: "The rule is in force.", reasons },
+      terminal,
+    );
   });
 
 export const removeRule = (id: string, terminal: AskingTerminal) =>
   withHost(terminal, async (connection) => {
-    const objects = await allRules(connection);
+    const objects = await objectsOf(connection, "permission");
     if (!Array.isArray(objects)) return reject(objects, terminal);
-    const named = objects.filter((object) => object.id === id);
-    const rule = named.find(({ author }) => author === "user") ?? named[0];
+    const rule = named(objects, id);
     if (!rule) {
       terminal.err("There is no such rule. `hn rules` lists them.");
       return 1;
     }
-    return apply(connection, { action: "retire", ref: rule.ref }, terminal);
+    const change = { action: "retire", ref: rule.ref } as const;
+    const show = showWith("Remove your rule?", terminal);
+    return makeChange(
+      connection,
+      change,
+      { kind: "permission", show, done: "The rule is removed.", reasons },
+      terminal,
+    );
   });

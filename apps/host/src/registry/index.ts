@@ -25,8 +25,15 @@ export { RegistryError, type RegistryErrorCode } from "./errors";
 export { contentHash, registryProjector } from "./projector";
 export { applyChange, type ObjectChange, previewChange } from "./user-objects";
 
-/** What is wrong with the body of one kind of object. Empty when it may be used. */
-export type BodyCheck = (body: RegistryObject["body"]) => readonly { code: string }[];
+/**
+ * What is wrong with an object of one kind, most of all with its body. Empty when it may be used. The codes are fixed
+ * words of the host, never content (C-26).
+ */
+export type BodyCheck = (
+  body: RegistryObject["body"],
+  object: RegistryObject,
+  registry: Pick<Registry, "active">,
+) => readonly { code: string }[];
 
 export interface RegistryOptions {
   store: Store;
@@ -132,20 +139,23 @@ export class Registry {
    * the one that checked before.
    */
   check(object: RegistryObject): void {
-    const { kind, body } = parseObject(object);
+    const parsed = parseObject(object);
+    const { kind, body } = parsed;
     const checks = this.#options.checks ?? {};
     const check = Object.hasOwn(checks, kind) ? checks[kind] : undefined;
     if (!check) {
       throw new RegistryError("registry.unsupported_kind", "the host cannot check this kind yet");
     }
     let passed = false;
+    let issue: string | undefined;
     try {
-      const issues: unknown = check(body);
+      const issues: unknown = check(body, parsed, this);
       passed = Array.isArray(issues) && issues.length === 0;
+      if (Array.isArray(issues)) issue = issues[0]?.code;
     } catch {
       // A check that fails has not passed. Its error could hold content.
     }
-    if (!passed) throw new RegistryError("registry.invalid_object", "the body check failed");
+    if (!passed) throw new RegistryError("registry.invalid_object", "the body check failed", issue);
   }
 
   #event(kind: string, payload: LogEvent["payload"], trust: LogEvent["trust"], ref?: string) {
