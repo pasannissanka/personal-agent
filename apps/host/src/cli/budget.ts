@@ -29,9 +29,10 @@ const localTime = (at: string) =>
     timeZoneName: "short",
   });
 
-function line(name: string, { limit_usd: limit, spent_usd: spent, resets_at }: Part): string {
+function line(name: string, part: Part, isOver = false): string {
+  const { limit_usd: limit, spent_usd: spent, resets_at } = part;
   if (typeof resets_at !== "string") {
-    const next = limit ? `; the next paid call opens one with ${asSet(limit)}` : "";
+    const next = limit && !isOver ? `; the next paid call opens one with ${asSet(limit)}` : "";
     return `  ${name}: none is open${next}`;
   }
   const used = `${inCents(cents(spent, Math.ceil))} spent`;
@@ -46,7 +47,9 @@ export function budgetLines(budget: Budget | undefined): string[] {
     ...(window.limit_usd ? [] : ["8 hours"]),
     ...(week.limit_usd ? [] : ["the week"]),
   ];
-  const lines = [line("8-hour window", window), line("week", week)];
+  // Then no paid call opens a window.
+  const isOver = !(week.spent_usd < (week.limit_usd ?? 0));
+  const lines = [line("8-hour window", window, isOver), line("week", week)];
   if (missing.length === 0) return ["budget for paid models:", ...lines];
   const off = `budget: none is set for ${missing.join(" and ")}, so paid calls are off`;
   // What was spent before the budget was taken away still counts.

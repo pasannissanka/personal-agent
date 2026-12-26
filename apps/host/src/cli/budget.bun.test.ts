@@ -39,6 +39,9 @@ test("says what is spent, what is left and when each resets, in the time zone of
 test("says that no window is open, and what the next one has", () => {
   const lines = budgetLines({ window: window(0, 5, null), week: week(3) });
   expect(lines[1]).toBe("  8-hour window: none is open; the next paid call opens one with $5.00");
+  // Not when the week is spent: the gateway refuses that call.
+  const over = budgetLines({ window: window(0, 5, null), week: week(20) });
+  expect(over[1]).toBe("  8-hour window: none is open");
 });
 
 test.each([
