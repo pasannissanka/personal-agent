@@ -128,8 +128,11 @@ async function follow(
   };
   // This connection starts one thing, so every event is about its run.
   const over = Promise.withResolvers<Ended>();
-  const onEvent = (event: Notice) =>
-    event.method === "run.progress" ? showStep(event.params) : over.resolve(event);
+  const onEvent = (event: Notice) => {
+    if (event.method === "run.progress") showStep(event.params);
+    // hostd sends no `run.asked` until WS02-P4-04 builds questions.
+    else if (event.method !== "run.asked") over.resolve(event);
+  };
   return withHost(
     terminal,
     async (connection) => {

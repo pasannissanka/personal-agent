@@ -1,0 +1,23 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "change",
+    "change_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "replaces": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "effect": {
+      "kind": "agent",
+      "before": {
+        "tools": ["query", "propose"],
+        "disallowed_tools": ["run_subagent"],
+        "tier": "small",
+        "data_clearance": "pseudonymizable",
+        "risk_ceiling": "reversible",
+        "prompt_class": "shareable",
+        "max_turns": 12,
+        "max_budget_usd": 0.05
+      },
+      "after": null
+    }
+  }
+}

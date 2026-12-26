@@ -1,0 +1,22 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "object.preview",
+  "params": {
+    "change": {
+      "action": "add",
+      "kind": "permission",
+      "id": "ask-before-notes",
+      "version": "1.0.0",
+      "body": {
+        "rules": [
+          {
+            "effect": "ask",
+            "tools": ["memory"]
+          }
+        ]
+      },
+      "author": "vendor"
+    }
+  }
+}
