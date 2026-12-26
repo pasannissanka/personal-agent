@@ -40,7 +40,10 @@ test("C-07 the shipped hostd takes no settings from the folder it is started in"
     fs.writeFileSync(join(root, ".env"), `HN_DATA_DIR=${root}\n`);
     fs.writeFileSync(join(root, "bunfig.toml"), 'preload = ["./missing.ts"]\n');
     fs.writeFileSync(join(root, "node.db"), "");
-    const env = { HOME: join(root, "home"), HN_NODE_KEY_PLACE: "file" };
+    const home = join(root, "home");
+    // Windows takes the home folder from USERPROFILE, and a child gets the real one when none is set. hostd would open
+    // the user's own ~/.homenode. HN_DATA_DIR must stay unset: it would win over the .env file.
+    const env = { HOME: home, USERPROFILE: home, HN_NODE_KEY_PLACE: "file" };
     const { code, err } = await runProgram(join(root, "hostd"), ["replay"], { cwd: root, env });
     expect([code, err]).toEqual([1, expect.stringContaining("cli.no_node")]);
   } finally {

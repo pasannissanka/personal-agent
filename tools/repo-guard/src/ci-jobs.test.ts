@@ -94,7 +94,10 @@ describe("changes", () => {
   }
 
   for (const name of ["é.rs", 'a "b".rs', "a\\b.rs"]) {
-    it(`C-07 a new file with the unusual name ${name} calls for it too`, () => {
+    // The script runs only on Linux (`runs-on` of the job), so nothing goes unchecked.
+    const skip =
+      process.platform === "win32" && /["\\]/.test(name) && "Windows refuses this file name";
+    it(`C-07 a new file with the unusual name ${name} calls for it too`, { skip }, () => {
       const out = changed((git, dir) => {
         writeFileSync(join(dir, "crates/hn-jail/src", name), "new\n");
         git("add", ".");

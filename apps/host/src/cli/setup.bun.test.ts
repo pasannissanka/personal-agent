@@ -282,15 +282,17 @@ describe("hn setup", () => {
     expect([said.code, said.asked.length]).toEqual([0, 4]);
   });
 
-  test("input that ends at any question changes nothing", async () => {
-    for (let count = 0; count < CLOUD.length; count++) {
+  // One test for each, because together they take longer than a test may on a slow disk.
+  test.each([...CLOUD.keys()])(
+    "input that ends after %i answers changes nothing",
+    async (count) => {
       const dir = dataDir();
       const said = await setup(dir, CLOUD.slice(0, count));
-      expect([count, said.code, said.asked.length]).toEqual([count, 1, count + 1]);
+      expect([said.code, said.asked.length]).toEqual([1, count + 1]);
       expect(said.err).toMatch(/nothing was changed/i);
       expect([...files(dir), await stored(dir)]).toEqual([undefined, undefined, undefined]);
-    }
-  });
+    },
+  );
 
   test.each([
     ["another model", { 3: "other-x", 12: NEW_KEY }, ["n"]],
