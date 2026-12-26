@@ -1,6 +1,6 @@
 /**
  * hostd module `cli`: hostd itself and `hn`. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
- * `hn replay` opens the event log itself, so hostd must be stopped. The other commands talk to the running hostd.
+ * `hn replay` and `hn setup` open the node themselves, so hostd must be stopped. The others talk to the running hostd.
  * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
  */
 import { existsSync } from "node:fs";
@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { Ulid } from "@hn/spec-schema";
+import type { Dial } from "../egress/index";
 import { LaunchError, launch } from "../launcher/index";
 import { listenLocal } from "../transport/index";
 import {
@@ -22,6 +23,8 @@ import {
 } from "./client";
 import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
+import { openPrompt, type Prompt } from "./prompt";
+import { setup } from "./setup";
 
 export interface Io {
   env: Readonly<Record<string, string | undefined>>;
@@ -32,6 +35,8 @@ export interface Io {
   stop: AbortSignal;
   /** For tests. */
   launch?: NodeOptions["launch"];
+  prompt?: Prompt;
+  dialRemote?: Dial;
 }
 
 const TICK_MS = 30_000;
@@ -43,6 +48,7 @@ const USAGE = `usage: hn ask <text>            ask the main agent of the running
        hn memory promote <id>   let the agents use a candidate
        hn memory discard <id>   delete a note
        hn status                show whether hostd runs, its models, and whether agents can start
+       hn setup                 choose the models and store the key of a provider
        hn replay                rebuild the state from the event log and print its hash
        hn                       run hostd until it is stopped`;
 
@@ -98,6 +104,24 @@ async function replay(io: Io): Promise<number> {
   } finally {
     close();
   }
+}
+
+function runSetup(io: Io): Promise<number> {
+  const { out, err, stop, dialRemote } = io;
+  const { dataDir, log, keys, llamaServerPort } = optionsOf(io);
+  // Questions go where errors go, so that they show when the output goes to a file.
+  const output = { write: (text: string) => process.stderr.write(text) };
+  return setup({
+    dataDir,
+    log,
+    ...(keys && { keys }),
+    defaultPort: llamaServerPort ?? 8080,
+    prompt: io.prompt ?? openPrompt({ input: process.stdin, output }),
+    out,
+    err,
+    stop,
+    ...(dialRemote && { dialRemote }),
+  });
 }
 
 async function serve(io: Io): Promise<number> {
@@ -160,6 +184,7 @@ export async function runCli(args: readonly string[], io: Io): Promise<number> {
   try {
     if (args.length === 0) return await serve(io);
     if (args[0] === "replay" && args.length === 1) return await replay(io);
+    if (args[0] === "setup" && args.length === 1) return await runSetup(io);
     const code = await clientCommand(args, { ...io, dataDir: dataDirOf(io) });
     if (typeof code === "number") return code;
   } catch (error) {

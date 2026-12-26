@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler, egress, launcher (agentd, engined, stdio MCP servers), node MCP server (`memory`, `run_subagent`), MCP client (not wired up yet), CLI (`hn` as a client of the running hostd: questions, approvals, memory, status; and `hn replay`) and transport (local clients) active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler, egress, launcher (agentd, engined, stdio MCP servers), node MCP server (`memory`, `run_subagent`), MCP client (not wired up yet), CLI (`hn` as a client of the running hostd: questions, approvals, memory, status; `hn setup` and `hn replay`) and transport (local clients) active, other modules stub
 
 ## Purpose
 

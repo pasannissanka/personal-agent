@@ -66,8 +66,16 @@ pnpm --filter @hn/agentd build
 cargo build --release -p hn-jail
 ```
 
-**3. Set up the data directory.** Put a `model-routing.json` with `"status": "active"` into `HN_DATA_DIR` (default `~/.homenode`).
-`apps/host/config/model-routing.default.json` is a draft to start from. For the `local` tier, start a `llama-server` on a port of this machine.
+**3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) and `HN_NODE_KEY_PLACE` as hostd:
+
+```sh
+apps/host/dist/hn setup
+```
+
+It asks for a model server on this machine, such as `llama-server`, or for a cloud provider with its address, models, prices, budgets for 8 hours
+and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both budgets paid calls stay off. It writes `model-routing.json` and
+`model-providers.json`, asks before it replaces one, and makes one small call. The key is not shown and goes to the vault, never into a file or an argument (C-21).
+In a script, give the answers as lines on stdin, in the order of the questions. A wrong answer then ends it.
 
 **4. Start hostd in a cgroup of its own**, in one terminal:
 
