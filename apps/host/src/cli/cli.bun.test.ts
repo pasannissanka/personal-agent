@@ -1,4 +1,5 @@
-// hn ask and hn replay end to end, without a jail: the real agentd source and a scripted stand-in for llama-server.
+// openNode and the commands that need no running hostd, without a jail: the real agentd source and a scripted model.
+// hn ask and hn status against a running hostd are in local.bun.test.ts.
 import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
@@ -116,61 +117,43 @@ describe("ask", () => {
     expect(llm.requests).toHaveLength(2);
   }, 30_000);
 
-  test("hn ask prints the answer without control characters", async () => {
-    const llm = await model({ answer: "hi\u001b[31m \u202ethere\u0007\n\tx" });
-    const said = await cli(["ask", ...TEXT.split(" ")], dataDir(), llm.port);
-    if (WIN) {
-      expect([said.code, said.out]).toEqual([1, ""]);
-      expect(said.err).toContain("dispatch.closed");
-      return;
-    }
-    expect([said.code, said.out]).toEqual([0, "hi[31m there\n\tx"]);
-    expect(textOf(llm.requests[0]?.messages[1]?.content)).toBe(TEXT);
-  }, 30_000);
-
-  test("a failed run exits with 1 and its code; without a routing nothing is launched", async () => {
-    const dir = dataDir(); // no HN_LLAMA_PORT, so the model call fails
-    const failed = await cli(["ask", TEXT], dir);
-    expect([failed.code, failed.out]).toEqual([1, ""]);
-    expect(failed.err).not.toBe("");
-
-    const bare = dataDir(false);
-    const { node } = await open(bare);
+  test("without a routing nothing is launched", async () => {
+    const { node } = await open(dataDir(false));
     const before = launched;
     await expect(node.ask(TEXT, { typed: true })).rejects.toMatchObject({ code: "cli.no_routing" });
-    await node.close();
-    const said = await cli(["ask", TEXT], bare);
-    expect(said.code).toBe(1);
-    expect(said.err).toContain("cli.no_routing");
     expect(launched).toBe(before);
   }, 30_000);
 });
 
 describe("the command line", () => {
-  test("C-07 without a jail nothing is launched, and there is no answer", async () => {
-    const llm = await model();
-    const out: string[] = [];
-    const err: string[] = [];
-    const env = {
-      HN_DATA_DIR: dataDir(),
-      HN_NODE_KEY_PLACE: "file",
-      HN_LLAMA_PORT: String(llm.port),
-      HN_JAIL_BIN: "/nonexistent/hn-jail",
-      HN_AGENTD_BIN: process.execPath,
-    };
-    const io = { env, out: (l: string) => void out.push(l), err: (l: string) => void err.push(l) };
-    expect(await runCli(["ask", TEXT], { ...io, stop: new AbortController().signal })).toBe(1);
-    expect(out).toEqual([]);
-    expect(err.join("\n")).toContain("launcher.");
-    expect(llm.requests).toEqual([]);
+  test("without a hostd, hn ask says how to start it and opens no node", async () => {
+    const dir = dataDir();
+    const before = launched;
+    const said = await cli(["ask", TEXT], dir);
+    expect([said.code, said.out]).toEqual([1, ""]);
+    expect(said.err).toContain("transport.not_running");
+    expect(said.err).toContain("start it with");
+    expect(launched).toBe(before);
+    expect(fs.existsSync(join(dir, "node.db"))).toBe(false);
   }, 30_000);
 
+  test("without a hostd, hn status says that none runs and how to start it", async () => {
+    const dir = dataDir();
+    const said = await cli(["status"], dir);
+    expect([said.code, said.out]).toEqual([1, "hostd: not running"]);
+    expect(said.err).toContain("start it with");
+    expect(fs.existsSync(join(dir, "node.db"))).toBe(false);
+  });
+
   test("C-26 a system error is not printed, because it names a path", async () => {
-    const file = join(dataDir(false), "zzcanaryqqqqqqqq");
+    const file = join(dataDir(false), CANARY);
     fs.writeFileSync(file, "");
-    const said = await cli(["ask", TEXT], join(file, "node"));
-    expect([said.code, said.out]).toEqual([1, ""]);
-    expect(said.err).toBe("internal error");
+    // hostd opens the node; hn ask only looks for a hostd there.
+    const served = await cli([], join(file, "node"));
+    expect([served.code, served.out, served.err]).toEqual([1, "", "internal error"]);
+    const asked = await cli(["ask", TEXT], join(file, "node"));
+    expect([asked.code, asked.out]).toEqual([1, ""]);
+    expect(asked.err).not.toContain(CANARY);
   });
 
   test("replay prints the hash of the live state, twice the same", async () => {
@@ -187,12 +170,13 @@ describe("the command line", () => {
     }
   }, 30_000);
 
-  test.each([[["ask"]], [["nonsense"]], [["replay", "now"]]])(
+  test.each([[["ask"]], [["nonsense"]], [["replay", "now"]], [["status", "extra"]]])(
     "%j is a usage error",
     async (args) => {
       const said = await cli(args, dataDir());
       expect([said.code, said.out]).toEqual([2, ""]);
       expect(said.err).toMatch(/usage/i);
+      expect(said.err).toContain("hn status");
     },
   );
 

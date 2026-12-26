@@ -1,7 +1,7 @@
 /** What a local client can ask of a running hostd (ADR-0046). Approvals and memory come with WS02-P2-02. */
 import pkg from "../../package.json";
 import type { LocalCall, LocalHandler, LocalPeer, LocalResult, Reply } from "../transport/index";
-import { type Answer, codeOf, type HostNode } from "./node";
+import { type Answer, codeOf, type HostNode, type Step } from "./node";
 
 export const HOST_VERSION = pkg.version;
 
@@ -35,7 +35,12 @@ function tell(peer: LocalPeer, run_id: string, answer: Answer): void {
 
 async function ask(node: HostNode, peer: LocalPeer, text: string, typed: boolean): Promise<Reply> {
   const started = Promise.withResolvers<string>();
-  const over = node.ask(text, { typed, onStarted: started.resolve });
+  /** What came before the client knows the run. */
+  const early: Step[] = [];
+  let show = (step: Step): void => {
+    early.push(step);
+  };
+  const over = node.ask(text, { typed, onStarted: started.resolve, onStep: (step) => show(step) });
   let runId: string | undefined;
   try {
     runId = await Promise.race([started.promise, over.then(() => undefined)]);
@@ -51,11 +56,14 @@ async function ask(node: HostNode, peer: LocalPeer, text: string, typed: boolean
   return {
     result: { status: "started", run_id },
     // The run goes on without the client. Only then does nobody hear of its end.
-    after: () =>
+    after: () => {
+      show = (step) => peer.send({ method: "run.progress", params: { run_id, ...step } });
+      for (const step of early) show(step);
       void over.then(
         (answer) => tell(peer, run_id, answer),
         (e) => tell(peer, run_id, { outcome: "failed", code: codeOf(e) ?? "host.internal" }),
-      ),
+      );
+    },
   };
 }
 
