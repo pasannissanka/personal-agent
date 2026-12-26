@@ -28,7 +28,8 @@ const VERSION_DIR = /^v(?:0|[1-9]\d*)$/;
 /** Domains reserved for documentation and testing (RFC 2606, RFC 6761). C-28: fixtures use only these. */
 const RESERVED_DOMAIN =
   /(?:^|\.)(?:example\.(?:com|org|net)|[^.]+\.(?:test|example|invalid|localhost)|localhost)$|^(?:test|example|invalid|localhost)$/i;
-const EMAIL = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b/g;
+/** One character before the @ is enough. With a whole word, a long text without an @ takes quadratic time. */
+const EMAIL = /[A-Za-z0-9._%+-]@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b/g;
 const URL_HOST = /\bhttps?:\/\/([^/\s"'<>:?#]+)/gi;
 
 type Json = Record<string, unknown>;
