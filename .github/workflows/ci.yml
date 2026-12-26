@@ -62,7 +62,7 @@ jobs:
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/dist/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
-          flag jail '^(crates/hn-jail|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/dispatch)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          flag jail '^(crates/(hn-jail|engined)|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/dispatch)|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -118,6 +118,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: engined with CP-SAT, from a pinned OR-Tools
+        run: |
+          sudo crates/engined/install-ortools.sh
+          cargo clippy -p engined --all-targets --features cpsat -- -D warnings
+          cargo test -p engined --features cpsat
       - run: cargo deny check
 
   guard:
@@ -208,6 +213,11 @@ jobs:
       - name: hn-jail Linux backend (a missing primitive fails here)
         if: runner.os == 'Linux'
         run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail -- --include-ignored --skip regenerate_goldens
+      - name: engined with CP-SAT in the real jail
+        if: runner.os == 'Linux'
+        run: |
+          sudo crates/engined/install-ortools.sh
+          bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p engined --features cpsat --test jail -- --include-ignored --nocapture
       - name: Host and agentd tests, without the real jail
         if: runner.os != 'Linux'
         shell: bash
