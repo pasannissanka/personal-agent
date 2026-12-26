@@ -95,13 +95,13 @@ async function connect(terminal: Terminal, onEvent?: (notice: Notice) => void) {
 const UNEXPECTED = "hostd gave an unexpected answer.";
 
 /** For an answer that is not the one that was asked for. */
-function reject(answer: LocalResult, { err }: Terminal): 1 {
+export function reject(answer: LocalResult, { err }: Terminal): 1 {
   err(answer.status === "refused" ? whyRefused(answer) : UNEXPECTED);
   return 1;
 }
 
 /** Runs `body` with a connection, if hostd runs. */
-async function withHost(
+export async function withHost(
   terminal: Terminal,
   body: (connection: LocalConnection) => Promise<number>,
   onEvent?: (notice: Notice) => void,
@@ -178,12 +178,13 @@ export const decide = (id: string, decision: "approved" | "rejected", terminal: 
   });
 
 /** Reads every page of a list. Gives the refusal when there is one. */
-async function all<T extends { id: string }>(
+export async function all<T extends { id: string; ref?: string }>(
   read: (from: { after?: string }) => Promise<LocalResult | { items: readonly T[]; more: boolean }>,
 ): Promise<T[] | LocalResult> {
   const items: T[] = [];
   for (;;) {
-    const after = items.at(-1)?.id;
+    const last = items.at(-1);
+    const after = last?.ref ?? last?.id;
     const page = await read(after === undefined ? {} : { after });
     if (!("items" in page)) return page;
     items.push(...(page.items as readonly T[]));

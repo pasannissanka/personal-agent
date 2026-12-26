@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity` and `run_subagent` (`apps/host/src/mcp/server`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity` and `run_subagent` (`apps/host/src/mcp/server`)
 
 # 04 — Tools, permissions and hooks
 
@@ -82,7 +82,8 @@ Data classes (`local_only`, `pseudonymizable`, `shareable`) are defined in [desi
 - The strictest of the default and every matching rule wins, whoever wrote the rule. So agents and packs can only **tighten** ([C-12](../../CONSTRAINTS.md#c-12)), and until there is a design for it, so can the user: an `allow` rule does not loosen a default.
 - Without a matching rule, the default of the risk class applies. A reversible MCP call needs approval, because the host cannot undo it.
 - A rule that the host cannot read denies every call, because it may have been a `deny`.
-- Replacing or retiring a `permission` object can drop a `deny`. From P4 its approval card must show what gets looser, and its body check must refuse a pattern that no tool name can match.
+- The registry puts a `permission` object in force only when its body has 1 to 64 rules of this shape, with at most 256 tool selectors in all and no risk class twice in a rule, and each selector can match a tool name.
+- The user adds, replaces and retires their own rules with `hn rules` ([ADR-0050](../adr/README.md#adr-0050)). Replacing or retiring one can drop a `deny`, so hostd first says which tools and risk classes get a looser or a stricter answer, and `hn` asks. It applies only the change that this answer was about. Each step of a pack tool counts as a call of its own there. No agent has a tool or a request for this.
 - A call above the run's risk ceiling is denied, not sent to Approvals. Money is always denied ([C-13](../../CONSTRAINTS.md#c-13)).
 - Outcome `ask` pauses the run; the host persists the pause state and posts an Approvals card.
 - **Approvals are bound to the exact call**: a hash of tool name and canonical arguments. An approved call cannot be swapped for another ([C-13](../../CONSTRAINTS.md#c-13)). When the tool's risk class has changed since, the user is asked again too. An approval is used up before its call runs, so after a crash the user is asked again ([ADR-0039](../adr/README.md#adr-0039)).

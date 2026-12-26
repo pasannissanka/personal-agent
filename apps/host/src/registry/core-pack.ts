@@ -7,7 +7,7 @@ import {
   type RegistryObject,
   type RegistryState,
 } from "@hn/spec-schema";
-import { mintScope, type RunScope } from "../harness/permissions/index";
+import { isRuleBody, mintScope, type RunScope } from "../harness/permissions/index";
 // Generated from packs/core by `pnpm specs:gen`. Trusted: it is part of this build (C-30).
 import corePack from "./core-pack.json";
 import { type BodyCheck, type Registry, RegistryError } from "./index";
@@ -36,7 +36,7 @@ function definitionFrom(body: RegistryObject["body"]): { tier: ModelTier; scope:
   };
 }
 
-/** Body checks for the kinds that the core pack has. The others get theirs in P4. */
+/** Body checks for the kinds that the core pack or the user has. The others get theirs in P4. */
 export const coreChecks: Partial<Record<RegistryKind, BodyCheck>> = {
   pack: ({ manifest, system }) => {
     const prompts = Array.isArray(system) ? system : [undefined];
@@ -53,6 +53,7 @@ export const coreChecks: Partial<Record<RegistryKind, BodyCheck>> = {
     const isValid = scope === "global" && Array.isArray(sections) && sections.every(isSection);
     return issue(isValid, "memory.invalid_body");
   },
+  permission: (body) => issue(isRuleBody(body), "permission.invalid_body"),
 };
 
 /** What the agent's definition asks for. Undefined unless exactly one active agent has that id. */

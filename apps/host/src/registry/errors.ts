@@ -7,7 +7,9 @@ export type RegistryErrorCode =
   | "registry.not_found"
   | "registry.illegal_transition"
   | "registry.already_active"
-  | "registry.unsupported_kind";
+  | "registry.unsupported_kind"
+  | "registry.not_yours"
+  | "registry.changed";
 
 /** Messages never hold anything from the object (C-26). */
 export class RegistryError extends Error {
