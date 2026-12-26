@@ -67,6 +67,11 @@ export interface ToolContext {
   readonly runId: string;
   /** The run as it was when the call started. */
   readonly run: RunRecord;
+  /**
+   * The most private class that the run may see and its model may too. A tool that chooses what it returns leaves out
+   * what is above it (C-04).
+   */
+  readonly limit: DataClass;
   /** A secret for this call. Dispatch withholds a result that contains one it handed out (C-01, C-21). */
   secret(ref: string): Redacted<string> | undefined;
   /**

@@ -4,6 +4,7 @@ import { StoreError } from "../../store/index";
 import { ApprovalError, callHash, type Resolution } from "../approvals/index";
 import { type HookDecision, runHooks } from "../hooks/index";
 import { type Decision, decide, OUTCOMES } from "../permissions/index";
+import { limitOf } from "./context";
 import { isMorePrivate, isOverspent, mostPrivate, type Run, raise, recordOf } from "./runs";
 import {
   type CallResult,
@@ -188,7 +189,8 @@ export async function callTool(
   let result: ToolResult;
   let text: string;
   try {
-    const context = { runId: run.id, run: recordOf(run), secret, spawn };
+    const limit = limitOf(run, options.egress.routing);
+    const context = { runId: run.id, run: recordOf(run), limit, secret, spawn };
     result = { ...(await tool.run(args, context)) };
     text = JSON.stringify(result.content ?? null, exact);
   } catch {

@@ -286,7 +286,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       registry,
       approvals,
       tools: new Map(
-        [...nodeTools({ memory, agent: (id) => agentDefinition(registry, id) })].map(
+        [...nodeTools({ memory, store, agent: (id) => agentDefinition(registry, id) })].map(
           ([name, tool]) => [
             name,
             {

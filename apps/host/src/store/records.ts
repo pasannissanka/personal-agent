@@ -1,0 +1,156 @@
+/** What a run may read of the `entity` table (C-04, C-19): behind the tools `query` and `get_entity`. */
+import { createHmac, randomBytes } from "node:crypto";
+import { DataClass, type GetEntityToolArgs, type QueryToolArgs } from "@hn/spec-schema";
+import { compareKeys, FIELDS, matcher } from "./record-values";
+import type { Row, Store } from "./sqlite";
+
+type Entity = Record<string, unknown>;
+
+export interface Reader {
+  runId: string;
+  /** The most private class that it may see. */
+  limit: DataClass;
+}
+
+export interface Read {
+  records: Entity[];
+  /** For the next page, when there is one. */
+  cursor?: string;
+  /** The most private class that the answer depends on. */
+  dataClass: DataClass;
+  /** Whether nothing in it comes from an untrusted source. */
+  isTrusted: boolean;
+}
+export type Refusal = "above_clearance" | "bad_cursor" | "not_found";
+
+/** Records when the arguments name no limit. */
+const DEFAULT_LIMIT = 50;
+/** JSON of the records in a page, in bytes. A larger record, up to the store's own limit, is a page of its own. */
+const MAX_PAGE_BYTES = 64 * 1024;
+
+const CLASSES = DataClass.options;
+const strictest = (classes: Iterable<DataClass>): DataClass => {
+  const found = new Set(classes);
+  return CLASSES.find((c) => found.has(c)) ?? "shareable";
+};
+const isVisible = (dataClass: DataClass, limit: DataClass) =>
+  CLASSES.indexOf(dataClass) >= CLASSES.indexOf(limit);
+/** A field that the spec does not know counts as the most private. */
+const fieldClass = (type: string, name: string): DataClass =>
+  FIELDS.get(type)?.get(name)?.dataClass ?? "local_only";
+const rowClass = (row: Entity): DataClass => DataClass.parse(row.data_class);
+
+const parse = ({ body }: Row) => JSON.parse(String(body)) as Entity;
+
+/** The fields that the reader may see. `provenance` is the host's own bookkeeping, and `trust` says what matters of it. */
+const visibleFields = (type: string, row: Entity, limit: DataClass): Entity =>
+  Object.fromEntries(
+    Object.entries(row).filter(
+      ([name]) => name !== "provenance" && isVisible(fieldClass(type, name), limit),
+    ),
+  );
+const classesOf = (type: string, record: Entity) =>
+  Object.keys(record).map((name) => fieldClass(type, name));
+
+/**
+ * No value of the caller becomes SQL: a query reads every record of the type, and hostd compares them itself. Records
+ * and fields above the limit are gone before that, so no condition, order, page or cursor can depend on them.
+ */
+export class Records {
+  readonly #store: Store;
+  /** Of this process alone: a cursor from before a restart is refused. */
+  readonly #key = randomBytes(32);
+
+  constructor(store: Store) {
+    this.#store = store;
+  }
+
+  /** The arguments must have passed the spec. */
+  query(args: QueryToolArgs, { runId, limit }: Reader): Read | Refusal {
+    const { type, where = [], order_by, cursor } = args;
+    const used = [...where, ...(order_by ? [order_by] : [])].map(({ field }) =>
+      fieldClass(type, field),
+    );
+    // Decided by the spec alone, so the answer says nothing about the data.
+    if (!used.every((c) => isVisible(c, limit))) return "above_clearance";
+
+    const rows = this.#store
+      .all("SELECT body FROM entity WHERE type = ? AND body IS NOT NULL", type)
+      .map(parse)
+      .filter((row) => isVisible(rowClass(row), limit));
+    const found = inOrder(rows.filter(matchesAll(type, where)), type, order_by);
+
+    const ids = found.map(({ id }) => id);
+    const cursorAt = (start: number) => {
+      const bound = JSON.stringify([runId, limit, type, where, order_by, ids, start]);
+      return `${start}.${createHmac("sha256", this.#key).update(bound).digest("base64url")}`;
+    };
+    const start = cursor === undefined ? 0 : Number.parseInt(cursor, 10);
+    if (cursor !== undefined && cursor !== cursorAt(start)) return "bad_cursor";
+
+    const page = found.slice(start, start + (args.limit ?? DEFAULT_LIMIT));
+    const records: Entity[] = [];
+    let bytes = 0;
+    for (const row of page) {
+      const record = visibleFields(type, row, limit);
+      bytes += Buffer.byteLength(JSON.stringify(record));
+      if (bytes > MAX_PAGE_BYTES && records.length > 0) break;
+      records.push(record);
+    }
+    const next = start + records.length;
+    return {
+      records,
+      ...(next < found.length && { cursor: cursorAt(next) }),
+      // That a record is not in the answer says something about it too, so each one that was compared counts.
+      dataClass: strictest([
+        ...rows.map(rowClass),
+        ...used,
+        ...records.flatMap((record) => classesOf(type, record)),
+      ]),
+      isTrusted: records.every(({ trust }) => trust !== "untrusted"),
+    };
+  }
+
+  /** The same answer for a record that never existed, that was deleted and that the reader may not see. */
+  get({ type, id }: GetEntityToolArgs, { limit }: Reader): Read | Refusal {
+    const stored = this.#store.get(
+      "SELECT body FROM entity WHERE type = ? AND id = ? AND body IS NOT NULL",
+      type,
+      id,
+    );
+    const row = stored && parse(stored);
+    if (!row || !isVisible(rowClass(row), limit)) return "not_found";
+    const record = visibleFields(type, row, limit);
+    return {
+      records: [record],
+      dataClass: strictest([rowClass(row), ...classesOf(type, record)]),
+      isTrusted: row.trust !== "untrusted",
+    };
+  }
+}
+
+function matchesAll(type: string, where: NonNullable<QueryToolArgs["where"]>) {
+  const conditions = where.map((condition) => {
+    const field = FIELDS.get(type)?.get(condition.field);
+    if (!field) throw new Error("a condition on an unknown field");
+    return { name: condition.field, matches: matcher(condition, field) };
+  });
+  return (row: Entity) => conditions.every(({ name, matches }) => matches(row[name]));
+}
+
+/** Newest id first, unless the caller asks for an order; then that only settles ties. */
+function inOrder(rows: Entity[], type: string, by: QueryToolArgs["order_by"]): Entity[] {
+  const newest = rows.sort((a, b) => (String(a.id) < String(b.id) ? 1 : -1));
+  const field = by && FIELDS.get(type)?.get(by.field);
+  if (!field) return newest;
+  const keyed = newest.map((row) => ({
+    row,
+    key: row[by.field] === undefined ? undefined : field.keyOf(row[by.field]),
+  }));
+  const direction = by.descending ? -1 : 1;
+  keyed.sort((a, b) => {
+    if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
+    return direction * compareKeys(a.key, b.key);
+  });
+  return keyed.map(({ row }) => row);
+}
