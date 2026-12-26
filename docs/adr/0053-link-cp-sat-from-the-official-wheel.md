@@ -1,7 +1,7 @@
 ---
 id: ADR-0053
 title: Link CP-SAT from the official OR-Tools wheel through its C interface
-status: Proposed
+status: Accepted
 date: 2026-12-26
 deciders: [maintainer]
 source: WS05-P2-02
