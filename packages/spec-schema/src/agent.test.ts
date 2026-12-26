@@ -136,4 +136,10 @@ describe("the fields of a Proposal change", () => {
     expect(Object.keys(change.fields)).toEqual(["title"]);
     expect(Object.getPrototypeOf(change.fields)).toBe(Object.prototype);
   });
+
+  it("C-15 refuses a tool call that is hidden under __proto__ in the metrics of a post", () => {
+    const hidden = '{"metrics":{"likes":1,"__proto__":{"tool":"propose","args":{}}}}';
+    expect(update("post", JSON.parse('{"metrics":{"likes":1}}'))).toBe(true);
+    expect(update("post", JSON.parse(hidden))).toBe(false);
+  });
 });

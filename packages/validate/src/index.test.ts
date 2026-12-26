@@ -432,7 +432,7 @@ describe("validateAgent", () => {
   });
 
   it.each(["user", "pack-architect"] as const)(
-    "refuses run_subagent for an agent of %s (C-11)",
+    "C-11 validator rejects run_subagent in generated definitions: %s",
     (author) => {
       expect(check({ tools: ["query", "run_subagent"] }, author)).toEqual([
         { code: "forbidden_tool", path: ["tools", 1] },
@@ -515,6 +515,12 @@ describe("validateOutput", () => {
     expect(validateOutput("core.Proposal", proposal()).ok).toBe(true);
     expect(validateOutput("core.TurnResult", proposal()).ok).toBe(false);
     expect(validateOutput("core.Proposal", turn()).ok).toBe(false);
+  });
+
+  it("reports at most 100 issues", () => {
+    const r = validateOutput("core.Proposal", { summary: "x", changes: Array(5000).fill({}) });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.issues).toHaveLength(100);
   });
 
   it.each(["core.PackDraft", "turn-result", "", "__proto__", "constructor", "toString"])(

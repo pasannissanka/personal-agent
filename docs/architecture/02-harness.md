@@ -82,7 +82,7 @@ The file also holds `name`, `pack` and `version`. The pack codec moves them to t
 type AgentDefinition = {
   description: string; // the main agent routes on this
   prompt: string; // Markdown body of agents/<name>.md
-  promptClass: "local_only" | "pseudonymizable" | "shareable"; // how private the prompt is
+  promptClass: "local_only" | "pseudonymizable" | "shareable"; // how private the prompt and the description are
   mode: "proposer" | "chat" | "worker";
   model: "local" | "small" | "large" | "inherit";
   tools: string[]; // core tools by full name, "mcp__strava__*", "pack__fitness__weekly_volume"
@@ -98,7 +98,7 @@ type AgentDefinition = {
 ```
 
 - `validateAgent` in `@hn/validate` also checks that the tools and the `outputSchema` exist, and that only an agent of the vendor lists `run_subagent`. hostd does not use it yet (WS02-P4-06).
-- `outputSchema` names a spec that ships with the app; hostd checks the answer ([ADR-0049](../adr/README.md#adr-0049), Proposed). A `core.Proposal` is a summary and a list of changes to core entities, each with a reason and the ids it rests on. A `core.TurnResult` is the text for the user and the ids it rests on.
+- `outputSchema` names a spec that ships with the app. hostd will check the answer with `validateOutput` (WS04-P4-03, [ADR-0049](../adr/README.md#adr-0049), Proposed). A `core.Proposal` is a summary and a list of changes to core entities, each with a reason and the ids it rests on. A `core.TurnResult` is the text for the user and the ids it rests on.
 - Triggers are not fields: a `trigger` registry object points at its agent.
 - The host sends the definition with every `run.start` and `run.resume`, from the active registry object. A paused run ends when that object has changed ([ADR-0044](../adr/README.md#adr-0044)).
 - A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, any other is `local_only` until hostd reads `promptClass` (WS02-P4-06). No job in the shipped routing takes `local_only`, not even on the local tier. So a run of an agent that the user wrote cannot call a model yet, and a run that delegates to one cannot call one afterwards.

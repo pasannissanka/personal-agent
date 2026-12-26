@@ -1,0 +1,13 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "update",
+      "type": "post",
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K9M",
+      "fields": { "metrics": { "likes": 1, "__proto__": { "tool": "propose" } } },
+      "reason": "A synthetic reason.",
+      "based_on": []
+    }
+  ]
+}

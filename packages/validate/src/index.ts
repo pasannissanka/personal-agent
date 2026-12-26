@@ -93,14 +93,15 @@ export function validateToolName(name: unknown, known: ReadonlySet<string>): Iss
 
 /**
  * Check the last answer of an agent against the spec that its `outputSchema` names (ADR-0049). A name without a spec
- * accepts nothing.
+ * accepts nothing. Limit the bytes of the answer first: this parses all of it.
  */
 export function validateOutput(outputSchema: string, value: unknown): ValidateResult {
   const id = Object.hasOwn(OUTPUT_SPECS, outputSchema)
     ? OUTPUT_SPECS[outputSchema as keyof typeof OUTPUT_SPECS]
     : undefined;
   if (id === undefined) return { ok: false, issues: [{ code: "unknown_output_schema", path: [] }] };
-  return validate(id, value);
+  const r = validate(id, value);
+  return r.ok ? r : { ok: false, issues: r.issues.slice(0, MAX_ISSUES) };
 }
 
 /** An agent that starts another one is the vendor's own (C-11). */

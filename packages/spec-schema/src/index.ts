@@ -399,7 +399,7 @@ export const REFINEMENTS = {
   "solve-result-ids":
     "A task is in placed or in unplaced, and only once; an id is in conflict only once.",
   "proposal-fields":
-    "The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require.",
+    "The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. No object in them has a key `__proto__`.",
   "proposal-changes":
     "An update has at least one field, and no record is updated or deleted by more than one change.",
 } as const;
@@ -1614,6 +1614,17 @@ const CHANGE_FIELDS = Object.fromEntries(
   }),
 ) as Record<keyof typeof CORE_ENTITIES, Record<"create" | "update", z.ZodObject>>;
 
+/** Where a valid set of fields still hides something: Zod passes over an own `__proto__` key of a record. */
+function hiddenIn(value: unknown, path: PropertyKey[] = []): PropertyKey[] | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  if (Object.hasOwn(value, "__proto__")) return path;
+  for (const [key, inner] of Object.entries(value)) {
+    const found = hiddenIn(inner, [...path, key]);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 const change = <O extends string, F extends z.ZodRawShape>(op: O, rest: F) =>
   z
     .object({
@@ -1655,7 +1666,14 @@ export const Proposal = z
         ctx.addIssue({ code: "custom", path: ["changes", n, ...path], message });
       if (item.op !== "delete") {
         const { error } = CHANGE_FIELDS[item.type][item.op].safeParse(item.fields);
-        for (const { path, message } of error?.issues ?? []) refuse(["fields", ...path], message);
+        for (const issue of error?.issues ?? []) {
+          // The name of an unknown field, because the JSON Schema does not list the known ones.
+          const keys = issue.code === "unrecognized_keys" ? issue.keys.map((k) => [k]) : [[]];
+          for (const key of keys) refuse(["fields", ...issue.path, ...key], issue.message);
+        }
+        // Only of valid fields, so not deep.
+        const hidden = error ? undefined : hiddenIn(item.fields);
+        if (hidden) refuse(["fields", ...hidden], "holds __proto__");
       }
       if (item.op === "create") continue;
       if (item.op === "update" && Object.keys(item.fields).length === 0) {
@@ -1712,9 +1730,12 @@ const names = () =>
 export const AgentDefinition = z
   .object({
     /** The main agent chooses by it. */
-    description: text(P, 1024),
+    description: text(L, 1024),
     prompt: text(L, 65536),
-    /** How private `prompt` is. It counts for the data-class mark of every run of this agent (C-04). */
+    /**
+     * How private `prompt` and `description` are, as the author says (C-04). hostd takes the stricter of this and what
+     * the run that wrote the object had seen (ADR-0049).
+     */
     promptClass: classed(DataClass, S),
     mode: classed(z.enum(["proposer", "chat", "worker"]), S),
     model: classed(ModelTier, S),

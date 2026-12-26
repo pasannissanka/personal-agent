@@ -23,10 +23,11 @@ Agents that the user or the pack-architect writes will return typed answers. The
 
 - **Names.** `core.Proposal` and `core.TurnResult` exist now. A name is `core.` and a word; the agent's spec checks that form, and `validateAgent` refuses a name without a spec. A new name needs a new spec and a release of the app. Without `outputSchema` the answer is plain text.
 - **One Proposal for all domains.** It is a summary and a list of changes: create, update or delete one core entity, each with a reason and the ids it rests on. The fields are those of the entity, without the ones that hostd sets (id, data class, trust, provenance, times). There is no place for code, a query or a tool call.
-- **Who checks.** hostd, with `validateOutput`, before anybody uses the answer. agentd may run the same check earlier to save a turn, but that proves nothing. The agent gets the paths and codes of the errors once and may try again; then the run fails.
+- **Who checks.** hostd, with `validateOutput`, before anybody uses the answer. agentd may run the same check earlier to save a turn, but that proves nothing. hostd limits the bytes of the answer first. The agent gets the paths of the errors, with the names of unknown fields, once and may try again; then the run fails.
 - **What a valid answer means.** Only that its form is right. hostd still checks that each id exists, and sets the risk itself. The content stays untrusted, and a Proposal changes nothing until the user approves it through `propose`.
-- **The main agent** may answer in plain text. hostd reads that as a `core.TurnResult` with only `text`, so that a small model need not write JSON to talk to the user.
-- **The agent's body** is a spec too, `agent-definition`. It says how private its prompt is (`promptClass`). The registry object holds version, author and state, so the body does not. Only an agent of the vendor may list `run_subagent`.
+- **The main agent** may answer in plain text. hostd reads that as a `core.TurnResult` with that `text` and no ids, so that a small model need not write JSON to talk to the user.
+- **The agent's body** is a spec too, `agent-definition`. The registry object holds version, author and state, so the body does not. Only an agent of the vendor may list `run_subagent`.
+- **`promptClass`** says how private the prompt and the description are. It is only what the author says. hostd takes the stricter of it and the mark of the run that wrote the object, so an agent cannot carry private text to a cloud model in the prompt of another. For the user's own agent the user confirms the class with the prompt in view. Without a class, both count as `local_only`.
 
 ## Options considered
 
@@ -44,7 +45,7 @@ Agents that the user or the pack-architect writes will return typed answers. The
 - **Harder:** the JSON Schema of a Proposal does not list the fields of each type. The model learns them from the description of `propose` (WS01-P4-02) and from the errors.
 - **Debt accepted:** a Proposal covers only the core entities, not types that a pack adds. A change cannot name a record that another change of the same Proposal creates; that takes a second Proposal.
 - **Debt accepted:** the shipped agents still have `role`, `status` and a second author in their bodies, and `core.PackDraft` has no spec. So hostd can use `validateAgent` only for agents that did not come with the app until those are cleaned up and WS05-P4 defines the draft.
-- **Follow-up:** WS02-P4-03 decides whether some fields, such as a document's `body_ref`, need more than the user's yes. WS02-P4-06 uses `validateAgent` with the author that hostd knows. WS04-P4-03 checks the answers of subagents. WS05-P4-01 changes `day-planner.Proposal` in the reference pack to `core.Proposal`.
+- **Follow-up:** WS02-P4-03 decides whether some fields, such as a document's `body_ref`, need more than the user's yes. It gives a new record a class no less strict than the mark of the run that proposed it. WS02-P4-06 uses `validateAgent` with the author that hostd knows. WS04-P4-03 checks the answers of subagents. WS05-P4-01 changes `day-planner.Proposal` in the reference pack to `core.Proposal`.
 
 ## Revisit when
 

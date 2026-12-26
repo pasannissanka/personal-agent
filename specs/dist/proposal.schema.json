@@ -205,5 +205,5 @@
     "proposal-fields",
     "proposal-changes"
   ],
-  "description": "Also enforced outside JSON Schema: The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. An update has at least one field, and no record is updated or deleted by more than one change."
+  "description": "Also enforced outside JSON Schema: The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. No object in them has a key `__proto__`. An update has at least one field, and no record is updated or deleted by more than one change."
 }

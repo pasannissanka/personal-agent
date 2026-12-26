@@ -244,6 +244,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "proposal/create-without-required-field", // x-hn-refine proposal-fields
     "proposal/envelope-data-class",   // x-hn-refine proposal-fields
     "proposal/envelope-trust",        // x-hn-refine proposal-fields
+    "proposal/hidden-in-metrics",     // x-hn-refine proposal-fields
     "proposal/null-for-required-field", // x-hn-refine proposal-fields
     "proposal/record-changed-twice",  // x-hn-refine proposal-changes
     "proposal/unknown-field",         // x-hn-refine proposal-fields
