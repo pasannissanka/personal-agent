@@ -1,7 +1,7 @@
 ---
 id: ADR-0047
 title: Limit spending for each 8-hour window and each week, from the costs in the egress log
-status: Proposed
+status: Accepted
 date: 2026-12-26
 deciders: [maintainer]
 source: WS03-P2-01
