@@ -882,7 +882,7 @@ const failureCode = () =>
       .regex(/^(?:[A-Z][A-Z0-9_]*|[a-z]+\.[a-z_]+)$/),
     S,
   );
-/** The id of the last item of the page before. */
+/** The `id` of the last item of the page before, or its `ref` in a list of objects. */
 const page = { after: classed(Ulid, S).optional() };
 const runId = classed(Ulid, S);
 
@@ -959,7 +959,8 @@ export const LocalRequest = z.discriminatedUnion("method", [
             typed: classed(z.boolean(), S),
           })
           .strict(),
-        // One of the question's choices, from 0. A model wrote its text, so it never counts as typed by the user (C-19).
+        // One of the question's choices, from 0; `not_found` when there is no such choice. A model wrote its text, so
+        // it never counts as typed by the user: the run keeps its data class and its trust, and gains none (C-19).
         z
           .object({
             kind: classed(z.literal("choice"), S),
@@ -1072,14 +1073,17 @@ const localObject = z
     kind: classed(LocalObjectKind, S),
     id: objectId(),
     version: classed(z.string().max(64).regex(SEMVER), S),
-    // Only the objects of the user can be retired.
+    // Only what the author `user` made can be replaced or retired.
     author: classed(z.enum(["vendor", "pack-architect", "user"]), S),
     body: opaque(),
   })
   .strict();
 
 const ruleEffect = () => classed(z.enum(["allow", "ask", "deny"]), S);
-/** Calls that get another answer. */
+/**
+ * Calls that get another answer. Every call that does is covered by an entry. Where entries overlap, the full name or
+ * the longest prefix counts. What hostd cannot say exactly it reports as the looser result, never as the stricter.
+ */
 const ruleChange = z
   .object({
     // A tool name, or a prefix that ends in `*`.
@@ -1097,7 +1101,10 @@ const ruleChange = z
   })
   .strict();
 
-/** What an agent may do, as hostd reads its body. */
+/**
+ * What an agent may do, as hostd reads its body. Equal grants do not mean an equal agent: a client also says when the
+ * rest of the body, such as the prompt, differs from the object in `replaces`.
+ */
 const agentGrants = () =>
   classed(
     z
@@ -1274,7 +1281,7 @@ export const LocalResponse = z
                 "stopping",
                 // Since 1.1, only to `object.preview` and `object.apply`.
                 "invalid_object",
-                // An object of the vendor, or an id that the vendor uses.
+                // An object of another author than the user, or an id that such an object uses in any pack.
                 "not_yours",
                 // What hostd said about the change no longer holds: preview it again.
                 "changed",
