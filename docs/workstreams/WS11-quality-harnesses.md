@@ -115,7 +115,7 @@ tasks:
     title: "Tests that pass on a Windows machine"
     phase: P2
     depends_on: [WS11-P0-01]
-    paths: ["tools/repo-guard/**", "apps/host/src/cli/demo.bun.test.ts"]
+    paths: ["tools/repo-guard/**", "apps/host/src/cli/demo.bun.test.ts", "apps/host/src/cli/setup.bun.test.ts"]
     acceptance:
       - "The two tests in tools/repo-guard that need file names which Windows refuses make them another way or are skipped there with the reason"
       - "The C-07 test of the shipped hostd sets its own data directory on Windows and never opens the user's real ~/.homenode"
