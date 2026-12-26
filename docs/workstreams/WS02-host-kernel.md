@@ -272,6 +272,112 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS02-P2-05
+    title: "Remaining budget in hn status"
+    phase: P2
+    depends_on: [WS01-P4-03, WS03-P2-01]
+    paths: ["apps/host/src/egress/**", "apps/host/src/cli/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "hn status shows what is spent and left of the 8-hour window and of the week, and when each resets, in the user's time zone"
+      - "The numbers come from the same sums that the gateway enforces, so the view and the limit cannot disagree (test at the limit)"
+      - "It says so when no window is open, and when no budget is set and paid calls are off"
+      - "The view only reads: it opens no window and changes no limit"
+    gate: P2-GATE-05
+    size: S
+    security: false
+  - id: WS02-P4-01
+    title: "Permission rules in force, and hn rules"
+    phase: P4
+    depends_on: [WS01-P4-03]
+    paths: ["apps/host/src/registry/**", "apps/host/src/harness/permissions/**", "apps/host/src/cli/**", "docs/architecture/04-tools-permissions-hooks.md", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "The registry can make a permission object active. Its check refuses an unknown shape and a pattern that no tool name can match"
+      - "hn rules lists, adds and removes the user's rules. An example in the guide makes a tool ask first"
+      - "With an ask rule on memory, hn ask stops for an approval, and goes on or ends after hn approve or hn reject (test over the running hostd)"
+      - "Before a rule is replaced or removed, hn shows which tools and risk classes get looser and asks. Without a yes nothing changes"
+      - "No rule loosens a default, and an allow rule never wins over an ask or a deny (C-12)"
+      - "No agent can add, change or remove a rule: there is no tool for it, and a test tries"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-02
+    title: "Read tools: query and get_entity"
+    phase: P4
+    depends_on: [WS01-P4-02]
+    paths: ["apps/host/src/mcp/server/**", "apps/host/src/harness/dispatch/**", "apps/host/src/store/**", "docs/architecture/04-tools-permissions-hooks.md"]
+    acceptance:
+      - "query returns at most 200 rows a page and get_entity one record; a limit on bytes holds for both"
+      - "Rows and fields above the run's clearance are left out before the result leaves hostd, and the result says that something was left out but not what (C-04, canary test)"
+      - "The result has the strictest data class of what it holds, and the run's taint rises with it (C-04)"
+      - "Rows that came from an untrusted source make the result untrusted, so that agentd fences it and later notes are only candidates (C-19, C-29)"
+      - "A field name or value from the model never becomes SQL (property test)"
+    gate: P4-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-03
+    title: "propose: changes that the user approves"
+    phase: P4
+    depends_on: [WS02-P4-02]
+    paths: ["apps/host/src/mcp/server/**", "apps/host/src/harness/**", "apps/host/src/store/**", "apps/host/src/cli/**", "docs/adr/**", "docs/architecture/04-tools-permissions-hooks.md"]
+    acceptance:
+      - "hostd checks a Proposal against its spec and checks every id in it. It sets the risk itself and refuses money (C-13)"
+      - "Every Proposal asks for approval, also a reversible one, because the 10-second undo does not exist yet. ADR-0051 records this and stays Proposed until the maintainer accepts it"
+      - "hn approvals shows each change in plain words: what it was, what it becomes and why. Text from the model is marked as such"
+      - "After a yes all changes are written as entity events in one transaction, or none. After a no, nothing changes"
+      - "The approval is bound to the exact Proposal and used once, also after a restart (C-13). When a record has changed since, hostd refuses the Proposal as stale"
+      - "This is also the way that shifts and tasks enter the node: a test asks for a shift, approves it and reads it back with query"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-04
+    title: "ask_user: a question that stops the run"
+    phase: P4
+    depends_on: [WS01-P4-02, WS01-P4-03]
+    paths: ["apps/host/src/mcp/server/**", "apps/host/src/harness/**", "apps/host/src/cli/**"]
+    acceptance:
+      - "A question stops the run, hn ask shows it with its choices and the name of the agent, and the run goes on with the answer"
+      - "The question and its run survive a restart of hostd, like an approval does. Without a client it stays open and hn status names it"
+      - "Only a local client can answer. An answer is the user's own text and gets the class of typed text (C-04)"
+      - "An answer never counts as an approval (C-13), and the prompt line says so to the user"
+      - "The number of open questions of a run is limited, together with its approvals"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-05
+    title: "hostd's side of solve"
+    phase: P4
+    depends_on: [WS02-P4-02, WS05-P1-01]
+    paths: ["apps/host/src/mcp/server/**", "apps/host/src/harness/**", "apps/host/src/launcher/**"]
+    acceptance:
+      - "hostd builds the solve-request from the records: dates become minutes, ids are made up for the request, and engined gets no text of the user"
+      - "engined runs under its hn-jail profile with no network and no socket, with limits on bytes and time (C-06, C-08)"
+      - "hostd checks the whole plan against its request. A wrong, late or oversized answer is a failure and never a plan"
+      - "The result has the strictest data class of the records that the request came from (C-04)"
+      - "Nothing is written: the plan reaches the calendar only through propose"
+      - "Works with the engined skeleton. It does not wait for CP-SAT (WS05-P2-02)"
+    gate: P4-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-06
+    title: "Add an agent to the node"
+    phase: P4
+    depends_on: [WS01-P4-01, WS02-P4-01]
+    paths: ["apps/host/src/registry/**", "apps/host/src/harness/dispatch/**", "apps/host/src/cli/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "hn agents lists, adds and removes agents. It takes the registry JSON of an agent; the pack codec makes it from a pack folder outside hostd (C-30)"
+      - "Before an agent becomes active, hn shows its tools, data clearance, risk ceiling, model tier and limits, and asks"
+      - "The check uses the agent spec, refuses run_subagent and an unknown tool, and allows one active agent per id"
+      - "The data class of the prompt comes from the object and is shown to the user, so that an agent with a prompt that is not local_only can use a cloud model (C-04)"
+      - "Adding and removing an agent replays to the same state hash"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS02 Host kernel
@@ -288,16 +394,16 @@ WS01 (IPC, registry envelope, validator). WS03 for the launcher before dispatch 
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                                                                                                                                                                                              | Acceptance                          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| WS02-P0     | P0-SPK-a1, a2, a3                                                                                                                                                                                                                                                                                                    | Evidence in ADR-0003 (`P0-GATE-01`) |
-| WS02-P1     | log, store, event log and state hash, vault, registry, permissions, hooks, approvals, dispatch with run-scope handles, sessions and memory rows, scheduler, CLI                                                                                                                                                      | `P1-GATE-01`, `P1-GATE-06`; M1 demo |
-| WS02-P2     | `hn` as a client of the running hostd; approvals, memory and setup in the CLI. Boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1                                                                                                                                           | `P2-GATE-02`                        |
-| WS02-P3     | Bundle builder (per-device signed 48-hour bundle, slices of 500 rows max, aggregates with `asOf`) and query compile                                                                                                                                                                                                  | `P3-GATE-01`                        |
-| WS02-P4     | Core tools `query`, `get_entity`, `propose`, `ask_user`, `search`, `catalog_search`, `catalog_get` and `validate_pack`. Activation pipeline (7-day shadow replay, capability-diff card, probation, quarantine on validation failure); CEL pack rules per ADR-0028; `RunState` pause and resume persisted by the host | `P4-GATE-04`                        |
-| WS02-P5     | Tokens bound to their server (RFC 8707), attached only by the gateway                                                                                                                                                                                                                                                | `P5-GATE-03`                        |
-| WS02-P6     | Backups and Doctor checks                                                                                                                                                                                                                                                                                            | `P6-GATE-02`                        |
-| WS02-P7     | `Skill` registry kind and activation                                                                                                                                                                                                                                                                                 | `P7-GATE-02`                        |
+| Deliverable | Content                                                                                                                                                                                                                                                                                                                                                                                       | Acceptance                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| WS02-P0     | P0-SPK-a1, a2, a3                                                                                                                                                                                                                                                                                                                                                                             | Evidence in ADR-0003 (`P0-GATE-01`) |
+| WS02-P1     | log, store, event log and state hash, vault, registry, permissions, hooks, approvals, dispatch with run-scope handles, sessions and memory rows, scheduler, CLI                                                                                                                                                                                                                               | `P1-GATE-01`, `P1-GATE-06`; M1 demo |
+| WS02-P2     | `hn` as a client of the running hostd; approvals, memory, setup and the remaining budget in the CLI. Boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1                                                                                                                                                                                              | `P2-GATE-02`                        |
+| WS02-P3     | Bundle builder (per-device signed 48-hour bundle, slices of 500 rows max, aggregates with `asOf`) and query compile                                                                                                                                                                                                                                                                           | `P3-GATE-01`                        |
+| WS02-P4     | Core tools `query`, `get_entity`, `propose`, `ask_user`, `search`, `catalog_search`, `catalog_get` and `validate_pack`; hostd's side of `solve`. Permission rules and agents that the user adds. Activation pipeline (7-day shadow replay, capability-diff card, probation, quarantine on validation failure); CEL pack rules per ADR-0028; `RunState` pause and resume persisted by the host | `P4-GATE-04`                        |
+| WS02-P5     | Tokens bound to their server (RFC 8707), attached only by the gateway                                                                                                                                                                                                                                                                                                                         | `P5-GATE-03`                        |
+| WS02-P6     | Backups and Doctor checks                                                                                                                                                                                                                                                                                                                                                                     | `P6-GATE-02`                        |
+| WS02-P7     | `Skill` registry kind and activation                                                                                                                                                                                                                                                                                                                                                          | `P7-GATE-02`                        |
 
 ## Constraints touched
 

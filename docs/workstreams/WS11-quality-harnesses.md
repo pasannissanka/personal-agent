@@ -111,6 +111,18 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS11-P2-01
+    title: "Tests that pass on a Windows machine"
+    phase: P2
+    depends_on: [WS11-P0-01]
+    paths: ["tools/repo-guard/**", "apps/host/src/cli/demo.bun.test.ts"]
+    acceptance:
+      - "The two tests in tools/repo-guard that need file names which Windows refuses make them another way or are skipped there with the reason"
+      - "The C-07 test of the shipped hostd sets its own data directory on Windows and never opens the user's real ~/.homenode"
+      - "No test and no check gets weaker on Linux or macOS"
+    gate: P2-GATE-04
+    size: S
+    security: false
 ---
 
 # WS11 Quality harnesses

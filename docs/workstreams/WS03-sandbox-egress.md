@@ -257,6 +257,34 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS03-P2-02
+    title: "Windows jail trial"
+    phase: P2
+    depends_on: [WS03-P1-01]
+    paths: ["spike/**", "docs/adr/**", "docs/plan/**", "docs/architecture/07-sandbox-and-egress.md"]
+    acceptance:
+      - "Two working days at most, on a branch that is never merged: a sandbox user, a restricted token, a job object and WFP rules around a probe child"
+      - "The boundary tests that Linux has run on a Windows runner, each with green or red: database, key store, another child's socket, network, limits, and a missing primitive (C-07)"
+      - "ADR-0052 answers OQ-08 with that table and proposes to keep Windows in v1 or to apply scope valve 2. The maintainer decides"
+      - "Only the documents are merged. hn-jail on Windows still refuses to start a child (C-07)"
+      - "When the answer is to keep Windows, the cards for the real backend are written in the same PR"
+    gate: P2-GATE-04
+    size: M
+    security: false
+  - id: WS03-P4-01
+    title: "Taint across subagents, and the /llm backstop"
+    phase: P4
+    depends_on: [WS04-P4-03]
+    paths: ["apps/host/src/harness/**", "apps/host/src/egress/**", "docs/security/threat-model.md"]
+    acceptance:
+      - "What a subagent has seen counts for its parent when the result comes back, on the normal way, after a failure, a cancel and a resume (C-04)"
+      - "A subagent of a run on the local tier stays on that tier, also after a resume (ADR-0045)"
+      - "The /llm proxy refuses a request of a run whose taint is above the provider's class, even when context assembly has let a record through (test that plants a canary)"
+      - "A property test over random trees of runs finds no way for a local_only canary to reach a cloud provider"
+    gate: P4-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS03 Sandbox & egress

@@ -71,6 +71,50 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS04-P4-01
+    title: "Context layers L0 to L4 with a clearance filter"
+    phase: P4
+    depends_on: [WS01-P4-01]
+    paths: ["packages/harness-core/**", "apps/agentd/src/loop/**", "apps/host/src/harness/**", "apps/host/src/registry/**", "packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "docs/architecture/03-context-and-memory.md"]
+    acceptance:
+      - "A run gets L0 (how the harness works), L1 (HOME.md), L2 (its agent's prompt and notes), L3 (the brief and record ids) and L4 (the session), in this order"
+      - "hostd leaves out every section above the run's clearance before anything goes to agentd (C-04). A property test plants canaries in each layer (P4-GATE-03)"
+      - "Memory and the brief are rendered as data, and untrusted text only goes through fenceUntrusted (C-19, C-29)"
+      - "Each layer has a size limit. hostd says what was cut and never cuts L0 or the agent's prompt"
+      - "The added size is measured with a 3B and an 8B model, and the numbers are in the PR"
+    gate: P4-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS04-P4-02
+    title: "Compaction of a long run"
+    phase: P4
+    depends_on: [WS04-P4-01]
+    paths: ["packages/harness-core/**", "apps/agentd/src/loop/**", "apps/host/src/harness/**", "packs/core/system/**"]
+    acceptance:
+      - "At about 70% of the model's window the older part of a run is replaced by a summary; the brief, open approvals and record ids stay"
+      - "The summary is data, and it keeps the class and the untrusted mark of what it replaces (C-04, C-29)"
+      - "It uses the compaction job of the routing, and its cost counts for the run and the budget (ADR-0047)"
+      - "A paused run that was compacted can be resumed"
+      - "Only inside one run: keeping a conversation over several questions is not part of this card"
+    gate: P4-GATE-03
+    size: M
+    security: false
+  - id: WS04-P4-03
+    title: "Subagents from the registry"
+    phase: P4
+    depends_on: [WS04-P4-01, WS01-P4-01]
+    paths: ["packages/harness-core/**", "apps/agentd/src/loop/**", "apps/host/src/harness/**", "apps/host/src/mcp/server/**", "docs/architecture/02-harness.md"]
+    acceptance:
+      - "The main agent sees the active agents that it may start, each with its id and description, and no others. The list is made for each run, not written in the prompt"
+      - "The text of a description from outside the vendor's pack is marked as data (C-29)"
+      - "A subagent with an outputSchema gives a typed answer. hostd checks it; the subagent gets the errors once and may try again, and then the run fails"
+      - "The Proposal of a subagent reaches the main agent as untrusted data. It changes nothing until it goes through propose"
+      - "The child's tools, clearance, risk ceiling and limits are never above the parent's, and a child cannot start a child (C-11, property test)"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS04 Harness runtime

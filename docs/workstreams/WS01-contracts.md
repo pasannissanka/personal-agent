@@ -207,6 +207,52 @@ tasks:
     gate: P4-GATE-02
     size: S
     security: false
+  - id: WS01-P4-01
+    title: "Agent object, typed Proposal and core.TurnResult"
+    phase: P4
+    depends_on: [WS01-P1-05, WS01-P1-06]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "docs/adr/**", "docs/plan/open-questions.md", "docs/architecture/02-harness.md"]
+    acceptance:
+      - "The body of an agent object is a spec: prompt, description, tools, model tier, data clearance, risk ceiling, limits and outputSchema. It has no version, role or status of its own (OQ-11)"
+      - "The body says which data class its prompt has. Today hostd takes every prompt that is not from the vendor as local_only, and the shipped routing gives such a run no model (C-04)"
+      - "A Proposal is a typed list of changes: create, update or delete of an entity of the data model, each with a reason and the ids it rests on. It cannot hold code, a query or a tool call (C-15)"
+      - "core.TurnResult is defined and OQ-12 is answered for it; core.PackDraft and the reader's output stay open"
+      - "The validator refuses a generated agent object that lists run_subagent (P4-GATE-04)"
+      - "ADR-0049 records how an outputSchema is named and checked and who checks it. It stays Proposed until the maintainer accepts it"
+      - "Valid and invalid fixtures for each spec; every field declares its data class (C-04)"
+    gate: P4-GATE-04
+    size: M
+    security: false
+  - id: WS01-P4-02
+    title: "Arguments of query, get_entity, propose, ask_user and solve"
+    phase: P4
+    depends_on: [WS01-P4-01]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**"]
+    acceptance:
+      - "Each of the five tools has a tool-args spec with a description for the model, generated from Zod (C-14, C-18)"
+      - "query takes an entity type, filters on named fields, an order and a page. It takes no SQL and no expression (C-15)"
+      - "solve takes entity ids, a window and rules of known kinds, not minutes or solver ids: hostd builds the solve-request itself"
+      - "ask_user takes one question and at most a few choices; propose takes one Proposal"
+      - "Valid and invalid fixtures for each; a prompt-reviewer pass on the descriptions (C-27)"
+    gate: P4-GATE-04
+    size: M
+    security: false
+  - id: WS01-P4-03
+    title: "Local contract 1.1: budget, questions and the user's own objects"
+    phase: P4
+    depends_on: [WS01-P2-01]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/protocol/**", "docs/adr/**"]
+    acceptance:
+      - "A minor version of the local contract: an older client still works with a newer hostd, and the other way round"
+      - "status can say what is spent and left of the window and of the week, and when each resets (ADR-0047)"
+      - "An open question of a run can be listed, announced and answered"
+      - "The user can list, add and retire registry objects of the kinds permission and agent, and no other kind. Adding answers first with what would change and takes effect only after a second, confirming request that is bound to that content"
+      - "ADR-0050 records why a local client may add objects and what it can never do: change a vendor object or loosen a default (C-12). It stays Proposed until the maintainer accepts it"
+      - "Valid and invalid fixtures for each message; every field declares its data class (C-04)"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts
@@ -223,16 +269,16 @@ Nothing upstream; WS10 provides the repo and CI (`WS10-P0-01`). Every other work
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                                   | Acceptance                                                                                              |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| WS01-P0     | codegen, tool-name grammar, spec-schema v0 (data model, traits, IPC/kernel API, capability manifest), typify output, conformance                          | `P0-GATE-03`                                                                                            |
-| WS01-P1     | IPC v1 and cassettes, registry envelope, `@hn/validate` v0, ModelRouting schema                                                                           | `P1-GATE-03`, `P1-GATE-06`                                                                              |
-| WS01-P2     | Contract and ADR for local clients of hostd; solver contract (`solve-request`, `solve-result`)                                                            | `WS01-P2-01`; `WS09-P2-01` implements it                                                                |
-| WS01-P3     | `surface/1` schema: A2UI-shaped, intents only, no code (ADR-0010)                                                                                         | Renderer fixtures validate; schema has no executable fields (C-15)                                      |
-| WS01-P4     | agent, pack, tool, hook and remaining registry kind specs; `AgentDefinition` (version semantics and role/status fields settled first, see open questions) | Validator rejects a generated `AgentDefinition` that lists `run_subagent` (`P4-GATE-04`)                |
-| WS01-P5     | `mcp_server` spec and capability manifest v1                                                                                                              | Install-card fixtures validate; pinned hash required (C-16)                                             |
-| WS01-P6     | Schema 1.0 freeze; lenses for user-data migration (C-17)                                                                                                  | schema-compat blocks breaking changes without a lens; its "No upcaster" exception is removed (ADR-0035) |
-| WS01-P7     | `Skill` spec per ADR-0029                                                                                                                                 | Import golden fixtures validate (`P7-GATE-01`)                                                          |
+| Deliverable | Content                                                                                                                                                                                                                          | Acceptance                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| WS01-P0     | codegen, tool-name grammar, spec-schema v0 (data model, traits, IPC/kernel API, capability manifest), typify output, conformance                                                                                                 | `P0-GATE-03`                                                                                            |
+| WS01-P1     | IPC v1 and cassettes, registry envelope, `@hn/validate` v0, ModelRouting schema                                                                                                                                                  | `P1-GATE-03`, `P1-GATE-06`                                                                              |
+| WS01-P2     | Contract and ADR for local clients of hostd; solver contract (`solve-request`, `solve-result`)                                                                                                                                   | `WS01-P2-01`; `WS09-P2-01` implements it                                                                |
+| WS01-P3     | `surface/1` schema: A2UI-shaped, intents only, no code (ADR-0010)                                                                                                                                                                | Renderer fixtures validate; schema has no executable fields (C-15)                                      |
+| WS01-P4     | agent, pack, tool, hook and remaining registry kind specs; `AgentDefinition` (version semantics and role/status fields settled first, see open questions); typed Proposal, `core.TurnResult`, tool arguments, local contract 1.1 | Validator rejects a generated `AgentDefinition` that lists `run_subagent` (`P4-GATE-04`)                |
+| WS01-P5     | `mcp_server` spec and capability manifest v1                                                                                                                                                                                     | Install-card fixtures validate; pinned hash required (C-16)                                             |
+| WS01-P6     | Schema 1.0 freeze; lenses for user-data migration (C-17)                                                                                                                                                                         | schema-compat blocks breaking changes without a lens; its "No upcaster" exception is removed (ADR-0035) |
+| WS01-P7     | `Skill` spec per ADR-0029                                                                                                                                                                                                        | Import golden fixtures validate (`P7-GATE-01`)                                                          |
 
 ## Constraints touched
 

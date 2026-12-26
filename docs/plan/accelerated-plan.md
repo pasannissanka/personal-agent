@@ -31,7 +31,7 @@ A phase gate closes only when all of its checks pass, whatever step the work was
 
 Today each `hn` command opens the node itself, so nothing can talk to a running hostd. The tray and the UI both depend on changing that, so it comes first.
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a1-hostd-that-can-be-used-every-day).
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#step-a1-done-2026-12-26-hostd-that-can-be-used-every-day).
 
 ### Lanes for three sessions
 
@@ -76,15 +76,63 @@ Rules for the sessions:
 
 ## A2: agent harness
 
-In dependency order. Cards are written in the last days of A1.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a2-agent-harness). They were written on 2026-12-26 for the maintainer's review: no card starts before that review.
 
-1. `WS01-P4` The shape of an `agent` object, `core.TurnResult` (OQ-12) and the typed Proposal. ADR-0028 (CEL) is not needed yet: no pack rules run in this step.
-2. `WS02-P4` Read tools: `query` and `get_entity`. No old phase named them.
-3. `WS04-P4` `ask_user` and `propose`, on the approval path that exists. No old phase named them either.
-4. `WS04-P4` Context layers L0 to L4 with clearance filtering, then compaction.
-5. `WS04-P4` Real subagents from registry objects, with `run_subagent`. `WS03-P4` taint across subagent runs goes with it.
-6. `WS05-P1-01` and `WS05-P2` engined with CP-SAT over stdio, then `solve`.
-7. `WS03-P2` Windows jail trial, two days at most. It decides whether agents run on Windows in v1 (OQ-08, scope valve 2).
+What each point of the plan became:
+
+| Point                                                        | Cards                                    |
+| ------------------------------------------------------------ | ---------------------------------------- |
+| Shape of an agent, `core.TurnResult` (OQ-12), typed Proposal | `WS01-P4-01`, `WS01-P4-02`               |
+| Read tools `query` and `get_entity`                          | `WS02-P4-02`                             |
+| `propose` and `ask_user`                                     | `WS02-P4-03`, `WS02-P4-04`               |
+| Context layers with a clearance filter, then compaction      | `WS04-P4-01`, `WS04-P4-02`               |
+| Subagents from the registry, and taint across them           | `WS04-P4-03`, `WS03-P4-01`, `WS02-P4-06` |
+| CP-SAT and `solve`                                           | `WS05-P2-02`, `WS02-P4-05`               |
+| Windows jail trial (OQ-08, scope valve 2)                    | `WS03-P2-02`                             |
+| Left open by A1: rules that ask first, remaining budget      | `WS01-P4-03`, `WS02-P4-01`, `WS02-P2-05` |
+| Left open by A1: tests that fail on a Windows machine        | `WS11-P2-01`                             |
+| The exit of the step: prompts and the test of the whole path | `WS05-P4-01`                             |
+
+ADR-0028 (CEL) is not needed yet: no pack rules run in this step.
+
+### Lanes for A2
+
+| Lane                    | 1st          | 2nd          | 3rd          | 4th          | 5th          | 6th          |
+| ----------------------- | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ |
+| 1, tools                | `WS01-P4-01` | `WS01-P4-02` | `WS02-P4-02` | `WS02-P4-03` | `WS02-P4-05` |              |
+| 2, what the user sets   | `WS01-P4-03` | `WS02-P2-05` | `WS02-P4-01` | `WS02-P4-06` | `WS02-P4-04` |              |
+| 3, harness              | `WS05-P2-02` | `WS04-P4-01` | `WS04-P4-03` | `WS03-P4-01` | `WS05-P4-01` | `WS04-P4-02` |
+| Fill, when a lane waits | `WS11-P2-01` | `WS03-P2-02` |              |              |              |              |
+
+**Can start first, in parallel:** `WS01-P4-01`, `WS01-P4-03` and `WS05-P2-02`. The first two both change `packages/spec-schema` and `specs/dist`: the one that merges second runs `pnpm specs:gen` again and never merges generated files by hand.
+
+**Must be in sequence:** ten of the 18 cards are security cards and merge one at a time, so review sets the pace. The shortest way to the exit is `WS01-P4-01`, `WS01-P4-02`, `WS02-P4-02`, `WS02-P4-03`, `WS02-P4-05`, with `WS01-P4-03`, `WS02-P4-01`, `WS02-P4-06`, `WS02-P4-04`, `WS04-P4-01` and `WS04-P4-03` beside it, then `WS05-P4-01`.
+
+**Not on the way to the exit:** `WS05-P2-02` (the skeleton already places tasks), `WS04-P4-02`, `WS02-P2-05`, `WS03-P2-02` and `WS11-P2-01`. If the week gets short, compaction is cut first. `WS03-P4-01` is not on the way either, but taint is never cut, so it is done before the step closes.
+
+The rules of A1 hold, with these changes:
+
+- ADR numbers are reserved: 0049 for `WS01-P4-01`, 0050 for `WS01-P4-03`, 0051 for `WS02-P4-03`, 0052 for `WS03-P2-02`. Any other card takes 0053 or later.
+- The next free store migration is version 10. A card that needs one takes the number after the highest on `main` when it merges.
+- Lane 1 and lane 2 both touch `apps/host/src/harness/**` and the tool table in `apps/host/src/mcp/server`. Lane 1 has the right of way there. Lane 2 has it in `apps/host/src/cli/**`.
+- Many cards need a file outside one package, because a tool has a spec, a handler and a line in the CLI. The card's `paths` say which. Stop when another one is needed.
+- After the last card of A2, one session writes the cards of A3 for review.
+
+### Findings that the A2 cards build on
+
+- **Nothing asks for approval yet.** The registry has no check for a `permission` object, so none can become active, and the tools that exist are allowed by default (`WS02-P4-01`).
+- **A user's own agent cannot call a model.** hostd takes its prompt as `local_only`, and no job in the shipped routing has that class (`WS01-P4-01`, `WS02-P4-06`).
+- **No record can enter the node.** The store keeps shifts, tasks and plan blocks, but nothing creates them. `propose` is the first way in (`WS02-P4-03`).
+- **The design applies a reversible change at once, with a 10-second undo.** There is no undo yet, so `WS02-P4-03` asks for every Proposal.
+- **The main agent does not know which agents exist.** Its prompt says that there are none (`WS04-P4-03`, `WS05-P4-01`).
+- **hostd sends an agent only its own prompt and the message.** `system/harness.md` and HOME.md are not in the context yet (`WS04-P4-01`).
+
+Known gaps without a card in A2:
+
+- `hn setup`, `hn ask` and `hn memory` ran against a real cloud provider for the first time on 2026-12-26. Approvals and a spent budget have not been seen there yet.
+- hostd needs the port of the local model server at each start (`HN_LLAMA_PORT`). It fits the services of step A3.
+- A conversation over several questions is not kept: each `hn ask` starts fresh. It has to come before the Ask screen of step A4.
+- The maintainer records evals through the real hostd with `WS11-P1-04`, which is still open. Until then the cards measure prompts on local models.
 
 ## A3: tray, services and UI foundation
 
