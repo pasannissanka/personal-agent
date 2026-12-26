@@ -64,7 +64,7 @@ function address(dir: string): string {
 }
 
 /** A listening endpoint. `status` answers, `ask` starts a run, `approval.list` never ends, two methods misbehave. */
-async function start(dataDir = tempDir()) {
+async function start(dataDir = tempDir(), host: object = HOST) {
   const lines: string[] = [];
   const calls: LocalCall[] = [];
   const peers: LocalPeer[] = [];
@@ -80,7 +80,7 @@ async function start(dataDir = tempDir()) {
         result: { status: "started", run_id: RUN },
         after: () => peer.send(ENDED("Noted.")),
       };
-    return { result: HOST as never };
+    return { result: { ...host } as never };
   };
   const endpoint = await listenLocal({ dataDir, hostVersion: "1.2.3", log, handle });
   cleanups.push(() => endpoint.close());
@@ -212,6 +212,64 @@ describe("a client", () => {
     await until(() => newer.got().length === 2);
     expect(newer.got()[0].result).toMatchObject({ status: "welcome", version: LOCAL_VERSION });
   });
+
+  test("a client of version 1.0 gets no event and no field that is newer than it", async () => {
+    const budget = {
+      window: { limit_usd: 1, spent_usd: 0, resets_at: null },
+      week: { limit_usd: 3, spent_usd: 0, resets_at: "2026-01-12T00:00:00Z" },
+    };
+    const asked: Notice = { method: "run.asked", params: { run_id: RUN, questions: [RUN] } };
+    const node = await start(tempDir(), { ...HOST, budget });
+    for (const [minor, result, methods] of [
+      [0, HOST, ["run.ended"]],
+      [1, { ...HOST, budget }, ["run.asked", "run.ended"]],
+    ] as const) {
+      const it = await raw(node.dataDir);
+      it.send(hello(LOCAL_VERSION.major, minor) + frame(1, "status"));
+      await until(() => it.got().length === 2);
+      expect(it.got()[1].result).toEqual(result);
+      for (const notice of [asked, ENDED("Noted.")]) node.peers.at(-1)?.send(notice);
+      await until(() => it.got().length === 2 + methods.length);
+      expect(
+        it
+          .got()
+          .slice(2)
+          .map((e) => e.method),
+      ).toEqual([...methods]);
+    }
+  });
+
+  test.skipIf(WIN)(
+    "a hostd of version 1.0 is not sent a newer request, and serves the others",
+    async () => {
+      const dataDir = tempDir();
+      fs.mkdirSync(join(dataDir, "local"), { mode: 0o700 });
+      const key = "A".repeat(43);
+      fs.writeFileSync(keyFile(dataDir), key, { mode: 0o600 });
+      const heard: string[] = [];
+      const version = { major: LOCAL_VERSION.major, minor: 0 };
+      const old = await listenAt(sock(dataDir), (socket: Socket) => {
+        cleanups.push(() => socket.destroy());
+        socket.on("error", () => {});
+        socket.on("data", (chunk) => {
+          for (const line of String(chunk).trim().split("\n")) {
+            const { id, method } = JSON.parse(line);
+            heard.push(method);
+            const welcome = { status: "welcome", version, host_version: "1.0.0", key };
+            const result = method === "hello" ? welcome : HOST;
+            socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
+          }
+        });
+      });
+      cleanups.push(() => void old.close());
+      const { connection } = await client(dataDir);
+      await expect(connection.request("question.list", {})).rejects.toMatchObject({
+        code: "transport.old_host",
+      });
+      expect(await connection.request("status", {})).toEqual(HOST as never);
+      expect(heard).toEqual(["hello", "status"]);
+    },
+  );
 
   test.each([
     ["a handler that rejects", "stop"],

@@ -291,6 +291,524 @@
           "properties": {
             "status": {
               "type": "string",
+              "const": "questions",
+              "x-hn-data-class": "shareable"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "run_id": {
+                    "type": "string",
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "agent": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "x-hn-data-class": "local_only"
+                  },
+                  "choices": {
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "x-hn-data-class": "local_only"
+                    },
+                    "x-hn-data-class": "local_only"
+                  },
+                  "untrusted": {
+                    "type": "boolean",
+                    "x-hn-data-class": "shareable"
+                  }
+                },
+                "required": [
+                  "id",
+                  "run_id",
+                  "agent",
+                  "text",
+                  "choices",
+                  "untrusted"
+                ],
+                "additionalProperties": false
+              },
+              "x-hn-data-class": "local_only"
+            },
+            "more": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "items",
+            "more"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "objects",
+              "x-hn-data-class": "shareable"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "permission",
+                      "agent"
+                    ],
+                    "x-hn-data-class": "shareable"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "version": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "author": {
+                    "type": "string",
+                    "enum": [
+                      "vendor",
+                      "pack-architect",
+                      "user"
+                    ],
+                    "x-hn-data-class": "shareable"
+                  },
+                  "body": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "x-hn-data-class": "local_only"
+                  }
+                },
+                "required": [
+                  "ref",
+                  "kind",
+                  "id",
+                  "version",
+                  "author",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              "x-hn-data-class": "local_only"
+            },
+            "more": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "items",
+            "more"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "change",
+              "x-hn-data-class": "shareable"
+            },
+            "change_hash": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "x-hn-data-class": "local_only"
+            },
+            "replaces": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "x-hn-data-class": "shareable"
+            },
+            "effect": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "permission",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "looser": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tools": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[A-Za-z0-9_-]*\\*?$",
+                            "x-hn-data-class": "shareable"
+                          },
+                          "risk": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "draft",
+                              "reversible",
+                              "irreversible",
+                              "money"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "from": {
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "ask",
+                              "deny"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "to": {
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "ask",
+                              "deny"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          }
+                        },
+                        "required": [
+                          "tools",
+                          "risk",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "shareable"
+                    },
+                    "stricter": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tools": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[A-Za-z0-9_-]*\\*?$",
+                            "x-hn-data-class": "shareable"
+                          },
+                          "risk": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "draft",
+                              "reversible",
+                              "irreversible",
+                              "money"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "from": {
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "ask",
+                              "deny"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "to": {
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "ask",
+                              "deny"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          }
+                        },
+                        "required": [
+                          "tools",
+                          "risk",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "shareable"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "looser",
+                    "stricter"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "agent",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "before": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "x-hn-data-class": "shareable"
+                              },
+                              "x-hn-data-class": "shareable"
+                            },
+                            "disallowed_tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "x-hn-data-class": "shareable"
+                              },
+                              "x-hn-data-class": "shareable"
+                            },
+                            "tier": {
+                              "type": "string",
+                              "enum": [
+                                "local",
+                                "small",
+                                "large",
+                                "inherit"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "data_clearance": {
+                              "type": "string",
+                              "enum": [
+                                "local_only",
+                                "pseudonymizable",
+                                "shareable"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "risk_ceiling": {
+                              "type": "string",
+                              "enum": [
+                                "read",
+                                "draft",
+                                "reversible",
+                                "irreversible",
+                                "money"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "prompt_class": {
+                              "type": "string",
+                              "enum": [
+                                "local_only",
+                                "pseudonymizable",
+                                "shareable"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "max_turns": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "x-hn-data-class": "shareable"
+                            },
+                            "max_budget_usd": {
+                              "type": "number",
+                              "minimum": 0,
+                              "x-hn-data-class": "pseudonymizable"
+                            }
+                          },
+                          "required": [
+                            "tools",
+                            "disallowed_tools",
+                            "tier",
+                            "data_clearance",
+                            "risk_ceiling",
+                            "prompt_class",
+                            "max_turns",
+                            "max_budget_usd"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "after": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "x-hn-data-class": "shareable"
+                              },
+                              "x-hn-data-class": "shareable"
+                            },
+                            "disallowed_tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "x-hn-data-class": "shareable"
+                              },
+                              "x-hn-data-class": "shareable"
+                            },
+                            "tier": {
+                              "type": "string",
+                              "enum": [
+                                "local",
+                                "small",
+                                "large",
+                                "inherit"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "data_clearance": {
+                              "type": "string",
+                              "enum": [
+                                "local_only",
+                                "pseudonymizable",
+                                "shareable"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "risk_ceiling": {
+                              "type": "string",
+                              "enum": [
+                                "read",
+                                "draft",
+                                "reversible",
+                                "irreversible",
+                                "money"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "prompt_class": {
+                              "type": "string",
+                              "enum": [
+                                "local_only",
+                                "pseudonymizable",
+                                "shareable"
+                              ],
+                              "x-hn-data-class": "shareable"
+                            },
+                            "max_turns": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "x-hn-data-class": "shareable"
+                            },
+                            "max_budget_usd": {
+                              "type": "number",
+                              "minimum": 0,
+                              "x-hn-data-class": "pseudonymizable"
+                            }
+                          },
+                          "required": [
+                            "tools",
+                            "disallowed_tools",
+                            "tier",
+                            "data_clearance",
+                            "risk_ceiling",
+                            "prompt_class",
+                            "max_turns",
+                            "max_budget_usd"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "before",
+                    "after"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "x-hn-data-class": "pseudonymizable"
+            }
+          },
+          "required": [
+            "status",
+            "change_hash",
+            "replaces",
+            "effect"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
               "const": "host",
               "x-hn-data-class": "shareable"
             },
@@ -408,6 +926,94 @@
                 }
               ],
               "x-hn-data-class": "shareable"
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "window": {
+                  "type": "object",
+                  "properties": {
+                    "limit_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "spent_usd": {
+                      "type": "number",
+                      "minimum": 0,
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "resets_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    }
+                  },
+                  "required": [
+                    "limit_usd",
+                    "spent_usd",
+                    "resets_at"
+                  ],
+                  "additionalProperties": false,
+                  "x-hn-data-class": "pseudonymizable"
+                },
+                "week": {
+                  "type": "object",
+                  "properties": {
+                    "limit_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "spent_usd": {
+                      "type": "number",
+                      "minimum": 0,
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "resets_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "x-hn-data-class": "pseudonymizable"
+                    }
+                  },
+                  "required": [
+                    "limit_usd",
+                    "spent_usd",
+                    "resets_at"
+                  ],
+                  "additionalProperties": false,
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "window",
+                "week"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "pseudonymizable"
             }
           },
           "required": [
@@ -449,7 +1055,10 @@
                 "no_routing",
                 "no_agent",
                 "agents_unavailable",
-                "stopping"
+                "stopping",
+                "invalid_object",
+                "not_yours",
+                "changed"
               ],
               "x-hn-data-class": "shareable"
             },
