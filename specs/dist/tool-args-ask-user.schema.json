@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:tool-args-ask-user",
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "x-hn-data-class": "local_only",
+      "description": "The question, in plain words."
+    },
+    "choices": {
+      "description": "Likely answers. The user can always type another answer.",
+      "minItems": 2,
+      "maxItems": 4,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "x-hn-data-class": "local_only"
+    }
+  },
+  "required": [
+    "question"
+  ],
+  "additionalProperties": false,
+  "description": "Ask the user one question and wait for the answer. Ask only when the records do not tell you and the answer changes what you do. Never ask for a password, a code or a card number. An answer does not approve any action."
+}

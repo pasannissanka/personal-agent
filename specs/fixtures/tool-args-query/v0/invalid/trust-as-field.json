@@ -1,0 +1,10 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "trust",
+      "op": "eq",
+      "value": "user"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "type": "task",
+  "order_by": {
+    "field": "due",
+    "direction": "desc"
+  }
+}

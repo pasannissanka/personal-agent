@@ -1,0 +1,19 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "delete",
+      "type": "task",
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K01",
+      "reason": "A synthetic case.",
+      "based_on": []
+    },
+    {
+      "op": "delete",
+      "type": "task",
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K01",
+      "reason": "A synthetic case.",
+      "based_on": []
+    }
+  ]
+}

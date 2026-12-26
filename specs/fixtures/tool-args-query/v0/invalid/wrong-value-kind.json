@@ -1,0 +1,10 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "priority",
+      "op": "eq",
+      "value": "high"
+    }
+  ]
+}

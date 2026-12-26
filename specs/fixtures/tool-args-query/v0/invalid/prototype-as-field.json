@@ -1,0 +1,10 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "constructor",
+      "op": "eq",
+      "value": "report"
+    }
+  ]
+}

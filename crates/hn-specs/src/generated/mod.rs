@@ -35,8 +35,13 @@ pub mod run_handle;
 pub mod solve_request;
 pub mod solve_result;
 pub mod surface_component;
+pub mod tool_args_ask_user;
+pub mod tool_args_get_entity;
 pub mod tool_args_memory;
+pub mod tool_args_propose;
+pub mod tool_args_query;
 pub mod tool_args_run_subagent;
+pub mod tool_args_solve;
 pub mod tool_name;
 pub mod trait_actionable;
 pub mod trait_authored;
@@ -84,8 +89,13 @@ pub const SPEC_IDS: &[&str] = &[
     "solve-request",
     "solve-result",
     "surface-component",
+    "tool-args-ask-user",
+    "tool-args-get-entity",
     "tool-args-memory",
+    "tool-args-propose",
+    "tool-args-query",
     "tool-args-run-subagent",
+    "tool-args-solve",
     "tool-name",
     "trait-actionable",
     "trait-authored",
@@ -144,8 +154,13 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "solve-request" => ::serde_json::from_str::<solve_request::SolveRequest>(json).map(drop).map_err(ParseError::Json),
         "solve-result" => ::serde_json::from_str::<solve_result::SolveResult>(json).map(drop).map_err(ParseError::Json),
         "surface-component" => ::serde_json::from_str::<surface_component::SurfaceComponent>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-ask-user" => ::serde_json::from_str::<tool_args_ask_user::ToolArgsAskUser>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-get-entity" => ::serde_json::from_str::<tool_args_get_entity::ToolArgsGetEntity>(json).map(drop).map_err(ParseError::Json),
         "tool-args-memory" => ::serde_json::from_str::<tool_args_memory::ToolArgsMemory>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-propose" => ::serde_json::from_str::<tool_args_propose::ToolArgsPropose>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-query" => ::serde_json::from_str::<tool_args_query::ToolArgsQuery>(json).map(drop).map_err(ParseError::Json),
         "tool-args-run-subagent" => ::serde_json::from_str::<tool_args_run_subagent::ToolArgsRunSubagent>(json).map(drop).map_err(ParseError::Json),
+        "tool-args-solve" => ::serde_json::from_str::<tool_args_solve::ToolArgsSolve>(json).map(drop).map_err(ParseError::Json),
         "tool-name" => ::serde_json::from_str::<tool_name::ToolName>(json).map(drop).map_err(ParseError::Json),
         "trait-actionable" => ::serde_json::from_str::<trait_actionable::TraitActionable>(json).map(drop).map_err(ParseError::Json),
         "trait-authored" => ::serde_json::from_str::<trait_authored::TraitAuthored>(json).map(drop).map_err(ParseError::Json),

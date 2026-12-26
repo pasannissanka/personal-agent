@@ -1,0 +1,31 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "done"
+    },
+    {
+      "field": "due",
+      "op": "lt",
+      "value": "2026-03-09T00:00:00+01:00"
+    },
+    {
+      "field": "priority",
+      "op": "gte",
+      "value": 2
+    },
+    {
+      "field": "title",
+      "op": "contains",
+      "value": "report"
+    }
+  ],
+  "order_by": {
+    "field": "due",
+    "descending": false
+  },
+  "limit": 200,
+  "cursor": "synthetic-cursor-2"
+}

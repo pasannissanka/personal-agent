@@ -1,0 +1,21 @@
+{
+  "engine": "schedule",
+  "start": "2026-03-02T08:00:00+01:00",
+  "end": "2026-03-02T18:00:00+01:00",
+  "tasks": [
+    {
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K01"
+    },
+    {
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K02"
+    }
+  ],
+  "rules": [
+    {
+      "kind": "order",
+      "id": "r1",
+      "before": "01JF9A0B1C2D3E4F5G6H7J8K01",
+      "after": "01JF9A0B1C2D3E4F5G6H7J8K02"
+    }
+  ]
+}

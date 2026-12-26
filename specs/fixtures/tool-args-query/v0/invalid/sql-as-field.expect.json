@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["where", 0, "field"],
+  "refine": "tool-args-query-fields"
+}

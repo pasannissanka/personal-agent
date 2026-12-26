@@ -7,7 +7,8 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 2048,
-      "x-hn-data-class": "local_only"
+      "x-hn-data-class": "local_only",
+      "description": "What you suggest and why, for the user. With no changes, say why here."
     },
     "changes": {
       "maxItems": 128,
@@ -20,7 +21,8 @@
               "op": {
                 "type": "string",
                 "const": "create",
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "create adds a new record."
               },
               "type": {
                 "type": "string",
@@ -37,7 +39,8 @@
                   "metric",
                   "plan_block"
                 ],
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "The type of the record."
               },
               "fields": {
                 "type": "object",
@@ -45,13 +48,15 @@
                   "type": "string"
                 },
                 "additionalProperties": {},
-                "x-hn-data-class": "local_only"
+                "x-hn-data-class": "local_only",
+                "description": "The fields of the new record. Below is one line for each type; * marks a needed field. time is an ISO date and time with seconds and the user's offset, such as 2026-03-02T09:00:00+01:00. ref is {type, id} of another record. (a|b) is one of these words. 0-3 is a whole number, 3 is the highest. decimal text is a number in quotes, such as \"-12.50\". [..] is a list and can be [], but names needs one. {..} is an object. Text is not empty. Never make up a value: leave the field out, or ask.\nperson: kind* (person|organisation), names* [text], handles [{kind* (email|phone|teams|social), value* text}], role text, importance 0-3\nplace: label* text, kind* (home|work|gym|airport|other), place_ref ref, coordinates {lat* -90 to 90, lon* -180 to 180}\ncalendar_event: kind* (event|shift), title* text, fixed* true|false, roster_version text, start* time, end time, recurrence text, place_ref ref, coordinates {lat* -90 to 90, lon* -180 to 180}, participants* [{person_ref* ref, role text}]\ntask: kind* (task|commitment), title* text, priority 0-3, origin text, pack text, status* (todo|in_progress|done|cancelled), due time, effort_minutes number\ngoal: kind* text, target* text, cadence text, horizon time, value* number, unit* text, measured_at* time\ndocument: kind* (document|message), subject_stub text, body_ref* text, author_ref ref, authored_at* time, participants* [{person_ref* ref, role text}]\ntransaction: kind* (transaction|budget), merchant text, category text, period text, amount* decimal text, currency* 3-letter code, account text, start* time, end time, recurrence text\ntrip: kind* (trip|booking), legs* [{from_ref* ref, to_ref* ref, depart* time, arrive* time}], booking_reference text, start* time, end time, recurrence text\npost: kind* (post|campaign), channel* text, draft* text, scheduled_at time, metrics {name: number}, author_ref ref, authored_at* time\nmetric: kind* text, value* number, unit* text, measured_at* time\nplan_block: block_type* text, ref ref, locked* true|false, reason_codes* [text], start* time, end time, recurrence text"
               },
               "reason": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 1024,
-                "x-hn-data-class": "local_only"
+                "x-hn-data-class": "local_only",
+                "description": "Why, in one or two short sentences. The user reads it."
               },
               "based_on": {
                 "maxItems": 32,
@@ -60,7 +65,8 @@
                   "type": "string",
                   "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
                 },
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "Ids of the records that this rests on, [] when it rests only on what the user said. The user sees them."
               }
             },
             "required": [
@@ -78,7 +84,8 @@
               "op": {
                 "type": "string",
                 "const": "update",
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "update changes fields of a record."
               },
               "type": {
                 "type": "string",
@@ -95,12 +102,14 @@
                   "metric",
                   "plan_block"
                 ],
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "The type of the record."
               },
               "id": {
                 "type": "string",
                 "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "The id of the record, from a result or your brief. Never make one up."
               },
               "fields": {
                 "type": "object",
@@ -108,13 +117,15 @@
                   "type": "string"
                 },
                 "additionalProperties": {},
-                "x-hn-data-class": "local_only"
+                "x-hn-data-class": "local_only",
+                "description": "Only the fields that change, at least one, named as in create. A list or {..} replaces the old one whole. null removes a field that has no * in create."
               },
               "reason": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 1024,
-                "x-hn-data-class": "local_only"
+                "x-hn-data-class": "local_only",
+                "description": "Why, in one or two short sentences. The user reads it."
               },
               "based_on": {
                 "maxItems": 32,
@@ -123,7 +134,8 @@
                   "type": "string",
                   "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
                 },
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "Ids of the records that this rests on, [] when it rests only on what the user said. The user sees them."
               }
             },
             "required": [
@@ -142,7 +154,8 @@
               "op": {
                 "type": "string",
                 "const": "delete",
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "delete removes a record."
               },
               "type": {
                 "type": "string",
@@ -159,18 +172,21 @@
                   "metric",
                   "plan_block"
                 ],
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "The type of the record."
               },
               "id": {
                 "type": "string",
                 "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "The id of the record, from a result or your brief. Never make one up."
               },
               "reason": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 1024,
-                "x-hn-data-class": "local_only"
+                "x-hn-data-class": "local_only",
+                "description": "Why, in one or two short sentences. The user reads it."
               },
               "based_on": {
                 "maxItems": 32,
@@ -179,7 +195,8 @@
                   "type": "string",
                   "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
                 },
-                "x-hn-data-class": "shareable"
+                "x-hn-data-class": "shareable",
+                "description": "Ids of the records that this rests on, [] when it rests only on what the user said. The user sees them."
               }
             },
             "required": [
@@ -193,7 +210,8 @@
           }
         ]
       },
-      "x-hn-data-class": "local_only"
+      "x-hn-data-class": "local_only",
+      "description": "The changes, at most one for each record. [] suggests nothing."
     }
   },
   "required": [
@@ -205,5 +223,5 @@
     "proposal-fields",
     "proposal-changes"
   ],
-  "description": "Also enforced outside JSON Schema: The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. A key `__proto__` is refused or removed. An update has at least one field, and no record is updated or deleted by more than one change."
+  "description": "Changes that you suggest. The user approves or refuses them together. This sends nothing and moves no money. Also enforced outside JSON Schema: The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. A key `__proto__` is refused or removed. An update has at least one field, and no record is updated or deleted by more than one change."
 }
