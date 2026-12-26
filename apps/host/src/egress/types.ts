@@ -80,5 +80,20 @@ export interface EgressOptions {
   onFault?: (error: unknown) => void;
 }
 
+/** USD of all runs together. A limit is null when none is set; then nothing paid goes out. */
+interface Spending<Reset> {
+  limit: number | null;
+  /** Open requests count, too, so it can be above the limit. */
+  spent: number;
+  /** Epoch milliseconds. */
+  resetsAt: Reset;
+}
+
+export interface Budget {
+  /** Of 8 hours. Null when none is open. */
+  window: Spending<number | null>;
+  week: Spending<number>;
+}
+
 /** The largest request body, in bytes. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;

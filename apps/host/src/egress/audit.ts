@@ -21,6 +21,10 @@ function midnight(at: number, days: number): number {
 
 /** Monday 00:00 of the week of `at`. */
 export const weekStart = (at: number): number => midnight(at, -((new Date(at).getDay() + 6) % 7));
+/** Monday 00:00 after a week that began then. */
+export const weekEnd = (start: number): number => midnight(start, 7);
+/** When a window that began then is over. */
+export const windowEnd = (start: number): number => start + WINDOW_MS;
 
 export type Outcome =
   | "complete"
@@ -77,7 +81,7 @@ export class EgressLog {
   /** The same for a week that began then. */
   spentInWeek(start: number): number {
     const sql = "SELECT total(cost) AS usd FROM egress_log WHERE at >= ? AND at < ?";
-    return Number(this.#store.get(sql, start, midnight(start, 7))?.usd);
+    return Number(this.#store.get(sql, start, weekEnd(start))?.usd);
   }
 
   end(

@@ -164,6 +164,21 @@ function changeMemory(change: () => void): Reply {
   }
 }
 
+const isoTime = (at: number) => new Date(at).toISOString();
+
+function budgetOf(node: HostNode) {
+  const budget = node.budget();
+  if (!budget) return {};
+  const { window, week } = budget;
+  const resets_at = window.resetsAt === null ? null : isoTime(window.resetsAt);
+  return {
+    budget: {
+      window: { limit_usd: window.limit, spent_usd: window.spent, resets_at },
+      week: { limit_usd: week.limit, spent_usd: week.spent, resets_at: isoTime(week.resetsAt) },
+    },
+  };
+}
+
 async function status(node: HostNode): Promise<Reply> {
   const code = await node.launchFault();
   const { routing } = node;
@@ -177,6 +192,7 @@ async function status(node: HostNode): Promise<Reply> {
       host_version: HOST_VERSION,
       agents: code === undefined ? { status: "ready" } : { status: "unavailable", code },
       routing: routing ? { version: routing.version, status: routing.status, tiers } : null,
+      ...budgetOf(node),
     },
   };
 }

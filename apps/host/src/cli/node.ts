@@ -517,6 +517,16 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       return egress.routing;
     },
 
+    /** What paid model calls may cost and have cost. Undefined when the sums cannot be read. */
+    budget() {
+      try {
+        return egress.budget();
+      } catch (error) {
+        onFault(error);
+        return undefined;
+      }
+    },
+
     /**
      * Asks the main agent. Rejects when no run could start. Resolves at the first pause or at the end; what comes after
      * a pause goes to `onAnswer`.
