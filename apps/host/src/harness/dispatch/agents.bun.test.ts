@@ -25,12 +25,13 @@ const listOf = async (n: Node, granted: Json = {}, over: Json = {}) =>
 const idsOf = async (...args: Parameters<typeof listOf>) =>
   ((await listOf(...args))?.entries ?? []).map(({ id }: { id: string }) => id);
 /** A node whose main agent may read local_only, as one that runs on a local model does. */
-const localNode = () => {
+const localRouting = () => {
   const routing = structuredClone(RUN.routing) as ModelRouting;
   const job = { tier: "local", maxDataClass: "local_only", fallback: ["queue"], source: "plan" };
   routing.jobs.main_agent = job as ModelRouting["jobs"][string];
-  return setup({ egress: { routing } });
+  return routing;
 };
+const localNode = () => setup({ egress: { routing: localRouting() } });
 
 describe("the agents that a run may start", () => {
   test("are listed with id and description, the vendor's first and then by id", async () => {
@@ -108,6 +109,25 @@ describe("the agents that a run may start", () => {
     const next = await n.running(GRANTED);
     expect(n.dispatch.record(next.runId)?.mark).toBe("local_only");
     expect(n.started.at(-1)?.[0].mark).toBe("local_only");
+  });
+
+  test("C-19 a description that a model wrote marks the run, also on a resume", async () => {
+    const stored: string[] = [];
+    const n = await setup({
+      onCount: () => stored.push("count"),
+      onResume: () => stored.push("resume"),
+      egress: { routing: localRouting() },
+    });
+    add(n, "travel", {}, USERS);
+    const { wire, handle, runId } = await n.running(GRANTED, { briefTrusted: true });
+    expect(n.started[0]?.[0].untrusted).toBe(false);
+    await wire.pause(handle);
+    add(n, "fitness", {}, { author: "pack-architect", pack: "synthetic" });
+    await n.connect().resume(runId);
+    expect(n.dispatch.record(runId)?.untrusted).toBe(true);
+    expect(stored).toEqual(["count", "resume"]);
+    await n.running(GRANTED, { briefTrusted: true });
+    expect(n.started.at(-1)?.[0].untrusted).toBe(true);
   });
 
   test("a long list is cut, and says so", async () => {

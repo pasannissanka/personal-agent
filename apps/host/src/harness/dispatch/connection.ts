@@ -169,10 +169,10 @@ export class Connection implements AgentConnection {
       throw new DispatchError("dispatch.agent_changed", "the run started with another definition");
     }
     this.#needRouting();
-    const { mark } = run;
-    // The notes can have changed since the run started.
+    const { mark, untrusted } = run;
+    // The notes and the agents can have changed since the run started.
     const context = contextFor(run, this.#options);
-    if (run.mark !== mark) this.#runs.changed(run);
+    if (run.mark !== mark || run.untrusted !== untrusted) this.#runs.changed(run);
     // It ends when the mark cannot be stored.
     if (run.state !== "paused") throw unknownRun();
     this.#options.onResume(run.id, resume.approvalId);
@@ -412,16 +412,18 @@ export class Connection implements AgentConnection {
    * (ADR-0049). Only a checked answer goes any further, and it stays untrusted (C-19).
    */
   #finish(run: Run, params: Finish, bytes: number): IpcResponse["result"] {
-    const { handle: _, proposal: __, ...end } = params;
+    const { handle: _, proposal: __, summary, ...end } = params;
     if (!run.output || end.outcome === "failed") {
-      this.#runs.end(run, { by: "agent", ...end });
+      // A text that comes with the failure would be an answer that nobody checked.
+      const text = !run.output && summary !== undefined && { summary };
+      this.#runs.end(run, { by: "agent", ...end, ...text });
       return ACK;
     }
     const checked = checkAnswer(run.output, params, bytes);
     if (checked.ok) {
       const { answer } = checked;
-      const summary = String(answer.summary ?? answer.text);
-      this.#runs.end(run, { by: "agent", outcome: "completed", summary, proposal: answer });
+      const text = String(answer.summary ?? answer.text);
+      this.#runs.end(run, { by: "agent", outcome: "completed", summary: text, proposal: answer });
       return ACK;
     }
     if (isRunning(run) && !run.wasRefused) {

@@ -389,7 +389,7 @@ export const REFINEMENTS = {
   "c14-mcp-tool-name-length":
     "Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most.",
   "c09-cassette-frames":
-    "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method (`answered` only for model.call); none stays unanswered; open model.calls do not share a call_id, and a model.chunk names the call_id of one (C-09).",
+    "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method (`answered` only for model.call; the host may answer run.finish with `failed`); none stays unanswered; open model.calls do not share a call_id, and a model.chunk names the call_id of one (C-09).",
   "c04-routing-clearance":
     "An inherit job has no maxDataClass, model or offlineTier and falls back only to queue. Any other job has a maxDataClass not above that of its tier, offlineTier or any fallback tier (shareable < pseudonymizable < local_only), and its model (default text) exists in each of them. Every fallback list, fallbackOrder included, ends with queue and has no repeats (C-04).",
   "c27-active-routing-complete":
@@ -693,8 +693,8 @@ const runFields = {
   instructions: text(L, 65536),
   // L2: the agents that `run_subagent` can start.
   agents: classed(agentList, L).optional(),
-  // The JSON Schema of the last answer, for the model. With it the answer goes into `proposal` of run.finish, and
-  // hostd checks it (ADR-0049). Without it the answer is plain text.
+  // The JSON Schema of the last answer, for the model. With it hostd checks the `proposal` of run.finish (ADR-0049); a
+  // TurnResult may still come as text in `summary`. Without it the answer is plain text.
   output_schema: opaque().optional(),
   job: classed(JobName, S),
   tier: classed(ModelTier, S),
@@ -773,8 +773,9 @@ export const IpcAgentRequest = z.discriminatedUnion("method", [
   }),
   // Sent after an `interrupted` result.
   request("run.pause", { state: runState }),
-  // Answered with `failed` when the run has an `output_schema` and `proposal` does not match it: the run then goes on
-  // and may finish once more. `content` says what is wrong.
+  // Answered with `failed` when a run with an `output_schema` completes with an answer that does not match: the run
+  // then goes on, and `content` says what is wrong. That happens once. After a second wrong answer the run is over, and
+  // hostd counts it as failed.
   request("run.finish", {
     outcome: classed(z.enum(["completed", "failed"]), S),
     summary: text(L, 8192).optional(),

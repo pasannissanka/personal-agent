@@ -567,7 +567,7 @@ describe("the answer of a subagent with an outputSchema (ADR-0049)", () => {
     expect(JSON.stringify(params.output_schema)).not.toContain('"x-hn-');
   });
 
-  test("a valid Proposal reaches the parent as untrusted data and changes nothing", async () => {
+  test("C-19 a valid Proposal reaches the parent as untrusted data and changes nothing", async () => {
     const { n, parent, child, say, result } = await typed();
     const before = n.store.all("SELECT * FROM entity");
     expect(await say(done({ proposal, summary: "Not what was checked." }))).toEqual({
@@ -586,8 +586,9 @@ describe("the answer of a subagent with an outputSchema (ADR-0049)", () => {
   test("a wrong answer comes back with its errors once, and the next one counts", async () => {
     const { say, result, n, child } = await typed();
     const answer = await say(done({ proposal: wrong }));
-    expect(answer).toMatchObject(refused(expect.any(Array)));
-    const paths = (answer.content.errors as { path: string }[]).map(({ path }) => path);
+    const { errors } = answer.content as { errors: { path: string }[] };
+    expect(answer).toEqual(refused(errors));
+    const paths = errors.map(({ path }) => path);
     expect(paths).toContain("changes.0.fields.titel");
     // The run goes on under the same handle.
     expect(await child.wire.call(child.handle, READ, {})).toMatchObject({ status: "ok" });
@@ -630,13 +631,45 @@ describe("the answer of a subagent with an outputSchema (ADR-0049)", () => {
     expect(await result()).toMatchObject({ content: { error_code: "ANSWER_INVALID" } });
   });
 
-  test("a failure is not checked, and its proposal goes nowhere", async () => {
+  test("the errors are short, whatever the answer holds", async () => {
+    const { say } = await typed();
+    const names = Array.from({ length: 50 }, (_, i) => `${i}`.padEnd(1000, "x"));
+    const fields = Object.fromEntries(names.map((name) => [name, 1]));
+    const long = { ...proposal, changes: [{ ...proposal.changes[0], fields }] };
+    const answer = await say(done({ proposal: long }));
+    expect(answer.content.errors).toHaveLength(20);
+    expect(JSON.stringify(answer).length).toBeLessThan(6000);
+  });
+
+  test("a run that was paused after a refusal gets no other try", async () => {
+    const { n, say, child, result } = await typed("planner", {
+      tools: { [READ]: { risk: "irreversible" } },
+    });
+    expect(await say(done())).toMatchObject({ status: "failed" });
+    const { approval_id } = await child.wire.call(child.handle, READ, {});
+    await child.wire.pause(child.handle);
+    n.approvals.decide(approval_id, "approved");
+    const resumed = await child.wire.resume(child.runId, approval_id);
+    expect(resumed).toHaveProperty("output_schema");
+    child.handle = resumed.handle;
+    expect(await say(done())).toEqual({ status: "ack" });
+    expect(await result()).toMatchObject({ content: { error_code: "ANSWER_INVALID" } });
+  });
+
+  test("a failure is not checked, and its text and proposal go nowhere", async () => {
     const { say, result } = await typed();
-    const end = { outcome: "failed", error_code: "MAX_TURNS", proposal: wrong };
+    const end = {
+      outcome: "failed",
+      error_code: "MAX_TURNS",
+      summary: "Synthetic.",
+      proposal: wrong,
+    };
     expect(await say(end)).toEqual({ status: "ack" });
-    expect(await result()).toMatchObject({
+    expect(await result()).toEqual({
       status: "failed",
+      code: "tool_error",
       content: { error_code: "MAX_TURNS" },
+      taint: "shareable",
     });
   });
 

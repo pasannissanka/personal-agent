@@ -42,7 +42,8 @@ function limitOf(run: Run, routing: ModelRouting | undefined): DataClass {
 }
 
 /**
- * The agents that the run may start now, and no others (C-11). One is missing when its description is more private than
+ * The agents to offer to the run. It says what hostd would allow; the limits themselves are in `Runs.add` (C-11). One
+ * is missing when its description is more private than
  * `limit`, or when its run would be refused because it may not see what this run has seen by then (C-04).
  */
 function agentsFor(run: Run, registry: DispatchOptions["registry"], limit: DataClass) {
@@ -68,12 +69,16 @@ function agentsFor(run: Run, registry: DispatchOptions["registry"], limit: DataC
     })),
     left_out: all.length - listed.length,
   };
-  return { agents, dataClass: mostPrivate(listed.map(([, d]) => d.dataClass)) };
+  return {
+    agents,
+    dataClass: mostPrivate(listed.map(([, d]) => d.dataClass)),
+    isTrusted: listed.every(([, d]) => d.isTrusted),
+  };
 }
 
 /**
  * The layers as they are now, for a start and for a resume. Nothing above the run's clearance is in them, and what is
- * in them counts for its mark (C-04).
+ * in them counts for its marks (C-04, C-19).
  */
 export function contextFor(
   run: Run,
@@ -86,5 +91,6 @@ export function contextFor(
   raise(run, dataClass);
   const known = agentsFor(run, registry, limit);
   if (known) raise(run, known.dataClass);
+  if (known && !known.isTrusted) run.untrusted = true;
   return { harness, ...layers, ...(known && { agents: known.agents }) };
 }

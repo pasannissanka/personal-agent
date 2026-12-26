@@ -17,6 +17,8 @@ export interface Definition {
   readonly description: string | undefined;
   /** Whether the vendor wrote it. Any other text is data for a model that did not get it as its prompt (C-29). */
   readonly isVendors: boolean;
+  /** Whether the vendor or the user did. What a model wrote marks the run that reads it (C-19). */
+  readonly isTrusted: boolean;
   /** The clearance that it asks for. */
   readonly dataClearance: DataClass | undefined;
   /** The spec of its last answer. Undefined for plain text, and "unknown" when it names one that does not exist. */
@@ -39,6 +41,7 @@ function toDefinition({ author, body, content_hash }: RegistryObject): Definitio
     dataClass: isVendors ? "shareable" : "local_only",
     description: isFit ? description : undefined,
     isVendors,
+    isTrusted: isVendors || author === "user",
     dataClearance: DataClass.safeParse(dataClearance).data,
     output: outputSchema === undefined ? undefined : known,
   };

@@ -12,6 +12,7 @@ type Json = Record<string, unknown>;
 export const MAX_ANSWER_BYTES = 256 * 1024;
 /** More would not help a small model. */
 const MAX_ERRORS = 20;
+const MAX_PATH = 200;
 
 /** A generated schema as a model gets it: none of our `x-hn-` marks, and no name of ours (C-18). */
 export function forModel(generated: { $schema: string; $id: string }): Json {
@@ -47,6 +48,8 @@ export function checkAnswer(name: OutputName, finish: Finish, bytes: number): Ch
   if (!proposal) return wrong("not_a_json_object");
   const result = validateOutput(name, proposal);
   if (result.ok) return { ok: true, answer: result.value as Json };
-  const errors = result.issues.map(({ code, path }) => ({ code, path: path.join(".") }));
-  return { ok: false, errors: errors.slice(0, MAX_ERRORS) };
+  const errors = result.issues
+    .slice(0, MAX_ERRORS)
+    .map(({ code, path }) => ({ code, path: path.join(".").slice(0, MAX_PATH) }));
+  return { ok: false, errors };
 }

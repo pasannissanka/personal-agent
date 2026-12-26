@@ -31,7 +31,7 @@ export interface Run {
   handle: string | undefined;
   /** The spec of its last answer, as its definition names it. Undefined for plain text. */
   output: OutputName | undefined;
-  /** Whether hostd has refused an answer of it. The next wrong one ends it. Not stored: a restart ends a subagent. */
+  /** Whether hostd has refused an answer of it. The next wrong one ends it. Not stored: after a restart nobody waits for it. */
   wasRefused: boolean;
   /** Its open model calls. */
   readonly modelCalls: Set<AbortController>;

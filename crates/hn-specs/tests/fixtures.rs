@@ -221,6 +221,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/empty-frames",              // minItems
     "ipc-cassette/model-call-acked",          // x-hn-refine c09-cassette-frames
     "ipc-cassette/model-call-duplicate-call-id", // x-hn-refine c09-cassette-frames
+    "ipc-cassette/model-call-failed",         // x-hn-refine c09-cassette-frames
     "ipc-cassette/model-chunk-no-open-call",  // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-from-the-requester", // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-to-unsent-id",     // x-hn-refine c09-cassette-frames
