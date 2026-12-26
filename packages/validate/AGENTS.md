@@ -1,6 +1,6 @@
 # @hn/validate — Shared validators over spec-schema
 
-Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 live (specs, tool names, data classes)
+Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 live (specs, tool names, data classes, agents)
 
 ## Purpose
 
@@ -21,6 +21,7 @@ May import: spec-schema. Must not import: node:/bun:, react (C-24). .dependency-
 - Validators return `Issue[]` (`code`, JSON `path`) and never throw on input. A path can hold input keys, so never log it (C-26).
 - `validate(id, value)` runs the registered Zod spec, refinements included; `SPEC_IDS` lists the ids.
 - `validateToolName(name, known)` rejects malformed and unknown tools (C-14); only `CoreToolName` defines core tools.
+- `validateAgent(body, …)` checks an agent object: its spec, its names, and who may list `run_subagent` (C-11); `author` must be who really sent it. `validateOutput(name, value)` checks an answer against the spec that `outputSchema` names (ADR-0049).
 - `validateDataClasses(schema)` rejects a JSON Schema field without a data class (C-04), and any `$ref` or keyword that could hide one. It covers declared fields only: an open object can still hold others.
 
 ## Commands

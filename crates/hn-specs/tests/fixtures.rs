@@ -241,6 +241,13 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "model-routing/local-only-job-on-cloud-tier", // x-hn-refine c04-routing-clearance
     "model-routing/negative-weekly-budget", // number minimum
     "model-routing/queue-not-last",   // x-hn-refine c04-routing-clearance
+    "proposal/create-without-required-field", // x-hn-refine proposal-fields
+    "proposal/envelope-data-class",   // x-hn-refine proposal-fields
+    "proposal/envelope-trust",        // x-hn-refine proposal-fields
+    "proposal/null-for-required-field", // x-hn-refine proposal-fields
+    "proposal/record-changed-twice",  // x-hn-refine proposal-changes
+    "proposal/unknown-field",         // x-hn-refine proposal-fields
+    "proposal/update-without-fields", // x-hn-refine proposal-changes
     "solve-request/fixed-block-after-the-horizon", // x-hn-refine solve-request-references
     "solve-request/gap-names-a-task-twice", // x-hn-refine solve-request-references
     "solve-request/gap-of-one-task",  // minItems

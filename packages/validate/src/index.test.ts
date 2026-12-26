@@ -14,7 +14,9 @@ import {
   TOOL_NAME_CHARSET,
   TOOL_NAME_GRAMMAR,
   validate,
+  validateAgent,
   validateDataClasses,
+  validateOutput,
   validateToolName,
 } from "./index";
 
@@ -411,4 +413,117 @@ describe("C-14 tool-name grammar", () => {
     expect(parseToolName("mcp")).toEqual({ tier: "core", name: "mcp" });
     expect(parseToolName("pack")).toEqual({ tier: "core", name: "pack" });
   });
+});
+
+const agentFixture = () =>
+  readFixtureJson<Record<string, unknown>>("agent-definition/v0/valid/user-proposer.json");
+const KNOWN: ReadonlySet<string> = new Set([
+  "mcp__calendar__list_events",
+  "mcp__calendar__delete_event",
+  "pack__fitness__weekly_volume",
+]);
+const check = (patch: Record<string, unknown>, author: "vendor" | "user" | "pack-architect") =>
+  validateAgent({ ...agentFixture(), ...patch }, { author, known: KNOWN });
+
+describe("validateAgent", () => {
+  it("accepts known core, mcp and pack tools and patterns that match one", () => {
+    const tools = ["query", "mcp__calendar__*", "mcp__calendar__list_events", "pack__fitness__*"];
+    expect(check({ tools }, "user")).toEqual([]);
+  });
+
+  it.each(["user", "pack-architect"] as const)(
+    "refuses run_subagent for an agent of %s (C-11)",
+    (author) => {
+      expect(check({ tools: ["query", "run_subagent"] }, author)).toEqual([
+        { code: "forbidden_tool", path: ["tools", 1] },
+      ]);
+    },
+  );
+
+  it("accepts run_subagent for an agent of the vendor", () => {
+    expect(check({ tools: ["run_subagent"] }, "vendor")).toEqual([]);
+  });
+
+  it.each([
+    "no_such_tool",
+    "mcp__calendar__create_event",
+    "pack__fitness__no_such",
+    "mcp__mail__*",
+    "mcp__calendar__zz*",
+    "pack__calendar__*",
+  ])("reports %s as unknown (C-14)", (tool) => {
+    expect(check({ tools: [tool] }, "vendor")).toEqual([
+      { code: "unknown_tool", path: ["tools", 0] },
+    ]);
+  });
+
+  it.each(["core.PackDraft", "core.Constructor"])("refuses the outputSchema %s", (outputSchema) => {
+    expect(check({ outputSchema }, "user")).toEqual([
+      { code: "unknown_output_schema", path: ["outputSchema"] },
+    ]);
+  });
+
+  it("reports a forbidden core tool that does not exist, and allows one that is not installed", () => {
+    const disallowedTools = ["run_subagent", "mcp__mail__*", "mcp__mail__send", "run_subagnet"];
+    expect(check({ disallowedTools }, "user")).toEqual([
+      { code: "unknown_tool", path: ["disallowedTools", 3] },
+    ]);
+  });
+
+  it("reports shape errors with their path", () => {
+    expect(check({ maxTurns: 0 }, "user")).toEqual([{ code: "too_small", path: ["maxTurns"] }]);
+  });
+
+  it.each([
+    null,
+    undefined,
+    [],
+    "agent",
+    JSON.parse('{"__proto__":{"tools":[]}}'),
+    { ...agentFixture(), tools: null },
+    { ...agentFixture(), tools: [["query"]] },
+    { ...agentFixture(), outputSchema: "constructor" },
+    { ...agentFixture(), outputSchema: "__proto__" },
+  ])("returns issues for hostile input %# and does not throw", (body) => {
+    expect(validateAgent(body, { author: "user", known: KNOWN })).not.toEqual([]);
+  });
+
+  it("accepts no tool pattern of a user's agent that matches run_subagent (C-11)", () => {
+    const spawn = "run_subagent";
+    const stems = Array.from({ length: spawn.length + 1 }, (_, n) => spawn.slice(0, n));
+    const prefixes = ["", "mcp__", "pack__", "mcp__calendar__", "pack__fitness__"];
+    const patterns = prefixes.flatMap((p) => stems.flatMap((s) => [`${p}${s}`, `${p}${s}*`]));
+    const known = new Set([...KNOWN, spawn]);
+    const accepted = patterns.filter(
+      (tool) =>
+        validateAgent({ ...agentFixture(), tools: [tool] }, { author: "user", known }).length === 0,
+    );
+    expect(accepted).toContain("mcp__calendar__*");
+    const matching = accepted.filter((t) =>
+      t.endsWith("*") ? spawn.startsWith(t.slice(0, -1)) : t === spawn,
+    );
+    expect(matching).toEqual([]);
+  });
+});
+
+describe("validateOutput", () => {
+  const turn = () => readFixtureJson<unknown>("turn-result/v0/valid/with-based-on.json");
+  const proposal = () => readFixtureJson<unknown>("proposal/v0/valid/plan-of-a-day.json");
+
+  it("checks an answer against the spec of its name", () => {
+    expect(validateOutput("core.TurnResult", turn()).ok).toBe(true);
+    expect(validateOutput("core.Proposal", proposal()).ok).toBe(true);
+    expect(validateOutput("core.TurnResult", proposal()).ok).toBe(false);
+    expect(validateOutput("core.Proposal", turn()).ok).toBe(false);
+  });
+
+  it.each(["core.PackDraft", "turn-result", "", "__proto__", "constructor", "toString"])(
+    "accepts nothing for the name %j",
+    (name) => {
+      expect(validateOutput(name, turn())).toEqual({
+        ok: false,
+        issues: [{ code: "unknown_output_schema", path: [] }],
+      });
+    },
+  );
 });

@@ -76,51 +76,53 @@ Enforced by [C-11](../../CONSTRAINTS.md#c-11). A subagent does not start when it
 
 Markdown with Claude Code-compatible frontmatter (`agents/<name>.md` in a pack); the body is the prompt. Canonical type: `packages/spec-schema` (agent spec).
 
+The file also holds `name`, `pack` and `version`. The pack codec moves them to the registry object, together with who wrote it, so the body does not repeat them. The body is the spec `agent-definition`:
+
 ```ts
 type AgentDefinition = {
-  name: string; // unique within its pack
   description: string; // the main agent routes on this
   prompt: string; // Markdown body of agents/<name>.md
-  pack: string;
-  version: string;
+  promptClass: "local_only" | "pseudonymizable" | "shareable"; // how private the prompt is
   mode: "proposer" | "chat" | "worker";
-  tools: string[]; // core tools, "mcp__strava__*", "pack__fitness__weekly_volume"
-  disallowedTools?: string[];
-  skills: string[];
-  engines: string[];
   model: "local" | "small" | "large" | "inherit";
+  tools: string[]; // core tools by full name, "mcp__strava__*", "pack__fitness__weekly_volume"
+  disallowedTools: string[];
+  skills?: string[];
+  engines?: string[];
   dataClearance: "local_only" | "pseudonymizable" | "shareable";
-  riskCeiling: "read" | "draft" | "reversible" | "irreversible" | "money";
-  outputSchema: JSONSchema; // a Proposal schema for proposers
-  maxTurns: number;
-  maxBudget: number; // maxBudget in USD per day
-  provenance: { authoredBy: "vendor" | "pack-architect" | "user"; approvedAt?: string };
+  riskCeiling: "read" | "draft" | "reversible" | "irreversible"; // money is never automated
+  maxTurns: number; // for one run
+  maxBudget: number; // USD for one run
+  outputSchema?: string; // "core.Proposal" or "core.TurnResult"; without it the answer is plain text
 };
 ```
 
-- `version` is the semver of **this definition**, not of its pack (clarifies an ambiguity in the source plan).
+- `validateAgent` in `@hn/validate` also checks that the tools and the `outputSchema` exist, and that only an agent of the vendor lists `run_subagent`. hostd does not use it yet (WS02-P4-06).
+- `outputSchema` names a spec that ships with the app; hostd checks the answer ([ADR-0049](../adr/README.md#adr-0049), Proposed). A `core.Proposal` is a summary and a list of changes to core entities, each with a reason and the ids it rests on. A `core.TurnResult` is the text for the user and the ids it rests on.
 - Triggers are not fields: a `trigger` registry object points at its agent.
 - The host sends the definition with every `run.start` and `run.resume`, from the active registry object. A paused run ends when that object has changed ([ADR-0044](../adr/README.md#adr-0044)).
-- A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, any other is `local_only` until the agent body has a spec that can say more. No job in the shipped routing takes `local_only`, not even on the local tier. So a run of an agent that the user wrote cannot call a model yet, and a run that delegates to one cannot call one afterwards.
+- A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, any other is `local_only` until hostd reads `promptClass` (WS02-P4-06). No job in the shipped routing takes `local_only`, not even on the local tier. So a run of an agent that the user wrote cannot call a model yet, and a run that delegates to one cannot call one afterwards.
 - A prompt hash (sha256 of normalized body, frontmatter and resolved tool descriptions) is computed at build time, never stored in the file, and recorded in every session trace and eval cassette ([14](14-testing-and-evals.md)).
 
 Example:
 
 ```markdown
 ---
-
 name: fitness
+version: 1.0.0
 description: Plans training around shifts and sleep; tracks sets and progression. Use for gym, workouts, recovery.
 model: small
 mode: proposer
 tools: [query, propose, solve, mcp__strava__*, pack__fitness__weekly_volume]
 skills: [progressive-overload]
 engines: [schedule.cpsat]
+promptClass: shareable
+disallowedTools: []
 dataClearance: pseudonymizable
 riskCeiling: reversible
 maxTurns: 12
 maxBudget: 0.05
-outputSchema: fitness.Proposal
+outputSchema: core.Proposal
 ---
 
 You plan training for one person. Respect shift blocks and minimum sleep...

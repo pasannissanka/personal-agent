@@ -1,0 +1,21 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "create",
+      "type": "plan_block",
+      "fields": {
+        "block_type": "focus",
+        "ref": {
+          "type": "task",
+          "id": "01JF9A0B1C2D3E4F5G6H7J8K9M"
+        },
+        "reason_codes": ["due_soon"],
+        "start": "2026-03-02T09:00:00Z",
+        "end": "2026-03-02T10:00:00Z"
+      },
+      "reason": "The task is due soon and the morning is free.",
+      "based_on": ["01JF9A0B1C2D3E4F5G6H7J8K9M"]
+    }
+  ]
+}

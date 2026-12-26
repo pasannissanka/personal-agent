@@ -398,6 +398,10 @@ export const REFINEMENTS = {
     "Every id of a fixed block, task or rule is unique in the request; a gap rule names each task once and an order rule names two different ones, all of them tasks of the request; every fixed block and window ends within the horizon.",
   "solve-result-ids":
     "A task is in placed or in unplaced, and only once; an id is in conflict only once.",
+  "proposal-fields":
+    "The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require.",
+  "proposal-changes":
+    "An update has at least one field, and no record is updated or deleted by more than one change.",
 } as const;
 export type RefinementId = keyof typeof REFINEMENTS;
 
@@ -1582,6 +1586,161 @@ export const RegistryObject = z
   .strict();
 export type RegistryObject = z.infer<typeof RegistryObject>;
 
+// ==== Proposal and turn result (docs/architecture/02-harness.md, ADR-0049) ========================
+// What an agent can return in a typed form. hostd checks both, because a model wrote them.
+
+/** The records that a statement rests on. Empty when it rests on the user's words alone. hostd checks that they exist. */
+const basedOn = classed(z.array(Ulid).max(32), S);
+
+/** Every field is optional, and null removes one that the record can be without. */
+const patchOf = (shape: Record<string, z.ZodType>) =>
+  Object.fromEntries(
+    Object.entries(shape).map(([name, field]) => [
+      name,
+      field instanceof z.ZodOptional ? field.nullable() : field.optional(),
+    ]),
+  );
+
+/**
+ * What an agent may set for each type: its own fields and those of its traits. hostd sets the ones of `envelope`. These
+ * are not in the JSON Schema: with them it has 50 KB, too much for the input schema of a tool.
+ */
+const CHANGE_FIELDS = Object.fromEntries(
+  Object.entries(CORE_ENTITIES).map(([type, { shape }]) => {
+    const fields = Object.fromEntries(
+      Object.entries(shape).filter(([name]) => !(name in envelope)),
+    );
+    return [type, { create: z.strictObject(fields), update: z.strictObject(patchOf(fields)) }];
+  }),
+) as Record<keyof typeof CORE_ENTITIES, Record<"create" | "update", z.ZodObject>>;
+
+const change = <O extends string, F extends z.ZodRawShape>(op: O, rest: F) =>
+  z
+    .object({
+      op: classed(z.literal(op), S),
+      type: classed(z.enum(Object.keys(CORE_ENTITIES) as [keyof typeof CORE_ENTITIES]), S),
+      ...rest,
+      reason: text(L, 1024),
+      based_on: basedOn,
+    })
+    .strict();
+
+/**
+ * Changes to the core entities that an agent suggests and the user decides about. It holds data only: no code, no query
+ * and no tool call (C-15). It says nothing about risk, trust or data class, which hostd sets (C-13, C-19). An agent
+ * with nothing to suggest returns no changes and says why in `summary`. A change cannot name a record that another
+ * change of the same Proposal creates.
+ */
+export const Proposal = z
+  .object({
+    summary: text(L, 2048),
+    changes: classed(
+      z
+        .array(
+          z.discriminatedUnion("op", [
+            change("create", { fields: opaque() }),
+            change("update", { id: classed(Ulid, S), fields: opaque() }),
+            change("delete", { id: classed(Ulid, S) }),
+          ]),
+        )
+        .max(128),
+      L,
+    ),
+  })
+  .strict()
+  .superRefine(({ changes }, ctx) => {
+    const seen = new Set<string>();
+    for (const [n, item] of changes.entries()) {
+      const refuse = (path: PropertyKey[], message: string) =>
+        ctx.addIssue({ code: "custom", path: ["changes", n, ...path], message });
+      if (item.op !== "delete") {
+        const { error } = CHANGE_FIELDS[item.type][item.op].safeParse(item.fields);
+        for (const { path, message } of error?.issues ?? []) refuse(["fields", ...path], message);
+      }
+      if (item.op === "create") continue;
+      if (item.op === "update" && Object.keys(item.fields).length === 0) {
+        refuse(["fields"], "changes nothing");
+      }
+      if (seen.has(item.id)) refuse(["id"], "another change is about this record");
+      seen.add(item.id);
+    }
+  })
+  .meta({
+    "x-hn-refine": ["proposal-fields", "proposal-changes"] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["proposal-fields"]} ${REFINEMENTS["proposal-changes"]}`,
+  });
+export type Proposal = z.infer<typeof Proposal>;
+
+/** The answer to the user (OQ-12). `text` fits the `summary` of `run.finish`. */
+export const TurnResult = z.object({ text: text(L, 8192), based_on: basedOn }).strict();
+export type TurnResult = z.infer<typeof TurnResult>;
+
+/** The specs that an agent's `outputSchema` can name, and their spec ids (ADR-0049). */
+export const OUTPUT_SPECS = {
+  "core.Proposal": "proposal",
+  "core.TurnResult": "turn-result",
+} as const;
+
+// ==== Agent definition: the body of an `agent` object (docs/architecture/02-harness.md) ==========
+
+/**
+ * A tool name, or all tools of one MCP server or pack whose name starts the same way. A core tool is always named in
+ * full, so no `*` can bring in `run_subagent` (C-11).
+ */
+const ToolPattern = z
+  .string()
+  .max(64)
+  .regex(new RegExp(`(?:${TOOL_NAME_GRAMMAR.source}|^(?:mcp|pack)__${ID}__[A-Za-z0-9_-]*\\*$)`));
+const toolPatterns = () => classed(z.array(ToolPattern).max(64), S);
+const names = () =>
+  classed(
+    z
+      .array(
+        z
+          .string()
+          .max(64)
+          .regex(/^[a-z][a-z0-9._-]*$/),
+      )
+      .max(32),
+    S,
+  );
+
+/**
+ * The registry object holds the id, pack, version, state and author, so the body does not repeat them (OQ-11). This
+ * checks shape only: `validateAgent` in @hn/validate also checks the names, and who may list `run_subagent`.
+ */
+export const AgentDefinition = z
+  .object({
+    /** The main agent chooses by it. */
+    description: text(P, 1024),
+    prompt: text(L, 65536),
+    /** How private `prompt` is. It counts for the data-class mark of every run of this agent (C-04). */
+    promptClass: classed(DataClass, S),
+    mode: classed(z.enum(["proposer", "chat", "worker"]), S),
+    model: classed(ModelTier, S),
+    tools: toolPatterns(),
+    disallowedTools: toolPatterns(),
+    skills: names().optional(),
+    engines: names().optional(),
+    dataClearance: classed(DataClass, S),
+    /** Money is never automated (C-13). */
+    riskCeiling: classed(RiskClass.exclude(["money"]), S),
+    /** For one run. */
+    maxTurns: classed(z.int().min(1).max(100), S),
+    /** USD for one run (ADR-0045). */
+    maxBudget: classed(z.number().min(0), S),
+    /** The name of the spec that the last answer must match. Without it the answer is plain text. */
+    outputSchema: classed(
+      z
+        .string()
+        .max(64)
+        .regex(/^core\.[A-Z][A-Za-z0-9]*$/),
+      S,
+    ).optional(),
+  })
+  .strict();
+export type AgentDefinition = z.infer<typeof AgentDefinition>;
+
 // ==== UI catalog homenode.core@1 (docs/architecture/09-generated-ui.md, ADR-0010) ================
 // A surface/1 spec is a flat list of these components. What a surface adds arrives with surface/1 in P3: the root,
 // queries, formatters, arguments of commands, and the lint that every id in `children` and `item` exists.
@@ -1738,6 +1897,9 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "tool-args-run-subagent": RunSubagentToolArgs,
   "capability-manifest": CapabilityManifest,
   "registry-object": RegistryObject,
+  "agent-definition": AgentDefinition,
+  proposal: Proposal,
+  "turn-result": TurnResult,
   "surface-component": SurfaceComponent,
   "ui-catalog-entry": UiCatalogEntry,
   "model-routing": ModelRouting,
