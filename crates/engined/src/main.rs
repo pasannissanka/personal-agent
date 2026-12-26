@@ -1,6 +1,12 @@
 //! engined: deterministic solver engine (WS05; ADR-0021). Runs jailed, no network (C-08).
 //! One `solve-request` on stdin, one `solve-result` on stdout. The contract is in packages/spec-schema.
 
+#![cfg_attr(not(feature = "cpsat"), forbid(unsafe_code))]
+
+#[cfg(feature = "cpsat")]
+mod cpsat;
+#[cfg(feature = "cpsat")]
+mod ffi;
 mod plan;
 mod problem;
 
@@ -8,9 +14,6 @@ use std::io::{self, Read, Write};
 
 use hn_specs::generated::solve_request::SolveRequest;
 use hn_specs::generated::solve_result::{SolveResult, SolveResultRefusedCode};
-
-#[cfg(feature = "cpsat")]
-compile_error!("the CP-SAT binding is not built yet (WS05-P2)");
 
 /// More than the largest valid request takes, written without spaces.
 const MAX_BYTES: u64 = 4 << 20;
@@ -21,10 +24,23 @@ fn answer(request: &[u8]) -> SolveResult {
         .ok()
         .and_then(|request| problem::Problem::new(&request));
     match problem {
-        Some(problem) => plan::solve(&problem),
-        None => SolveResult::Refused {
-            code: SolveResultRefusedCode::InvalidRequest,
-        },
+        Some(problem) => solve(&problem),
+        None => refused(SolveResultRefusedCode::InvalidRequest),
+    }
+}
+
+fn refused(code: SolveResultRefusedCode) -> SolveResult {
+    SolveResult::Refused { code }
+}
+
+#[cfg(feature = "cpsat")]
+use cpsat::solve;
+
+#[cfg(not(feature = "cpsat"))]
+fn solve(problem: &problem::Problem) -> SolveResult {
+    match plan::starts(problem) {
+        Some(starts) => plan::solved(problem, &starts, false),
+        None => refused(SolveResultRefusedCode::Limit),
     }
 }
 
