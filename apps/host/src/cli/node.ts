@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { LogCode, Logger } from "@hn/log";
-import type { LogEvent } from "@hn/spec-schema";
+import type { LocalEvent, LogEvent } from "@hn/spec-schema";
 import { Egress, loadProviders } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
 import type { RunRequest } from "../harness/dispatch/index";
@@ -81,7 +81,13 @@ export interface AskOptions {
   typed: boolean;
   /** Called once agentd has accepted the run, before its end. */
   onStarted?: (runId: string) => void;
+  /** Called for each model call and tool call, of a subagent too. The first can come before `onStarted`. */
+  onStep?: (step: Step) => void;
 }
+
+type Progress = Extract<LocalEvent, { method: "run.progress" }>["params"];
+/** Which agent works, and what it does. Never what it says (C-26). */
+export type Step = Omit<Progress, "run_id">;
 
 export type Jobs = Readonly<Record<string, (firing: Firing) => void | Promise<void>>>;
 export type HostNode = Awaited<ReturnType<typeof openNode>>;
@@ -202,16 +208,40 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     onFault,
   });
 
-  /** Of the one question that is open. */
+  /** Of the one question that is open. Every run that works now belongs to it. */
   let answer: ((answer: Answer) => void) | undefined;
+  let onStep: AskOptions["onStep"];
   const approvals = new Approvals(on);
   const sessions = new Sessions({
     ...on,
     dispatch: {
       registry,
       approvals,
-      tools: nodeTools({ memory, agent: (id) => agentDefinition(registry, id) }),
-      egress,
+      tools: new Map(
+        [...nodeTools({ memory, agent: (id) => agentDefinition(registry, id) })].map(
+          ([name, tool]) => [
+            name,
+            {
+              ...tool,
+              run: (args, context) => {
+                onStep?.({ agent: context.run.agent, step: { kind: "tool", tool: name } });
+                return tool.run(args, context);
+              },
+            },
+          ],
+        ),
+      ),
+      egress: {
+        get routing() {
+          return egress.routing;
+        },
+        llm: (request, runs) => {
+          const run = runs.run(request.headers.get("x-hn-run") ?? "");
+          const agent = run && sessions.dispatch.record(run.id)?.agent;
+          if (agent) onStep?.({ agent, step: { kind: "model" } });
+          return egress.llm(request, runs);
+        },
+      },
       secret,
       newId: () => stamp().id,
       // Also when a subagent waits: nobody can approve from here yet.
@@ -268,7 +298,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     }
   }
 
-  async function run(text: string, { typed, onStarted }: AskOptions): Promise<Answer> {
+  async function run(text: string, { typed, ...told }: AskOptions): Promise<Answer> {
     const definition = agentDefinition(registry, MAIN_AGENT);
     if (!definition) throw new CliError("cli.no_agent", "the main agent is not in force");
     if (egress.routing?.status !== "active") {
@@ -281,6 +311,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       const over = new Promise<Answer>((resolve) => {
         answer = resolve;
       });
+      onStep = told.onStep;
       const connection = sessions.dispatch.connect(child.socket);
       const id = await connection.start({
         agent: MAIN_AGENT,
@@ -289,10 +320,11 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
         ...marksOf(typed),
       });
       current = { id, isCancelled: false, cancel: () => connection.cancel(id, "user") };
-      onStarted?.(id);
+      told.onStarted?.(id);
       return await over;
     } finally {
       answer = undefined;
+      onStep = undefined;
       current = undefined;
       await child.stop();
       await child.exited;

@@ -14,6 +14,7 @@ import {
   serveModel,
 } from "@hn/testkit";
 import { launch } from "../launcher";
+import { connectLocal } from "../transport/index";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
 const cgroup = process.env.HN_TEST_CGROUP ?? "";
@@ -85,9 +86,33 @@ describe.skipIf(!jail)("M1 demo", () => {
   }
 
   test("C-01 ask, replay, and an agentd that cannot open the database", async () => {
-    say("1. ask: the jailed agentd writes a memory entry and answers");
-    const asked = await hostd("ask", ..."gym is at 15:30 on weekdays".split(" "));
-    expect(asked).toEqual({ code: 0, out: "Noted." });
+    say("1. ask: hostd runs, and its jailed agentd writes a memory entry and answers");
+    let isOver = false;
+    const served = hostd().finally(() => {
+      isOver = true;
+    });
+    const stopHostd = async () => {
+      const client = await connectLocal({ dataDir: join(root, "data") });
+      await client.request("stop", {});
+      client.close();
+    };
+    try {
+      let status = await hostd("status");
+      for (let i = 0; status.code !== 0 && !isOver && i < 100; i++) {
+        await new Promise((done) => setTimeout(done, 100));
+        status = await hostd("status");
+      }
+      expect(status.code).toBe(0);
+      expect(status.out).toContain("agents: can start here");
+      for (let i = 0; i < 2; i++) {
+        const asked = await hostd("ask", ..."gym is at 15:30 on weekdays".split(" "));
+        expect(asked).toEqual({ code: 0, out: "Noted." });
+      }
+    } finally {
+      // Also after a failure, so that no hostd stays behind.
+      if (!isOver) await stopHostd().catch(() => {});
+    }
+    expect((await served).code).toBe(0);
 
     say("2. replay: the log alone gives the same state, twice");
     const [first, second] = [await hostd("replay"), await hostd("replay")];
