@@ -1628,7 +1628,7 @@ const UI_COMPONENTS = [
   component("List", { rows: bound, item: uiId, max_rows: maxRows, empty: words() }),
   component("Text", { text: wordsOrBound, variant: classed(UiTextVariant, S).optional(), tone }),
   component("Badge", { text: wordsOrBound, tone }),
-  component("Stat", { label: words(), value: bound, unit: text(S, 32).optional(), tone }),
+  component("Stat", { label: words(), value: bound, unit: text(P, 32).optional(), tone }),
   component("Progress", {
     label: words(),
     value: bound,
@@ -1637,7 +1637,7 @@ const UI_COMPONENTS = [
   }),
   // Rows with the `timed` trait, in the order of their start.
   component("Agenda", { rows: bound, max_rows: maxRows, empty: words() }),
-  // Names a command of the registry. The risk class comes from there; a spec cannot state it (C-13).
+  // `command` is the id of a registered command, not a tool name. The risk class comes from there; a spec cannot state it (C-13).
   component("Button", {
     label: words(),
     command: classed(z.string().regex(TOOL_ID).max(64), S),
@@ -1683,7 +1683,7 @@ const ROWS: UiState[] = ["ready", "stale", "missing", "empty"];
 export const UI_CATALOG = {
   Stack: { component: "Stack", group: "layout", states: ["ready"], fallback: null },
   Section: { component: "Section", group: "layout", states: ["ready"], fallback: "Stack" },
-  Card: { component: "Card", group: "layout", states: VALUE, fallback: "Section" },
+  Card: { component: "Card", group: "layout", states: VALUE, fallback: "Stack" },
   List: { component: "List", group: "layout", states: ROWS, fallback: "Stack", widget: "w.list5" },
   Text: { component: "Text", group: "display", states: VALUE, fallback: null },
   Badge: { component: "Badge", group: "display", states: VALUE, fallback: "Text" },

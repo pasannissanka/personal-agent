@@ -1,0 +1,9 @@
+{
+  "component": "Agenda",
+  "id": "agenda",
+  "rows": {
+    "path": "/today"
+  },
+  "empty": "Nothing is planned.",
+  "max_rows": 0
+}

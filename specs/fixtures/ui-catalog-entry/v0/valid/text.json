@@ -1,6 +1,6 @@
 {
   "component": "Text",
   "group": "display",
-  "states": ["ready"],
+  "states": ["ready", "stale", "missing"],
   "fallback": null
 }

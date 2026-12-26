@@ -1,0 +1,6 @@
+{
+  "component": "Text",
+  "group": "game",
+  "states": ["ready", "stale", "missing"],
+  "fallback": null
+}

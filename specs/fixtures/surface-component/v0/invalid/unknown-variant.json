@@ -1,0 +1,8 @@
+{
+  "component": "Text",
+  "id": "task",
+  "text": {
+    "path": "/title"
+  },
+  "variant": "h1"
+}

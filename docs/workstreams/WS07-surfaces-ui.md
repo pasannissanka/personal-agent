@@ -65,7 +65,9 @@ The full catalog renders every fixture surface with fallbacks, AA contrast and r
 
 ## Open items
 
-- `lowersTo`, formatters, command arguments and the check that every id in `children` and `item` exists come with `surface/1` in P3.
+- `lowersTo`, formatters, command arguments and the check that every id in `children` and `item` exists come with `surface/1` in P3. An `Agenda` that becomes a `List` needs an `item` made for it.
+- The P3 resolver takes the data class of a value from the query result, never from the pointer (C-04), and reads own properties only, so that `/__proto__` finds nothing.
+- A button's `label` can say something else than its `command` does: the approval card shows the action and risk of the registry, never the label (C-13).
 
 ## Risks
 

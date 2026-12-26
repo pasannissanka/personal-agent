@@ -379,7 +379,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
-          "x-hn-data-class": "shareable"
+          "x-hn-data-class": "pseudonymizable"
         },
         "tone": {
           "type": "string",
