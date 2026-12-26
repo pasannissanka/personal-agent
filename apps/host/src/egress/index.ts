@@ -3,7 +3,7 @@
  * Architecture: docs/architecture/07-sandbox-and-egress.md, ADR-0018 (see CONSTRAINTS.md for rules).
  */
 import type { ModelRouting } from "@hn/spec-schema";
-import { type EgressEntry, EgressLog, type Outcome } from "./audit";
+import { type EgressEntry, EgressLog, type Outcome, weekStart } from "./audit";
 import { chatBody } from "./chat";
 import { localDial, remoteDial } from "./dial";
 import { loadRouting, routeOf } from "./routing";
@@ -21,6 +21,8 @@ import { costOf, UsageReader } from "./usage";
 
 export { loadProviders } from "./providers";
 export * from "./types";
+
+type LimitCode = Extract<EgressErrorCode, `${string}_limit`>;
 
 const CHAT_PATH = "/llm/v1/chat/completions";
 const CHAT_RETURNED = ["content-type"];
@@ -65,8 +67,8 @@ export class Egress {
   readonly #routing: ModelRouting | undefined;
   readonly #log: EgressLog;
   readonly #dialRemote: Dial;
-  /** The day whose limit has been reported. */
-  #reportedDay = "";
+  /** The start of the last window and week whose limit has been told. */
+  readonly #reported = new Map<LimitCode, number>();
 
   /** Reads the routing file once. */
   constructor(options: EgressOptions) {
@@ -106,13 +108,19 @@ export class Egress {
       const out = { method: "POST", headers: sent, body: chat.bytes, signal };
       const send = (dial: Dial, to: Pick<Outbound, "url" | "headers">) => {
         const isPaid = route.price.input + route.price.output > 0;
-        if (isPaid && this.#isDaySpent()) return fail(402, "egress.daily_limit");
+        const window = isPaid ? this.#window() : null;
+        if (typeof window === "string") return fail(402, window);
         const charge = run.begin(isPaid);
         if (!charge) return fail(402);
         const usage = new UsageReader(chat.isStream);
         const cost = (outcome: Outcome, bytesIn: number) =>
           costOf(route, outcome, usage.tokens(), chat.bytes.length, bytesIn);
-        return this.#send(entry, dial, { ...out, ...to }, CHAT_RETURNED, { usage, cost, charge });
+        return this.#send(entry, dial, { ...out, ...to }, CHAT_RETURNED, {
+          usage,
+          window,
+          cost,
+          charge,
+        });
       };
       if (route.isLocal) {
         const { llamaServerPort: port } = this.#options;
@@ -147,17 +155,27 @@ export class Egress {
     });
   }
 
-  /** Whether the runs of this day have used up `maxBudget`. Without one there is nothing to spend. */
-  #isDaySpent(): boolean {
-    // Not `<` turned around: a sum that is no number must refuse.
-    if (this.#log.spentToday() < (this.#routing?.maxBudget ?? 0)) return false;
-    const day = new Date(this.#options.now()).toDateString();
-    // Once a day, because agentd can ask without end.
-    if (day !== this.#reportedDay) {
-      this.#fault(new EgressError("egress.daily_limit", "the budget of this day is spent"));
+  /** The start of the window that a paid request belongs to, or the limit that all runs together have reached. */
+  #window(): number | LimitCode {
+    const now = this.#options.now();
+    const week = weekStart(now);
+    const window = this.#log.windowStart(now);
+    const spent = window === undefined ? 0 : this.#log.spentInWindow(window);
+    const { maxBudget, maxWeeklyBudget } = this.#routing ?? {};
+    // Not `<` turned around: a sum that is no number must refuse. Without an amount there is nothing to spend.
+    if (!(this.#log.spentInWeek(week) < (maxWeeklyBudget ?? 0)))
+      return this.#reached("egress.weekly_limit", week);
+    if (!(spent < (maxBudget ?? 0))) return this.#reached("egress.window_limit", window ?? 0);
+    return window ?? now;
+  }
+
+  /** Tells it once for each window and week, because agentd can ask without end. */
+  #reached(code: LimitCode, start: number): LimitCode {
+    if (this.#reported.get(code) !== start) {
+      this.#reported.set(code, start);
+      this.#fault(new EgressError(code, "the budget is spent"));
     }
-    this.#reportedDay = day;
-    return true;
+    return code;
   }
 
   async #guard(answer: () => Promise<Response>): Promise<Response> {
@@ -191,7 +209,13 @@ export class Egress {
     try {
       // As if it got no answer: that is what counts when hostd stops before the end (ADR-0047).
       const cost = meter?.cost("unreachable", 0) ?? null;
-      seq = this.#log.begin({ ...entry, url: out.url, bytesOut: out.body?.length ?? 0, cost });
+      seq = this.#log.begin({
+        ...entry,
+        url: out.url,
+        bytesOut: out.body?.length ?? 0,
+        cost,
+        windowStart: meter?.window ?? null,
+      });
     } catch (error) {
       this.#fault(error);
       meter?.charge(0);
@@ -260,6 +284,8 @@ interface Seen {
 /** What a model call needs to know of its answer. */
 interface Meter {
   usage: UsageReader;
+  /** When the window of a paid request began. */
+  window: number | null;
   /** USD, by what is known so far. */
   cost: (outcome: Outcome, bytesIn: number) => number;
   /** Called once, with USD. */

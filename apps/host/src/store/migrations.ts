@@ -88,8 +88,10 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 9,
     name: "cost of model requests",
     statements: [
-      // USD. NULL for what is not metered. The daily limit adds it up (ADR-0047).
+      // USD, NULL for what is not metered. The start of the 8-hour window, NULL for what is not paid (ADR-0047).
       "ALTER TABLE egress_log ADD COLUMN cost REAL",
+      "ALTER TABLE egress_log ADD COLUMN window_start INTEGER",
+      "CREATE INDEX egress_log_window ON egress_log (window_start)",
       "CREATE INDEX egress_log_at ON egress_log (at)",
     ],
   },

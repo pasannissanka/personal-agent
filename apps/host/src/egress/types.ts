@@ -8,8 +8,9 @@ export type EgressErrorCode =
   | "egress.unreachable"
   /** The file of the model providers is not valid. */
   | "egress.bad_providers"
-  /** The runs of this day have spent the whole budget. */
-  | "egress.daily_limit";
+  /** All runs together have spent the budget of this window, or of this week. */
+  | "egress.window_limit"
+  | "egress.weekly_limit";
 
 /** Messages never hold an address, a header or a body (C-21, C-26). */
 export class EgressError extends Error {

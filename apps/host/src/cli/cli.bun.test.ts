@@ -308,6 +308,7 @@ describe("openNode", () => {
     const routing = localRouting();
     const main = routing.jobs.main_agent;
     if (main) main.tier = "small";
+    routing.maxWeeklyBudget = 20;
     fs.writeFileSync(join(dir, "model-routing.json"), JSON.stringify(routing));
     // Names under .invalid never lead anywhere, so nothing leaves this machine.
     const cloud = { url: "https://cloud.invalid/v1", secretRef: "provider/cloud" };

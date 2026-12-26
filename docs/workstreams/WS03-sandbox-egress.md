@@ -243,14 +243,14 @@ tasks:
     security: true
     labels: ["risk:security"]
   - id: WS03-P2-01
-    title: "Cloud model providers and a daily limit"
+    title: "Cloud model providers and spending limits"
     phase: P2
     depends_on: []
-    paths: ["apps/host/src/egress/**", "apps/host/src/cli/node.ts", "apps/host/src/store/migrations.ts", "apps/host/config/**"]
+    paths: ["apps/host/src/egress/**", "apps/host/src/cli/node.ts", "apps/host/src/store/migrations.ts", "apps/host/config/**", "packages/spec-schema/**", "specs/**", "crates/hn-specs/**"]
     acceptance:
       - "hostd builds its providers from configuration that holds a vault reference, never a key; only the gateway adds the key (C-03, C-21)"
       - "A provider address must be https and must match what the user set; agentd cannot name or change it"
-      - "Spending of all runs of a day is added up across restarts, and a paid call beyond maxBudget is refused with a typed code; the local tier still works"
+      - "Spending of all runs is added up across restarts for each 8-hour window and each week (ADR-0047), and a paid call beyond maxBudget or maxWeeklyBudget is refused with a typed code; the local tier still works"
       - "A local_only run reaches no provider, also with a provider set up (C-04)"
       - "Tests use a stand-in server; no test and no CI job needs a real key"
     gate: P2-GATE-05
@@ -277,15 +277,15 @@ After P1 exits, no agentd or connector work merges unjailed in CI. A PR touching
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                                                              | Acceptance                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                  | `P0-GATE-01`, `P0-GATE-05`                             |
-| WS03-P1     | Profiles as data, Linux backend, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                                        | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05`               |
-| WS03-P2     | Cloud model providers and a daily spending limit; macOS backend (`WS03-P1-03`, moved from P1); Windows sandbox user, restricted token and WFP rules; boundary tests on both          | `P2-GATE-06`; `P2-GATE-04` (red applies scope valve 2) |
-| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                       | `P4-GATE-03`                                           |
-| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus | `P5-GATE-03`                                           |
-| WS03-P6     | Release egress audit                                                                                                                                                                 | `P6-GATE-01`                                           |
-| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                              | `P7-GATE-05`                                           |
+| Deliverable | Content                                                                                                                                                                                      | Acceptance                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                          | `P0-GATE-01`, `P0-GATE-05`                             |
+| WS03-P1     | Profiles as data, Linux backend, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                                                | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05`               |
+| WS03-P2     | Cloud model providers and spending limits for a window and a week; macOS backend (`WS03-P1-03`, moved from P1); Windows sandbox user, restricted token and WFP rules; boundary tests on both | `P2-GATE-06`; `P2-GATE-04` (red applies scope valve 2) |
+| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                               | `P4-GATE-03`                                           |
+| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus         | `P5-GATE-03`                                           |
+| WS03-P6     | Release egress audit                                                                                                                                                                         | `P6-GATE-01`                                           |
+| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                                      | `P7-GATE-05`                                           |
 
 ## Constraints touched
 
