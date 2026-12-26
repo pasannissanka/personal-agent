@@ -148,10 +148,15 @@ export class Sessions {
     return { restored, lost };
   }
 
+  /** The run of the question that `runId` works for: itself, or its outermost ancestor. */
+  rootOf(runId: string): string {
+    return lineageOf(this.#options.store, runId).at(-1) ?? runId;
+  }
+
   /** The paused runs for which the user has decided something that agentd has not heard yet. */
   waiting(): string[] {
     const rows = this.#options.store.all("SELECT id FROM run WHERE state = 'paused' ORDER BY id");
-    return rows.map((row) => String(row.id)).filter((id) => this.#decided(id) !== undefined);
+    return rows.map((row) => String(row.id)).filter((id) => this.decided(id) !== undefined);
   }
 
   /**
@@ -161,7 +166,7 @@ export class Sessions {
    */
   async resume(connection: AgentConnection, runId: string): Promise<void> {
     const { store, dispatch } = this.#options;
-    const approvalId = this.#decided(runId);
+    const approvalId = this.decided(runId);
     const approval = approvalId && dispatch.approvals.get(approvalId);
     const saved = store.get("SELECT state FROM run_state WHERE run_id = ?", runId);
     if (!this.dispatch.isPaused(runId) || !approval || !saved) throw notWaiting();
@@ -173,7 +178,8 @@ export class Sessions {
     });
   }
 
-  #decided(runId: string): string | undefined {
+  /** The approval with which `resume` would continue the run. */
+  decided(runId: string): string | undefined {
     const open = this.#options.store.all(OPEN_APPROVALS, runId);
     const decided = open.find((a) => a.state !== "pending");
     return decided && String(decided.id);

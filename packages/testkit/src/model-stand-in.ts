@@ -12,15 +12,23 @@ export interface ChatRequest {
 export interface ModelScript {
   /** The final text. */
   answer?: string;
-  /** Take requests and never answer them. */
-  silent?: boolean;
+  /** Take requests and never answer them. A string: only those in which a user message holds it. */
+  silent?: boolean | string;
+  /** The arguments of the `memory` call. A list: one call after the other, each once the one before has its result. */
+  memory?: Record<string, unknown> | readonly Record<string, unknown>[];
+  /** The main agent hands this brief to a `coordinator` subagent, which then makes the `memory` call. */
+  delegate?: string;
 }
+
+const NOTE = { action: "write", text: "gym is at 15:30 on weekdays" };
 
 /**
  * An OpenAI chat completions endpoint on 127.0.0.1, not streamed. Without a `tool` message it asks for a `memory`
- * write, with one it answers with text. `stop` also drops the requests that are still open.
+ * write (with `delegate`, the main agent asks for `run_subagent`), with one it answers with text, or asks for the
+ * next call of a `memory` list. `stop` also drops the requests that are still open.
  */
-export async function serveModel({ answer = "Noted.", silent = false }: ModelScript = {}) {
+export async function serveModel(script: ModelScript = {}) {
+  const { answer = "Noted.", silent = false, memory = NOTE, delegate } = script;
   const requests: ChatRequest[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -31,16 +39,21 @@ export async function serveModel({ answer = "Noted.", silent = false }: ModelScr
     }
     const request = JSON.parse(Buffer.concat(chunks).toString()) as ChatRequest;
     requests.push(request);
-    if (silent) return;
-    const isDone = request.messages.some((m) => m.role === "tool");
-    const args = { action: "write", text: "gym is at 15:30 on weekdays" };
-    const call = { name: "memory", arguments: JSON.stringify(args) };
+    const asked = JSON.stringify(request.messages.filter((m) => m.role === "user"));
+    if (typeof silent === "string" ? asked.includes(silent) : silent) return;
+    const isMain = delegate !== undefined && !asked.includes(delegate);
+    const calls = isMain ? [{ agent: "coordinator", brief: delegate }] : [memory].flat();
+    const results = request.messages.filter((m) => m.role === "tool").length;
+    const args = calls[results];
+    const isDone = args === undefined;
+    const name = isMain ? "run_subagent" : "memory";
+    const call = { name, arguments: JSON.stringify(args) };
     const message = isDone
       ? { role: "assistant", content: answer }
       : {
           role: "assistant",
           content: null,
-          tool_calls: [{ id: "call_1", type: "function", function: call }],
+          tool_calls: [{ id: `call_${results + 1}`, type: "function", function: call }],
         };
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
@@ -62,7 +75,7 @@ export async function serveModel({ answer = "Noted.", silent = false }: ModelScr
   return { port: (server.address() as AddressInfo).port, requests, stop };
 }
 
-/** The routing of the run.start fixture, with the main agent on the local tier. */
+/** The routing of the run.start fixture, with the main agent and subagents on the local tier. */
 export function localRouting(): ModelRouting {
   const fixture = readFixtureJson<{ params: { routing: ModelRouting } }>(
     "ipc-host-request/v2/valid/run-start.json",
@@ -70,5 +83,6 @@ export function localRouting(): ModelRouting {
   const { routing } = fixture.params;
   const main = routing.jobs.main_agent;
   if (!main) throw new Error("the fixture routing has no main_agent job");
-  return { ...routing, jobs: { ...routing.jobs, main_agent: { ...main, tier: "local" } } };
+  const local = { ...main, tier: "local" as const };
+  return { ...routing, jobs: { ...routing.jobs, main_agent: local, subagent_default: local } };
 }

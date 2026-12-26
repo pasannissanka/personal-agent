@@ -88,6 +88,19 @@ apps/host/dist/hn ask "gym is at 15:30 on weekdays"
 
 `hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn replay` needs hostd stopped.
 
+**6. Approvals and memory.** A call that needs your approval pauses its run, also over a restart of hostd:
+
+```sh
+apps/host/dist/hn approvals            # what waits: tool, agent, risk, reason and arguments
+apps/host/dist/hn approve <id>         # or reject <id>; the run goes on and its answer is shown
+apps/host/dist/hn memory               # the notes of the agents, with their owner and data class
+apps/host/dist/hn memory promote <id>  # let the agents use a candidate; discard <id> deletes a note
+```
+
+A character that a terminal would hide or act on is shown as its code, such as `\u202e`. Nothing approves more than one
+call (C-13). When no agent can start after a decision, hostd keeps the decision: give it again, or restart hostd. No tool
+that is built yet asks by itself, and hostd cannot put a permission rule in force yet, so for now `hn approvals` stays empty.
+
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |
 | `launcher.no_limits`            | hostd has no cgroup of its own: start it as in step 4 |

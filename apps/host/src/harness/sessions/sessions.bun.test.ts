@@ -482,6 +482,18 @@ describe("restart", () => {
   );
 });
 
+describe("the run of a question", () => {
+  test("C-10 rootOf gives the outermost ancestor, and a run without one, or unknown, itself", async () => {
+    const n = await boot();
+    const root = await n.running();
+    const below = await child(root);
+    expect(n.sessions.rootOf(below.runId)).toBe(root.runId);
+    expect(n.sessions.rootOf(root.runId)).toBe(root.runId);
+    const unknown = newId();
+    expect(n.sessions.rootOf(unknown)).toBe(unknown);
+  });
+});
+
 describe("pause and resume", () => {
   const nothing: [string, (n: Node, run: Run) => Promise<Run>][] = [
     ["no call was interrupted", async (_n, run) => run],

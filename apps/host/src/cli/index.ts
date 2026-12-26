@@ -1,15 +1,25 @@
 /**
  * hostd module `cli`: hostd itself and `hn`. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
- * `hn ask` and `hn status` talk to the running hostd. `hn replay` opens the event log itself, so hostd must be stopped.
+ * `hn replay` opens the event log itself, so hostd must be stopped. The other commands talk to the running hostd.
  * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
+import { Ulid } from "@hn/spec-schema";
 import { LaunchError, launch } from "../launcher/index";
 import { listenLocal } from "../transport/index";
-import { ask, printable, status } from "./client";
+import {
+  approvals,
+  ask,
+  changeMemory,
+  decide,
+  memory,
+  printable,
+  status,
+  type Terminal,
+} from "./client";
 import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
 
@@ -25,10 +35,16 @@ export interface Io {
 }
 
 const TICK_MS = 30_000;
-const USAGE = `usage: hn ask <text>   ask the main agent of the running hostd
-       hn status       show whether hostd runs, its models, and whether agents can start
-       hn replay       rebuild the state from the event log and print its hash
-       hn              run hostd until it is stopped`;
+const USAGE = `usage: hn ask <text>            ask the main agent of the running hostd
+       hn approvals             list the calls that wait for your approval
+       hn approve <id>          allow one of them; its run goes on
+       hn reject <id>           refuse one of them; its run goes on without it
+       hn memory                list the notes of the agents
+       hn memory promote <id>   let the agents use a candidate
+       hn memory discard <id>   delete a note
+       hn status                show whether hostd runs, its models, and whether agents can start
+       hn replay                rebuild the state from the event log and print its hash
+       hn                       run hostd until it is stopped`;
 
 function portOf(text: string | undefined): number | undefined {
   if (!text) return undefined;
@@ -98,6 +114,7 @@ async function serve(io: Io): Promise<number> {
     // Nothing sets a schedule yet, so there is no job either. No timer for a slot: it would be late after a sleep.
     timer = setInterval(() => void node.tick(), TICK_MS);
     await node.tick();
+    void node.resumeDecided();
     if (!stop.aborted) {
       await new Promise((done) => stop.addEventListener("abort", done, { once: true }));
     }
@@ -115,16 +132,36 @@ async function serve(io: Io): Promise<number> {
   }
 }
 
+/** The only argument, when it is an id. There is no word for all of them (C-13). */
+function onlyId(args: readonly string[]): string | undefined {
+  const { data } = Ulid.safeParse(args[0]?.toUpperCase());
+  return args.length === 1 ? data : undefined;
+}
+
+/** A command that talks to the running hostd. Undefined when it is none, or its arguments are wrong. */
+function clientCommand([command, ...rest]: readonly string[], terminal: Terminal) {
+  const text = rest.join(" ").trim();
+  const id = onlyId(rest);
+  if (command === "ask" && text !== "") return ask(text, terminal);
+  if (command === "approve" && id) return decide(id, "approved", terminal);
+  if (command === "reject" && id) return decide(id, "rejected", terminal);
+  if (command === "memory" && (rest[0] === "promote" || rest[0] === "discard")) {
+    const note = onlyId(rest.slice(1));
+    return note && changeMemory(note, rest[0], terminal);
+  }
+  if (rest.length > 0) return undefined;
+  if (command === "approvals") return approvals(terminal);
+  if (command === "memory") return memory(terminal);
+  return command === "status" ? status(terminal) : undefined;
+}
+
 /** Runs one command and returns the exit code. */
 export async function runCli(args: readonly string[], io: Io): Promise<number> {
-  const [command, ...rest] = args;
-  const text = rest.join(" ").trim();
   try {
-    if (command === undefined) return await serve(io);
-    if (command === "ask" && text !== "") return await ask(text, { ...io, dataDir: dataDirOf(io) });
-    if (command === "status" && rest.length === 0)
-      return await status({ ...io, dataDir: dataDirOf(io) });
-    if (command === "replay" && rest.length === 0) return await replay(io);
+    if (args.length === 0) return await serve(io);
+    if (args[0] === "replay" && args.length === 1) return await replay(io);
+    const code = await clientCommand(args, { ...io, dataDir: dataDirOf(io) });
+    if (typeof code === "number") return code;
   } catch (error) {
     // The messages of our own errors hold no content. Any other can (C-26).
     io.err(error instanceof Error && codeOf(error) ? error.message : "internal error");

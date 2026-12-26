@@ -6,7 +6,7 @@ import type { LogCode, Logger } from "@hn/log";
 import type { LocalEvent, LogEvent } from "@hn/spec-schema";
 import { Egress, loadProviders } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
-import type { RunRequest } from "../harness/dispatch/index";
+import type { AgentConnection, RunEnd, RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
 import type { LaunchedChild } from "../launcher/index";
@@ -30,6 +30,8 @@ const PROJECTORS = [
 const SQLITE_BUSY = 5;
 /** How long agentd may take to end a cancelled run by itself. */
 const CANCEL_MS = 3000;
+/** How often a decision is offered to an agentd before it has to wait for the user or the next start. */
+const MAX_TRIES = 3;
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 type CliErrorCode =
@@ -37,6 +39,9 @@ type CliErrorCode =
   | "cli.no_routing"
   | "cli.no_agent"
   | "cli.busy"
+  | "cli.not_found"
+  | "cli.not_pending"
+  | "cli.stopping"
   | "cli.no_node"
   | "cli.bad_setting";
 
@@ -70,10 +75,20 @@ export type Answer =
   | { outcome: "failed"; code: string }
   /** By `cancel`. */
   | { outcome: "cancelled" }
-  /** It, or a subagent, waits for these approvals. */
+  /** It, or a subagent, waits for these approvals, or for an agentd that takes what the user decided about them. */
   | { outcome: "paused"; approvals: string[] };
 
-export interface AskOptions {
+/** Hears of a run and its subagents until the run has ended, also over a pause. */
+export interface Watcher {
+  /** The client, which hears everything once, however often it asks and decides. */
+  key?: object;
+  /** Called for each model call and tool call. */
+  onStep?: (step: Step) => void;
+  /** Called at every pause and at the end. */
+  onAnswer?: (answer: Answer) => void;
+}
+
+export interface AskOptions extends Watcher {
   /**
    * Whether the user typed all of the text. Any other text, such as a file, counts as untrusted (C-19) and as
    * local_only, so that it reaches no cloud model (C-04).
@@ -81,8 +96,6 @@ export interface AskOptions {
   typed: boolean;
   /** Called once agentd has accepted the run, before its end. */
   onStarted?: (runId: string) => void;
-  /** Called for each model call and tool call, of a subagent too. The first can come before `onStarted`. */
-  onStep?: (step: Step) => void;
 }
 
 type Progress = Extract<LocalEvent, { method: "run.progress" }>["params"];
@@ -91,6 +104,33 @@ export type Step = Omit<Progress, "run_id">;
 
 export type Jobs = Readonly<Record<string, (firing: Firing) => void | Promise<void>>>;
 export type HostNode = Awaited<ReturnType<typeof openNode>>;
+
+type Child = Awaited<ReturnType<NodeOptions["launch"]>>;
+type Go = (connection: AgentConnection) => Promise<void>;
+/** One question, or the rest of one, while an agentd works on it. */
+interface Work {
+  /** Its run, once that is stored. */
+  root: string | undefined;
+  readonly watcher: Watcher;
+  unwatch: () => void;
+  child?: Child | undefined;
+  connection?: AgentConnection | undefined;
+  isAccepted: boolean;
+  isCancelled: boolean;
+  /** Once an agentd has taken the run. */
+  accepted: ReturnType<typeof Promise.withResolvers<void>>;
+  /** What the runs report. */
+  over: ReturnType<typeof Promise.withResolvers<Answer | "paused">>;
+  done: Promise<Answer>;
+}
+
+function answerOf(end: RunEnd, isCancelled: boolean): Answer {
+  if (end.by === "agent" && end.outcome === "completed") {
+    return { outcome: "completed", text: end.summary ?? "" };
+  }
+  if (isCancelled) return { outcome: "cancelled" };
+  return { outcome: "failed", code: (end.by === "agent" && end.error_code) || "run.stopped" };
+}
 
 /** The marks of a question. The main agent's job may see words of the user (model routing, C-04). */
 export const marksOf = (typed: boolean): Pick<RunRequest, "briefClass" | "briefTrusted"> =>
@@ -208,9 +248,37 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     onFault,
   });
 
-  /** Of the one question that is open. Every run that works now belongs to it. */
-  let answer: ((answer: Answer) => void) | undefined;
-  let onStep: AskOptions["onStep"];
+  let isClosed = false;
+  /** The one question that is open. Every run that works now belongs to it. */
+  let work: Work | undefined;
+  /** Who hears of a question, by its run. */
+  const watchers = new Map<string, Map<object, Watcher>>();
+  /** Gives what takes this watcher away again. */
+  const watch = (root: string, watcher: Watcher): (() => void) => {
+    const all = watchers.get(root) ?? new Map<object, Watcher>();
+    watchers.set(root, all);
+    const key = watcher.key ?? watcher;
+    if (all.has(key)) return () => {};
+    all.set(key, watcher);
+    return () => void all.delete(key);
+  };
+  const tell = (root: string, answer: Answer) => {
+    const all = watchers.get(root);
+    if (answer.outcome !== "paused") watchers.delete(root);
+    for (const watcher of all?.values() ?? []) watcher.onAnswer?.(answer);
+  };
+  const tellStep = (runId: string, step: Step) => {
+    for (const watcher of watchers.get(sessions.rootOf(runId))?.values() ?? []) {
+      watcher.onStep?.(step);
+    }
+  };
+  const pausedAnswer = (root: string): Answer => ({
+    outcome: "paused",
+    approvals: [
+      ...approvals.pending().filter(({ runId }) => sessions.rootOf(runId) === root),
+      ...[approvals.get(sessions.decided(root) ?? "")].filter((kept) => kept !== undefined),
+    ].map(({ id }) => id),
+  });
   const approvals = new Approvals(on);
   const sessions = new Sessions({
     ...on,
@@ -224,7 +292,10 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
             {
               ...tool,
               run: (args, context) => {
-                onStep?.({ agent: context.run.agent, step: { kind: "tool", tool: name } });
+                tellStep(context.runId, {
+                  agent: context.run.agent,
+                  step: { kind: "tool", tool: name },
+                });
                 return tool.run(args, context);
               },
             },
@@ -238,29 +309,30 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
         llm: (request, runs) => {
           const run = runs.run(request.headers.get("x-hn-run") ?? "");
           const agent = run && sessions.dispatch.record(run.id)?.agent;
-          if (agent) onStep?.({ agent, step: { kind: "model" } });
+          if (run && agent) tellStep(run.id, { agent, step: { kind: "model" } });
           return egress.llm(request, runs);
         },
       },
       secret,
       newId: () => stamp().id,
-      // Also when a subagent waits: nobody can approve from here yet.
+      onStart: (run) => {
+        if (run.parentId !== undefined || !work) return;
+        work.root = run.id;
+        work.unwatch = watch(run.id, work.watcher);
+      },
       onPause: (runId) => {
-        const waiting = approvals.pending().filter((approval) => approval.runId === runId);
-        // agentd can also pause without a call that waits. Then nobody can let the run go on.
-        if (waiting.length === 0) answer?.({ outcome: "failed", code: "run.stopped" });
-        else answer?.({ outcome: "paused", approvals: waiting.map(({ id }) => id) });
+        const now = work;
+        if (!now || sessions.rootOf(runId) !== now.root) return;
+        if (runId === now.root) now.over.resolve("paused");
+        // Later, because agentd has to hear first that its pause is stored.
+        else setImmediate(() => void pausedBelow(now, runId).catch(onFault));
       },
       onEnd: (run, end) => {
         if (run.parentId !== undefined) return;
-        if (end.by === "agent" && end.outcome === "completed") {
-          answer?.({ outcome: "completed", text: end.summary ?? "" });
-        } else if (run.id === current?.id && current.isCancelled) {
-          answer?.({ outcome: "cancelled" });
-        } else {
-          const code = (end.by === "agent" && end.error_code) || "run.stopped";
-          answer?.({ outcome: "failed", code });
-        }
+        const isOpen = work?.root === run.id;
+        const answer = answerOf(end, isOpen && work?.isCancelled === true);
+        if (isOpen) work?.over.resolve(answer);
+        else tell(run.id, answer);
       },
       onFault,
     },
@@ -279,11 +351,6 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     },
   });
 
-  let isClosed = false;
-  let child: Awaited<ReturnType<NodeOptions["launch"]>> | undefined;
-  let asked: Promise<Answer> | undefined;
-  /** The run of the open question, once agentd has accepted it. */
-  let current: { id: string; isCancelled: boolean; cancel: () => Promise<void> } | undefined;
   let trial: Promise<string | undefined> | undefined;
 
   /** The code of what keeps an agent from starting on this machine. */
@@ -298,38 +365,143 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     }
   }
 
-  async function run(text: string, { typed, ...told }: AskOptions): Promise<Answer> {
-    const definition = agentDefinition(registry, MAIN_AGENT);
-    if (!definition) throw new CliError("cli.no_agent", "the main agent is not in force");
-    if (egress.routing?.status !== "active") {
-      throw new CliError("cli.no_routing", "no active model-routing.json in the data directory");
+  /** Whether the user has decided something that the run has not heard. */
+  const isDecided = (runId: string) =>
+    sessions.dispatch.isPaused(runId) && sessions.decided(runId) !== undefined;
+
+  /** Offers a stored decision again when nobody took it. The last failure is thrown. */
+  async function insist<T>(now: Work, runId: string, offer: () => Promise<T>): Promise<T> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await offer();
+      } catch (error) {
+        if (isClosed || now.isCancelled) throw error;
+        const error_code = codeOf(error) ?? "host.internal";
+        logger.warn("run.resume_failed", { run_id: runId, count: tries, error_code });
+        if (tries >= MAX_TRIES || !isDecided(runId)) throw error;
+      }
     }
-    child = await options.launch();
+  }
+
+  /** A subagent waits. Its parent runs on in the same agentd, so that one is kept (ADR-0043). */
+  async function pausedBelow(now: Work, runId: string): Promise<void> {
+    const { root, connection } = now;
+    if (work !== now || !root || !connection || !sessions.dispatch.isPaused(runId)) return;
+    if (!isDecided(runId)) {
+      tell(root, pausedAnswer(root));
+      return;
+    }
+    // The user was faster than agentd.
     try {
-      // Closed while it started.
-      if (isClosed || !child.socket) return { outcome: "failed", code: "run.stopped" };
-      const over = new Promise<Answer>((resolve) => {
-        answer = resolve;
-      });
-      onStep = told.onStep;
+      await insist(now, runId, () => sessions.resume(connection, runId));
+    } catch (error) {
+      onFault(error);
+      // Nobody could let it go on any more.
+      await now.child?.stop();
+    }
+  }
+
+  /** Lets one fresh agentd work until the question is over or waits. Rejects when it did not take the run. */
+  async function perform(now: Work, go: Go): Promise<Answer | "paused"> {
+    now.over = Promise.withResolvers();
+    const child = await options.launch();
+    now.child = child;
+    try {
+      if (isClosed || now.isCancelled || !child.socket) {
+        throw new CliError("cli.stopping", "stopped while agentd started");
+      }
       const connection = sessions.dispatch.connect(child.socket);
-      const id = await connection.start({
-        agent: MAIN_AGENT,
-        ...definition,
-        brief: text,
-        ...marksOf(typed),
-      });
-      current = { id, isCancelled: false, cancel: () => connection.cancel(id, "user") };
-      told.onStarted?.(id);
-      return await over;
+      now.connection = connection;
+      await go(connection);
+      now.isAccepted = true;
+      now.accepted.resolve();
+      return await now.over.promise;
     } finally {
-      answer = undefined;
-      onStep = undefined;
-      current = undefined;
+      now.connection = undefined;
       await child.stop();
       await child.exited;
-      child = undefined;
+      now.child = undefined;
     }
+  }
+
+  /** Ends a cancelled run that no agentd has. Else the next start would run the call that the user approved. */
+  function endCancelled({ root, isCancelled }: Work): boolean {
+    if (!isCancelled || !root || !sessions.dispatch.isPaused(root)) return false;
+    sessions.dispatch.expire(root);
+    return true;
+  }
+
+  async function settle(now: Work, begin: () => Promise<Answer | "paused">): Promise<Answer> {
+    let answer = await begin();
+    const { root } = now;
+    if (!root) throw new Error("a run without a record");
+    // Decided before the pause arrived.
+    while (answer === "paused" && !isClosed && !now.isCancelled && isDecided(root)) {
+      answer = await resumeRoot(now, root);
+    }
+    if (answer !== "paused") return answer;
+    if (endCancelled(now)) return { outcome: "cancelled" };
+    // The host can end a paused run.
+    const isPaused = sessions.dispatch.isPaused(root);
+    return isPaused ? pausedAnswer(root) : { outcome: "failed", code: "run.stopped" };
+  }
+
+  const resumeRoot = (now: Work, root: string) =>
+    insist(now, root, () => perform(now, (connection) => sessions.resume(connection, root)));
+
+  /** Carries a paused question on. */
+  const carryOn = (now: Work, root: string) => settle(now, () => resumeRoot(now, root));
+
+  /** Makes this the open question. Everyone who watches hears the answer, also when nobody waits for the promise. */
+  function open(watcher: Watcher, body: (now: Work) => Promise<Answer>, root?: string): Work {
+    const unwatch = root === undefined ? () => {} : watch(root, watcher);
+    const now: Work = {
+      root,
+      watcher,
+      unwatch,
+      isAccepted: false,
+      isCancelled: false,
+      accepted: Promise.withResolvers(),
+      over: Promise.withResolvers(),
+      done: Promise.resolve({ outcome: "failed", code: "run.stopped" }),
+    };
+    work = now;
+    const cancelled = (error: unknown): Answer => {
+      if (endCancelled(now)) return { outcome: "cancelled" };
+      throw error;
+    };
+    now.done = body(now)
+      .catch(cancelled)
+      .then(
+        (answer) => {
+          work = undefined;
+          if (now.root) tell(now.root, answer);
+          return answer;
+        },
+        (error: unknown) => {
+          work = undefined;
+          now.accepted.reject(error);
+          // Who asked for this hears of the error itself.
+          if (!now.isAccepted) now.unwatch();
+          const isPaused = now.root !== undefined && sessions.dispatch.isPaused(now.root);
+          if (now.root && !isPaused) {
+            tell(now.root, { outcome: "failed", code: codeOf(error) ?? "host.internal" });
+          } else if (now.root && now.isAccepted) {
+            // The decision is kept, so the run has not failed: its call can still run.
+            tell(now.root, pausedAnswer(now.root));
+          }
+          throw error;
+        },
+      );
+    // Each of them has at most one caller who waits.
+    now.done.catch(() => {});
+    now.accepted.promise.catch(() => {});
+    return now;
+  }
+
+  function needRouting(): void {
+    if (egress.routing?.status === "active") return;
+    throw new CliError("cli.no_routing", "no active model-routing.json in the data directory");
   }
 
   return {
@@ -345,33 +517,109 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       return egress.routing;
     },
 
-    /** Asks the main agent. Rejects when no run could start. */
-    async ask(text: string, options: AskOptions): Promise<Answer> {
-      if (asked) throw new CliError("cli.busy", "one question at a time");
-      asked = run(text, options);
-      try {
-        return await asked;
-      } finally {
-        asked = undefined;
+    /**
+     * Asks the main agent. Rejects when no run could start. Resolves at the first pause or at the end; what comes after
+     * a pause goes to `onAnswer`.
+     */
+    async ask(text: string, { typed, onStarted, ...watcher }: AskOptions): Promise<Answer> {
+      if (work) throw new CliError("cli.busy", "one question at a time");
+      const definition = agentDefinition(registry, MAIN_AGENT);
+      if (!definition) throw new CliError("cli.no_agent", "the main agent is not in force");
+      needRouting();
+      const first = Promise.withResolvers<Answer>();
+      const onAnswer = (answer: Answer) => {
+        first.resolve(answer);
+        watcher.onAnswer?.(answer);
+      };
+      const request = { agent: MAIN_AGENT, ...definition, brief: text, ...marksOf(typed) };
+      const { done } = open({ key: watcher, ...watcher, onAnswer }, (now) =>
+        settle(now, () =>
+          perform(now, async (connection) => {
+            const id = await connection.start(request);
+            onStarted?.(id);
+          }),
+        ),
+      );
+      return Promise.race([first.promise, done]);
+    },
+
+    /**
+     * Stores what the user decided about one call and lets its run go on: in a fresh agentd, or in the one that waits
+     * with a subagent. Resolves with the run of the question once an agentd has taken the decision, or will when its
+     * pause arrives. A decision that no agentd took is kept, and the same one again offers it again.
+     */
+    async decide(
+      id: string,
+      decision: "approved" | "rejected",
+      watcher: Watcher = {},
+    ): Promise<string> {
+      const approval = approvals.get(id);
+      if (!approval) throw new CliError("cli.not_found", "there is no such approval");
+      const { runId, state } = approval;
+      const root = sessions.rootOf(runId);
+      const now = work?.root === root ? work : undefined;
+      const isKept = state === decision && isDecided(runId);
+      const notPending = () => new CliError("cli.not_pending", "there is nothing to decide");
+      // Without its parent, nobody would hear what a subagent has done.
+      if ((state !== "pending" && !isKept) || (!now && runId !== root)) {
+        throw notPending();
       }
+      if (work && !now) throw new CliError("cli.busy", "one question at a time");
+      needRouting();
+      if (!isKept) approvals.decide(id, decision);
+      const unwatch = now ? watch(root, watcher) : () => {};
+      const going = now ?? open(watcher, (it) => carryOn(it, root), root);
+      const { connection } = going;
+      try {
+        if (runId === root) await going.accepted.promise;
+        else if (connection && sessions.dispatch.isPaused(runId)) {
+          await insist(going, runId, () => sessions.resume(connection, runId));
+        }
+        return root;
+      } catch (error) {
+        unwatch();
+        // Not kept when the run has ended meanwhile.
+        if (isDecided(runId)) throw error;
+        throw isClosed ? new CliError("cli.stopping", "stopped before it was taken") : notPending();
+      }
+    },
+
+    /** Offers what the user decided before hostd stopped. Nobody hears the answers. Never rejects. */
+    async resumeDecided(): Promise<void> {
+      for (const id of sessions.waiting()) {
+        while (work && !isClosed) await work.done.catch(() => {});
+        if (isClosed) return;
+        if (!isDecided(id) || sessions.rootOf(id) !== id) continue;
+        await open({}, (now) => carryOn(now, id), id).done.catch(() => {});
+      }
+    },
+
+    /** What waits for the user, oldest first. */
+    pending() {
+      return approvals.pending().flatMap((approval) => {
+        const run = sessions.dispatch.record(approval.runId);
+        return run ? [{ ...approval, root: sessions.rootOf(run.id), run }] : [];
+      });
     },
 
     /** Stops the open question, if this is its run. `ask` then resolves. */
     cancel(runId: string): boolean {
-      const [run, agentd] = [current, child];
-      if (!run || !agentd || run.id !== runId) return false;
-      run.isCancelled = true;
+      const [now, agentd, connection] = [work, work?.child, work?.connection];
+      if (!now?.isAccepted || now.root !== runId) return false;
+      now.isCancelled = true;
+      // Between two of them. The next one does not get the run.
+      if (!agentd || !connection) return true;
       const kill = () => void agentd.stop().catch(onFault);
       const timer = setTimeout(kill, CANCEL_MS);
       const clear = () => clearTimeout(timer);
       agentd.exited.then(clear, clear);
-      run.cancel().catch(kill);
+      connection.cancel(runId, "user").catch(kill);
       return true;
     },
 
     /** Starts an agentd and stops it again. Gives the code of what went wrong. */
     async launchFault(): Promise<string | undefined> {
-      if (current) return undefined;
+      if (work?.isAccepted) return undefined;
       trial ??= tryLaunch().finally(() => {
         trial = undefined;
       });
@@ -408,8 +656,8 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     async close(): Promise<void> {
       isClosed = true;
       try {
-        await child?.stop();
-        await asked?.catch(() => {});
+        await work?.child?.stop();
+        await work?.done.catch(() => {});
         await trial;
       } finally {
         base.close();

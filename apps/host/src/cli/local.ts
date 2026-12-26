@@ -1,7 +1,14 @@
-/** What a local client can ask of a running hostd (ADR-0046). Approvals and memory come with WS02-P2-02. */
+/** What a local client can ask of a running hostd (ADR-0046). */
 import pkg from "../../package.json";
-import type { LocalCall, LocalHandler, LocalPeer, LocalResult, Reply } from "../transport/index";
-import { type Answer, codeOf, type HostNode, type Step } from "./node";
+import type {
+  LocalCall,
+  LocalHandler,
+  LocalPeer,
+  LocalResult,
+  Notice,
+  Reply,
+} from "../transport/index";
+import { type Answer, codeOf, type HostNode, type Watcher } from "./node";
 
 export const HOST_VERSION = pkg.version;
 
@@ -10,6 +17,9 @@ const REFUSALS: Readonly<Record<string, Refusal["code"]>> = {
   "cli.busy": "busy",
   "cli.no_routing": "no_routing",
   "cli.no_agent": "no_agent",
+  "cli.not_found": "not_found",
+  "cli.not_pending": "not_pending",
+  "cli.stopping": "stopping",
 };
 const refused = (code: Refusal["code"], detail?: string): Reply => ({
   result: { status: "refused", code, ...(detail !== undefined && { detail }) },
@@ -18,10 +28,25 @@ const refused = (code: Refusal["code"], detail?: string): Reply => ({
 /** The contract has room for 64 characters of a code. agentd can send more. */
 const short = (code: string) => (code.length <= 64 ? code : "run.failed");
 
-function tell(peer: LocalPeer, run_id: string, answer: Answer): void {
+/** A page of a list: small enough that a client which reads slowly is not dropped for it. */
+const PAGE_ITEMS = 50;
+const PAGE_BYTES = 1024 * 1024;
+
+function page<T extends { id: string }>(all: readonly T[], after: string | undefined) {
+  const rest = after === undefined ? all : all.filter(({ id }) => id > after);
+  const items: T[] = [];
+  let bytes = 0;
+  for (const item of rest.slice(0, PAGE_ITEMS)) {
+    bytes += Buffer.byteLength(JSON.stringify(item));
+    if (items.length > 0 && bytes > PAGE_BYTES) break;
+    items.push(item);
+  }
+  return { items, more: items.length < rest.length };
+}
+
+const noticeOf = (run_id: string, answer: Answer): Notice => {
   if (answer.outcome === "paused") {
-    peer.send({ method: "run.paused", params: { run_id, approvals: answer.approvals } });
-    return;
+    return { method: "run.paused", params: { run_id, approvals: answer.approvals } };
   }
   const { outcome } = answer;
   const end =
@@ -30,41 +55,113 @@ function tell(peer: LocalPeer, run_id: string, answer: Answer): void {
       : outcome === "failed"
         ? { outcome, code: short(answer.code) }
         : { outcome };
-  peer.send({ method: "run.ended", params: { run_id, end } });
+  return { method: "run.ended", params: { run_id, end } };
+};
+
+/** Passes on what happens to a run, but only once the client knows the run. */
+function follow(peer: LocalPeer) {
+  const early: ((run_id: string) => Notice)[] = [];
+  let show = (notice: (run_id: string) => Notice): void => {
+    early.push(notice);
+  };
+  const watcher: Watcher = {
+    key: peer,
+    onStep: (step) => show((run_id) => ({ method: "run.progress", params: { run_id, ...step } })),
+    onAnswer: (answer) => show((run_id) => noticeOf(run_id, answer)),
+  };
+  const started = (run_id: string): Reply => ({
+    result: { status: "started", run_id },
+    after: () => {
+      show = (notice) => peer.send(notice(run_id));
+      for (const notice of early) show(notice);
+    },
+  });
+  return { watcher, started };
+}
+
+/** The answer to a request that the node refused. Any other error is one of hostd. */
+function refusalOf(error: unknown): Reply {
+  const code = codeOf(error);
+  if (code === undefined) throw error;
+  const known = REFUSALS[code];
+  return known ? refused(known) : refused("agents_unavailable", code);
 }
 
 async function ask(node: HostNode, peer: LocalPeer, text: string, typed: boolean): Promise<Reply> {
-  const started = Promise.withResolvers<string>();
-  /** What came before the client knows the run. */
-  const early: Step[] = [];
-  let show = (step: Step): void => {
-    early.push(step);
-  };
-  const over = node.ask(text, { typed, onStarted: started.resolve, onStep: (step) => show(step) });
-  let runId: string | undefined;
+  const accepted = Promise.withResolvers<string>();
+  const { watcher, started } = follow(peer);
   try {
-    runId = await Promise.race([started.promise, over.then(() => undefined)]);
+    const over = node.ask(text, { typed, onStarted: accepted.resolve, ...watcher });
+    const runId = await Promise.race([accepted.promise, over.then(() => undefined)]);
+    // Undefined when hostd stopped while agentd started. The run goes on without the client.
+    return runId === undefined ? refused("stopping") : started(runId);
   } catch (error) {
-    const code = codeOf(error);
-    if (code === undefined) throw error;
-    const known = REFUSALS[code];
-    return known ? refused(known) : refused("agents_unavailable", code);
+    return refusalOf(error);
   }
-  // hostd stopped while agentd started.
-  if (runId === undefined) return refused("stopping");
-  const run_id = runId;
-  return {
-    result: { status: "started", run_id },
-    // The run goes on without the client. Only then does nobody hear of its end.
-    after: () => {
-      show = (step) => peer.send({ method: "run.progress", params: { run_id, ...step } });
-      for (const step of early) show(step);
-      void over.then(
-        (answer) => tell(peer, run_id, answer),
-        (e) => tell(peer, run_id, { outcome: "failed", code: codeOf(e) ?? "host.internal" }),
-      );
-    },
-  };
+}
+
+async function decide(
+  node: HostNode,
+  peer: LocalPeer,
+  { approval_id, decision }: Extract<LocalCall, { method: "approval.decide" }>["params"],
+): Promise<Reply> {
+  const { watcher, started } = follow(peer);
+  try {
+    return started(await node.decide(approval_id, decision, watcher));
+  } catch (error) {
+    return refusalOf(error);
+  }
+}
+
+const reasonOf = (risk: string, isUntrusted: boolean) =>
+  [
+    risk === "irreversible"
+      ? "It cannot be undone, so every such call asks."
+      : "The permissions of this node say that this call asks first.",
+    ...(isUntrusted ? ["The run has read text that you did not write."] : []),
+  ].join(" ");
+
+function listApprovals(node: HostNode, after: string | undefined): Reply {
+  const all = node.pending().flatMap(({ id, root, run, tool, args, risk }) =>
+    // The kernel makes no approval for money (C-13).
+    risk === "money"
+      ? []
+      : [
+          {
+            id,
+            run_id: root,
+            agent: run.agent,
+            tool,
+            args,
+            risk,
+            reason: reasonOf(risk, run.untrusted),
+          },
+        ],
+  );
+  return { result: { status: "approvals", ...page(all, after) } };
+}
+
+function listMemory({ memory }: HostNode, after: string | undefined): Reply {
+  const all = memory.list().map(({ id, owner, state, text, dataClass: data_class }) => ({
+    id,
+    owner,
+    state,
+    text,
+    data_class,
+  }));
+  return { result: { status: "memory", ...page(all, after) } };
+}
+
+/** The user is authenticated by the endpoint: whoever can open it is the user (ADR-0046). */
+function changeMemory(change: () => void): Reply {
+  try {
+    change();
+    return { result: { status: "ack" } };
+  } catch (error) {
+    if (codeOf(error) === "memory.not_found") return refused("not_found");
+    if (codeOf(error) === "memory.full") return refused("not_pending", "memory.full");
+    throw error;
+  }
 }
 
 async function status(node: HostNode): Promise<Reply> {
@@ -103,8 +200,16 @@ export function localHandler(
         return status(node);
       case "stop":
         return { result: { status: "ack" }, after: stop };
-      default:
-        throw new Error("not built yet");
+      case "approval.list":
+        return listApprovals(node, call.params.after);
+      case "approval.decide":
+        return decide(node, peer, call.params);
+      case "memory.list":
+        return listMemory(node, call.params.after);
+      case "memory.promote":
+        return changeMemory(() => node.memory.promote(call.params.id));
+      case "memory.discard":
+        return changeMemory(() => node.memory.discard(call.params.id));
     }
   };
 }
