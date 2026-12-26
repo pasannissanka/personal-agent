@@ -21,7 +21,10 @@ export interface Read {
   /** Whether nothing in it comes from an untrusted source. */
   isTrusted: boolean;
 }
-export type Refusal = "above_clearance" | "bad_cursor" | "not_found";
+export interface Refusal {
+  error: "above_clearance" | "bad_cursor" | "not_found";
+  dataClass: DataClass;
+}
 
 /** Records when the arguments name no limit. */
 const DEFAULT_LIMIT = 50;
@@ -38,7 +41,14 @@ const isVisible = (dataClass: DataClass, limit: DataClass) =>
 /** A field that the spec does not know counts as the most private. */
 const fieldClass = (type: string, name: string): DataClass =>
   FIELDS.get(type)?.get(name)?.dataClass ?? "local_only";
+const isTrusted = ({ trust }: Entity) => trust === "user" || trust === "system";
 const rowClass = (row: Entity): DataClass => DataClass.parse(row.data_class);
+
+/** By default it depends on nothing that the reader may see. */
+const refusal = (error: Refusal["error"], dataClass: DataClass = "shareable"): Refusal => ({
+  error,
+  dataClass,
+});
 
 const parse = ({ body }: Row) => JSON.parse(String(body)) as Entity;
 
@@ -72,12 +82,14 @@ export class Records {
       fieldClass(type, field),
     );
     // Decided by the spec alone, so the answer says nothing about the data.
-    if (!used.every((c) => isVisible(c, limit))) return "above_clearance";
+    if (!used.every((c) => isVisible(c, limit))) return refusal("above_clearance");
 
     const rows = this.#store
       .all("SELECT body FROM entity WHERE type = ? AND body IS NOT NULL", type)
       .map(parse)
       .filter((row) => isVisible(rowClass(row), limit));
+    // That a record is not in the answer says something about it too, so each one that was compared counts.
+    const compared = [...rows.map(rowClass), ...used];
     const found = inOrder(rows.filter(matchesAll(type, where)), type, order_by);
 
     const ids = found.map(({ id }) => id);
@@ -86,7 +98,9 @@ export class Records {
       return `${start}.${createHmac("sha256", this.#key).update(bound).digest("base64url")}`;
     };
     const start = cursor === undefined ? 0 : Number.parseInt(cursor, 10);
-    if (cursor !== undefined && cursor !== cursorAt(start)) return "bad_cursor";
+    if (cursor !== undefined && cursor !== cursorAt(start)) {
+      return refusal("bad_cursor", strictest(compared));
+    }
 
     const page = found.slice(start, start + (args.limit ?? DEFAULT_LIMIT));
     const records: Entity[] = [];
@@ -101,13 +115,8 @@ export class Records {
     return {
       records,
       ...(next < found.length && { cursor: cursorAt(next) }),
-      // That a record is not in the answer says something about it too, so each one that was compared counts.
-      dataClass: strictest([
-        ...rows.map(rowClass),
-        ...used,
-        ...records.flatMap((record) => classesOf(type, record)),
-      ]),
-      isTrusted: records.every(({ trust }) => trust !== "untrusted"),
+      dataClass: strictest([...compared, ...records.flatMap((record) => classesOf(type, record))]),
+      isTrusted: page.slice(0, records.length).every(isTrusted),
     };
   }
 
@@ -119,12 +128,12 @@ export class Records {
       id,
     );
     const row = stored && parse(stored);
-    if (!row || !isVisible(rowClass(row), limit)) return "not_found";
+    if (!row || !isVisible(rowClass(row), limit)) return refusal("not_found");
     const record = visibleFields(type, row, limit);
     return {
       records: [record],
       dataClass: strictest([rowClass(row), ...classesOf(type, record)]),
-      isTrusted: row.trust !== "untrusted",
+      isTrusted: isTrusted(row),
     };
   }
 }

@@ -46,7 +46,12 @@ const DECIMAL = transaction.properties.amount.pattern;
 
 /** Upper case makes more letters equal than lower case does: both forms of the Greek sigma, for example. */
 const fold = (text: string) => text.normalize("NFC").toUpperCase();
-const trimEnd = (digits: string) => digits.replace(/0+$/, "");
+/** Without the zeros at the end. No regex: that took half a minute for 200,000 zeros with a 1 behind them. */
+function trimEnd(digits: string): string {
+  let end = digits.length;
+  while (digits[end - 1] === "0") end--;
+  return digits.slice(0, end);
+}
 
 const plainKey = (value: unknown): Key => ({
   sign: 1,

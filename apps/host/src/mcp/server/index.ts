@@ -91,7 +91,7 @@ const leftOut = ({ limit }: ToolContext) =>
   limit === "local_only" ? {} : { left_out: "above_clearance" };
 
 function toResult(read: Read | Refusal, content: (read: Read) => object): ToolResult {
-  if (typeof read === "string") return badArgs(read);
+  if ("error" in read) return { ...badArgs(read.error), dataClass: read.dataClass };
   const { dataClass, isTrusted } = read;
   return {
     status: "ok",

@@ -2,13 +2,13 @@
 import { describe, expect, test } from "bun:test";
 import type { DataClass, LogEvent, ModelRouting } from "@hn/spec-schema";
 import { createRng, makeEntity, type Rng, readRepoFile } from "@hn/testkit";
-import { type Json, newId, RUN, setup, stamp } from "../../harness/dispatch/setup.bun.test";
+import { type Json, newId, RUN, scope, setup, stamp } from "../../harness/dispatch/setup.bun.test";
 import { Memory, memoryProjector } from "../../harness/memory/index";
 import { runProjector, Sessions } from "../../harness/sessions/index";
 import { nodeTools } from "./index";
 
 type Type = Parameters<typeof makeEntity>[0];
-const TOOLS = ["memory", "query", "get_entity"];
+const TOOLS = ["memory", "query", "get_entity", "run_subagent"];
 const ENVELOPE = ["id", "data_class", "trust", "provenance", "created_at", "updated_at"];
 /** The RUN routing caps the main agent at pseudonymizable. This one lets the clearance alone decide. */
 const routing = RUN.routing as ModelRouting;
@@ -16,6 +16,12 @@ const LOCAL = {
   ...routing,
   jobs: { main_agent: { ...routing.jobs.main_agent, tier: "local", maxDataClass: "local_only" } },
 } as ModelRouting;
+
+/** A subagent that may see less than a run at local_only. */
+const clerk = {
+  tier: "local" as const,
+  scope: scope({ tools: ["query", "get_entity"], dataClearance: "pseudonymizable" }),
+};
 
 /** A hostd whose only tools are the real node tools, and one trusted run that reads at `limit`. */
 async function reader(limit: DataClass = "local_only", route = LOCAL) {
@@ -26,11 +32,12 @@ async function reader(limit: DataClass = "local_only", route = LOCAL) {
       projectors: [memoryProjector, runProjector],
       dispatch: (all, on) => {
         memory = new Memory({ ...on, stamp });
-        const tools = nodeTools({ memory, store: on.store, agent: () => undefined });
+        const tools = nodeTools({ memory, store: on.store, agent: () => clerk });
         return new Sessions({ ...on, stamp, dispatch: { ...all, tools } }).dispatch;
       },
     },
   );
+  n.agent("clerk", "You are a synthetic clerk.");
   const open = async (clearance = limit) => {
     const granted = { tools: TOOLS, dataClearance: clearance };
     const { wire, handle, runId, params } = await n.running(granted, {
@@ -174,6 +181,37 @@ describe("records and classes", () => {
     expect(JSON.stringify(got)).not.toContain("SYNTH-1");
     expect(await n.get("transaction", id(2))).toEqual(NOT_FOUND);
     expect(n.record()?.mark).toBe("pseudonymizable");
+  });
+
+  test("C-04 a subagent reads at its own clearance, also after a resume", async () => {
+    const n = await reader();
+    put(n, "trip", 1, { booking_reference: "SYNTH-1" });
+    put(n, "transaction", 2);
+    const brief = { agent: "clerk", brief: "Read the synthetic trip." };
+    const call = { handle: n.handle, call_id: newId(), tool: "run_subagent", args: brief };
+    n.wire.post("tool.call", call, 900);
+    const started = await n.wire.hostRequest();
+    n.wire.ack(started.id);
+    const check = async (wire: Reader["wire"], handle: string) => {
+      const trip = await wire.call(handle, "get_entity", { type: "trip", id: id(1) });
+      expect(trip).toMatchObject({ status: "ok", content: { left_out: "above_clearance" } });
+      expect(JSON.stringify(trip)).not.toContain("SYNTH-1");
+      const hidden = { type: "transaction", id: id(2) };
+      expect(await wire.call(handle, "get_entity", hidden)).toEqual(NOT_FOUND);
+    };
+    await check(n.wire, started.params.handle);
+    // The main agent itself may see both.
+    expect(JSON.stringify(await n.get("trip", id(1)))).toContain("SYNTH-1");
+
+    const other = await n.open("pseudonymizable");
+    const waits = { runId: other.runId, tool: "memory", risk: "draft" as const, args: {} };
+    const asked = n.approvals.resolve({ outcome: "ask" }, waits);
+    if (asked.outcome !== "interrupted") throw new Error("nothing to wait for");
+    await other.wire.pause(other.handle);
+    n.approvals.decide(asked.approvalId, "approved");
+    const wire = n.connect();
+    const { handle } = await wire.resume(other.runId, asked.approvalId);
+    await check(wire, handle);
   });
 
   test("C-04 a hidden row is in no answer: records, order, limit and cursor", async () => {
@@ -453,6 +491,16 @@ describe("limits and cursors", () => {
     expect(await n.query(args(cursor))).toMatchObject(BAD);
   });
 
+  test("C-04 a cursor that is refused because of a private record marks the run", async () => {
+    const n = await reader();
+    for (const k of [1, 2]) put(n, "task", k);
+    const cursor = cursorOf(await n.query({ type: "task", limit: 1 }));
+    expect(n.record()?.mark).toBe("pseudonymizable");
+    put(n, "task", 3, {}, { data_class: "local_only" });
+    expect(await n.query({ type: "task", cursor })).toMatchObject({ ...BAD, taint: "local_only" });
+    expect(n.record()).toMatchObject({ mark: "local_only", untrusted: false });
+  });
+
   test("a cursor of another run is refused", async () => {
     const { n, cursor } = await paged();
     const other = await n.open();
@@ -551,6 +599,18 @@ describe("comparison and order", () => {
     const { n, type, field } = await filled(name);
     const args = { type, order_by: { field, descending: desc }, limit: 3 };
     expect(await walk(n, args)).toEqual(order);
+  });
+
+  test("a value with very many zeros does not hold up hostd", async () => {
+    const n = await reader();
+    const zeros = "0".repeat(200_000);
+    put(n, "transaction", 1, { amount: `0.${zeros}1` });
+    put(n, "task", 2, { due: `2026-03-02T09:00:00.${zeros}1Z` });
+    const before = performance.now();
+    expect(keys(await n.query({ type: "transaction", ...cond("amount", "gt", "0") }))).toEqual([1]);
+    const due = cond("due", "gt", "2026-03-02T09:00:00Z");
+    expect(keys(await n.query({ type: "task", ...due }))).toEqual([2]);
+    expect(performance.now() - before).toBeLessThan(2000);
   });
 
   const digits = (rng: Rng, max: number) =>
