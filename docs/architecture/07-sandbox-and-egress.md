@@ -118,7 +118,7 @@ One socket per child, created by the launcher as a connected pair and inherited 
 }
 ```
 
-`secretRef` is where the vault holds the key; the key itself never stands in the file. `hn setup` will write both (WS02-P2-03).
+`secretRef` is where the vault holds the key; the key itself never stands in the file. `hn setup` writes both.
 
 **Egress audit.** `tools/egress-audit` runs a canary corpus through the node and asserts that no email or DM text, and no `local_only` field, leaves. It runs on PRs and is a release gate ([14](14-testing-and-evals.md)).
 

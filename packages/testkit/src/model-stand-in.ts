@@ -14,6 +14,8 @@ export interface ModelScript {
   answer?: string;
   /** Take requests and never answer them. A string: only those in which a user message holds it. */
   silent?: boolean | string;
+  /** Refuse every request with status 500 and this text. */
+  failure?: string;
   /** The arguments of the `memory` call. A list: one call after the other, each once the one before has its result. */
   memory?: Record<string, unknown> | readonly Record<string, unknown>[];
   /** The main agent hands this brief to a `coordinator` subagent, which then makes the `memory` call. */
@@ -28,13 +30,17 @@ const NOTE = { action: "write", text: "gym is at 15:30 on weekdays" };
  * next call of a `memory` list. `stop` also drops the requests that are still open.
  */
 export async function serveModel(script: ModelScript = {}) {
-  const { answer = "Noted.", silent = false, memory = NOTE, delegate } = script;
+  const { answer = "Noted.", silent = false, memory = NOTE, delegate, failure } = script;
   const requests: ChatRequest[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
       res.writeHead(404).end();
+      return;
+    }
+    if (failure !== undefined) {
+      res.writeHead(500).end(failure);
       return;
     }
     const request = JSON.parse(Buffer.concat(chunks).toString()) as ChatRequest;
