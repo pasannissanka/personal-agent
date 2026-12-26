@@ -1,7 +1,7 @@
 ---
 id: ADR-0049
 title: Name the spec of an agent's answer, and let hostd check the answer
-status: Proposed
+status: Accepted
 date: 2026-12-26
 deciders: [maintainer]
 source: WS01-P4-01
