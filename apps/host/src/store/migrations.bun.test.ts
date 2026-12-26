@@ -94,7 +94,7 @@ describe("migrations", () => {
   test("a failing statement rolls back every pending migration", async () => {
     const path = await atVersionOne();
     const bad = [ONE, migration(2, "CREATE TABLE marker (x)"), migration(3, "CREATE TABLE a (x)")];
-    await expect(open(path, bad)).rejects.toMatchObject({ code: "store.query_failed" });
+    await expect(open(path, bad)).rejects.toMatchObject({ code: "store.rolled_back" });
     await expectUntouched(path);
   });
 

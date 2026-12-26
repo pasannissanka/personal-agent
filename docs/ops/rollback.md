@@ -21,7 +21,16 @@ Owner: WS10. Principle: every deploy is reversible, every migration is backward-
 
 ## Procedure: snapshot restore
 
-Update flow takes a snapshot before migrating. Restore is part of the self-test and is tested in CI nightly (WS10/WS11). A restore that is not 100% faithful is a release blocker.
+hostd copies the database before migrating it, and puts the copy back by itself when the update fails or was cut off ([ADR-0048](../adr/README.md#adr-0048)). Tests stop it at each step (`upgrade.bun.test.ts`). A restore that is not 100% faithful is a release blocker.
+
+| Error                   | State of the database                                             | What to do                                                                                  |
+| ----------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `store.snapshot_failed` | Not updated, or the message says that the old one is not back yet | Free some disk space or stop the program that has the database open, then start hostd again |
+| `store.rolled_back`     | As before the update                                              | Run the hostd version that the message names                                                |
+
+A start that fails with another `store.` error while `node.db.snapshot` exists has not lost anything: the old database is in that file. First free disk space and start again. If that does not help, keep the whole data directory and open an issue.
+
+Never delete, move or copy back `node.db.snapshot` or `node.db.restore` by hand: hostd needs them to decide.
 
 ## After any rollback
 

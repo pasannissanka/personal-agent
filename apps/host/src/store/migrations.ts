@@ -120,27 +120,70 @@ function validate(migrations: readonly Migration[]): void {
 const digest = (m: Migration) =>
   createHash("sha256").update(JSON.stringify(m.statements)).digest("hex");
 
-/** Applies the pending migrations, all or none. */
-export function migrate(store: Store, migrations: readonly Migration[]): void {
+const hasTable = (store: Store, name: string) =>
+  store.get("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", name) !== undefined;
+
+/** The version that the database is at. 0 is a new one. */
+export function schemaVersion(store: Store): number {
+  if (!hasTable(store, "schema_migration")) return 0;
+  return Number(store.get("SELECT count(*) AS n FROM schema_migration")?.n);
+}
+
+/** The migrations that the database does not have yet. Refuses a list that does not continue what was applied. */
+export function pendingMigrations(
+  store: Store,
+  migrations: readonly Migration[],
+): readonly Migration[] {
   validate(migrations);
+  const applied =
+    schemaVersion(store) > 0
+      ? store.all("SELECT version, sha256 FROM schema_migration ORDER BY version")
+      : [];
+  if (applied.length > migrations.length) {
+    const detail = `the database has version ${applied.length}, this build knows ${migrations.length}`;
+    throw new StoreError("store.schema_newer", detail);
+  }
+  migrations.slice(0, applied.length).forEach((m, i) => {
+    if (applied[i]?.version === m.version && applied[i]?.sha256 === digest(m)) return;
+    const detail = `version ${m.version} (${m.name}) differs from the one applied`;
+    throw new StoreError("store.migration_changed", detail);
+  });
+  return migrations.slice(applied.length);
+}
+
+/** `hostd` is the version that found the schema good, or `UNPROVEN`. */
+function mark(store: Store, hostd: string): void {
+  store.run(
+    "CREATE TABLE IF NOT EXISTS schema_good (version INTEGER PRIMARY KEY, hostd TEXT NOT NULL) STRICT",
+  );
+  store.run("INSERT OR REPLACE INTO schema_good VALUES (?, ?)", schemaVersion(store), hostd);
+}
+
+/** The mark of an update that has not passed its self-test. Only then may the old database come back (ADR-0048). */
+export const UNPROVEN = "";
+
+/** Applies the pending migrations, all or none. `isUpdate` marks the result as unproven, in the same transaction. */
+export function migrate(store: Store, migrations: readonly Migration[], isUpdate = false): void {
   store.transaction(() => {
     store.run(
       "CREATE TABLE IF NOT EXISTS schema_migration (version INTEGER PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL) STRICT",
     );
-    const applied = store.all("SELECT version, sha256 FROM schema_migration ORDER BY version");
-    if (applied.length > migrations.length) {
-      const detail = `the database has version ${applied.length}, this build knows ${migrations.length}`;
-      throw new StoreError("store.schema_newer", detail);
-    }
-    migrations.forEach((m, i) => {
-      const before = applied[i];
-      if (before) {
-        if (before.version === m.version && before.sha256 === digest(m)) return;
-        const detail = `version ${m.version} (${m.name}) differs from the one applied`;
-        throw new StoreError("store.migration_changed", detail);
-      }
+    for (const m of pendingMigrations(store, migrations)) {
       for (const sql of m.statements) store.run(sql);
       store.run("INSERT INTO schema_migration VALUES (?, ?, ?)", m.version, m.name, digest(m));
-    });
+    }
+    if (isUpdate) mark(store, UNPROVEN);
   });
+}
+
+/** The mark of the schema that the database has now. There is none from a hostd before ADR-0048. */
+export function currentMark(store: Store): string | undefined {
+  if (!hasTable(store, "schema_good")) return undefined;
+  const row = store.get("SELECT hostd FROM schema_good WHERE version = ?", schemaVersion(store));
+  return row && String(row.hostd);
+}
+
+export function markGood(store: Store, hostd: string): void {
+  if (schemaVersion(store) === 0 || currentMark(store) === hostd) return;
+  store.transaction(() => mark(store, hostd));
 }

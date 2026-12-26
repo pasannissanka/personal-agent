@@ -112,7 +112,7 @@ In dependency order. Cards are written in the last days of A1.
 - **B, macOS:** `WS03-P1-03` Seatbelt backend, keychain, launchd, `WS10-P0-03` notarized binary, signed installer, install smoke.
 - **C, phones:** relay and QR pairing, signed 48-hour bundle, Android, push, widgets, then iOS.
 - **D, connectors:** pinning and drift, the data class of answers (OQ-17), Google Calendar and Drive, quarantined reader, Gmail. It needs neither a Mac nor a phone and can move earlier.
-- **E, v1:** pack-architect evals, activation pipeline and CEL rules if still open, backups, Doctor, staged rollout, 14-day dogfood run.
+- **E, v1:** pack-architect evals, activation pipeline and CEL rules if still open, backups, Doctor, staged rollout, stack traces of every failed update (OQ-18), 14-day dogfood run. Plan the updates and these reports together, close to v1.
 
 ## Checkpoints and cuts
 
