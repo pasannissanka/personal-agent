@@ -1,58 +1,29 @@
 //! The real program against the contract's fixtures, its limits, and random requests.
 
-use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+mod common;
 
-use hn_specs::generated::solve_result::SolveResult;
+use std::fs;
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 
-fn run(request: &[u8]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_engined"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("engined starts");
-    // It stops reading at its limit, so this write can fail.
-    let _ = child.stdin.take().expect("stdin").write_all(request);
-    child.wait_with_output().expect("engined ends")
-}
+use common::{read, refused, request, run, solve, task, window};
 
-fn solve(request: &Value) -> Value {
-    let output = run(request.to_string().as_bytes());
-    assert!(output.status.success());
-    assert_eq!(output.stderr, b"");
-    serde_json::from_slice::<SolveResult>(&output.stdout).expect("a solve-result");
-    serde_json::from_slice(&output.stdout).expect("JSON")
-}
+/// The skeleton cannot tell whether its plan is the best one.
+const CPSAT: bool = cfg!(feature = "cpsat");
 
-fn read(path: &str) -> Value {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/fixtures");
-    serde_json::from_slice(&fs::read(root.join(path)).expect("a fixture")).expect("JSON")
-}
-
-fn refused(code: &str) -> Value {
-    json!({ "status": "refused", "code": code })
-}
-
-fn window(start: i64, minutes: i64) -> Value {
-    json!({ "start": start, "minutes": minutes })
-}
-
-fn task(id: &str, minutes: i64, required: bool) -> Value {
-    json!({ "id": id, "minutes": minutes, "windows": [window(0, 1440)], "required": required, "priority": 5 })
-}
-
-fn request(tasks: Value) -> Value {
-    json!({ "engine": "schedule", "seed": 0, "horizon": 1440, "fixed": [], "tasks": tasks, "rules": [] })
+fn conflict(ids: &[&str]) -> Value {
+    if CPSAT {
+        json!({ "status": "infeasible", "conflict": ids })
+    } else {
+        refused("limit")
+    }
 }
 
 #[test]
 fn plans_the_fixture_with_its_reasons() {
     let mut want = read("solve-result/v0/valid/two-days-with-rules.json");
-    want["optimal"] = json!(false); // this engine cannot tell
+    want["optimal"] = json!(CPSAT);
     let request = read("solve-request/v0/valid/two-days-with-rules.json");
     assert_eq!(solve(&request), want);
 }
@@ -156,7 +127,7 @@ fn a_required_task_goes_first_and_without_a_place_there_is_no_plan() {
         task("a", 1000, true),
         task("b", 1000, true)
     ])));
-    assert_eq!(result, refused("limit"));
+    assert_eq!(result, conflict(&["a", "b"]));
 }
 
 #[test]
@@ -172,14 +143,20 @@ fn an_order_rule_decides_what_goes_first() {
     );
     // The one that is not required cannot push out the one that is.
     request["tasks"][1]["required"] = json!(false);
-    assert_eq!(solve(&request)["unplaced"], json!([{ "id": "early" }]));
+    // The skeleton places the required one first, at 0, and then has no room before it. CP-SAT places both.
+    let left_out = if CPSAT {
+        json!([])
+    } else {
+        json!([{ "id": "early" }])
+    };
+    assert_eq!(solve(&request)["unplaced"], left_out);
     // A circle has no plan.
     request["tasks"][1]["required"] = json!(true);
     request["rules"]
         .as_array_mut()
         .expect("a list")
         .push(json!({ "kind": "order", "id": "r2", "before": "late", "after": "early" }));
-    assert_eq!(solve(&request), refused("limit"));
+    assert_eq!(solve(&request), conflict(&["late", "early", "r", "r2"]));
 }
 
 #[test]
@@ -260,7 +237,8 @@ fn random_plans_hold_and_every_start_has_a_reason() {
                 int(&item["start"]),
                 int(&item["start"]) + int(&tasks[n]["minutes"]),
             ]);
-            assert_ne!(item["reasons"], json!([]), "{request} {result}");
+            // With CP-SAT a start can also be later because the plan would be worse otherwise.
+            assert!(CPSAT || item["reasons"] != json!([]), "{request} {result}");
             placed += 1;
         }
         let block = [

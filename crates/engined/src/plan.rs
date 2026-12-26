@@ -1,10 +1,11 @@
 //! Places the tasks one by one, the most important first, each as early as it can be.
 //!
 //! This is the skeleton's engine. It never says that its plan is the best one, and it does not look for a conflict: when
-//! a required task finds no place it answers `limit`, because another order might have worked. CP-SAT does both (WS05-P2).
+//! a required task finds no place it answers `limit`, because another order might have worked. CP-SAT does both; it
+//! starts from this plan (`cpsat.rs`).
 
 use hn_specs::generated::solve_result::{
-    SolveResult, SolveResultRefusedCode, SolveResultSolvedPlacedItem as Placed,
+    SolveResult, SolveResultSolvedPlacedItem as Placed,
     SolveResultSolvedPlacedItemReasonsItem as Reason, SolveResultSolvedUnplacedItem as Unplaced,
 };
 
@@ -21,7 +22,7 @@ struct Obstacle<'a> {
 }
 
 /// An id of the request in a type of the result. Both have the same grammar.
-fn id<T: TryFrom<String>>(id: &str) -> T {
+pub fn id<T: TryFrom<String>>(id: &str) -> T {
     T::try_from(id.to_owned()).unwrap_or_else(|_| unreachable!("the request had this id"))
 }
 
@@ -58,29 +59,33 @@ fn order(problem: &Problem) -> Vec<usize> {
     order
 }
 
-pub fn solve(problem: &Problem) -> SolveResult {
+/// The start of each task, or none when it has no place. None when a required task found none.
+pub fn starts(problem: &Problem) -> Option<Vec<Option<i64>>> {
     let mut starts = vec![None; problem.tasks.len()];
     for n in order(problem) {
         starts[n] = earliest(problem, &starts, n);
         if problem.tasks[n].required && starts[n].is_none() {
-            return SolveResult::Refused {
-                code: SolveResultRefusedCode::Limit,
-            };
+            return None;
         }
     }
+    Some(starts)
+}
+
+/// The result for a plan that keeps every rule.
+pub fn solved(problem: &Problem, starts: &[Option<i64>], optimal: bool) -> SolveResult {
     let (mut placed, mut unplaced) = (Vec::new(), Vec::new());
     for (n, task) in problem.tasks.iter().enumerate() {
         match starts[n] {
             Some(start) => placed.push(Placed {
                 id: id(&task.id),
                 start,
-                reasons: reasons(problem, &starts, n, start - 1),
+                reasons: reasons(problem, starts, n, start - 1),
             }),
             None => unplaced.push(Unplaced { id: id(&task.id) }),
         }
     }
     SolveResult::Solved {
-        optimal: false,
+        optimal,
         placed,
         unplaced,
     }

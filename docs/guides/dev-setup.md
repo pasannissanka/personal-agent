@@ -114,6 +114,15 @@ that is built yet asks by itself, and hostd cannot put a permission rule in forc
 | `launcher.no_limits`            | hostd has no cgroup of its own: start it as in step 4 |
 | `launcher.refused`              | the jail lacks something; hostd's own output names it |
 
+## engined with CP-SAT (Linux)
+
+The default build of engined is a simple planner and needs nothing more. For the CP-SAT solver ([ADR-0053](../adr/README.md#adr-0053)):
+
+```sh
+sudo crates/engined/install-ortools.sh          # curl and unzip; about 70 MB under /usr/lib/homenode
+cargo test -p engined --features cpsat
+```
+
 ## HN_DEV_UNJAILED (dev only)
 
 `pnpm dev` sets `HN_DEV_UNJAILED=1` for agentd so you can iterate without a working sandbox on your machine. It
