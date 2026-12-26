@@ -1,4 +1,5 @@
 import type { DataClass } from "@hn/spec-schema";
+import { VENDOR_PACK } from "../../registry/projector";
 import type { DispatchOptions } from "./types";
 
 /** What an agent is, as the registry has it now (ADR-0044). */
@@ -26,4 +27,13 @@ export function definitionOf(
   if (!object || others.length > 0 || typeof prompt !== "string" || prompt === "") return undefined;
   const dataClass = object.author === "vendor" ? "shareable" : "local_only";
   return { hash: object.content_hash, instructions: prompt, dataClass };
+}
+
+/** L0: the text about the harness that every run gets first. Only the vendor's core pack can bring it (C-27). */
+export function harnessPromptOf(registry: DispatchOptions["registry"]): string | undefined {
+  const pack = registry.active("pack").find((o) => o.author === "vendor" && o.id === VENDOR_PACK);
+  const system: unknown = pack?.body.system;
+  const texts: { name?: unknown; prompt?: unknown }[] = Array.isArray(system) ? system : [];
+  const prompt = texts.find((text) => text?.name === "harness")?.prompt;
+  return typeof prompt === "string" && prompt !== "" ? prompt : undefined;
 }

@@ -10,6 +10,7 @@ import type { Egress } from "../../egress/index";
 import type { Registry } from "../../registry/index";
 import type { Approvals } from "../approvals/index";
 import type { Hook } from "../hooks/index";
+import type { Memory } from "../memory/index";
 import type { RunScope } from "../permissions/index";
 
 export type DispatchErrorCode =
@@ -18,6 +19,8 @@ export type DispatchErrorCode =
   | "dispatch.not_paused"
   /** The registry has no definition in force for the agent, or more than one. */
   | "dispatch.unknown_agent"
+  /** The registry has no harness prompt in force. It holds the safety rules, so no run goes without it. */
+  | "dispatch.no_harness_prompt"
   /** The paused run started with another definition. It has ended (ADR-0044). */
   | "dispatch.agent_changed"
   /** A request to agentd that breaks the IPC spec, or a record that is not one of a run. */
@@ -149,6 +152,8 @@ export type RunEnd =
 
 export interface DispatchOptions {
   registry: Pick<Registry, "active">;
+  /** The notes that go into every context. */
+  memory: Pick<Memory, "layers">;
   approvals: Approvals;
   tools: ToolTable;
   /**

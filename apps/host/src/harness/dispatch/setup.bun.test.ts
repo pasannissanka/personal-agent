@@ -12,6 +12,7 @@ import type { PlatformPort } from "../../platform";
 import { contentHash, Registry, registryProjector } from "../../registry/index";
 import { EventLog, entityProjector, openStore, type Projector, type Store } from "../../store";
 import { Approvals, approvalProjector } from "../approvals/index";
+import { Memory, memoryProjector } from "../memory/index";
 import type { RunScope } from "../permissions/index";
 import {
   Dispatch,
@@ -102,9 +103,11 @@ export interface Host {
 export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const store = host.store ?? (await tempStore());
   const own = host.projectors ?? [];
-  const log = new EventLog(store, [entityProjector, approvalProjector, registryProjector, ...own]);
+  const base = [entityProjector, approvalProjector, registryProjector, memoryProjector];
+  const log = new EventLog(store, [...base, ...own.filter((p) => !base.includes(p))]);
   const approvals = new Approvals({ store, log, stamp });
-  const checks = { permission: () => [], hook: () => [], agent: () => [] };
+  const memory = new Memory({ store, log, stamp });
+  const checks = { permission: () => [], hook: () => [], agent: () => [], pack: () => [] };
   const registry = new Registry({ store, log, stamp, checks });
   const ran: { tool: string; args: Json }[] = [];
   const paused: { runId: string; state: string }[] = [];
@@ -130,6 +133,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const llm = out?.llm;
   const all: DispatchOptions = {
     approvals,
+    memory,
     registry: {
       active: (kind) => {
         if (flags.registryThrows === kind) throw new Error("synthetic registry failure");
@@ -166,7 +170,11 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   };
   const dispatch = host.dispatch?.(all, { store, log }) ?? new Dispatch(all);
   /** Puts an object in force and gives its reference. An active version of the same object is deprecated. */
-  const activate = (kind: "permission" | "hook" | "agent", body: Json, over: Json = {}) => {
+  const activate = (
+    kind: "permission" | "hook" | "agent" | "pack",
+    body: Json,
+    over: Json = {},
+  ) => {
     const id = `o${newId().toLowerCase()}`;
     const claim = { kind, id, version: "1.0.0", author: "user", body, ...over };
     const object = { ...claim, state: "draft", content_hash: contentHash(claim) };
@@ -179,6 +187,14 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   /** Puts an agent definition in force. The vendor's, so that its prompt leaves the mark of a run alone. */
   const agent = (id: string, prompt: unknown = RUN.instructions, over: Json = {}) =>
     activate("agent", { prompt }, { id, author: "vendor", ...over });
+  /** Puts the harness prompt in force, as the core pack does. */
+  const pack = (prompt: unknown = RUN.harness, over: Json = {}) =>
+    activate(
+      "pack",
+      { system: [{ name: "harness", prompt }] },
+      { id: "core", author: "vendor", ...over },
+    );
+  if (registry.active("pack").length === 0) pack();
   // A second hostd on the same store has what the first one stored.
   const planner = host.store ? "" : agent(RUN.agent);
   const connect = () => new Wire(dispatch);
@@ -202,7 +218,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     if (!charge) throw new Error("the run may make no request");
     charge(usd);
   };
-  const node = { dispatch, approvals, registry, activate, agent, planner };
+  const node = { dispatch, approvals, registry, memory, activate, agent, pack, planner };
   const seen = { ran, paused, started, ended, finals, flags };
   return { ...node, ...seen, connect, running, gate, model, options: all, store, log };
 }

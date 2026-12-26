@@ -11,6 +11,7 @@ import {
   type RunEnd,
   type RunRecord,
 } from "../dispatch/index";
+import { Memory } from "../memory/index";
 import {
   getRun,
   lineageOf,
@@ -34,7 +35,7 @@ export interface SessionsOptions {
   /** A new id and time for each event. */
   stamp: () => Pick<LogEvent, "id" | "clock">;
   /** The three hooks are called after Sessions has done its own work. */
-  dispatch: Omit<DispatchOptions, keyof StoreHooks | "onStart" | "onPause" | "onEnd"> &
+  dispatch: Omit<DispatchOptions, "memory" | keyof StoreHooks | "onStart" | "onPause" | "onEnd"> &
     Partial<Pick<DispatchOptions, "onStart" | "onPause" | "onEnd">>;
 }
 
@@ -58,6 +59,7 @@ export class Sessions {
     const { onStart, onPause, onEnd } = options.dispatch;
     this.dispatch = new Dispatch({
       ...options.dispatch,
+      memory: new Memory(options),
       onStart: (run, brief) => {
         this.#append([this.#event("run.started", run.id, { record: run, brief })]);
         onStart?.(run, brief);

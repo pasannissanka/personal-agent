@@ -48,6 +48,7 @@ describe("the definition in run.start", () => {
       handle,
       run_id: runId,
       agent: "day_planner",
+      harness: RUN.harness,
       instructions: RUN.instructions,
       job: "main_agent",
       tier: "small",

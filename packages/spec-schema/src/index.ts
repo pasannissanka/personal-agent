@@ -639,11 +639,29 @@ const toolDefinition = z
   })
   .strict();
 
+/**
+ * One layer of a run's context. It is data: it enters the context only through fenceUntrusted (C-19, C-29). hostd
+ * has already dropped every entry above the run's clearance (C-04).
+ */
+const contextLayer = z
+  .object({
+    entries: classed(z.array(text(L, 4096)).min(1).max(200), L),
+    // Older entries left out because the layer has a size limit. Never counts those left out for their class.
+    left_out: classed(z.int().min(0), S),
+  })
+  .strict();
+
 /** What the loop needs for a run; run.start and run.resume both carry it, so a fresh agentd can resume. */
 const runFields = {
   run_id: classed(Ulid, S),
   agent: classed(z.string().regex(AGENT_ID), S),
-  // The agent's prompt.
+  // L0: the harness prompt that every run gets, before anything else in the context.
+  harness: text(L, 65536).optional(),
+  // L1: the user's HOME.md, the active global notes that the run may see.
+  home: classed(contextLayer, L).optional(),
+  // L2: the agent's own MEMORY.md, its active notes.
+  notes: classed(contextLayer, L).optional(),
+  // L2: the agent's prompt.
   instructions: text(L, 65536),
   job: classed(JobName, S),
   tier: classed(ModelTier, S),

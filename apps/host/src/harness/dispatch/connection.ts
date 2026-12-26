@@ -10,6 +10,7 @@ import { validate } from "@hn/validate";
 import type { CallingRun } from "../../egress/index";
 import { isGranted } from "../permissions/scope";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
+import { type Context, contextFor, jobOf } from "./context";
 import { type Definition, definitionOf } from "./definition";
 import { passOn, STOPPED } from "./models";
 import { halt, isRunning, type Run, type Runs, recordOf, stopCalls } from "./runs";
@@ -128,13 +129,16 @@ export class Connection implements AgentConnection {
   ): Promise<void> {
     // A run that has read nothing untrusted writes a clean brief for its subagent (C-29, ADR-0044).
     const brief_trusted = run.parent ? !run.parent.untrusted : briefTrusted === true;
+    let context: Context;
     try {
+      // First, because it can raise the mark that is stored.
+      context = contextFor(run, this.#options);
       this.#options.onStart(recordOf(run), brief);
     } catch (e) {
       this.#runs.end(run, { by: "host" });
       throw e;
     }
-    const params = this.#attach(run, definition);
+    const params = this.#attach(run, definition, context);
     try {
       await this.#request("run.start", { ...params, brief, brief_trusted });
     } catch (e) {
@@ -159,8 +163,14 @@ export class Connection implements AgentConnection {
       throw new DispatchError("dispatch.agent_changed", "the run started with another definition");
     }
     this.#needRouting();
+    const { mark } = run;
+    // The notes can have changed since the run started.
+    const context = contextFor(run, this.#options);
+    if (run.mark !== mark) this.#runs.changed(run);
+    // It ends when the mark cannot be stored.
+    if (run.state !== "paused") throw unknownRun();
     this.#options.onResume(run.id, resume.approvalId);
-    const params = this.#attach(run, definition);
+    const params = this.#attach(run, definition, context);
     try {
       await this.#request("run.resume", {
         ...params,
@@ -220,7 +230,7 @@ export class Connection implements AgentConnection {
   }
 
   /** A fresh handle for a run; the one it had is dead. Returns what agentd must know about the run. */
-  #attach(run: Run, { instructions }: Definition) {
+  #attach(run: Run, { instructions }: Definition, context: Context) {
     const handle = `rh_${randomBytes(32).toString("base64url")}`;
     run.handle = handle;
     run.owner = this;
@@ -230,8 +240,9 @@ export class Connection implements AgentConnection {
       handle,
       run_id: run.id,
       agent: run.agent,
+      ...context,
       instructions,
-      job: run.parent ? "subagent_default" : "main_agent",
+      job: jobOf(run),
       tier: run.tier,
       max_turns: run.scope.maxTurns,
       // Only for the model. A call outside the scope is denied, whatever agentd makes of this (C-10).

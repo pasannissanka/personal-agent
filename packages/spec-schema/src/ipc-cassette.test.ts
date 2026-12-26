@@ -170,7 +170,16 @@ describe("ipc-cassette", () => {
   });
 
   it("every valid cassette starts and resumes the run of the run.start fixture", () => {
-    const fields = ["agent", "instructions", "job", "tier", "max_turns", "tools", "routing"];
+    const fields = [
+      "agent",
+      "harness",
+      "instructions",
+      "job",
+      "tier",
+      "max_turns",
+      "tools",
+      "routing",
+    ];
     const pick = (p: Record<string, unknown> = {}) => fields.map((f) => p[f]);
     const fixture = readFixtureJson<Frame["frame"]>("ipc-host-request/v2/valid/run-start.json");
     const runs = all()
