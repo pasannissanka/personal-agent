@@ -8,6 +8,7 @@ targets = [
   "x86_64-unknown-linux-gnu",
   "aarch64-unknown-linux-gnu",
 ]
+all-features = true   # engined's `cpsat` is off by default
 
 [advisories]
 ignore = []   # every entry needs `{ id = "RUSTSEC-...", reason = "..." }` and an issue link
