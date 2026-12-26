@@ -235,6 +235,7 @@ describe("hn setup", () => {
     throw new EgressError(code, "scripted");
   };
   test.each([
+    ["400", failure(400), [/credit/i, /limit/i, /workspace/i, /model/i]],
     ["401", failure(401), [/key/i]],
     ["404", failure(404), [/model/i, /address/i]],
     ["429", failure(429), [/limit|credit/i]],

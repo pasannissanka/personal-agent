@@ -277,7 +277,10 @@ function whyFailed(status: number, { local, cloud }: Choice): string {
     return `${provider} refuses the call: the key may not use this model, or the address is not on the public internet.`;
   }
   if (status === 402) return `${provider} wants to be paid first, or the budget is spent.`;
-  if (status === 400) return `${provider} does not accept the request. Check the model name.`;
+  // Anthropic, for one, answers 400 when the credit is used up, at a spend limit and for a key without a workspace.
+  if (status === 400) {
+    return `${provider} refuses the request (400). Check there that you have credit, that no spend limit is reached and that the key belongs to one workspace. Then check the model name.`;
+  }
   if (status === 404) return `${provider} does not know the model, or the address is wrong.`;
   if (status === 429)
     return `${provider} has a limit that is reached, or your credit there is used up.`;
