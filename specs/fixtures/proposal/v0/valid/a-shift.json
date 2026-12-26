@@ -1,0 +1,19 @@
+{
+  "summary": "Add the early shift.",
+  "changes": [
+    {
+      "op": "create",
+      "type": "calendar_event",
+      "fields": {
+        "kind": "shift",
+        "title": "Early shift",
+        "fixed": true,
+        "start": "2026-03-02T06:00:00Z",
+        "end": "2026-03-02T14:00:00Z",
+        "participants": []
+      },
+      "reason": "The user named this shift.",
+      "based_on": []
+    }
+  ]
+}

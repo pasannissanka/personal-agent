@@ -1,0 +1,16 @@
+{
+  "description": "The example main agent. Answers the user and hands a task to a subagent.",
+  "prompt": "You are the main agent of an example node.",
+  "promptClass": "shareable",
+  "mode": "chat",
+  "model": "small",
+  "tools": ["memory", "run_subagent"],
+  "disallowedTools": [],
+  "skills": [],
+  "engines": [],
+  "dataClearance": "pseudonymizable",
+  "riskCeiling": "irreversible",
+  "maxTurns": 20,
+  "maxBudget": 0.5,
+  "outputSchema": "core.TurnResult"
+}

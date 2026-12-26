@@ -4,9 +4,12 @@
  * Architecture: docs/architecture/11-contracts.md
  */
 import {
+  type AgentDefinition,
   CoreToolName,
   DATA_CLASS_KEY,
   DataClass,
+  OUTPUT_SPECS,
+  type RegistryAuthor,
   specs,
   TOOL_NAME_CHARSET,
   TOOL_NAME_GRAMMAR,
@@ -42,6 +45,8 @@ export type IssueCode =
   | ZodFailure["issues"][number]["code"]
   | "unknown_spec"
   | "unknown_tool"
+  | "forbidden_tool"
+  | "unknown_output_schema"
   | "missing_data_class"
   | "unknown_data_class"
   | "unsupported_ref"
@@ -84,6 +89,54 @@ export function validateToolName(name: unknown, known: ReadonlySet<string>): Iss
   const tool = r.value as string;
   const exists = tool.includes("__") ? known.has(tool) : CoreToolName.safeParse(tool).success;
   return exists ? [] : [{ code: "unknown_tool", path: [] }];
+}
+
+/**
+ * Check the last answer of an agent against the spec that its `outputSchema` names (ADR-0049). A name without a spec
+ * accepts nothing. Limit the bytes of the answer first: this parses all of it.
+ */
+export function validateOutput(outputSchema: string, value: unknown): ValidateResult {
+  const id = Object.hasOwn(OUTPUT_SPECS, outputSchema)
+    ? OUTPUT_SPECS[outputSchema as keyof typeof OUTPUT_SPECS]
+    : undefined;
+  if (id === undefined) return { ok: false, issues: [{ code: "unknown_output_schema", path: [] }] };
+  const r = validate(id, value);
+  return r.ok ? r : { ok: false, issues: r.issues.slice(0, MAX_ISSUES) };
+}
+
+/** An agent that starts another one is the vendor's own (C-11). */
+const SPAWN_TOOL = "run_subagent";
+
+/**
+ * Check the body of an `agent` object: its spec, whether its tools and its `outputSchema` exist, and that only an agent
+ * of the vendor lists `run_subagent` (C-11). `author` must be who really sent the object, not what the object claims.
+ * `known` is as for `validateToolName`.
+ */
+export function validateAgent(
+  body: unknown,
+  { author, known }: { author: RegistryAuthor; known: ReadonlySet<string> },
+): Issue[] {
+  const r = validate("agent-definition", body);
+  if (!r.ok) return r.issues;
+  const { tools, disallowedTools, outputSchema } = r.value as AgentDefinition;
+  const issues = tools.flatMap((tool, n): Issue[] => {
+    const path = ["tools", n];
+    if (tool === SPAWN_TOOL && author !== "vendor") return [{ code: "forbidden_tool", path }];
+    const exists = tool.endsWith("*")
+      ? [...known].some((name) => name.startsWith(tool.slice(0, -1)))
+      : validateToolName(tool, known).length === 0;
+    return exists ? [] : [{ code: "unknown_tool", path }];
+  });
+  // A wrong core name would forbid nothing. A tool that is not installed can be forbidden.
+  for (const [n, tool] of disallowedTools.entries()) {
+    if (!tool.includes("__") && !CoreToolName.safeParse(tool).success) {
+      issues.push({ code: "unknown_tool", path: ["disallowedTools", n] });
+    }
+  }
+  if (outputSchema !== undefined && !Object.hasOwn(OUTPUT_SPECS, outputSchema)) {
+    issues.push({ code: "unknown_output_schema", path: ["outputSchema"] });
+  }
+  return issues;
 }
 
 // Every JSON Schema 2020-12 keyword that can hold an object or a list. Any other one that does is refused, so a

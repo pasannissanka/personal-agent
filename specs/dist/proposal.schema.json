@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:proposal",
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "x-hn-data-class": "local_only"
+    },
+    "changes": {
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "create",
+                "x-hn-data-class": "shareable"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "place",
+                  "calendar_event",
+                  "task",
+                  "goal",
+                  "document",
+                  "transaction",
+                  "trip",
+                  "post",
+                  "metric",
+                  "plan_block"
+                ],
+                "x-hn-data-class": "shareable"
+              },
+              "fields": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {},
+                "x-hn-data-class": "local_only"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "x-hn-data-class": "local_only"
+              },
+              "based_on": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                },
+                "x-hn-data-class": "shareable"
+              }
+            },
+            "required": [
+              "op",
+              "type",
+              "fields",
+              "reason",
+              "based_on"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "update",
+                "x-hn-data-class": "shareable"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "place",
+                  "calendar_event",
+                  "task",
+                  "goal",
+                  "document",
+                  "transaction",
+                  "trip",
+                  "post",
+                  "metric",
+                  "plan_block"
+                ],
+                "x-hn-data-class": "shareable"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "x-hn-data-class": "shareable"
+              },
+              "fields": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {},
+                "x-hn-data-class": "local_only"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "x-hn-data-class": "local_only"
+              },
+              "based_on": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                },
+                "x-hn-data-class": "shareable"
+              }
+            },
+            "required": [
+              "op",
+              "type",
+              "id",
+              "fields",
+              "reason",
+              "based_on"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "delete",
+                "x-hn-data-class": "shareable"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "place",
+                  "calendar_event",
+                  "task",
+                  "goal",
+                  "document",
+                  "transaction",
+                  "trip",
+                  "post",
+                  "metric",
+                  "plan_block"
+                ],
+                "x-hn-data-class": "shareable"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "x-hn-data-class": "shareable"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "x-hn-data-class": "local_only"
+              },
+              "based_on": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                },
+                "x-hn-data-class": "shareable"
+              }
+            },
+            "required": [
+              "op",
+              "type",
+              "id",
+              "reason",
+              "based_on"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "x-hn-data-class": "local_only"
+    }
+  },
+  "required": [
+    "summary",
+    "changes"
+  ],
+  "additionalProperties": false,
+  "x-hn-refine": [
+    "proposal-fields",
+    "proposal-changes"
+  ],
+  "description": "Also enforced outside JSON Schema: The fields of a create are a valid entity-<type> without id, data_class, trust, provenance, created_at and updated_at. Those of an update are some of the same fields; null removes one that the entity does not require. A key `__proto__` is refused or removed. An update has at least one field, and no record is updated or deleted by more than one change."
+}

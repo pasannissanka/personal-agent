@@ -1,0 +1,15 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "delete",
+      "type": "plan_block",
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K9N",
+      "reason": "The new block takes its place.",
+      "based_on": ["01JF9A0B1C2D3E4F5G6H7J8K9N"],
+      "tool_call": {
+        "tool": "mcp__calendar__create_event"
+      }
+    }
+  ]
+}

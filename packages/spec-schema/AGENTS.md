@@ -1,6 +1,6 @@
 # @hn/spec-schema — Zod 4 source of truth for all specs; emits committed JSON Schema; types are z
 
-Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 (`DataClass`, data model, `ToolName`, `CoreToolName`, kernel IPC, local clients, solver, UI catalog, capability manifest, registry envelope, model routing, core tool arguments)
+Zone: shared · Workstream: WS01 · Active from: P0 · Status: v0 (`DataClass`, data model, `ToolName`, `CoreToolName`, kernel IPC, local clients, solver, UI catalog, capability manifest, registry envelope, agent definition, Proposal, turn result, model routing, core tool arguments)
 
 ## Purpose
 

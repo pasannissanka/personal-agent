@@ -1,0 +1,16 @@
+{
+  "description": "Plans the day around the example calendar.",
+  "prompt": "Suggest a plan for one day.",
+  "promptClass": "local_only",
+  "mode": "proposer",
+  "model": "large",
+  "tools": ["query", "run*"],
+  "disallowedTools": ["mcp__calendar__delete_event"],
+  "skills": ["day-planning"],
+  "engines": ["scheduler"],
+  "dataClearance": "local_only",
+  "riskCeiling": "reversible",
+  "maxTurns": 8,
+  "maxBudget": 0.25,
+  "outputSchema": "core.Proposal"
+}

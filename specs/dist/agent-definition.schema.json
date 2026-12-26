@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:agent-definition",
+  "type": "object",
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "x-hn-data-class": "local_only"
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "x-hn-data-class": "local_only"
+    },
+    "promptClass": {
+      "type": "string",
+      "enum": [
+        "local_only",
+        "pseudonymizable",
+        "shareable"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "proposer",
+        "chat",
+        "worker"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "model": {
+      "type": "string",
+      "enum": [
+        "local",
+        "small",
+        "large",
+        "inherit"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "tools": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "(?:^(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|mcp__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*|pack__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)$|^(?:mcp|pack)__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9_-]*\\*$)"
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "disallowedTools": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "(?:^(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|mcp__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*|pack__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)$|^(?:mcp|pack)__[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9_-]*\\*$)"
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "skills": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9._-]*$"
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "engines": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9._-]*$"
+      },
+      "x-hn-data-class": "shareable"
+    },
+    "dataClearance": {
+      "type": "string",
+      "enum": [
+        "local_only",
+        "pseudonymizable",
+        "shareable"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "riskCeiling": {
+      "type": "string",
+      "enum": [
+        "read",
+        "draft",
+        "reversible",
+        "irreversible"
+      ],
+      "x-hn-data-class": "shareable"
+    },
+    "maxTurns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "x-hn-data-class": "shareable"
+    },
+    "maxBudget": {
+      "type": "number",
+      "minimum": 0,
+      "x-hn-data-class": "shareable"
+    },
+    "outputSchema": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^core\\.[A-Z][A-Za-z0-9]*$",
+      "x-hn-data-class": "shareable"
+    }
+  },
+  "required": [
+    "description",
+    "prompt",
+    "promptClass",
+    "mode",
+    "model",
+    "tools",
+    "disallowedTools",
+    "dataClearance",
+    "riskCeiling",
+    "maxTurns",
+    "maxBudget"
+  ],
+  "additionalProperties": false
+}
