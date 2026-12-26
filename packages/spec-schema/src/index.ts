@@ -1885,7 +1885,7 @@ const describeFields = (fields: [string, z.ZodType][]): string =>
   fields.map(([name, f]) => `${name}${required(f) ? "*" : ""} ${notation(bare(f))}`).join(", ");
 
 const FIELDS_TEXT = [
-  'The fields of the new record. Below is one line for each type; * marks a needed field. time is an ISO date and time with seconds and the user\'s offset, such as 2026-03-02T09:00:00+01:00. ref is {type, id} of another record. (a|b) is one of these words. 0-3 is a whole number, 3 is the highest. decimal text is a number in quotes, such as "-12.50". [..] is a list and can be [], but names needs one. {..} is an object. Text is not empty. Never make up a value: leave the field out, or ask.',
+  'The fields of the new record. Below is one line for each type; * marks a needed field. time is an ISO date and time with seconds and the user\'s offset, such as 2026-03-02T09:00:00+01:00. ref is {type, id} of another record. (a|b) is one of these words. 0-3 and effort_minutes are whole numbers; in 0-3, 3 is the highest. decimal text is a number in quotes, such as "-12.50". [..] is a list and can be [], but names needs one. {..} is an object. Text is not empty, except draft. Never make up a value. If a needed one is missing, ask or drop the change.',
   ...ENTITY_TYPES.map((type) => `${type}: ${describeFields(entityFields(type))}`),
 ].join("\n");
 
