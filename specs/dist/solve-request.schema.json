@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:solve-request",
+  "type": "object",
+  "properties": {
+    "engine": {
+      "type": "string",
+      "const": "schedule",
+      "x-hn-data-class": "shareable"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "x-hn-data-class": "shareable"
+    },
+    "horizon": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 44640,
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "fixed": {
+      "maxItems": 512,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 44640,
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 44640,
+            "x-hn-data-class": "pseudonymizable"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "minutes"
+        ],
+        "additionalProperties": false
+      },
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "tasks": {
+      "minItems": 1,
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 44640,
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "windows": {
+            "minItems": 1,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 44640,
+                  "x-hn-data-class": "pseudonymizable"
+                },
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 44640,
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "start",
+                "minutes"
+              ],
+              "additionalProperties": false
+            },
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "required": {
+            "type": "boolean",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "x-hn-data-class": "pseudonymizable"
+          }
+        },
+        "required": [
+          "id",
+          "minutes",
+          "windows",
+          "required",
+          "priority"
+        ],
+        "additionalProperties": false
+      },
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "rules": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "gap",
+                "x-hn-data-class": "shareable"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "x-hn-data-class": "pseudonymizable"
+              },
+              "tasks": {
+                "minItems": 2,
+                "maxItems": 128,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "x-hn-data-class": "pseudonymizable"
+                },
+                "x-hn-data-class": "pseudonymizable"
+              },
+              "minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 44640,
+                "x-hn-data-class": "pseudonymizable"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "tasks",
+              "minutes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "order",
+                "x-hn-data-class": "shareable"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "x-hn-data-class": "pseudonymizable"
+              },
+              "before": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "x-hn-data-class": "pseudonymizable"
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "x-hn-data-class": "pseudonymizable"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "x-hn-data-class": "pseudonymizable"
+    }
+  },
+  "required": [
+    "engine",
+    "seed",
+    "horizon",
+    "fixed",
+    "tasks",
+    "rules"
+  ],
+  "additionalProperties": false,
+  "x-hn-refine": [
+    "solve-request-references"
+  ],
+  "description": "Also enforced outside JSON Schema: Every id of a fixed block, task or rule is unique in the request; a gap rule names each task once and an order rule names two different ones, all of them tasks of the request; every fixed block and window ends within the horizon."
+}

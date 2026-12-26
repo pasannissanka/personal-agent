@@ -394,6 +394,10 @@ export const REFINEMENTS = {
     "An inherit job has no maxDataClass, model or offlineTier and falls back only to queue. Any other job has a maxDataClass not above that of its tier, offlineTier or any fallback tier (shareable < pseudonymizable < local_only), and its model (default text) exists in each of them. Every fallback list, fallbackOrder included, ends with queue and has no repeats (C-04).",
   "c27-active-routing-complete":
     "In an active file maxBudget is a number, every price is a number, and no provider or model ID contains TODO in any case (C-27).",
+  "solve-request-references":
+    "Every id of a fixed block, task or rule is unique in the request; a gap rule names each task once and an order rule names two different ones, all of them tasks of the request; every fixed block and window ends within the horizon.",
+  "solve-result-ids":
+    "A task is in placed or in unplaced, and only once; an id is in conflict only once.",
 } as const;
 export type RefinementId = keyof typeof REFINEMENTS;
 
@@ -1077,6 +1081,200 @@ export const LocalResponse = z
   .strict();
 export type LocalResponse = z.infer<typeof LocalResponse>;
 
+// ==== Solver: hostd <-> engined (ADR-0021) ========================================================
+// One request on stdin, one result on stdout. Times are whole minutes from the start of the horizon: hostd turns
+// dates into minutes and back, so engined knows no clock, date or time zone. It gets ids and numbers, never a title or
+// note. Another engine (budget, routing) gets a spec of its own. hostd and engined ship together, so the enums are
+// closed.
+//
+// What a plan is: each placed task lies in one of its windows, no two tasks overlap, no task overlaps a fixed block,
+// every rule holds between the tasks that are placed, and every required task is placed.
+// Which plan is best: first the one with the highest sum of the priorities of its placed tasks, then the one with the
+// lowest sum of their starts. The seed decides between equal plans.
+// The limit of the engine counts steps, never time, so that the same request always gives the same result.
+
+/** 31 days. */
+const HORIZON_MINUTES = 44_640;
+/** Names a fixed block, a task or a rule in one request. hostd must make it up, so that it holds nothing that the user wrote. */
+const solveId = classed(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), P);
+const minute = () => classed(z.int().min(0).max(HORIZON_MINUTES), P);
+const minutes = () => classed(z.int().min(1).max(HORIZON_MINUTES), P);
+
+/** hostd -> engined. */
+export const SolveRequest = z
+  .object({
+    engine: classed(z.literal("schedule"), S),
+    seed: classed(z.int().min(0).max(2_147_483_647), S),
+    horizon: minutes(),
+    // Never moved. They may overlap each other.
+    fixed: classed(
+      z.array(z.object({ id: solveId, start: minute(), minutes: minutes() }).strict()).max(512),
+      P,
+    ),
+    tasks: classed(
+      z
+        .array(
+          z
+            .object({
+              id: solveId,
+              minutes: minutes(),
+              // The whole task lies in one of these.
+              windows: classed(
+                z
+                  .array(z.object({ start: minute(), minutes: minutes() }).strict())
+                  .min(1)
+                  .max(64),
+                P,
+              ),
+              required: classed(z.boolean(), P),
+              // 10 is the most important.
+              priority: classed(z.int().min(1).max(10), P),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(128),
+      P,
+    ),
+    // Each holds between the tasks that are placed.
+    rules: classed(
+      z
+        .array(
+          z.discriminatedUnion("kind", [
+            // At least this long between any two of these tasks, from the end of one to the start of the other.
+            z
+              .object({
+                kind: classed(z.literal("gap"), S),
+                id: solveId,
+                tasks: classed(z.array(solveId).min(2).max(128), P),
+                minutes: minutes(),
+              })
+              .strict(),
+            // `after` starts when `before` has ended, or later.
+            z
+              .object({
+                kind: classed(z.literal("order"), S),
+                id: solveId,
+                before: solveId,
+                after: solveId,
+              })
+              .strict(),
+          ]),
+        )
+        .max(64),
+      P,
+    ),
+  })
+  .strict()
+  .superRefine(({ horizon, fixed, tasks, rules }, ctx) => {
+    const issue = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    const seen = new Set<string>();
+    for (const [list, items] of Object.entries({ fixed, tasks, rules })) {
+      for (const [n, { id }] of items.entries()) {
+        if (seen.has(id)) issue([list, n, "id"], "this id is used twice");
+        seen.add(id);
+      }
+    }
+    const inside = (span: { start: number; minutes: number }, path: (string | number)[]) => {
+      if (span.start + span.minutes > horizon) issue(path, "ends after the horizon");
+    };
+    for (const [n, block] of fixed.entries()) inside(block, ["fixed", n]);
+    for (const [n, { windows }] of tasks.entries()) {
+      for (const [w, window] of windows.entries()) inside(window, ["tasks", n, "windows", w]);
+    }
+    const known = new Set(tasks.map(({ id }) => id));
+    for (const [n, rule] of rules.entries()) {
+      const named = rule.kind === "gap" ? rule.tasks : [rule.before, rule.after];
+      if (named.some((id) => !known.has(id))) issue(["rules", n], "names no task of the request");
+      if (new Set(named).size < named.length) issue(["rules", n], "names a task twice");
+    }
+  })
+  .meta({
+    "x-hn-refine": ["solve-request-references"] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["solve-request-references"]}`,
+  });
+export type SolveRequest = z.infer<typeof SolveRequest>;
+
+/** Why a task cannot start one minute earlier. */
+const solveReason = z.discriminatedUnion("code", [
+  // Its window opens then, or the horizon starts.
+  z.object({ code: classed(z.literal("window"), S) }).strict(),
+  // This fixed block or task is in the way.
+  z.object({ code: classed(z.literal("blocked"), S), id: solveId }).strict(),
+  // This rule does not allow it.
+  z.object({ code: classed(z.literal("rule"), S), id: solveId }).strict(),
+]);
+
+/**
+ * engined -> hostd. This schema cannot say that a result fits its request, and engined is an untrusted child. hostd must
+ * check the plan itself (each task named once, and all that "What a plan is" says) and limit bytes and time. A result
+ * that is missing, late, too large or wrong is a failure, never a plan.
+ */
+export const SolveResult = z
+  .discriminatedUnion("status", [
+    z
+      .object({
+        status: classed(z.literal("solved"), S),
+        // False when the engine stopped at its limit, so that a better plan may exist.
+        optimal: classed(z.boolean(), S),
+        placed: classed(
+          z
+            .array(
+              z
+                .object({
+                  id: solveId,
+                  start: minute(),
+                  // First `window`, then the others in the order of the request; the first 16. Empty when it could
+                  // start earlier but the plan would be worse, or the engine stopped at its limit.
+                  reasons: classed(z.array(solveReason).max(16), P),
+                })
+                .strict(),
+            )
+            .max(128),
+          P,
+        ),
+        // Tasks that are not required and have no place in this plan.
+        unplaced: classed(z.array(z.object({ id: solveId }).strict()).max(128), P),
+      })
+      .strict(),
+    // No plan has every required task. These fixed blocks, tasks and rules cannot all hold. Without any one of them the
+    // others can, unless the engine stopped at its limit while it looked for the smallest such list.
+    z
+      .object({
+        status: classed(z.literal("infeasible"), S),
+        conflict: classed(z.array(solveId).min(1).max(704), P),
+      })
+      .strict(),
+    z
+      .object({
+        status: classed(z.literal("refused"), S),
+        // `limit`: the engine stopped before it knew whether there is a plan.
+        code: classed(z.enum(["invalid_request", "limit"]), S),
+      })
+      .strict(),
+  ])
+  .superRefine((result, ctx) => {
+    const once = (list: string, ids: string[], seen = new Set<string>()) => {
+      for (const [n, id] of ids.entries()) {
+        if (seen.has(id)) {
+          ctx.addIssue({ code: "custom", path: [list, n], message: "this id is there twice" });
+        }
+        seen.add(id);
+      }
+      return seen;
+    };
+    if (result.status === "infeasible") once("conflict", result.conflict);
+    if (result.status !== "solved") return;
+    const ids = (items: { id: string }[]) => items.map(({ id }) => id);
+    once("unplaced", ids(result.unplaced), once("placed", ids(result.placed)));
+  })
+  .meta({
+    "x-hn-refine": ["solve-result-ids"] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["solve-result-ids"]}`,
+  });
+export type SolveResult = z.infer<typeof SolveResult>;
+
 // ==== Core tool arguments (docs/architecture/03, 04) ==============================================
 // hostd validates these and the model sees them as the tool's input schema, so every description is prompt
 // surface (C-27). Each is one flat object, not a union: model providers refuse a union at the root.
@@ -1405,6 +1603,8 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "local-request": LocalRequest,
   "local-event": LocalEvent,
   "local-response": LocalResponse,
+  "solve-request": SolveRequest,
+  "solve-result": SolveResult,
   "tool-args-memory": MemoryToolArgs,
   "tool-args-run-subagent": RunSubagentToolArgs,
   "capability-manifest": CapabilityManifest,

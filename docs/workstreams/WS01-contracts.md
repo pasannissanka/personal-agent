@@ -194,6 +194,19 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS01-P2-02
+    title: "Solver contract: solve request and result"
+    phase: P2
+    depends_on: []
+    paths: ["packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "docs/architecture/**"]
+    acceptance:
+      - "solve-request holds the horizon, fixed blocks, tasks, rules and a seed as ids and whole minutes, with no text of the user (ADR-0021)"
+      - "solve-result is a plan with reason codes, the parts that cannot all hold, or a typed refusal"
+      - "Valid and invalid fixtures for both; every field declares its data class (C-04)"
+      - "hn-specs has the Rust types, so that WS05-P1-01 declares none of its own"
+    gate: P4-GATE-02
+    size: S
+    security: false
 ---
 
 # WS01 Contracts
@@ -214,7 +227,7 @@ Nothing upstream; WS10 provides the repo and CI (`WS10-P0-01`). Every other work
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | WS01-P0     | codegen, tool-name grammar, spec-schema v0 (data model, traits, IPC/kernel API, capability manifest), typify output, conformance                          | `P0-GATE-03`                                                                                            |
 | WS01-P1     | IPC v1 and cassettes, registry envelope, `@hn/validate` v0, ModelRouting schema                                                                           | `P1-GATE-03`, `P1-GATE-06`                                                                              |
-| WS01-P2     | Contract and ADR for local clients of hostd                                                                                                               | `WS01-P2-01`; `WS09-P2-01` implements it                                                                |
+| WS01-P2     | Contract and ADR for local clients of hostd; solver contract (`solve-request`, `solve-result`)                                                            | `WS01-P2-01`; `WS09-P2-01` implements it                                                                |
 | WS01-P3     | `surface/1` schema: A2UI-shaped, intents only, no code (ADR-0010)                                                                                         | Renderer fixtures validate; schema has no executable fields (C-15)                                      |
 | WS01-P4     | agent, pack, tool, hook and remaining registry kind specs; `AgentDefinition` (version semantics and role/status fields settled first, see open questions) | Validator rejects a generated `AgentDefinition` that lists `run_subagent` (`P4-GATE-04`)                |
 | WS01-P5     | `mcp_server` spec and capability manifest v1                                                                                                              | Install-card fixtures validate; pinned hash required (C-16)                                             |
