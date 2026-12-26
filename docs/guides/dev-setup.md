@@ -109,7 +109,20 @@ apps/host/dist/hn memory promote <id>  # let the agents use a candidate; discard
 
 A character that a terminal would hide or act on is shown as its code, such as `\u202e`. Nothing approves more than one
 call (C-13). When no agent can start after a decision, hostd keeps the decision: give it again, or restart hostd. No tool
-that is built yet asks by itself, and hostd cannot put a permission rule in force yet, so for now `hn approvals` stays empty.
+that is built yet asks by itself. Your own rules make one ask.
+
+**7. Rules.** A rule makes calls ask you first, or refuses them. From the next call on, an agent that wants to use its memory waits for you:
+
+```sh
+apps/host/dist/hn rules add ask-memory ask memory       # then `hn ask` stops at the first note, and step 6 goes on
+apps/host/dist/hn rules add no-web deny 'mcp__web__*'   # quote a name with a star, else the shell reads it
+apps/host/dist/hn rules add careful ask --risk draft,reversible   # by risk class, for every tool
+apps/host/dist/hn rules                                 # all rules in force
+apps/host/dist/hn rules remove ask-memory
+```
+
+`hn` shows which calls get a stricter or a looser answer. Before it replaces or removes a rule it asks, and anything but `y` or `yes` changes nothing.
+The strictest rule wins, and no rule loosens a default (C-12). So `hn rules` has no `allow`. An agent has no way to change a rule.
 
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |
@@ -147,5 +160,6 @@ agent (C-01); it names the variable, so start `pnpm dev` with `env -u SSH_AUTH_S
 | A dependency needs an install script                        | it is blocked by `onlyBuiltDependencies` (C-25); justify it in a PR       |
 | `specs:check` reports drift                                 | run `pnpm specs:gen` and commit the output with its source change         |
 | `@hn/host` cannot load `hnsqlite.native`                    | `pnpm --filter @hn/host native`; on Windows run it from Git Bash, not WSL |
+| `@hn/repo-guard` tests fail in PowerShell                   | run them from Git Bash: PowerShell finds the `bash` of WSL                |
 | A hook blocks an edit                                       | run the command the message names; see [CLAUDE.md](../../CLAUDE.md)       |
 | `node` cannot run `tools/repo-guard`                        | Node ≥22.18 needed for type stripping; `mise install` gives 24            |

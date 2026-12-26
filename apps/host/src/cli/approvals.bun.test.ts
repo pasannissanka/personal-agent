@@ -16,6 +16,7 @@ import {
 } from "@hn/testkit";
 import type { RunRecord } from "../harness/dispatch/index";
 import { LaunchError } from "../launcher/index";
+import { coreChecks } from "../registry/core-pack";
 import { contentHash, Registry } from "../registry/index";
 import { connectLocal, type Notice } from "../transport/index";
 import { runCli } from "./index";
@@ -83,8 +84,7 @@ function askForMemory({ store, log }: HostNode) {
     id: newId(),
     clock: { physical: clock.now(), logical: 0, node: "node-test" },
   });
-  // hostd has no check for permission objects yet, so its own registry cannot activate one.
-  const registry = new Registry({ store, log, stamp, checks: { permission: () => [] } });
+  const registry = new Registry({ store, log, stamp, checks: coreChecks });
   const body = { rules: [{ effect: "ask", tools: ["memory"] }] };
   const claim = {
     kind: "permission" as const,
