@@ -1,0 +1,15 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "update",
+      "type": "task",
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K9M",
+      "fields": {
+        "title": null
+      },
+      "reason": "The user said that it has no fixed date.",
+      "based_on": []
+    }
+  ]
+}

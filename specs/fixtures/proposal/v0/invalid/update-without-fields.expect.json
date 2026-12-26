@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["changes", 0, "fields"],
+  "refine": "proposal-changes"
+}
