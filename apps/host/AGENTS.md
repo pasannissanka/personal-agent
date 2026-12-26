@@ -1,6 +1,6 @@
 # @hn/host — hostd: harness kernel plus store, vault, registry, egress, scheduler, launcher, node MCP server, MCP client, transport, bundle, update, CLI
 
-Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler, egress, launcher (agentd, engined, stdio MCP servers), node MCP server (`memory`, `run_subagent`), MCP client (not wired up yet) and CLI (`hn ask`, `hn replay`) active, other modules stub
+Zone: trusted-host · Workstream: WS02 · Active from: P1 · Status: store, vault, registry, permissions, hooks, approvals, dispatch, sessions, memory, scheduler, egress, launcher (agentd, engined, stdio MCP servers), node MCP server (`memory`, `run_subagent`), MCP client (not wired up yet), CLI (`hn ask`, `hn replay`) and transport (local clients of a running hostd; `hn` is not one yet) active, other modules stub
 
 ## Purpose
 
@@ -16,7 +16,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 
 ## Invariants
 
-- NEVER open sockets outside src/egress/ (C-03). Every request goes through `Egress`, which logs it in `egress_log` first; only it adds a token (C-21). Model providers come only from `model-providers.json` in the data directory, with a vault reference and never a key (ADR-0047).
+- NEVER open sockets outside src/egress/ (C-03), except the local endpoint in `src/transport/socket.ts`, by its path (ADR-0046). Every request goes through `Egress`, which logs it in `egress_log` first; only it adds a token (C-21). Model providers come only from `model-providers.json` in the data directory, with a vault reference and never a key (ADR-0047).
 - NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07). A child is the socket that `launch()` or `launchServer()` returned, never what a message says (C-09).
 - MUST be the only MCP client (C-02).
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12). Every tool call goes through `src/harness/dispatch`; a tool's risk and data class come from the host's tables (C-10, C-13). `Sessions` owns the Dispatch; a tool result is `trusted` only when the user or the host alone wrote it (C-19, ADR-0043).

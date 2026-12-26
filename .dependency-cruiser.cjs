@@ -75,8 +75,8 @@ const PRODUCT_CODE = "^(?:apps|packages)/";
 const DEV_ZONE = "^(?:packages/(?:testkit|config)|tools/[^/]+|evals|e2e)/";
 const WORKSPACE = "^(?:apps|packages|packs|specs|tools|evals|e2e)/";
 
-// Network modules (C-03). Local IPC listeners (UDS / named pipe) also live in the egress gateway,
-// which is the reverse proxy on each child's socket.
+// Network modules (C-03). The one listener for programs of the user, a UDS or a named pipe, is in
+// apps/host/src/transport/socket.ts.
 const NET_MODULES =
   "^(?:node:)?(?:net|http|https|http2|tls|dgram|dns|dns/promises)$" +
   "|node_modules/(?:undici|ws|axios|node-fetch|got|ky|isomorphic-ws)/";
@@ -251,9 +251,12 @@ module.exports = {
     {
       name: "C-03-net-only-in-egress",
       comment:
-        "C-03: in the host, network modules are imported only in apps/host/src/egress (the gateway). Other modules call the gateway. See CONSTRAINTS.md#c-03.",
+        "C-03: in the host, network modules are imported only in apps/host/src/egress (the gateway), and in apps/host/src/transport/socket.ts, which opens the local endpoint by its path (ADR-0046). Other modules call the gateway. See CONSTRAINTS.md#c-03.",
       severity: "error",
-      from: { path: "^apps/host/src/", pathNot: "^apps/host/src/egress/" },
+      from: {
+        path: "^apps/host/src/",
+        pathNot: "^apps/host/src/(?:egress/|transport/socket\\.ts$)",
+      },
       to: { path: NET_MODULES },
     },
     {

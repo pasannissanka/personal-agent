@@ -220,6 +220,39 @@
       }
     },
     {
+      "includes": ["apps/host/src/transport/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail.",
+                  "node:child_process": "C-06: children spawn only via apps/host/src/launcher + hn-jail.",
+                  "bun": "C-06: import Bun APIs (Bun.spawn) only in apps/host/src/launcher.",
+                  "http": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:http": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "https": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:https": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "http2": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:http2": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "tls": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:tls": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "dgram": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:dgram": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "dns": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:dns": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "dns/promises": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only.",
+                  "node:dns/promises": "C-03: the local endpoint opens a socket by its path, with node:net, in socket.ts only."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "apps/agentd/**",
         "packages/harness-core/**",
