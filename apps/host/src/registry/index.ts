@@ -23,6 +23,7 @@ import {
 
 export { RegistryError, type RegistryErrorCode } from "./errors";
 export { contentHash, registryProjector } from "./projector";
+export { applyChange, type ObjectChange, previewChange } from "./user-objects";
 
 /** What is wrong with the body of one kind of object. Empty when it may be used. */
 export type BodyCheck = (body: RegistryObject["body"]) => readonly { code: string }[];
@@ -71,7 +72,7 @@ export class Registry {
     const { store, log } = this.#options;
     const object = this.get(ref);
     if (!object) throw new RegistryError("registry.not_found", "there is no such object");
-    if (CHECKED.includes(to)) this.#check(object);
+    if (CHECKED.includes(to)) this.check(object);
     const before = to === "active" ? activeVersion(store, ref) : undefined;
     const events: LogEvent[] = [];
     if (before && before !== ref) {
@@ -110,8 +111,27 @@ export class Registry {
     return this.#options.store.all(sql, kind).map(toObject);
   }
 
-  /** Runs again on every move: a newer build can be stricter than the one that checked before. */
-  #check(object: RegistryObject): void {
+  /** The same with their references, oldest first. */
+  inForce(kind: RegistryKind): { ref: string; object: RegistryObject }[] {
+    const sql =
+      "SELECT ref, state, object FROM registry_object WHERE kind = ? AND state = 'active' ORDER BY ref";
+    return this.#options.store
+      .all(sql, kind)
+      .map((row) => ({ ref: String(row.ref), object: toObject(row) }));
+  }
+
+  /** Whether an object that the user did not make has this id in any pack. A draft that nobody approved does not count. */
+  isTaken(kind: RegistryKind, id: string): boolean {
+    const sql =
+      "SELECT 1 FROM registry_object WHERE kind = ? AND id = ? AND author <> 'user' AND state IN ('active', 'deprecated')";
+    return this.#options.store.get(sql, kind, id) !== undefined;
+  }
+
+  /**
+   * Throws when the host may not put the object in force. Runs again on every move: a newer build can be stricter than
+   * the one that checked before.
+   */
+  check(object: RegistryObject): void {
     const { kind, body } = parseObject(object);
     const checks = this.#options.checks ?? {};
     const check = Object.hasOwn(checks, kind) ? checks[kind] : undefined;

@@ -24,6 +24,7 @@ import {
 import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
 import { openPrompt, type Prompt } from "./prompt";
+import { addRule, parseRule, removeRule, rules } from "./rules";
 import { setup } from "./setup";
 
 export interface Io {
@@ -47,6 +48,10 @@ const USAGE = `usage: hn ask <text>            ask the main agent of the running
        hn memory                list the notes of the agents
        hn memory promote <id>   let the agents use a candidate
        hn memory discard <id>   delete a note
+       hn rules                 list the permission rules
+       hn rules add <id> <ask|deny> [tool ...] [--risk <class,...>]
+                                make tools ask you first, or refuse them; replaces your rule <id>
+       hn rules remove <id>     remove one of your rules
        hn status                show whether hostd runs, its models, and whether agents can start
        hn setup                 choose the models and store the key of a provider
        hn replay                rebuild the state from the event log and print its hash
@@ -106,17 +111,31 @@ async function replay(io: Io): Promise<number> {
   }
 }
 
+// Questions go where errors go, so that they show when the output goes to a file.
+const promptOf = (io: Io) =>
+  io.prompt ??
+  openPrompt({ input: process.stdin, output: { write: (text) => process.stderr.write(text) } });
+
+/** Only the word yes is a yes. No answer is a no. */
+async function confirm(io: Io, question: string): Promise<boolean> {
+  const prompt = promptOf(io);
+  try {
+    const answer = await prompt.ask(`${question} [y/N]`);
+    return /^y(?:es)?$/i.test(answer?.trim() ?? "");
+  } finally {
+    prompt.close();
+  }
+}
+
 function runSetup(io: Io): Promise<number> {
   const { out, err, stop, dialRemote } = io;
   const { dataDir, log, keys, llamaServerPort } = optionsOf(io);
-  // Questions go where errors go, so that they show when the output goes to a file.
-  const output = { write: (text: string) => process.stderr.write(text) };
   return setup({
     dataDir,
     log,
     ...(keys && { keys }),
     defaultPort: llamaServerPort ?? 8080,
-    prompt: io.prompt ?? openPrompt({ input: process.stdin, output }),
+    prompt: promptOf(io),
     out,
     err,
     stop,
@@ -163,7 +182,8 @@ function onlyId(args: readonly string[]): string | undefined {
 }
 
 /** A command that talks to the running hostd. Undefined when it is none, or its arguments are wrong. */
-function clientCommand([command, ...rest]: readonly string[], terminal: Terminal) {
+function clientCommand([command, ...rest]: readonly string[], io: Io) {
+  const terminal: Terminal = { ...io, dataDir: dataDirOf(io) };
   const text = rest.join(" ").trim();
   const id = onlyId(rest);
   if (command === "ask" && text !== "") return ask(text, terminal);
@@ -173,7 +193,15 @@ function clientCommand([command, ...rest]: readonly string[], terminal: Terminal
     const note = onlyId(rest.slice(1));
     return note && changeMemory(note, rest[0], terminal);
   }
+  if (command === "rules" && rest.length > 0) {
+    const change = { ...terminal, confirm: (question: string) => confirm(io, question) };
+    const [action, name, ...more] = rest;
+    if (action === "remove" && name && more.length === 0) return removeRule(name, change);
+    const rule = action === "add" && name ? parseRule(name, more) : undefined;
+    return rule && addRule(rule, change);
+  }
   if (rest.length > 0) return undefined;
+  if (command === "rules") return rules(terminal);
   if (command === "approvals") return approvals(terminal);
   if (command === "memory") return memory(terminal);
   return command === "status" ? status(terminal) : undefined;
@@ -185,7 +213,7 @@ export async function runCli(args: readonly string[], io: Io): Promise<number> {
     if (args.length === 0) return await serve(io);
     if (args[0] === "replay" && args.length === 1) return await replay(io);
     if (args[0] === "setup" && args.length === 1) return await runSetup(io);
-    const code = await clientCommand(args, { ...io, dataDir: dataDirOf(io) });
+    const code = await clientCommand(args, io);
     if (typeof code === "number") return code;
   } catch (error) {
     // The messages of our own errors hold no content. Any other can (C-26).

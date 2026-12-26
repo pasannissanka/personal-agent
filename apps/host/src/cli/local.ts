@@ -1,5 +1,6 @@
 /** What a local client can ask of a running hostd (ADR-0046). */
 import pkg from "../../package.json";
+import { applyChange, type ObjectChange, previewChange } from "../registry/index";
 import type {
   LocalCall,
   LocalHandler,
@@ -32,8 +33,8 @@ const short = (code: string) => (code.length <= 64 ? code : "run.failed");
 const PAGE_ITEMS = 50;
 const PAGE_BYTES = 1024 * 1024;
 
-function page<T extends { id: string }>(all: readonly T[], after: string | undefined) {
-  const rest = after === undefined ? all : all.filter(({ id }) => id > after);
+function page<T>(all: readonly T[], after: string | undefined, keyOf: (item: T) => string) {
+  const rest = after === undefined ? all : all.filter((item) => keyOf(item) > after);
   const items: T[] = [];
   let bytes = 0;
   for (const item of rest.slice(0, PAGE_ITEMS)) {
@@ -138,7 +139,7 @@ function listApprovals(node: HostNode, after: string | undefined): Reply {
           },
         ],
   );
-  return { result: { status: "approvals", ...page(all, after) } };
+  return { result: { status: "approvals", ...page(all, after, ({ id }) => id) } };
 }
 
 function listMemory({ memory }: HostNode, after: string | undefined): Reply {
@@ -149,7 +150,7 @@ function listMemory({ memory }: HostNode, after: string | undefined): Reply {
     text,
     data_class,
   }));
-  return { result: { status: "memory", ...page(all, after) } };
+  return { result: { status: "memory", ...page(all, after, ({ id }) => id) } };
 }
 
 /** The user is authenticated by the endpoint: whoever can open it is the user (ADR-0046). */
@@ -161,6 +162,43 @@ function changeMemory(change: () => void): Reply {
     if (codeOf(error) === "memory.not_found") return refused("not_found");
     if (codeOf(error) === "memory.full") return refused("not_pending", "memory.full");
     throw error;
+  }
+}
+
+function listObjects(
+  { registry }: HostNode,
+  { kind, after }: Extract<LocalCall, { method: "object.list" }>["params"],
+): Reply {
+  const all = registry.inForce(kind).map(({ ref, object }) => {
+    const { id, version, author, body } = object;
+    return { ref, kind, id, version, author, body };
+  });
+  return { result: { status: "objects", ...page(all, after, ({ ref }) => ref) } };
+}
+
+/** The user is authenticated by the endpoint, as in `changeMemory`. `agreed` is the hash of what the user agreed to. */
+function changeObject({ registry }: HostNode, change: ObjectChange, agreed?: string): Reply {
+  try {
+    if (agreed === undefined) return { result: previewChange(registry, change) };
+    applyChange(registry, change, agreed);
+    return { result: { status: "ack" } };
+  } catch (error) {
+    const code = codeOf(error);
+    switch (code) {
+      case "registry.not_found":
+        return refused("not_found");
+      case "registry.not_yours":
+      case "registry.pack_owned":
+        return refused("not_yours");
+      case "registry.changed":
+        return refused("changed");
+      case "registry.invalid_object":
+      case "registry.version_exists":
+      case "registry.unsupported_kind":
+        return refused("invalid_object", code);
+      default:
+        throw error;
+    }
   }
 }
 
@@ -226,12 +264,15 @@ export function localHandler(
         return changeMemory(() => node.memory.promote(call.params.id));
       case "memory.discard":
         return changeMemory(() => node.memory.discard(call.params.id));
-      // The client hears of an internal error until WS02-P4-01, WS02-P4-04 and WS02-P4-06 build these.
+      case "object.list":
+        return listObjects(node, call.params);
+      case "object.preview":
+        return changeObject(node, call.params.change);
+      case "object.apply":
+        return changeObject(node, call.params.change, call.params.change_hash);
+      // The client hears of an internal error until WS02-P4-04 builds these.
       case "question.list":
       case "question.answer":
-      case "object.list":
-      case "object.preview":
-      case "object.apply":
         throw new Error("not built yet");
     }
   };
