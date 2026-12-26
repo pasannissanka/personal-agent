@@ -294,7 +294,7 @@ tasks:
       - "The registry can make a permission object active. Its check refuses an unknown shape and a pattern that no tool name can match"
       - "hn rules lists, adds and removes the user's rules. An example in the guide makes a tool ask first"
       - "With an ask rule on memory, hn ask stops for an approval, and goes on or ends after hn approve or hn reject (test over the running hostd)"
-      - "Before a rule is replaced or removed, hn shows which tools and risk classes get looser and asks. Without a yes nothing changes"
+      - "Before a rule is replaced or removed, hn shows which tools and risk classes get looser and asks. Without a yes nothing changes, and object.apply refuses a hash that no longer fits (ADR-0050, tests for `changed` and `not_yours`)"
       - "No rule loosens a default, and an allow rule never wins over an ask or a deny (C-12)"
       - "No agent can add, change or remove a rule: there is no tool for it, and a test tries"
     gate: P4-GATE-04
@@ -339,8 +339,8 @@ tasks:
     paths: ["apps/host/src/mcp/server/**", "apps/host/src/harness/**", "apps/host/src/cli/**"]
     acceptance:
       - "A question stops the run, hn ask shows it with its choices and the name of the agent, and the run goes on with the answer"
-      - "The question and its run survive a restart of hostd, like an approval does. Without a client it stays open and hn status names it"
-      - "Only a local client can answer. An answer is the user's own text and gets the class of typed text (C-04)"
+      - "The question and its run survive a restart of hostd, like an approval does. Without a client it stays open and hn status names it. A client of contract 1.0 does not wait for ever without a word"
+      - "Only a local client can answer. A typed answer is the user's own text and gets the class of typed text; any other text is untrusted and local_only; a choice, which a model wrote, leaves the run's class and trust as they are (C-04, C-19)"
       - "An answer never counts as an approval (C-13), and the prompt line says so to the user"
       - "The number of open questions of a run is limited, together with its approvals"
     gate: P4-GATE-04
@@ -370,8 +370,8 @@ tasks:
     paths: ["apps/host/src/registry/**", "apps/host/src/harness/dispatch/**", "apps/host/src/cli/**", "docs/guides/dev-setup.md"]
     acceptance:
       - "hn agents lists, adds and removes agents. It takes the registry JSON of an agent; the pack codec makes it from a pack folder outside hostd (C-30)"
-      - "Before an agent becomes active, hn shows its tools, data clearance, risk ceiling, model tier and limits, and asks"
-      - "The check uses the agent spec, refuses run_subagent and an unknown tool, and allows one active agent per id"
+      - "Before an agent becomes active, hn shows its tools, data clearance, risk ceiling, model tier and limits, says when only its prompt differs, and asks"
+      - "The check uses the agent spec, refuses run_subagent and an unknown tool, and allows one active agent per id in all packs, so that a user's agent cannot stand beside the vendor's (`not_yours`, ADR-0050)"
       - "The data class of the prompt comes from the object and is shown to the user, so that an agent with a prompt that is not local_only can use a cloud model (C-04)"
       - "Adding and removing an agent replays to the same state hash"
     gate: P4-GATE-04
