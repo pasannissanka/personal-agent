@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "ask",
+  "params": {
+    "text": "Summarise my synthetic notes.",
+    "typed": true
+  }
+}

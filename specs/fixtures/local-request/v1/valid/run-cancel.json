@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "run.cancel",
+  "params": {
+    "run_id": "01JD0000000000000000000001"
+  }
+}

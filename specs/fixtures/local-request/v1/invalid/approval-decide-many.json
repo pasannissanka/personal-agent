@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "approval.decide",
+  "params": {
+    "approval_id": ["01JD0000000000000000000002", "01JD0000000000000000000004"],
+    "decision": "approved"
+  }
+}

@@ -22,6 +22,9 @@ pub mod ipc_error;
 pub mod ipc_host_event;
 pub mod ipc_host_request;
 pub mod ipc_response;
+pub mod local_event;
+pub mod local_request;
+pub mod local_response;
 pub mod log_event;
 pub mod model_routing;
 pub mod registry_object;
@@ -61,6 +64,9 @@ pub const SPEC_IDS: &[&str] = &[
     "ipc-host-event",
     "ipc-host-request",
     "ipc-response",
+    "local-event",
+    "local-request",
+    "local-response",
     "log-event",
     "model-routing",
     "registry-object",
@@ -111,6 +117,9 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "ipc-host-event" => ::serde_json::from_str::<ipc_host_event::IpcHostEvent>(json).map(drop).map_err(ParseError::Json),
         "ipc-host-request" => ::serde_json::from_str::<ipc_host_request::IpcHostRequest>(json).map(drop).map_err(ParseError::Json),
         "ipc-response" => ::serde_json::from_str::<ipc_response::IpcResponse>(json).map(drop).map_err(ParseError::Json),
+        "local-event" => ::serde_json::from_str::<local_event::LocalEvent>(json).map(drop).map_err(ParseError::Json),
+        "local-request" => ::serde_json::from_str::<local_request::LocalRequest>(json).map(drop).map_err(ParseError::Json),
+        "local-response" => ::serde_json::from_str::<local_response::LocalResponse>(json).map(drop).map_err(ParseError::Json),
         "log-event" => ::serde_json::from_str::<log_event::LogEvent>(json).map(drop).map_err(ParseError::Json),
         "model-routing" => ::serde_json::from_str::<model_routing::ModelRouting>(json).map(drop).map_err(ParseError::Json),
         "registry-object" => ::serde_json::from_str::<registry_object::RegistryObject>(json).map(drop).map_err(ParseError::Json),
