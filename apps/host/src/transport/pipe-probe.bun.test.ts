@@ -1,66 +1,55 @@
 // Temporary: how Bun reports unread bytes on a Windows pipe. Goes away with the fix.
 import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
 import type { Socket } from "node:net";
-import { newPipeName } from "./places";
-import { connectTo, listenAt } from "./socket";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runProgram } from "@hn/testkit";
+import { IS_WINDOWS, newPipeName } from "./places";
+import { listenAt } from "./socket";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-test.skipIf(process.platform !== "win32")(
-  "what a pipe says when nobody reads",
-  async () => {
-    const name = newPipeName();
-    let peer: Socket | undefined;
-    const server = await listenAt(name, (socket) => {
-      peer = socket;
-      socket.on("error", (e) =>
-        console.log("PROBE server error", (e as NodeJS.ErrnoException).code),
-      );
-      socket.on("close", () => console.log("PROBE server close"));
-    });
-    const client = await connectTo(name);
-    let got = 0;
-    client.on("data", (d) => {
-      got += d.length;
-    });
-    client.on("end", () => console.log("PROBE client end", got));
-    client.on("close", () => console.log("PROBE client close", got));
-    client.on("error", (e) => console.log("PROBE client error", (e as NodeJS.ErrnoException).code));
-    await sleep(100);
-    client.pause();
-    const s = peer as Socket;
-    let done = 0;
-    const say = (at: string) => {
-      const handle = (s as unknown as { _handle?: { bufferedAmount?: number } })._handle;
-      const memory = Math.round(process.memoryUsage().rss / 1e6);
-      console.log(
-        "PROBE",
-        at,
-        s.writableLength,
-        s.writableNeedDrain,
-        s.bytesWritten,
-        done,
-        handle?.bufferedAmount,
-        memory,
-        got,
-      );
-    };
-    for (let i = 0; i < 400; i++) {
+/** Connects, then blocks its only thread, so nothing in that process can read. */
+const BLOCKED = `
+const s = require("node:net").connect({ path: process.argv[1] }, () => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
+});
+let got = 0;
+s.on("data", (d) => { got += d.length; });
+s.on("error", () => {});
+s.on("close", () => { console.log("PROBE child got", got); });
+`;
+
+test("what a pipe says when nobody reads", async () => {
+  const name = IS_WINDOWS ? newPipeName() : join(mkdtempSync(join(tmpdir(), "hn-")), "s");
+  let peer: Socket | undefined;
+  const server = await listenAt(name, (socket) => {
+    peer = socket;
+    socket.on("error", (e) => console.log("PROBE error", (e as NodeJS.ErrnoException).code));
+    socket.on("close", () => console.log("PROBE server close"));
+    socket.on("drain", () => console.log("PROBE drain"));
+  });
+  const child = runProgram(process.execPath, ["-e", BLOCKED, name]);
+  while (peer === undefined) await sleep(20);
+  await sleep(300);
+  const s = peer;
+  let done = 0;
+  const say = (at: string) => {
+    const memory = Math.round(process.memoryUsage().rss / 1e6);
+    console.log("PROBE", at, "length", s.writableLength, "done", done, "rss", memory);
+  };
+  for (let round = 0; round < 8; round++) {
+    for (let i = 0; i < 50; i++)
       s.write(Buffer.alloc(40_000, 65), () => {
         done++;
       });
-      if (i % 100 === 0) say(`write ${i}`);
-    }
-    await sleep(300);
-    say("later");
-    s.destroy();
-    await sleep(300);
-    say("destroyed");
-    client.resume();
-    await sleep(1000);
-    say("resumed");
-    client.destroy();
-    server.close();
-    expect(true).toBe(true);
-  },
-  20_000,
-);
+    say(`round ${round} at once`);
+    await sleep(150);
+    say(`round ${round} later`);
+  }
+  s.destroy();
+  console.log((await child).out.trim());
+  say("end");
+  server.close();
+  expect(true).toBe(true);
+}, 20_000);
