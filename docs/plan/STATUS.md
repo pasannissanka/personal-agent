@@ -1,8 +1,8 @@
 # Status
 
-Current phase: P1 (gate reviewed, P1-GATE-07 open; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A1
+Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A1
 Current task: none in progress
-Last gate review: P1, 2026-12-26: 6 of 7 checks met ([review](#p1-gate-review-2026-12-26))
+Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
 Updated: 2026-12-26
 
@@ -13,8 +13,8 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 | Phase | Title                                   | Weeks | Milestone | Status                       | Gate review |
 | ----- | --------------------------------------- | ----- | --------- | ---------------------------- | ----------- |
 | P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial) | —           |
-| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | gate review                  | 2026-12-26  |
-| P2    | Desktop ship + service                  | 3     | M2        | not started                  | —           |
+| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                         | 2026-12-26  |
+| P2    | Desktop ship + service                  | 3     | M2        | in progress (step A1)        | —           |
 | P3    | Clients + surfaces                      | 6     | M3        | not started                  | —           |
 | P4    | Runtime registry + agents               | 5     | M4        | not started                  | —           |
 | P5    | Connectors                              | 4     | M5        | not started                  | —           |
@@ -37,7 +37,7 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-three-sessi
 | 2    | WS02-P2-04 | Safe start: snapshot, self-test, roll back | —                      | yes      | todo   |
 | 2    | WS02-P2-03 | hn setup: model and provider key           | WS02-P2-01, WS03-P2-01 | yes      | todo   |
 | 3    | WS05-P2-01 | Main agent prompt matches the built tools  | —                      | no       | done   |
-| 3    | WS00-P1-01 | P1 gate review                             | —                      | no       | review |
+| 3    | WS00-P1-01 | P1 gate review                             | —                      | no       | done   |
 | 3    | WS05-P1-01 | engined skeleton                           | —                      | no       | todo   |
 | 3    | WS07-P1-01 | Tokens and first 10 catalog entries        | —                      | no       | todo   |
 
@@ -64,13 +64,13 @@ Evidence is the CI run on `main` at 10d9352, 2026-12-26, unless a line says othe
 - [x] P1-GATE-04 The egress gateway is the single way out, logs each request, and taint blocks egress above clearance. Evidence: [ts](https://github.com/pasannissanka/personal-agent/actions/runs/51898926070/job/160457620613), `pnpm boundaries` with no violation, `C-03 the entry gives no way to send without the audit log`, and `C-04 whatever it asks for, no canary leaves and every request is counted`.
 - [x] P1-GATE-05 `hn-jail` fails closed. Evidence: [jail](https://github.com/pasannissanka/personal-agent/actions/runs/51898926070/job/160457644546), the `c_07_*` tests in `crates/hn-jail/tests/linux.rs`; [macOS](https://github.com/pasannissanka/personal-agent/actions/runs/51898926070/job/160457644544) and [Windows](https://github.com/pasannissanka/personal-agent/actions/runs/51898926070/job/160457644533), `c_07_missing_primitive_refuses_launch` in `no_backend.rs`; `c_07_hn_dev_unjailed_refused_when_ci_true` and `C-07 with the flag in CI it exits with an error`.
 - [x] P1-GATE-06 The policy kernel tightens only, fails closed, binds approvals to the call and checks handles on every call. Evidence: [ts](https://github.com/pasannissanka/personal-agent/actions/runs/51898926070/job/160457620613), the tests in `apps/host/src/harness/{permissions,hooks,approvals,dispatch}`.
-- [ ] P1-GATE-07 Gate review recorded; P2 tasks decomposed and issued. Evidence: the review is below. Open: only the P2 cards of step A1 and the macOS jail exist, and they have no GitHub issues.
+- [x] P1-GATE-07 Gate review recorded; P2 tasks decomposed and issued. Evidence: the review below, and the P2 cards of step A1 in the workstream files. The maintainer decided on 2026-12-26 that these cards are enough and get no GitHub issues.
 
 ## P1 gate review, 2026-12-26
 
 **M1 demo:** passes in the [jail](https://github.com/pasannissanka/personal-agent/actions/runs/51898926070/job/160457644546) job (`apps/host/src/cli/demo.bun.test.ts`): `hn ask "gym is at 15:30 on weekdays"` goes through the jailed agentd to the event log, `hn replay` gives the same hash twice, and a child in agentd's place cannot open the database or its key. The model in the test is scripted. The same command ran with a real local model on 2026-12-25.
 
-**P2 decomposition:** the accelerated plan writes cards one step at a time, so WS00, WS07, WS10 and WS11 have no P2 card. The card asks for them, and P1-GATE-07 stays open until the maintainer decides whether the A1 cards are enough.
+**P2 decomposition:** the accelerated plan writes cards one step at a time, so WS00, WS07, WS10 and WS11 have no P2 card yet. The maintainer decided that the A1 cards are enough to close P1. The other P2 cards are written with the step that needs them, and `STATUS.md` tracks cards instead of GitHub issues.
 
 **Risks:** no trigger has fired.
 
@@ -187,7 +187,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-26 | WS00-P1-01: P1 gate reviewed. P1-GATE-01 to P1-GATE-06 are met, with evidence from CI on Linux and the refusal to start a child on macOS and Windows. P1-GATE-07 is open: the maintainer decides whether the P2 cards of step A1 count as the decomposition. No risk has fired. Proposed date to decide ADR-0028: 23 January 2027.                                                                                                                                                                                                                                        |
+| 2026-12-26 | WS00-P1-01 done: P1 gate reviewed and closed. P1-GATE-01 to P1-GATE-06 are met, with evidence from CI on Linux and the refusal to start a child on macOS and Windows. The maintainer decided that the P2 cards of step A1 are enough for P1-GATE-07 and get no GitHub issues, so the acceptance line of the card changed. No risk has fired. Proposed date to decide ADR-0028: 23 January 2027.                                                                                                                                                                           |
 | 2026-12-26 | WS05-P2-01 done: the main agent's prompt names only `memory` and `run_subagent`, the tools that hostd offers, and a test fails when it names another. It saves a stated fact, confirms it and answers in plain text. Measured on local 3B and 8B models; the counts are in the PR. The prompt does not offer to delete notes, because a 3B model then deleted what it had just saved.                                                                                                                                                                                     |
 | 2026-12-26 | WS01-P2-01 done: ADR-0046 decides that local clients reach hostd over a socket in the private data directory, or a named pipe on Windows, and that whoever can open it is the user. The contract is in three new specs, version 1.0. Nothing serves it yet: that is WS09-P2-01, which also needs `CONSTRAINTS.md` (C-03) and the threat model in its paths.                                                                                                                                                                                                               |
 | 2026-12-26 | The maintainer adopted the [accelerated plan](accelerated-plan.md): hostd, the agent harness, the tray and the desktop UI come before macOS, the phone apps and the connectors, because a Mac is expected in late January. Scope and gates are unchanged. Eight cards for step A1 are in the workstream files, in three lanes. `implementation-steps.md` stays as a reference.                                                                                                                                                                                            |
