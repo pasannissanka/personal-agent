@@ -61,16 +61,16 @@ export class UsageReader {
 
 /**
  * USD for one request (ADR-0045). Without a final count each byte is a token, unless a count so far is higher. Nothing
- * when it was not sent (no outcome, or `refused`) or when the server answered with an error.
+ * when it was not sent (`refused`) or when the server answered with an error.
  */
 export function costOf(
   { price }: Route,
-  outcome: Outcome | undefined,
+  outcome: Outcome,
   counted: Tokens | undefined,
   bytesOut: number,
   bytesIn: number,
 ): number {
-  if (outcome === undefined || outcome === "refused" || outcome === "discarded") return 0;
+  if (outcome === "refused" || outcome === "discarded") return 0;
   const usd = ({ input, output }: Tokens) => (input * price.input + output * price.output) / 1e6;
   if (counted && outcome === "complete") return usd(counted);
   return Math.max(usd({ input: bytesOut, output: bytesIn }), counted ? usd(counted) : 0);

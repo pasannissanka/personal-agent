@@ -239,6 +239,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "model-routing/cloud-fallback-allowed", // boolean const (emitted as bool)
     "model-routing/local-only-job-falls-back-to-cloud", // x-hn-refine c04-routing-clearance
     "model-routing/local-only-job-on-cloud-tier", // x-hn-refine c04-routing-clearance
+    "model-routing/negative-weekly-budget", // number minimum
     "model-routing/queue-not-last",   // x-hn-refine c04-routing-clearance
     "trait-actionable/negative-effort", // minimum
     "trait-located/lat-out-of-range", // number minimum/maximum

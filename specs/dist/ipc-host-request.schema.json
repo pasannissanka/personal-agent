@@ -138,6 +138,18 @@
                   ],
                   "x-hn-data-class": "pseudonymizable"
                 },
+                "maxWeeklyBudget": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "pseudonymizable"
+                },
                 "tiers": {
                   "type": "object",
                   "properties": {
@@ -780,6 +792,18 @@
                   "x-hn-data-class": "shareable"
                 },
                 "maxBudget": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "pseudonymizable"
+                },
+                "maxWeeklyBudget": {
                   "anyOf": [
                     {
                       "type": "number",

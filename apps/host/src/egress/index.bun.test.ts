@@ -142,7 +142,7 @@ async function setup({ file, tier = "small", mark = "shareable", reply, ...over 
 
 it("C-03 the entry gives no way to send without the audit log", async () => {
   const names = Object.keys(await import("./index")).sort();
-  expect(names).toEqual(["Egress", "EgressError", "MAX_BODY_BYTES"]);
+  expect(names).toEqual(["Egress", "EgressError", "MAX_BODY_BYTES", "loadProviders"]);
 });
 
 describe("Egress.routing", () => {
@@ -193,7 +193,7 @@ describe("Egress.llm: who may call what", () => {
   it.each(["small", "large"])("lets main_agent use %s", async (as) => {
     const node = await setup();
     expect(await status(node.llm({ as }))).toBe(200);
-    expect(node.sent().model).toBe(`cloud:example-${as}`);
+    expect(node.sent().model).toBe(`example-${as}`);
   });
 
   it.each<[ModelTier, string, number]>([
@@ -227,7 +227,7 @@ describe("Egress.llm: who may call what", () => {
     expect(await status(node.llm({ job: "reader_text", as: "local" }))).toBe(200);
     expect(await status(node.llm({ as: "local" }))).toBe(200);
     const models = local.seen.map((r) => JSON.parse(r.body).model);
-    expect(models).toEqual(["local:example-vision", "local:example-text"]);
+    expect(models).toEqual(["example-vision", "example-text"]);
   });
 
   const narrow = () =>
@@ -382,13 +382,13 @@ describe("Egress.llm: what goes out", () => {
   it.each(DROPPED)("drops unknown keys of %s", async (_, body, expected) => {
     const node = await setup();
     expect(await status(node.llm({ body }))).toBe(200);
-    expect(node.sent()).toEqual({ ...expected, model: "cloud:example-small" });
+    expect(node.sent()).toEqual({ ...expected, model: "example-small" });
   });
 
   it.each(KEPT)("keeps %s", async (_, body) => {
     const node = await setup();
     expect(await status(node.llm({ body }))).toBe(200);
-    expect(node.sent()).toEqual({ ...body, model: "cloud:example-small" });
+    expect(node.sent()).toEqual({ ...body, model: "example-small" });
   });
 
   it.each<[string, (live: { mark: DataClass; known: boolean }) => void]>([
@@ -457,7 +457,7 @@ describe("Egress.llm: what goes out", () => {
     const node = await setup();
     const body = { ...kept, ...dropped, model: "cloud:other" };
     expect(await status(node.llm({ body }))).toBe(200);
-    expect(node.sent()).toEqual({ ...kept, model: "cloud:example-small" });
+    expect(node.sent()).toEqual({ ...kept, model: "example-small" });
   });
 
   it.each<[boolean, string]>([
@@ -521,6 +521,10 @@ describe("Egress.llm: what goes out", () => {
     expect(other.seen).toHaveLength(0);
   });
 });
+
+/** The log can be read, but no row can be added. */
+const breakWrites = (store: Store) =>
+  store.run("CREATE TRIGGER fault BEFORE INSERT ON egress_log BEGIN SELECT RAISE(ABORT, 'x'); END");
 
 const noisy = (code: number, body = `provider text ${SECRET}`) =>
   new Response(body, {
@@ -709,7 +713,7 @@ describe.each(["llm", "mcp"] as const)("Egress.%s: what comes back", (route) => 
 
   it("dials nothing and answers 503 when the audit row cannot be written", async () => {
     const node = await setup();
-    node.store.close();
+    breakWrites(node.store);
     expect(await status(call(node))).toBe(503);
     expect(node.dialled).toHaveLength(0);
     expect(node.faults).toHaveLength(1);
@@ -855,7 +859,7 @@ describe("Egress.llm: a model request is counted before it goes out", () => {
 
   it("C-10 counts the turn and charges nothing when the audit row cannot be written", async () => {
     const node = await setup();
-    node.store.close();
+    breakWrites(node.store);
     expect(await status(node.llm())).toBe(503);
     expect([node.begun, node.charges]).toEqual([[true], [0]]);
   });

@@ -252,7 +252,7 @@ tasks:
       - "hn setup writes a valid model-routing.json for a local model server or a cloud provider and says what it wrote; it never overwrites a file without asking"
       - "A provider key is read from the terminal without echo, or from stdin, goes to the vault and is never an argument, in a log or in the event log (C-21)"
       - "It checks the setup with one small call and explains a failure in plain words"
-      - "The daily budget is asked for; without an answer paid calls stay off"
+      - "The budgets for an 8-hour window and for a week are asked for (ADR-0047); without an answer paid calls stay off"
     gate: P2-GATE-05
     size: M
     security: true

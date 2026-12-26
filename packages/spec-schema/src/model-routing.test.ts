@@ -109,6 +109,7 @@ describe("model-routing (ADR-0025)", () => {
     ["version", "1.0"],
     ["status", "retired"],
     ["maxBudget", -1],
+    ["maxWeeklyBudget", -1],
     ["tiers.large", undefined],
     ["tiers.local.provider", "example-cloud"],
     ["tiers.small.provider", ""],
@@ -230,6 +231,11 @@ describe("model-routing (ADR-0025)", () => {
     ["tiers.local.models.embedding", "local:todo-embedding"],
   ])("C-27 an active file rejects %s = %j", (path, value) => {
     expect(issues(set(active(), path, value))).toEqual([{ code: "custom", path }]);
+  });
+
+  it("accepts an active file without a weekly budget: hostd then pays for nothing", () => {
+    expect(issues({ ...active(), maxWeeklyBudget: undefined })).toEqual([]);
+    expect(issues({ ...active(), maxWeeklyBudget: 20 })).toEqual([]);
   });
 
   it.each(["draft.json", "active.json"])("accepts fixture valid/%s", (file) => {

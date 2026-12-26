@@ -2,6 +2,7 @@
   "version": "1.0.0",
   "status": "active",
   "maxBudget": 5,
+  "maxWeeklyBudget": 20,
   "tiers": {
     "local": {
       "provider": "local",

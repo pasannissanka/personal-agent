@@ -482,8 +482,8 @@ const CLEARANCE_RANK: Record<DataClass, number> = {
 /**
  * Which tier and model each job uses, and the highest data class it may carry. That is a ceiling; the taint of a run
  * decides what leaves the node (C-04). `endpoint` describes the tier and is never an address to call. A valid
- * `draft` is not fit for use. `maxBudget` is the default total spend in USD per day, split across the agents
- * (OQ-14); a user setting.
+ * `draft` is not fit for use. `maxBudget` is what all runs together may spend in one 8-hour window, `maxWeeklyBudget`
+ * in one week, both in USD (ADR-0047); user settings. Without an amount no paid call is made.
  */
 export const ModelRouting = z
   .object({
@@ -491,6 +491,7 @@ export const ModelRouting = z
     version: classed(z.string().max(64).regex(SEMVER), S),
     status: classed(z.enum(["draft", "active"]), S),
     maxBudget: classed(z.number().min(0).nullable(), P).optional(),
+    maxWeeklyBudget: classed(z.number().min(0).nullable(), P).optional(),
     tiers: classed(
       z
         .object({
