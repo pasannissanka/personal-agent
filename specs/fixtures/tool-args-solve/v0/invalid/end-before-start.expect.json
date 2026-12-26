@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["end"],
+  "refine": "tool-args-solve-references"
+}

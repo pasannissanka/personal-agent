@@ -1,0 +1,25 @@
+{
+  "type": "plan_block",
+  "where": [
+    {
+      "field": "reason_codes",
+      "op": "contains",
+      "value": "due_soon"
+    },
+    {
+      "field": "ref",
+      "op": "eq",
+      "value": "01JF9A0B1C2D3E4F5G6H7J8K01"
+    },
+    {
+      "field": "locked",
+      "op": "eq",
+      "value": false
+    },
+    {
+      "field": "id",
+      "op": "ne",
+      "value": "01JF9A0B1C2D3E4F5G6H7J8K02"
+    }
+  ]
+}

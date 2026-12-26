@@ -1,0 +1,50 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 0
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 1
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 2
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 3
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 4
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 5
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 6
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 7
+    },
+    {
+      "field": "priority",
+      "op": "ne",
+      "value": 8
+    }
+  ]
+}

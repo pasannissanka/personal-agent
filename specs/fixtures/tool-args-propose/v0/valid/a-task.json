@@ -1,0 +1,16 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "create",
+      "type": "task",
+      "fields": {
+        "kind": "task",
+        "title": "Write the report",
+        "status": "todo"
+      },
+      "reason": "A synthetic case.",
+      "based_on": []
+    }
+  ]
+}
