@@ -2091,12 +2091,10 @@ export const QueryToolArgs = z
       z
         .object({
           field: fieldName().meta({ description: "A field of the type, not a ref or a list." }),
-          descending: classed(z.boolean(), S)
-            .optional()
-            .meta({
-              description:
-                "true: largest or latest first. Left out or false: smallest or earliest first.",
-            }),
+          descending: classed(z.boolean(), S).optional().meta({
+            description:
+              "true: largest or latest first. Left out or false: smallest or earliest first.",
+          }),
         })
         .strict(),
       S,
@@ -2215,12 +2213,10 @@ export const SolveToolArgs = z
                 description:
                   "true: the plan must place it. Left out or false: the plan may leave it out.",
               }),
-              priority: classed(z.int().min(1).max(10), P)
-                .optional()
-                .meta({
-                  description:
-                    "10 is the most important. 5 when left out. Not the priority of the task record, which is 0-3.",
-                }),
+              priority: classed(z.int().min(1).max(10), P).optional().meta({
+                description:
+                  "10 is the most important. 5 when left out. Not the priority of the task record, which is 0-3.",
+              }),
             })
             .strict(),
         )
