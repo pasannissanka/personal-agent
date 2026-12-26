@@ -152,7 +152,8 @@ describe("@hn/tool-spec-lint", () => {
     expect(v.length).toBeGreaterThan(1);
   });
 
-  it("lints the real repository clean", () => {
+  // It compiles every spec, which takes over 5 s on a busy CI runner.
+  it("lints the real repository clean", { timeout: 30_000 }, () => {
     expect(lintSpecs(REPO)).toEqual([]);
   });
 });

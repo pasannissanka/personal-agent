@@ -178,7 +178,7 @@ describe("a client", () => {
   test("a message just under 1 MiB is read", async () => {
     const node = await start();
     const it = await greeted(node.dataDir);
-    it.send(frame(1, "status").replace("\n", `${" ".repeat(MAX - 1000)}\n`));
+    it.send(`${frame(1, "status").trimEnd()}${" ".repeat(MAX - 1000)}\n`);
     await until(() => it.got().length === 2);
     expect(it.got()[1].result).toEqual(HOST);
   });
