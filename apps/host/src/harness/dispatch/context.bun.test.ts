@@ -132,7 +132,7 @@ describe("the context of a run", () => {
       const classes = [mark, ...theirs.map(({ dataClass }) => dataClass)];
       expect(n.started[1]?.[0].mark).toBe(CLASSES.find((c) => classes.includes(c)) as DataClass);
     }
-  });
+  }, 60_000); // A slow Windows runner took 15 s.
 
   test("C-04 a run may see a local_only note only where its job does", async () => {
     const routing = structuredClone(RUN.routing) as ModelRouting;
