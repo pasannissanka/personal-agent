@@ -129,7 +129,7 @@ The rules of A1 hold, with these changes:
 
 Known gaps without a card in A2:
 
-- `hn setup` and `hn ask` have not been run against a real cloud provider yet.
+- `hn setup`, `hn ask` and `hn memory` ran against a real cloud provider for the first time on 2026-12-26. Approvals and a spent budget have not been seen there yet.
 - hostd needs the port of the local model server at each start (`HN_LLAMA_PORT`). It fits the services of step A3.
 - A conversation over several questions is not kept: each `hn ask` starts fresh. It has to come before the Ask screen of step A4.
 - The maintainer records evals through the real hostd with `WS11-P1-04`, which is still open. Until then the cards measure prompts on local models.
