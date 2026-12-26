@@ -70,7 +70,7 @@ tasks:
     paths: ["docs/plan/**", "docs/workstreams/**"]
     acceptance:
       - "/phase-status P1 shows P1-GATE-01 to P1-GATE-06 checked in STATUS.md with evidence links; M1 demo recorded"
-      - "P2 tasks written into the front matter of WS00, WS02, WS03, WS05, WS07, WS09, WS10 and WS11; node tools/gh-bootstrap/src/main.ts --dry-run parses them; issues created"
+      - "P2 tasks of step A1 written into the workstream front matter; node tools/gh-bootstrap/src/main.ts --dry-run parses them; no issues are created, and later P2 cards are written with their step (maintainer, 2026-12-26)"
       - "Risk register and watch list reviewed; ADR-0028 decision scheduled before P4 starts"
     gate: P1-GATE-07
     size: M
