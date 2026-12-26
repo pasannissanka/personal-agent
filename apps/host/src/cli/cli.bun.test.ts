@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLogger } from "@hn/log";
+import { createLogger, redact } from "@hn/log";
 import type { LogEvent } from "@hn/spec-schema";
 import {
   createRng,
@@ -14,8 +14,9 @@ import {
   serveModel,
   ulid,
 } from "@hn/testkit";
+import { Vault } from "../vault/index";
 import { runCli } from "./index";
-import { type HostNode, openNode } from "./node";
+import { type HostNode, openLog, openNode } from "./node";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
 const TEXT = "gym is at 15:30 on weekdays";
@@ -287,6 +288,58 @@ describe("openNode", () => {
     expect(await node.ask(question, { typed: true })).toMatchObject({ outcome: "failed" });
     expect(lines.filter((l) => l.event === "host.fault")).not.toEqual([]);
     expect(JSON.stringify(lines)).not.toContain(CANARY);
+  }, 30_000);
+
+  test.each(["not JSON", "a directory"])(
+    "C-21 a model-providers.json that is %s is logged, and the local tier still answers",
+    async (how) => {
+      const llm = await model();
+      const dir = dataDir();
+      const file = join(dir, "model-providers.json");
+      if (how === "a directory") fs.mkdirSync(file);
+      else fs.writeFileSync(file, `{ ${CANARY}`);
+      const { node, lines } = await open(dir, llm.port);
+      const faults = lines.filter((l) => l.event === "host.fault");
+      expect(faults).toMatchObject([{ level: "error", error_code: "egress.bad_providers" }]);
+      expect(JSON.stringify(lines)).not.toContain(CANARY);
+      if (WIN) await expectRefused(node, llm);
+      else expect(await node.ask(TEXT, { typed: true })).toMatchObject({ outcome: "completed" });
+    },
+    30_000,
+  );
+
+  test("C-03 a cloud call goes to the address in model-providers.json, with a key from the vault", async () => {
+    const dir = dataDir(false);
+    const routing = localRouting();
+    const main = routing.jobs.main_agent;
+    if (main) main.tier = "small";
+    routing.maxWeeklyBudget = 20;
+    fs.writeFileSync(join(dir, "model-routing.json"), JSON.stringify(routing));
+    // Names under .invalid never lead anywhere, so nothing leaves this machine.
+    const cloud = { url: "https://cloud.invalid/v1", secretRef: "provider/cloud" };
+    const providers = { [routing.tiers.small.provider]: cloud };
+    fs.writeFileSync(join(dir, "model-providers.json"), JSON.stringify(providers));
+    const hosts = ({ store }: HostNode) =>
+      store.all("SELECT host FROM egress_log").map((r) => r.host);
+
+    const { node } = await open(dir);
+    if (WIN) {
+      await expect(node.ask(TEXT, { typed: true })).rejects.toMatchObject({
+        code: "dispatch.closed",
+      });
+      return;
+    }
+    expect((await node.ask(TEXT, { typed: true })).outcome).toBe("failed");
+    expect(hosts(node)).toEqual([]); // no key yet
+    await node.close();
+
+    const log = createLogger({ sink: () => {}, now: () => 0 });
+    const base = await openLog({ dataDir: dir, log, keys: { newKey: "file", credentials: [] } });
+    (await Vault.open(base.store, base.keys)).set("provider/cloud", redact("synthetic-key"));
+    base.close();
+    const again = await open(dir);
+    expect((await again.node.ask(TEXT, { typed: true })).outcome).toBe("failed");
+    expect(hosts(again.node)).toContain("cloud.invalid:443");
   }, 30_000);
 
   test("warns at every start that the key is in a file, and not for a credential", async () => {

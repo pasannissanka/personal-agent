@@ -16,7 +16,7 @@ May import: spec-schema, validate, protocol, spec-runtime, specs, log; npm only 
 
 ## Invariants
 
-- NEVER open sockets outside src/egress/ (C-03), except the local endpoint in `src/transport/socket.ts`, by its path (ADR-0046). Every request goes through `Egress`, which logs it in `egress_log` first; only it adds a token (C-21).
+- NEVER open sockets outside src/egress/ (C-03), except the local endpoint in `src/transport/socket.ts`, by its path (ADR-0046). Every request goes through `Egress`, which logs it in `egress_log` first; only it adds a token (C-21). Model providers come only from `model-providers.json` in the data directory, with a vault reference and never a key (ADR-0047).
 - NEVER spawn children outside src/launcher/ via hn-jail; sandbox fails closed (C-06, C-07). A child is the socket that `launch()` or `launchServer()` returned, never what a message says (C-09).
 - MUST be the only MCP client (C-02).
 - MUST evaluate hooks/permissions here only, tighten-only, fail closed (C-12). Every tool call goes through `src/harness/dispatch`; a tool's risk and data class come from the host's tables (C-10, C-13). `Sessions` owns the Dispatch; a tool result is `trusted` only when the user or the host alone wrote it (C-19, ADR-0043).

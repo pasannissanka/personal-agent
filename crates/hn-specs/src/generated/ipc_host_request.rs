@@ -830,6 +830,11 @@ pub struct IpcHostRequestRunResumeParamsRouting {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub max_budget: ::std::option::Option<f64>,
+    #[serde(
+        rename = "maxWeeklyBudget",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub max_weekly_budget: ::std::option::Option<f64>,
     pub status: IpcHostRequestRunResumeParamsRoutingStatus,
     pub tiers: IpcHostRequestRunResumeParamsRoutingTiers,
     pub version: IpcHostRequestRunResumeParamsRoutingVersion,
@@ -4382,6 +4387,11 @@ pub struct IpcHostRequestRunStartParamsRouting {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub max_budget: ::std::option::Option<f64>,
+    #[serde(
+        rename = "maxWeeklyBudget",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub max_weekly_budget: ::std::option::Option<f64>,
     pub status: IpcHostRequestRunStartParamsRoutingStatus,
     pub tiers: IpcHostRequestRunStartParamsRoutingTiers,
     pub version: IpcHostRequestRunStartParamsRoutingVersion,

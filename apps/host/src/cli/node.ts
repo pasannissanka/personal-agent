@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { LogCode, Logger } from "@hn/log";
 import type { LogEvent } from "@hn/spec-schema";
-import { Egress } from "../egress/index";
+import { Egress, loadProviders } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
 import type { RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
@@ -52,7 +52,7 @@ export class CliError extends Error {
 }
 
 export interface LogOptions {
-  /** Holds the database, its key file and the model routing. Created when missing. */
+  /** Holds the database, its key file, the model routing and the model providers. Created when missing. */
   dataDir: string;
   log: Logger;
   keys?: Pick<NodeKeyOptions, "newKey" | "credentials" | "keychain">;
@@ -183,11 +183,18 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   installPack(registry);
   const memory = new Memory(on);
   const secret = (ref: string) => vault.get(ref);
+  let providers: ReturnType<typeof loadProviders> = new Map();
+  try {
+    providers = loadProviders(join(dataDir, "model-providers.json"));
+  } catch (error) {
+    // The local tier needs none.
+    onFault(error);
+  }
   const egress = new Egress({
     store,
     routingFile: join(dataDir, "model-routing.json"),
-    // Neither has a configuration yet, so only the local tier can answer.
-    providers: new Map(),
+    providers,
+    // They have no configuration yet.
     mcpServers: new Map(),
     ...(llamaServerPort !== undefined && { llamaServerPort }),
     secret,

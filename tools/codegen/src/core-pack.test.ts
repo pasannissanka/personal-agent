@@ -32,7 +32,10 @@ describe("core pack compiler", () => {
   });
 
   it("writes a short array of plain values on one line, as biome format does", () => {
-    const lines = renderCorePack(files()).split("\n");
+    const path = "agents/coordinator.md";
+    const names = Array.from({ length: 12 }, (_, i) => `synthetic_tool_${i}`).join(", ");
+    const long = files()[path]?.replace(/^tools: .*$/m, `tools: [${names}]`) ?? "";
+    const lines = renderCorePack({ ...files(), [path]: long }).split("\n");
     expect(lines).toContain('      "tools": ["catalog_search", "catalog_get", "validate_pack"],');
     expect(lines).toContain('      "tools": [');
     expect(lines).toContain('      "disallowedTools": [],');
