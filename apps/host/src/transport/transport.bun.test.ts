@@ -241,7 +241,7 @@ describe("a client", () => {
     const peer = node.peers[0] as LocalPeer;
     const notice = ENDED("x".repeat(8000));
     for (let i = 0; i < 4000; i++) peer.send(notice); // 32 MB
-    await sleep(100);
+    await until(() => node.lines.some((line) => line.includes("local.too_slow")));
     slow.socket.resume();
     await within(3000, slow.closed);
     expect(slow.bytes().length).toBeLessThan(16 * MAX);
