@@ -1,7 +1,7 @@
 # Status
 
-Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A1
-Current task: none in progress
+Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A2
+Current task: none in progress; the cards of step A2 wait for the maintainer's review
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
 Updated: 2026-12-26
@@ -14,7 +14,7 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 | ----- | --------------------------------------- | ----- | --------- | ---------------------------- | ----------- |
 | P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial) | —           |
 | P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                         | 2026-12-26  |
-| P2    | Desktop ship + service                  | 3     | M2        | in progress (step A1)        | —           |
+| P2    | Desktop ship + service                  | 3     | M2        | in progress (step A2)        | —           |
 | P3    | Clients + surfaces                      | 6     | M3        | not started                  | —           |
 | P4    | Runtime registry + agents               | 5     | M4        | not started                  | —           |
 | P5    | Connectors                              | 4     | M5        | not started                  | —           |
@@ -23,7 +23,32 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 
 Status values: not started · in progress · gate review · done · re-baselined.
 
-## Current step: A1, hostd that can be used every day
+## Current step: A2, agent harness
+
+Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a2). Each lane is in the order to work in. "Needs" names only cards of this step. No card starts before the maintainer has reviewed them.
+
+| Lane | Task       | Title                                                            | Needs                                                      | Security | Status |
+| ---- | ---------- | ---------------------------------------------------------------- | ---------------------------------------------------------- | -------- | ------ |
+| 1    | WS01-P4-01 | Agent object, typed Proposal and core.TurnResult                 | —                                                          | no       | todo   |
+| 1    | WS01-P4-02 | Arguments of query, get_entity, propose, ask_user and solve      | WS01-P4-01                                                 | no       | todo   |
+| 1    | WS02-P4-02 | Read tools: query and get_entity                                 | WS01-P4-02                                                 | yes      | todo   |
+| 1    | WS02-P4-03 | propose: changes that the user approves                          | WS02-P4-02                                                 | yes      | todo   |
+| 1    | WS02-P4-05 | hostd's side of solve                                            | WS02-P4-02                                                 | yes      | todo   |
+| 2    | WS01-P4-03 | Local contract 1.1: budget, questions and the user's own objects | —                                                          | yes      | todo   |
+| 2    | WS02-P2-05 | Remaining budget in hn status                                    | WS01-P4-03                                                 | no       | todo   |
+| 2    | WS02-P4-01 | Permission rules in force, and hn rules                          | WS01-P4-03                                                 | yes      | todo   |
+| 2    | WS02-P4-06 | Add an agent to the node                                         | WS01-P4-01, WS02-P4-01                                     | yes      | todo   |
+| 2    | WS02-P4-04 | ask_user: a question that stops the run                          | WS01-P4-02, WS01-P4-03                                     | yes      | todo   |
+| 3    | WS05-P2-02 | engined with CP-SAT                                              | —                                                          | no       | todo   |
+| 3    | WS04-P4-01 | Context layers L0 to L4 with a clearance filter                  | WS01-P4-01                                                 | yes      | todo   |
+| 3    | WS04-P4-03 | Subagents from the registry                                      | WS04-P4-01, WS01-P4-01                                     | yes      | todo   |
+| 3    | WS03-P4-01 | Taint across subagents, and the /llm backstop                    | WS04-P4-03                                                 | yes      | todo   |
+| 3    | WS05-P4-01 | Main agent and day planner use the new tools                     | WS02-P4-03, WS02-P4-04, WS02-P4-05, WS02-P4-06, WS04-P4-03 | no       | todo   |
+| 3    | WS04-P4-02 | Compaction of a long run                                         | WS04-P4-01                                                 | no       | todo   |
+| Fill | WS11-P2-01 | Tests that pass on a Windows machine                             | —                                                          | no       | todo   |
+| Fill | WS03-P2-02 | Windows jail trial                                               | —                                                          | no       | todo   |
+
+## Step A1, done 2026-12-26: hostd that can be used every day
 
 Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-three-sessions). Each lane is in the order to work in.
 
@@ -188,6 +213,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | The 18 cards of step A2 are written and wait for the maintainer's review. They include two points that step A1 left open: permission rules cannot be put in force, so nothing asks for approval, and `hn status` does not show what is left of the budget. Ten are security cards.                                                                                                                                                                                                                                                                                        |
 | 2026-12-26 | WS02-P2-03 done: `hn setup` asks for a local model server or a cloud provider, writes `model-routing.json` and `model-providers.json`, stores the key in the vault and makes one small call. It opens the node itself, so hostd must be stopped, and the key never goes over the local contract. Without both budgets paid calls stay off. The port of a local server is still given with `HN_LLAMA_PORT` at each start. No real provider was called.                                                                                                                     |
 | 2026-12-26 | WS02-P2-02 done: `hn approvals`, `hn approve`, `hn reject` and `hn memory` work through the running `hostd`. A decided run goes on in a fresh agentd, or in the same one when a subagent waits, because the end of its parent would end it too. A decision that no agentd takes is kept: hostd tries 3 times, and 3 times again after a restart or when the user gives the decision again. Not usable for real yet: no built tool is irreversible, and hostd has no check that puts a permission rule in force, so nothing asks. A later card needs that check.           |
 | 2026-12-26 | WS07-P1-01 done: colour, type and spacing tokens for a light and a dark theme, with an AA contrast check over every text and background pair, and the first 10 catalog entries as data. The card named only `tokens` and `ui-catalog`, but ADR-0010 puts catalog metadata in `spec-schema`, so its paths now include the contract. Nothing is drawn yet; that is P3.                                                                                                                                                                                                      |

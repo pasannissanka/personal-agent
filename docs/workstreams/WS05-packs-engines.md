@@ -54,6 +54,35 @@ tasks:
     gate: P2-GATE-05
     size: S
     security: false
+  - id: WS05-P2-02
+    title: "engined with CP-SAT"
+    phase: P2
+    depends_on: [WS05-P1-01]
+    paths: ["crates/engined/**", "Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/ci.yml", "docs/adr/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "First, within a day: CI on Linux builds engined with the cpsat feature from a pinned OR-tools with a checked hash (C-25). If that fails, stop and tell the maintainer; the skeleton stays in use"
+      - "The plan keeps every hard constraint, and the same request and seed give the same bytes (property tests, P4-GATE-02)"
+      - "It says optimal only when the solver has proved it, and names the conflict when a required task finds no place"
+      - "It stops at a limit that does not depend on the clock of the machine, and hostd's time limit stays above it"
+      - "It runs under the engined profile of hn-jail with its limits on memory and processes (C-08)"
+      - "The skeleton stays the default build until the feature is green in CI"
+    gate: P4-GATE-02
+    size: M
+    security: false
+  - id: WS05-P4-01
+    title: "Main agent and day planner use the new tools"
+    phase: P4
+    depends_on: [WS02-P4-03, WS02-P4-04, WS02-P4-05, WS02-P4-06, WS04-P4-03]
+    paths: ["packs/core/**", "specs/fixtures/packs/day-planner/**", "apps/host/src/registry/core-pack.json", "apps/host/src/cli/demo.bun.test.ts", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "The prompt of the main agent covers query, get_entity, propose, ask_user, solve and when to start a subagent; version and changelog are bumped (C-27)"
+      - "The day-planner fixture matches the agent spec and compiles to registry JSON. It is still never bundled"
+      - "Exit test of step A2, in the real jail with a scripted model: a day planner is added, proposes a plan, solve places it, the user approves it with hn, and query shows the blocks"
+      - "The same path is tried with a local 8B model and written up in the PR, also where it fails; the result is not a merge gate"
+      - "Synthetic data only (C-28)"
+    gate: P4-GATE-04
+    size: M
+    security: false
 ---
 
 # WS05 Packs & engines
@@ -93,7 +122,7 @@ Both reference packs run end to end on Android and the pack-architect reproduces
 
 ## Open items
 
-- **hostd's side of `solve`** has no card yet; it belongs to step A2. It must check a result against its request, limit bytes and time, treat any other result as a failure, and give the result the strictest data class of the rows that the request came from (C-04).
+- **hostd's side of `solve`** is card `WS02-P4-05`. It must check a result against its request, limit bytes and time, treat any other result as a failure, and give the result the strictest data class of the rows that the request came from (C-04).
 
 ## Risks
 
