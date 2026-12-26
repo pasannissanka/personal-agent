@@ -90,11 +90,13 @@ hostd must be the only process in that scope, so do not start it through a scrip
 **5. Use it** from another terminal, with the same `HN_DATA_DIR`:
 
 ```sh
-apps/host/dist/hn status          # does it run, with which models, and can agents start here?
+apps/host/dist/hn status          # does it run, with which models, can agents start, what is left of the budget?
 apps/host/dist/hn ask "gym is at 15:30 on weekdays"
 ```
 
 `hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn replay` needs hostd stopped.
+For paid models, `hn status` shows what is spent and left of the 8-hour window and of the week, and when each resets, in your time zone.
+A window opens with the first paid call. Without a budget for both, it says that paid calls are off.
 
 **6. Approvals and memory.** A call that needs your approval pauses its run, also over a restart of hostd:
 

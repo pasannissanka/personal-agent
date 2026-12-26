@@ -6,6 +6,7 @@ import {
   type Notice,
   TransportError,
 } from "../transport/index";
+import { budgetLines } from "./budget";
 
 export interface Terminal {
   dataDir: string;
@@ -296,6 +297,7 @@ export async function status(terminal: Terminal): Promise<number> {
     out(`models: routing ${routing.version}, ${routing.status}`);
     for (const { tier, provider, model } of routing.tiers)
       out(printable(`  ${tier}: ${provider}, ${model}`));
+    for (const line of budgetLines(host.budget)) out(line);
     return 0;
   } finally {
     connection.close();

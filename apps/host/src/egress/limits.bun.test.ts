@@ -64,7 +64,7 @@ async function gateway({ routing, reply, llamaServerPort, ...over }: Setup = {})
     return statusOf(call(over));
   };
   const rows = () => store.all("SELECT * FROM egress_log ORDER BY seq");
-  return { egress, store, clock, begun, charges, faults, dialled, call, spend, rows };
+  return { egress, store, clock, begun, charges, faults, dialled, next, call, spend, rows };
 }
 
 const priced = (
@@ -248,6 +248,77 @@ describe("the limit of a week", () => {
     node.clock.now = at(9, 1);
     expect(await node.spend(2)).toBe(200);
     expect(await outcomeOf(node.call())).toBe("egress.weekly_limit");
+  });
+});
+
+describe("the budget that hn status shows", () => {
+  const at = (day: number, hour: number) => new Date(2026, 2, day, hour).getTime();
+
+  it("C-10 has nothing left exactly when the gateway refuses", async () => {
+    const node = await gateway({ routing: priced(RATE, 5, 8), clock: { now: at(23, 12) } });
+    const steps: [hours: number, usd: number][] = [
+      [0, 2.5],
+      [1, 2.5],
+      [2, 0],
+      [8, 2.9],
+      [9, 0.1],
+      [10, 0],
+      [16, 0],
+      [24 * 7, 1],
+    ];
+    const seen: string[] = [];
+    for (const [hours, usd] of steps) {
+      node.clock.now = at(23, 12) + hours * HOUR;
+      const { window, week } = node.egress.budget();
+      const isLeft = (of: typeof window | typeof week) => of.spent < (of.limit ?? 0);
+      const expected = isLeft(week)
+        ? isLeft(window)
+          ? 200
+          : "egress.window_limit"
+        : "egress.weekly_limit";
+      node.next.usd = usd;
+      const outcome = await outcomeOf(node.call());
+      expect(outcome).toBe(expected);
+      seen.push(String(outcome));
+    }
+    // Each answer came up, so the comparison was not empty.
+    expect(new Set(seen)).toEqual(new Set(["200", "egress.window_limit", "egress.weekly_limit"]));
+  });
+
+  it("resets when the gateway takes paid calls again, also in a week of 167 hours", async () => {
+    const node = await gateway({ routing: priced(RATE, 5, 10), clock: { now: at(23, 12) } });
+    expect(await node.spend(5)).toBe(200);
+    expect(node.egress.budget()).toEqual({
+      window: { limit: 5, spent: 5, resetsAt: at(23, 20) },
+      week: { limit: 10, spent: 5, resetsAt: at(30, 0) },
+    });
+    for (const [resetsAt, usd] of [
+      [node.egress.budget().window.resetsAt ?? 0, 5],
+      [node.egress.budget().week.resetsAt, 0],
+    ] as const) {
+      node.clock.now = resetsAt - 1;
+      expect(await node.spend(0)).toBe(402);
+      node.clock.now = resetsAt;
+      expect(await node.spend(usd)).toBe(200);
+    }
+  });
+
+  it("only reads: it opens no window and logs nothing", async () => {
+    const node = await gateway();
+    const none = { limit: 5, spent: 0, resetsAt: null };
+    expect(node.egress.budget().window).toEqual(none);
+    node.clock.now += HOUR;
+    expect(node.egress.budget().window).toEqual(none);
+    expect([node.rows(), node.faults]).toEqual([[], []]);
+    expect(await node.spend(1)).toBe(200);
+    expect(node.rows()[0]?.window_start).toBe(node.clock.now);
+  });
+
+  it("has no limit where none is set", async () => {
+    const node = await gateway({ routing: { ...priced(RATE), maxWeeklyBudget: undefined } });
+    expect(node.egress.budget().week.limit).toBeNull();
+    const without = await gateway({ routing: {} });
+    expect(without.egress.budget().window.limit).toBeNull();
   });
 });
 

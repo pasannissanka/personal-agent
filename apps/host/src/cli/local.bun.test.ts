@@ -124,6 +124,11 @@ test("status says what is in force; stop is acknowledged and ends hostd", async 
     host_version: me.hostVersion,
     agents: { status: "ready" },
     routing: expect.objectContaining({ version: localRouting().version, status: "active" }),
+    // The fixture has a budget for a window and none for a week.
+    budget: {
+      window: { limit_usd: 5, spent_usd: 0, resets_at: null },
+      week: { limit_usd: null, spent_usd: 0, resets_at: expect.any(String) },
+    },
   });
   expect(await me.request("stop", {})).toEqual({ status: "ack" });
   expect(await node.code).toBe(0);
@@ -465,6 +470,7 @@ test("hn status says what hostd has in force", async () => {
       "  local: local, local:example-text",
       "  small: example-cloud, cloud:example-small",
       "  large: example-cloud, cloud:example-large",
+      "budget: none is set for the week, so paid calls are off",
     ],
   ]);
 }, 30_000);
