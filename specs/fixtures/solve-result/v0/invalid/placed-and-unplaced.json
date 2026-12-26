@@ -1,0 +1,20 @@
+{
+  "status": "solved",
+  "optimal": true,
+  "placed": [
+    {
+      "id": "t1",
+      "start": 0,
+      "reasons": [
+        {
+          "code": "window"
+        }
+      ]
+    }
+  ],
+  "unplaced": [
+    {
+      "id": "t1"
+    }
+  ]
+}

@@ -47,6 +47,8 @@ One session per lane. A session takes the next card of its lane when its last PR
 
 **Must be in sequence:** all of lane 1. `WS02-P2-03` needs `WS02-P2-01` and `WS03-P2-01`.
 
+`WS01-P2-02`, the solver contract, was added to lane 3 on 2026-12-26 and comes before `WS05-P1-01`, which uses its types.
+
 `WS05-P1-01` names the deferred P0 gate review as a dependency. It may start without it, like the other P1 cards ([STATUS.md](STATUS.md#p1-tasks)).
 
 Rules for the sessions:

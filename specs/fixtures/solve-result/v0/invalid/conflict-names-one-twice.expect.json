@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["conflict", 1],
+  "refine": "solve-result-ids"
+}

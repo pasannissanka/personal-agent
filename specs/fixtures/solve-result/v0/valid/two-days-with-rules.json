@@ -1,0 +1,44 @@
+{
+  "status": "solved",
+  "optimal": true,
+  "placed": [
+    {
+      "id": "t1",
+      "start": 960,
+      "reasons": [
+        {
+          "code": "blocked",
+          "id": "f1"
+        }
+      ]
+    },
+    {
+      "id": "t3",
+      "start": 0,
+      "reasons": [
+        {
+          "code": "window"
+        }
+      ]
+    },
+    {
+      "id": "t4",
+      "start": 1440,
+      "reasons": [
+        {
+          "code": "blocked",
+          "id": "t1"
+        },
+        {
+          "code": "rule",
+          "id": "r2"
+        }
+      ]
+    }
+  ],
+  "unplaced": [
+    {
+      "id": "t2"
+    }
+  ]
+}

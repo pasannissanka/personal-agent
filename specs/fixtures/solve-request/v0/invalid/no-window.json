@@ -1,0 +1,16 @@
+{
+  "engine": "schedule",
+  "seed": 0,
+  "horizon": 1440,
+  "fixed": [],
+  "tasks": [
+    {
+      "id": "t1",
+      "minutes": 60,
+      "windows": [],
+      "required": false,
+      "priority": 5
+    }
+  ],
+  "rules": []
+}
