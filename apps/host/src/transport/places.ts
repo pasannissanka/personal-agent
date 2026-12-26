@@ -13,6 +13,8 @@ export type TransportErrorCode =
   /** What answered is not the hostd of this data directory. */
   | "transport.wrong_key"
   | "transport.unsupported_version"
+  /** The same major version, but hostd does not know this request. */
+  | "transport.old_host"
   /** hostd answered with a protocol error. */
   | "transport.refused"
   | "transport.closed";

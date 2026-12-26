@@ -142,6 +142,52 @@
         },
         "method": {
           "type": "string",
+          "const": "run.asked",
+          "x-hn-data-class": "shareable"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
+            },
+            "questions": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+              },
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "run_id",
+            "questions"
+          ],
+          "additionalProperties": false,
+          "x-hn-data-class": "local_only"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0",
+          "x-hn-data-class": "shareable"
+        },
+        "method": {
+          "type": "string",
           "const": "run.ended",
           "x-hn-data-class": "shareable"
         },

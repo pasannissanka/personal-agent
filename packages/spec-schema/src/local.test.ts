@@ -7,10 +7,12 @@ import {
   IpcAgentRequest,
   IpcHostEvent,
   IpcHostRequest,
+  LOCAL_SINCE,
   LOCAL_VERSION,
   LocalEvent,
   LocalRequest,
   LocalResponse,
+  RegistryKind,
   specs,
 } from "./index";
 
@@ -64,13 +66,13 @@ describe("local client contract fixtures", () => {
     [
       "local-request",
       "method",
-      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard status stop",
+      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply status stop",
     ],
-    ["local-event", "method", "run.progress run.paused run.ended"],
+    ["local-event", "method", "run.progress run.paused run.asked run.ended"],
     [
       "local-response",
       "status",
-      "welcome unsupported_version started approvals memory host ack refused",
+      "welcome unsupported_version started approvals memory questions objects change host ack refused",
     ],
   ] as const)("%s has a valid fixture for every %s", (id, key, list) => {
     const seen = files(`${id}/v1/valid`).map((f) => {
@@ -80,19 +82,19 @@ describe("local client contract fixtures", () => {
     expect([...new Set(seen)].sort()).toEqual(list.split(" ").sort());
   });
 
-  it("specs maps the three ids to the exports, and the version is 1.0", () => {
+  it("specs maps the three ids to the exports, and the version is 1.1", () => {
     expect(LocalRequest).toBeDefined();
     expect(LocalEvent).toBeDefined();
     expect(LocalResponse).toBeDefined();
     expect(IDS.map((id) => specs[id])).toEqual([LocalRequest, LocalEvent, LocalResponse]);
-    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 0 });
+    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 1 });
   });
 
   it("a hello of another major parses and hostd can refuse it in a typed way", () => {
     expect(valid("local-request", "hello-other-major").params.version).toMatchObject({ major: 2 });
     expect(ok("local-request", valid("local-request", "hello-other-major"))).toBe(true);
     const refusal = valid("local-response", "unsupported-version");
-    expect(refusal.result).toEqual({ status: "unsupported_version", version: LOCAL_VERSION });
+    expect(refusal.result).toMatchObject({ status: "unsupported_version", version: { major: 1 } });
     expect(ok("local-response", refusal)).toBe(true);
   });
 });
@@ -130,6 +132,47 @@ describe("local client contract rules", () => {
     }
   });
 
+  it("C-19 an answer says whether the user typed it, and a choice carries no text", () => {
+    const text = { kind: "text", text: "Late" };
+    for (const [answer, want] of [
+      [{ ...text, typed: false }, true],
+      [text, false],
+      [{ kind: "choice", index: 0 }, true],
+      [{ kind: "choice", index: 0, typed: true }, false],
+      [{ kind: "choice", index: 8 }, false],
+    ] as const) {
+      const doc = patched("local-request", "question-answer-text", { answer });
+      expect({ answer, ok: ok("local-request", doc) }).toEqual({ answer, ok: want });
+    }
+  });
+
+  it("C-12 a client changes only permissions and agents, and cannot say who made them", () => {
+    const { change } = valid("local-request", "object-preview-add").params as { change: Doc };
+    const allowed = RegistryKind.options.filter((kind) =>
+      ok(
+        "local-request",
+        patched("local-request", "object-preview-add", { change: { ...change, kind } }),
+      ),
+    );
+    expect(allowed.sort()).toEqual(["agent", "permission"]);
+    for (const claim of [{ author: "vendor" }, { state: "active" }, { pack: "core" }]) {
+      const doc = patched("local-request", "object-preview-add", {
+        change: { ...change, ...claim },
+      });
+      expect(ok("local-request", doc)).toBe(false);
+    }
+  });
+
+  it("LOCAL_SINCE names only what exists, and nothing newer than LOCAL_VERSION", () => {
+    const names = ["local-request", "local-event"].flatMap((id) =>
+      files(`${id}/v1/valid`).map((f) => readFixtureJson<Frame>(`${id}/v1/valid/${f}`).method),
+    );
+    for (const [name, minor] of Object.entries(LOCAL_SINCE)) {
+      expect(["host.budget", ...names]).toContain(name);
+      expect(minor).toBeLessThanOrEqual(LOCAL_VERSION.minor);
+    }
+  });
+
   it.each([
     ["ipc-host-request", IpcHostRequest, 2],
     ["ipc-agent-request", IpcAgentRequest, 1],
@@ -156,9 +199,9 @@ describe("local client contract rules", () => {
   });
 
   it.each([
-    ["local-request", ["text"]],
+    ["local-request", ["body", "body", "text", "text"]],
     ["local-event", ["text"]],
-    ["local-response", ["args", "reason", "text"]],
+    ["local-response", ["args", "body", "choices", "reason", "text", "text"]],
   ] as const)("C-04 %s user content is local_only: %j", (id, names) => {
     const found = emitted(id).filter(([n]) => (names as readonly string[]).includes(n));
     expect(found.map(([n]) => n).sort()).toEqual(names);

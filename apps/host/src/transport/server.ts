@@ -4,6 +4,7 @@ import { chmodSync, rmSync } from "node:fs";
 import type { Socket } from "node:net";
 import type { LogCode, Logger } from "@hn/log";
 import {
+  LOCAL_SINCE,
   LOCAL_VERSION,
   type LocalEvent,
   type LocalRequest,
@@ -42,9 +43,13 @@ export type Notice = LocalEvent extends infer E
     : never
   : never;
 
+/** The minor version of the contract that a request or an event needs. */
+export const minorFor = (method: string): number =>
+  Object.hasOwn(LOCAL_SINCE, method) ? LOCAL_SINCE[method as keyof typeof LOCAL_SINCE] : 0;
+
 /** One connected client. */
 export interface LocalPeer {
-  /** Does nothing when the client is gone. */
+  /** Does nothing when the client is gone, or too old to know such an event. */
   send(notice: Notice): void;
 }
 
@@ -84,6 +89,8 @@ class Client implements LocalPeer {
   /** What was sent since the client last said something. */
   #unconfirmed = 0;
   #state: "new" | "greeted" | "closed" = "new";
+  /** The lower of the two minor versions. */
+  #minor = 0;
 
   constructor(options: LocalOptions, key: string, socket: Socket) {
     this.#options = options;
@@ -108,7 +115,7 @@ class Client implements LocalPeer {
   }
 
   send(notice: Notice): void {
-    if (this.#state !== "greeted") return;
+    if (this.#state !== "greeted" || minorFor(notice.method) > this.#minor) return;
     const frame = { jsonrpc: "2.0", ...notice };
     // Without the event the client would wait for ever.
     if (validate("local-event", frame).ok) this.#write(frame);
@@ -198,6 +205,7 @@ class Client implements LocalPeer {
       this.finish();
       return;
     }
+    this.#minor = Math.min(request.params.version.minor, LOCAL_VERSION.minor);
     const { hostVersion: host_version } = this.#options;
     answer({ status: "welcome", version: LOCAL_VERSION, host_version, key: this.#key });
   }
@@ -207,6 +215,9 @@ class Client implements LocalPeer {
     this.#open.add(id);
     try {
       const { result, after } = await this.#options.handle(call, this);
+      // An older client would refuse the whole answer for a field that it does not know.
+      if (result.status === "host" && this.#minor < LOCAL_SINCE["host.budget"])
+        delete result.budget;
       const frame = { jsonrpc: "2.0", id, result };
       const isValid = validate("local-response", frame).ok;
       this.#open.delete(id);

@@ -234,6 +234,8 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-host-request/run-start-routing-active-with-todo", // x-hn-refine c27-active-routing-complete
     "ipc-response/answered-status-too-high",               // integer maximum (emitted as i64)
     "ipc-response/answered-status-too-low",                // integer minimum (emitted as i64)
+    "local-event/run-asked-nothing",                       // minItems
+    "local-response/question-too-many-choices",            // maxItems
     "log-event/negative-logical",                          // integer minimum 0
     "model-routing/active-with-todo", // x-hn-refine c27-active-routing-complete
     "model-routing/cloud-fallback-allowed", // boolean const (emitted as bool)

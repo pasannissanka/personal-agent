@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "questions",
+    "items": [
+      {
+        "id": "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+        "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        "agent": "coordinator",
+        "text": "When do you want to train?",
+        "choices": ["Before work", "After work"],
+        "untrusted": false
+      }
+    ],
+    "more": false
+  }
+}

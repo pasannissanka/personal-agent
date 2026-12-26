@@ -210,6 +210,13 @@ export function localHandler(
         return changeMemory(() => node.memory.promote(call.params.id));
       case "memory.discard":
         return changeMemory(() => node.memory.discard(call.params.id));
+      // The client hears of an internal error until WS02-P4-01, WS02-P4-04 and WS02-P4-06 build these.
+      case "question.list":
+      case "question.answer":
+      case "object.list":
+      case "object.preview":
+      case "object.apply":
+        throw new Error("not built yet");
     }
   };
 }

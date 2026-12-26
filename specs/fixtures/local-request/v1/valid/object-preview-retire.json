@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "object.preview",
+  "params": {
+    "change": {
+      "action": "retire",
+      "ref": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "objects",
+    "items": [
+      {
+        "ref": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        "kind": "permission",
+        "id": "ask-before-notes",
+        "version": "1.0.0",
+        "author": "user",
+        "body": {
+          "rules": [
+            {
+              "effect": "ask",
+              "tools": ["memory"]
+            }
+          ]
+        }
+      }
+    ],
+    "more": false
+  }
+}

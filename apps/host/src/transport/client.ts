@@ -5,7 +5,7 @@ import { LOCAL_VERSION, type LocalEvent, type LocalResponse } from "@hn/spec-sch
 import { validate } from "@hn/validate";
 import { parseLine, readLines } from "./lines";
 import { checkPrivate, IS_WINDOWS, isPipeName, placesIn, TransportError } from "./places";
-import type { LocalCall, LocalResult, Notice } from "./server";
+import { type LocalCall, type LocalResult, minorFor, type Notice } from "./server";
 import { connectTo } from "./socket";
 
 /** One message of hostd: a page of a list. */
@@ -16,7 +16,10 @@ const CONFIRM_BYTES = 1024 * 1024;
 
 export interface LocalConnection {
   readonly hostVersion: string;
-  /** Resolves with every result, `refused` included. Rejects with a TransportError on a protocol error or a lost connection. */
+  /**
+   * Resolves with every result, `refused` included. Rejects with a TransportError on a protocol error, on a lost
+   * connection, and without sending anything when hostd is too old to know the request.
+   */
   request<M extends LocalCall["method"]>(
     method: M,
     params: Extract<LocalCall, { method: M }>["params"],
@@ -59,6 +62,7 @@ export async function connectLocal(options: {
   let isGone = false;
   let isKnown = false;
   let unconfirmed = 0;
+  let minor = 0;
 
   const stop = (error = new TransportError("transport.closed", "hostd closed the connection")) => {
     isGone = true;
@@ -73,6 +77,11 @@ export async function connectLocal(options: {
     new Promise((resolve, reject) => {
       if (isGone) {
         reject(new TransportError("transport.closed", "the connection is closed"));
+        return;
+      }
+      if (minorFor(method) > minor) {
+        const detail = "the running hostd is older than hn and cannot do this; restart hostd";
+        reject(new TransportError("transport.old_host", detail));
         return;
       }
       const id = ++lastId;
@@ -127,6 +136,7 @@ export async function connectLocal(options: {
         "this is not the hostd of the data directory",
       );
     }
+    minor = Math.min(hello.version.minor, LOCAL_VERSION.minor);
     isKnown = true;
     return { hostVersion: hello.host_version, request, closed, close: () => stop() };
   } catch (error) {

@@ -76,7 +76,7 @@ Rules for the sessions:
 
 ## A2: agent harness
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a2-agent-harness). They were written on 2026-12-26 for the maintainer's review: no card starts before that review.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a2-agent-harness). The maintainer reviewed and merged them on 2026-12-26.
 
 What each point of the plan became:
 
