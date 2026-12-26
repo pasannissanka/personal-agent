@@ -65,7 +65,7 @@ No process but hostd has a DB handle ([C-01](../../CONSTRAINTS.md#c-01)); inside
 
 | Change                           | Mechanism                                                                                                                                          |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Schema of the node's own tables  | Expand-only migrations applied at boot after a DB snapshot ([13](13-deployment.md))                                                                |
+| Schema of the node's own tables  | Expand-only migrations applied at boot after a DB snapshot ([13](13-deployment.md), [ADR-0048](../adr/README.md#adr-0048))                         |
 | Spec version N → N+1 (contract)  | Upcasters in `specs/migrations/` ([11](11-contracts.md))                                                                                           |
 | User data shape defined by packs | `lens` registry objects: declarative, type-checked against both schemas, shadow-run, diff shown, user-approved ([C-17](../../CONSTRAINTS.md#c-17)) |
 

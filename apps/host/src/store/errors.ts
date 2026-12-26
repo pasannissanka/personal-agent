@@ -8,6 +8,8 @@ export type StoreErrorCode =
   | "store.invalid_migration"
   | "store.migration_changed"
   | "store.schema_newer"
+  | "store.snapshot_failed"
+  | "store.rolled_back"
   | "store.invalid_event"
   | "store.event_conflict"
   | "store.event_refused";

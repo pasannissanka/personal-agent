@@ -34,7 +34,7 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-three-sessi
 | 1    | WS02-P2-01 | hn talks to the running hostd              | WS09-P2-01             | no       | todo   |
 | 1    | WS02-P2-02 | Approvals and memory in the CLI            | WS02-P2-01             | yes      | todo   |
 | 2    | WS03-P2-01 | Cloud model providers and spending limits  | —                      | yes      | done   |
-| 2    | WS02-P2-04 | Safe start: snapshot, self-test, roll back | —                      | yes      | todo   |
+| 2    | WS02-P2-04 | Safe start: snapshot, self-test, roll back | —                      | yes      | done   |
 | 2    | WS02-P2-03 | hn setup: model and provider key           | WS02-P2-01, WS03-P2-01 | yes      | todo   |
 | 3    | WS05-P2-01 | Main agent prompt matches the built tools  | —                      | no       | done   |
 | 3    | WS00-P1-01 | P1 gate review                             | —                      | no       | done   |

@@ -120,27 +120,64 @@ function validate(migrations: readonly Migration[]): void {
 const digest = (m: Migration) =>
   createHash("sha256").update(JSON.stringify(m.statements)).digest("hex");
 
+const hasTable = (store: Store, name: string) =>
+  store.get("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", name) !== undefined;
+
+/** The version that the database is at. 0 is a new one. */
+export function schemaVersion(store: Store): number {
+  if (!hasTable(store, "schema_migration")) return 0;
+  return Number(store.get("SELECT count(*) AS n FROM schema_migration")?.n);
+}
+
+/** The migrations that the database does not have yet. Refuses a list that does not continue what was applied. */
+export function pendingMigrations(
+  store: Store,
+  migrations: readonly Migration[],
+): readonly Migration[] {
+  validate(migrations);
+  const applied =
+    schemaVersion(store) > 0
+      ? store.all("SELECT version, sha256 FROM schema_migration ORDER BY version")
+      : [];
+  if (applied.length > migrations.length) {
+    const detail = `the database has version ${applied.length}, this build knows ${migrations.length}`;
+    throw new StoreError("store.schema_newer", detail);
+  }
+  migrations.slice(0, applied.length).forEach((m, i) => {
+    if (applied[i]?.version === m.version && applied[i]?.sha256 === digest(m)) return;
+    const detail = `version ${m.version} (${m.name}) differs from the one applied`;
+    throw new StoreError("store.migration_changed", detail);
+  });
+  return migrations.slice(applied.length);
+}
+
 /** Applies the pending migrations, all or none. */
 export function migrate(store: Store, migrations: readonly Migration[]): void {
-  validate(migrations);
   store.transaction(() => {
     store.run(
       "CREATE TABLE IF NOT EXISTS schema_migration (version INTEGER PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL) STRICT",
     );
-    const applied = store.all("SELECT version, sha256 FROM schema_migration ORDER BY version");
-    if (applied.length > migrations.length) {
-      const detail = `the database has version ${applied.length}, this build knows ${migrations.length}`;
-      throw new StoreError("store.schema_newer", detail);
-    }
-    migrations.forEach((m, i) => {
-      const before = applied[i];
-      if (before) {
-        if (before.version === m.version && before.sha256 === digest(m)) return;
-        const detail = `version ${m.version} (${m.name}) differs from the one applied`;
-        throw new StoreError("store.migration_changed", detail);
-      }
+    for (const m of pendingMigrations(store, migrations)) {
       for (const sql of m.statements) store.run(sql);
       store.run("INSERT INTO schema_migration VALUES (?, ?, ?)", m.version, m.name, digest(m));
-    });
+    }
+  });
+}
+
+/** The hostd version that last marked this schema version good, if one did (ADR-0048). Empty when it is not known. */
+export function markedGoodBy(store: Store): string | undefined {
+  if (!hasTable(store, "schema_good")) return undefined;
+  const row = store.get("SELECT hostd FROM schema_good WHERE version = ?", schemaVersion(store));
+  return row && String(row.hostd);
+}
+
+export function markGood(store: Store, hostd: string): void {
+  const version = schemaVersion(store);
+  if (version === 0 || markedGoodBy(store) === hostd) return;
+  store.transaction(() => {
+    store.run(
+      "CREATE TABLE IF NOT EXISTS schema_good (version INTEGER PRIMARY KEY, hostd TEXT NOT NULL) STRICT",
+    );
+    store.run("INSERT OR REPLACE INTO schema_good VALUES (?, ?)", version, hostd);
   });
 }
