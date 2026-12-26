@@ -1,0 +1,10 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "status",
+      "op": "gt",
+      "value": "todo"
+    }
+  ]
+}

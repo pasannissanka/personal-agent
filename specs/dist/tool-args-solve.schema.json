@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hn:spec:tool-args-solve",
+  "type": "object",
+  "properties": {
+    "engine": {
+      "type": "string",
+      "enum": [
+        "schedule"
+      ],
+      "x-hn-data-class": "shareable",
+      "description": "schedule finds times for records."
+    },
+    "start": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "x-hn-data-class": "pseudonymizable",
+      "description": "Start of the window to plan in, with seconds and offset, such as 2026-03-02T09:00:00+01:00."
+    },
+    "end": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "x-hn-data-class": "pseudonymizable",
+      "description": "End of the window, after start and at most 31 days later."
+    },
+    "tasks": {
+      "minItems": 1,
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "x-hn-data-class": "shareable",
+            "description": "The id of the record to place."
+          },
+          "length_minutes": {
+            "description": "Leave out when the record has a length: effort_minutes of a task, or start and end. Needed otherwise.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "between": {
+            "description": "The task must lie inside one of these spans, which overlap the window. Left out: anywhere in the window.",
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "x-hn-data-class": "pseudonymizable"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "x-hn-data-class": "pseudonymizable"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            },
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "required": {
+            "description": "true: the plan must place it. Left out or false: the plan may leave it out.",
+            "type": "boolean",
+            "x-hn-data-class": "pseudonymizable"
+          },
+          "priority": {
+            "description": "10 is the most important. 5 when left out. Not the priority of the task record, which is 0-3.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "x-hn-data-class": "pseudonymizable"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "x-hn-data-class": "pseudonymizable",
+      "description": "The records to find times for. Each id once, and not also in fixed."
+    },
+    "fixed": {
+      "description": "Ids of all records in the window that cannot move: every shift, calendar_event with fixed true and plan_block with locked true, also those that began before the window. Find them with query first.",
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+        "x-hn-data-class": "shareable"
+      },
+      "x-hn-data-class": "pseudonymizable"
+    },
+    "rules": {
+      "description": "Rules between the tasks that are placed.",
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "gap",
+                "x-hn-data-class": "shareable",
+                "description": "gap: at least `minutes` between any two of `tasks`."
+              },
+              "tasks": {
+                "minItems": 2,
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "x-hn-data-class": "shareable"
+                },
+                "x-hn-data-class": "pseudonymizable",
+                "description": "Ids from tasks of this call."
+              },
+              "minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 44640,
+                "x-hn-data-class": "pseudonymizable",
+                "description": "The shortest break, in minutes."
+              }
+            },
+            "required": [
+              "kind",
+              "tasks",
+              "minutes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "order",
+                "x-hn-data-class": "shareable",
+                "description": "order: `after` starts when `before` has ended, or later."
+              },
+              "before": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "x-hn-data-class": "shareable",
+                "description": "An id from tasks of this call."
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "x-hn-data-class": "shareable",
+                "description": "An id from tasks of this call."
+              }
+            },
+            "required": [
+              "kind",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "x-hn-data-class": "pseudonymizable"
+    }
+  },
+  "required": [
+    "engine",
+    "start",
+    "end",
+    "tasks"
+  ],
+  "additionalProperties": false,
+  "x-hn-refine": [
+    "tool-args-solve-references"
+  ],
+  "description": "Find times for records inside a window. Do not work out times yourself. solve sees only the records that you name, so name everything that cannot move in `fixed`. The result is a plan and nothing is written; use propose to suggest it to the user. If there is no plan, you get the records and rules that conflict."
+}

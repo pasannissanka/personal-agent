@@ -1,0 +1,15 @@
+{
+  "summary": "A synthetic proposal.",
+  "changes": [
+    {
+      "op": "delete",
+      "type": "task",
+      "id": "01JF9A0B1C2D3E4F5G6H7J8K01",
+      "tool_call": {
+        "tool": "mcp__calendar__create_event"
+      },
+      "reason": "A synthetic case.",
+      "based_on": []
+    }
+  ]
+}

@@ -274,6 +274,40 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "surface-component/progress-of-zero", // number exclusiveMinimum
     "surface-component/too-many-children", // maxItems
     "surface-component/too-many-rows", // integer maximum
+    "tool-args-ask-user/five-choices", // maxItems
+    "tool-args-ask-user/one-choice",  // minItems
+    "tool-args-propose/record-changed-twice", // x-hn-refine proposal-changes
+    "tool-args-propose/unknown-field", // x-hn-refine proposal-fields
+    "tool-args-query/field-of-another-type", // x-hn-refine tool-args-query-fields
+    "tool-args-query/limit-too-high", // integer maximum
+    "tool-args-query/op-not-for-kind", // x-hn-refine tool-args-query-fields
+    "tool-args-query/order-by-ref",   // x-hn-refine tool-args-query-fields
+    "tool-args-query/order-by-unknown-field", // x-hn-refine tool-args-query-fields
+    "tool-args-query/prototype-as-field", // x-hn-refine tool-args-query-fields
+    "tool-args-query/sql-as-field",   // x-hn-refine tool-args-query-fields
+    "tool-args-query/too-many-conditions", // maxItems
+    "tool-args-query/trust-as-field", // x-hn-refine tool-args-query-fields
+    "tool-args-query/wrong-value-kind", // x-hn-refine tool-args-query-fields
+    "tool-args-solve/between-backwards", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/between-outside-window", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/empty-between",  // minItems
+    "tool-args-solve/end-before-start", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/fixed-twice",    // x-hn-refine tool-args-solve-references
+    "tool-args-solve/gap-names-a-task-twice", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/gap-of-one-task", // minItems
+    "tool-args-solve/length-too-high", // integer maximum
+    "tool-args-solve/no-tasks",       // minItems
+    "tool-args-solve/priority-too-high", // integer maximum
+    "tool-args-solve/rule-names-fixed-record", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/rule-names-unknown-task", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/task-also-fixed", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/task-before-itself", // x-hn-refine tool-args-solve-references
+    "tool-args-solve/task-twice",     // x-hn-refine tool-args-solve-references
+    "tool-args-solve/too-many-between", // maxItems
+    "tool-args-solve/too-many-fixed", // maxItems
+    "tool-args-solve/too-many-rules", // maxItems
+    "tool-args-solve/too-many-tasks", // maxItems
+    "tool-args-solve/window-too-long", // x-hn-refine tool-args-solve-references
     "trait-actionable/negative-effort", // minimum
     "trait-located/lat-out-of-range", // number minimum/maximum
     "trait-located/lon-out-of-range", // number minimum/maximum

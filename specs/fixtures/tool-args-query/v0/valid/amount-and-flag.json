@@ -1,0 +1,14 @@
+{
+  "type": "transaction",
+  "where": [
+    {
+      "field": "amount",
+      "op": "gt",
+      "value": "100.00"
+    }
+  ],
+  "order_by": {
+    "field": "amount",
+    "descending": true
+  }
+}
