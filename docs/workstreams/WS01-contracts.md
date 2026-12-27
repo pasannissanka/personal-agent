@@ -253,6 +253,34 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS01-P3-01
+    title: "surface/1 schema"
+    phase: P3
+    depends_on: [WS07-P1-01]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "docs/architecture/**"]
+    acceptance:
+      - "`surface` is a spec: catalog version, title, root, a flat list of the components that exist, and the named queries that they bind to (ADR-0010). It holds no records, colours, pixel values, expressions in text or code (C-15)"
+      - "A query is named by its registry id and can take literal arguments. A command takes arguments that are literals or pointers. A formatter is one of a fixed list"
+      - "`validateSurface` finds a missing root, an id in `children` or `item` that does not exist, a component used twice, a cycle, and a tree that is too deep or too large. Each finding names the component"
+      - "Valid and invalid fixtures, among them a Today surface with an Agenda and an approval-style Card with Buttons. Step A4 can start from them"
+      - "Only what the 10 existing components need. No new component and no `lowersTo`"
+    gate: P3-GATE-02
+    size: M
+    security: false
+  - id: WS01-P4-04
+    title: "Local contract 1.2: conversations"
+    phase: P4
+    depends_on: [WS01-P4-03]
+    paths: ["packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "docs/architecture/11-contracts.md"]
+    acceptance:
+      - "`ask` can name the conversation that it goes on with. Without one it starts a new one, and `started` says which"
+      - "A client can list its conversations, read the questions and answers of one in pages, and delete one"
+      - "The text of an answer keeps its data class and says that a model wrote it (C-04, C-19)"
+      - "A client or hostd of 1.0 or 1.1 works as before: each side sends only what the lower version knows (ADR-0046, tests)"
+    gate: P4-GATE-04
+    size: S
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts

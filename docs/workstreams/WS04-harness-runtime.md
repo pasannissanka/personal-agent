@@ -115,6 +115,33 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS04-P4-04
+    title: "Agents know today's date"
+    phase: P4
+    depends_on: [WS04-P4-01]
+    paths: ["packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "packages/harness-core/**", "packages/testkit/**", "apps/agentd/src/loop/**", "apps/host/src/harness/**"]
+    acceptance:
+      - "hostd gives each run its start time and the user's time zone, and the context has one line with the weekday, the date and the time"
+      - "Tomorrow and next Monday become the right dates in a test with a scripted model, also in a subagent and at a change to summer time"
+      - "The time is stored with the run: a resume and a replay use the stored one, never the clock"
+      - "The line is hostd's own text and has no user data. A prompt-reviewer pass (C-27)"
+    gate: P4-GATE-04
+    size: S
+    security: false
+  - id: WS04-P4-05
+    title: "Repair tool arguments that small models send as text"
+    phase: P4
+    depends_on: [WS04-P4-01]
+    paths: ["packages/harness-core/**", "apps/agentd/src/loop/**"]
+    acceptance:
+      - "Where the tool's schema wants a list, an object, a number or a boolean and the model sent it as text, agentd turns the text into that value once. The generated validator then checks the whole call as before; nothing else is changed or guessed"
+      - "A field that may hold text is never touched, and neither is a call that was already valid"
+      - "hostd, the event log and the approval see the repaired call, so the user approves exactly what runs (C-13)"
+      - "A call that is still wrong gets a reason that names the field and what it expects"
+      - "Counts of valid first calls on an 8B model before and after, in the PR"
+    gate: P4-GATE-04
+    size: S
+    security: false
 ---
 
 # WS04 Harness runtime

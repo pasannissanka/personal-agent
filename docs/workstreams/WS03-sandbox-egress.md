@@ -271,37 +271,6 @@ tasks:
     gate: P2-GATE-04
     size: M
     security: false
-  - id: WS03-P2-03
-    title: "Windows backend: AppContainer and job object"
-    phase: P2
-    depends_on: [WS03-P2-02]
-    paths: ["crates/hn-jail/**"]
-    acceptance:
-      - "Each child gets an AppContainer of its own without capabilities, in a job object, and inherits only the handles named for it; the four profiles apply, and one that cannot be expressed stops the child (C-07, C-08)"
-      - "Access entries exist only for the child's own files and are removed afterwards, also after a crash of hostd"
-      - "One C-07 refusal test each: the AppContainer, its access entries, the job object or one of its limits cannot be made. hn-jail checks from outside that the started child is in both"
-      - "The probes of the trial are tests: files, key store, hostd's pipe and memory, another child's handles and files, TCP and UDP also from a thread with another token, DNS, ping, file shares"
-      - "Three ways out that the trial left open are tested against a control that works: a process started through WMI, one through the task scheduler, and a connection to a port that the child opens"
-      - "unsafe stays in src/sys.rs (C-25); jail job green on the Windows runner"
-    gate: P2-GATE-04
-    size: L
-    security: true
-    labels: ["risk:security"]
-  - id: WS03-P2-04
-    title: "Launcher and agentd on Windows"
-    phase: P2
-    depends_on: [WS03-P2-03]
-    paths: ["apps/host/src/launcher/**", "apps/agentd/src/**", ".github/workflows/ci.yml", ".github/workflows/nightly.yml", "docs/architecture/**", "docs/security/threat-model.md"]
-    acceptance:
-      - "The launcher starts agentd and stdio MCP servers through hn-jail on Windows, each over its own unnamed channel (C-06, C-09)"
-      - "Limits, call limits, clean-up after a crash, a manifest's narrower grants and a server's secrets work as on Linux, or the launch is refused (C-07, C-08, C-21)"
-      - "A run of hn ask with a stand-in model passes on Windows with agentd in the jail"
-      - "The boundary suite (`apps/host/src/launcher/boundary.bun.test.ts`) passes on Windows with the real children, on PRs and nightly. Its result is recorded for P2-GATE-04; red applies scope valve 2"
-      - "The docs that still name a sandbox user on Windows say AppContainer: 01-trust-zones, 13-deployment and the threat model"
-    gate: P2-GATE-04
-    size: L
-    security: true
-    labels: ["risk:security"]
   - id: WS03-P4-01
     title: "Taint across subagents, and the /llm backstop"
     phase: P4
@@ -314,6 +283,59 @@ tasks:
       - "A property test over random trees of runs finds no way for a local_only canary to reach a cloud provider"
     gate: P4-GATE-03
     size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS03-P2-03
+    title: "Windows backend: a child in an AppContainer and a job object"
+    phase: P2
+    depends_on: [WS03-P2-02]
+    paths: ["crates/hn-jail/**"]
+    acceptance:
+      - "Each child gets an AppContainer of its own without capabilities, in a job object, and inherits only the handles named for it; the four profiles apply, and one that cannot be expressed stops the child (C-07, C-08)"
+      - "Access entries exist only for the child's own files and are removed when it ends"
+      - "One C-07 refusal test each: the AppContainer, its access entries, the job object or one of its limits cannot be made. hn-jail checks from outside that the started child is in both"
+      - "unsafe stays in src/sys.rs (C-25); jail job green on the Windows runner"
+      - "agentd does not start on Windows yet: the launcher follows in WS03-P2-04"
+    gate: P2-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS03-P2-04
+    title: "Launcher and agentd on Windows"
+    phase: P2
+    depends_on: [WS03-P2-05]
+    paths: ["apps/host/src/launcher/**", "apps/agentd/src/**", ".github/workflows/ci.yml"]
+    acceptance:
+      - "The launcher starts agentd and stdio MCP servers through hn-jail on Windows, each over its own unnamed channel (C-06, C-09)"
+      - "Limits, call limits, clean-up after a crash, a manifest's narrower grants and a server's secrets work as on Linux, or the launch is refused (C-07, C-08, C-21)"
+      - "A run of hn ask with a stand-in model passes on Windows with agentd in the jail"
+    gate: P2-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS03-P2-05
+    title: "Windows backend: ways out, and clean-up after a crash"
+    phase: P2
+    depends_on: [WS03-P2-03]
+    paths: ["crates/hn-jail/**"]
+    acceptance:
+      - "The probes of the trial are tests: files, key store, hostd's pipe and memory, another child's handles and files, TCP and UDP also from a thread with another token, DNS, ping, file shares"
+      - "Three ways out that the trial left open are tested against a control that works: a process started through WMI, one through the task scheduler, and a connection to a port that the child opens. A way out that cannot be closed stops the lane and goes to the maintainer"
+      - "After a crash of hostd no child runs on, and the next start removes the access entries and AppContainers that are left"
+    gate: P2-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS03-P2-06
+    title: "Boundary suite on Windows"
+    phase: P2
+    depends_on: [WS03-P2-04]
+    paths: ["apps/host/src/launcher/**", ".github/workflows/ci.yml", ".github/workflows/nightly.yml", "docs/architecture/**", "docs/security/threat-model.md", "docs/plan/**"]
+    acceptance:
+      - "The boundary suite (`apps/host/src/launcher/boundary.bun.test.ts`) passes on Windows with the real children, on PRs and nightly. Its result is recorded for P2-GATE-04; red applies scope valve 2"
+      - "The docs that still name a sandbox user on Windows say AppContainer: 01-trust-zones, 13-deployment and the threat model"
+    gate: P2-GATE-04
+    size: S
     security: true
     labels: ["risk:security"]
 ---
