@@ -448,6 +448,55 @@ describe("data class and tier of a run", () => {
     },
   );
 
+  test.each<[string, (n: Node, wire: Wire, handle: string, runId: string) => unknown]>([
+    ["finishes", (_, wire, handle) => wire.finish(handle)],
+    [
+      "fails",
+      (_, wire, handle) => {
+        wire.post("run.finish", { handle, outcome: "failed", error_code: "SYNTHETIC" });
+        return wire.answer();
+      },
+    ],
+    ["is ended by the host", (n, _wire, _handle, runId) => n.dispatch.expire(runId)],
+  ])(
+    "C-04 C-19 what a subagent has seen counts for its parent at once when it %s",
+    async (_, end) => {
+      const n = await setup({ tools: { [WRITE]: { risk: "read" } } });
+      const { wire, runId } = await n.running({}, { briefTrusted: true });
+      const child = await wire.start(request({ parentId: runId }));
+      await wire.call(child.handle, WRITE);
+      expect(n.dispatch.record(runId)).toMatchObject({ mark: "shareable", untrusted: false });
+      await end(n, wire, child.handle, child.runId);
+      expect(n.dispatch.record(runId)).toMatchObject({ mark: "local_only", untrusted: true });
+    },
+  );
+
+  test("C-04 a parent that ends with its subagent has the mark of both in its record", async () => {
+    const n = await setup({ tools: { [WRITE]: { risk: "read" } } });
+    const { wire, runId } = await n.running();
+    const child = await wire.start(request({ parentId: runId }));
+    await wire.call(child.handle, WRITE);
+    const cancelled = wire.conn.cancel(runId, "user");
+    wire.ack((await wire.hostRequest()).id);
+    await cancelled;
+    n.dispatch.expire(runId);
+    expect(n.finals.map(({ mark }) => mark)).toEqual(["local_only", "local_only"]);
+  });
+
+  test("C-04 a stored subagent of a local run comes back local, whatever its record says", async () => {
+    const n = await setup();
+    const { runId, wire, handle } = await n.running({}, { tier: "local" });
+    const child = await wire.start(request({ parentId: runId }));
+    await pause(wire, child.handle);
+    await pause(wire, handle);
+    const [up, down] = [runId, child.runId].map((id) => n.dispatch.record(id));
+    if (!up || !down) throw new Error("no record");
+    const next = new Dispatch(n.options);
+    next.restore(up);
+    next.restore({ ...down, tier: "small" });
+    expect((await new Wire(next).resume(child.runId)).tier).toBe("local");
+  });
+
   test("C-04 C-19 a failed result raises the mark like any other", async () => {
     const run = async () => ({
       status: "failed",
