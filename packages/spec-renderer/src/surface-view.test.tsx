@@ -87,7 +87,7 @@ describe("SurfaceView", () => {
     it.each(["light", "dark"] as const)("%s", async (theme) => {
       draw(resolved(name), { theme });
       const html = box.innerHTML.replaceAll("><", ">\n<");
-      await expect(`${html}\n`).toMatchFileSnapshot(`__snapshots__/${name}.${theme}.html`);
+      await expect(`${html}\n`).toMatchFileSnapshot(`__snapshots__/${name}.${theme}.html.snap`);
     });
   });
 

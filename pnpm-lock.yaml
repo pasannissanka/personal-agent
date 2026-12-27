@@ -361,9 +361,6 @@ importers:
       '@hn/spec-runtime':
         specifier: workspace:*
         version: link:../spec-runtime
-      '@hn/spec-schema':
-        specifier: workspace:*
-        version: link:../spec-schema
       '@hn/ui-catalog':
         specifier: workspace:*
         version: link:../ui-catalog
@@ -374,6 +371,9 @@ importers:
       '@hn/config':
         specifier: workspace:*
         version: link:../config
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../spec-schema
       '@hn/testkit':
         specifier: workspace:*
         version: link:../testkit

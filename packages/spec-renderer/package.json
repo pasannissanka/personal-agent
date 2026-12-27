@@ -14,12 +14,12 @@
   },
   "dependencies": {
     "@hn/spec-runtime": "workspace:*",
-    "@hn/spec-schema": "workspace:*",
     "@hn/ui-catalog": "workspace:*",
     "react": "catalog:"
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
+    "@hn/spec-schema": "workspace:*",
     "@hn/testkit": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
