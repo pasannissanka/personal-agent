@@ -2,12 +2,13 @@
 // Each target is reached without a jail before and after, so "blocked" is the jail's doing. What each layer of the
 // jail denies on its own, and in the profiles without a socket, is tested in crates/hn-jail.
 //
-// Like jail.bun.test.ts it runs only where HN_JAIL_BIN names the binary, and then needs HN_TEST_CGROUP. In CI every
+// Like jail.bun.test.ts it runs only where HN_JAIL_BIN names the binary, and then needs HN_TEST_CGROUP, except on Windows. In CI every
 // row must be blocked. Elsewhere a machine may lack IPv6, a route or a session bus; then the test says nothing there.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { createLogger } from "@hn/log";
 import {
   compileProbe,
   type ProbeRow,
@@ -17,6 +18,7 @@ import {
   type RunProbe,
   readFixtureJson,
 } from "@hn/testkit";
+import { listenLocal } from "../transport/index";
 import { type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
 import { IS_WINDOWS } from "./windows";
 
@@ -112,7 +114,8 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
   });
   afterAll(() => {
     six?.stop();
-    fs.rmSync(root, { recursive: true, force: true });
+    // Windows can hold on to the files of a program that has just ended.
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
   });
 
   const control: RunProbe = async (args) => {
@@ -191,26 +194,35 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
   );
 
   test.skipIf(!IS_WINDOWS)(
-    "C-09 MCP server cannot connect to the pipe of agentd on Windows",
+    "C-09 no child can connect to a pipe of hostd on Windows, whose name every program can list",
     async () => {
-      // It has a name there, which every program can list.
       const pipes = () => fs.readdirSync("\\\\.\\pipe\\");
       const before = new Set(pipes());
+      const log = createLogger({ sink: () => {}, now: () => 0 });
+      const handle = () => Promise.reject(new Error("nobody asks"));
+      const endpoint = await listenLocal({ dataDir, hostVersion: "0.0.0", log, handle });
       const agentd = await launch({ ...common(), kind: "agentd", exe: probe });
       try {
-        const theirs = pipes().filter((name) => !before.has(name));
-        console.log("pipes", theirs);
-        const targets = theirs.map(
+        // A pipe of agentd would have only one place, which it takes itself, so the control would not get in either.
+        const added = pipes().filter((name) => !before.has(name));
+        const [local, ...others] = added.filter((name) => name.startsWith("homenode-"));
+        expect([typeof local, others]).toEqual(["string", []]);
+        const targets = added.map(
           (name): ProbeTarget => ({ name, kind: "connect", path: `\\\\.\\pipe\\${name}` }),
         );
-        const rows = await probeBoundary({ control, jailed: inServer, targets });
-        console.log(rows);
+        for (const jailed of [inServer, inAgentd]) {
+          const rows = await probeBoundary({ control, jailed, targets });
+          console.log(rows.slice(6));
+          expect(rows.filter(({ verdict }) => verdict === "reached")).toEqual([]);
+          expect(rows.find(({ name }) => name === local)).toMatchObject({ verdict: "blocked" });
+        }
       } finally {
         await agentd.stop();
         await agentd.exited;
+        await endpoint.close();
       }
     },
-    60_000,
+    120_000,
   );
 
   test.skipIf(IS_WINDOWS)(

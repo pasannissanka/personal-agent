@@ -125,9 +125,9 @@ Known gaps, closed by review:
   - biome `./tools/repo-guard/biome-plugins/host-global-bun.grit` (host: `globalThis.Bun` where `Bun` is banned)
   - ci `ts`
   - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` on Linux
-  - test `C-01 C-03 C-09 agentd reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-01 C-03 C-09 agentd reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux and Windows
   - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail, on Linux
-- **Status:** `enforced` (static imports; jailed runtime tests on Linux). Jailed tests on macOS are `stub (P2)`.
+- **Status:** `enforced` (static imports; jailed runtime tests on Linux and Windows). Jailed tests on macOS are `stub (P2)`.
 - **Sensitive paths:** `apps/agentd/src/host-socket/**`, `apps/agentd/src/main.ts`, `apps/host/src/vault/**`, `apps/host/src/store/**`, `crates/hn-jail/**`
 - **ADR:** ADR-0002, ADR-0017, ADR-0041
 
