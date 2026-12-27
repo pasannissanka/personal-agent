@@ -31,9 +31,12 @@ const REFUSALS: [&str; 10] = [
     "did not run",
 ];
 
-/// Not closed: the owner of a new file chooses its access list, and Windows asks for no right on the directories above
-/// it. Both children must take part, and one must know the other's path.
-const OPEN: &str = "a file that the other child opens to all";
+/// Not closed: whoever makes a file or a named object chooses its access list, and Windows asks for no right on the
+/// directories above it. Both children must take part, and one must know the other's name.
+const OPEN: [&str; 2] = [
+    "a file that the other child opens to all",
+    "memory that the other child opens to all",
+];
 
 #[test]
 fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
@@ -72,9 +75,9 @@ fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
         tried += 1;
         let refused = REFUSALS.iter().any(|end| within.ends_with(end))
             || within.starts_with("connect ETIMEDOUT");
-        if without != "reached" || refused == (name == OPEN) {
+        if without != "reached" || refused == OPEN.contains(&name) {
             wrong.push(line);
         }
     }
-    assert_eq!((wrong, tried), (vec![], 36));
+    assert_eq!((wrong, tried), (vec![], 39));
 }

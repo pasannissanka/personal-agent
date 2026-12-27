@@ -12,10 +12,11 @@ use crate::request::{
 use crate::sys::{self, Access, Limits};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::Write;
 use std::os::windows::io::{AsRawHandle, OwnedHandle, RawHandle};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
 const STATUS: usize = 3;
@@ -306,9 +307,10 @@ fn run(status: &mut Option<File>, host: Option<OwnedHandle>) -> Result<i32, Refu
         exe, self_dir, tmp, ..
     } = request.paths;
 
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let now = now.unwrap_or_default().as_nanos();
-    let name = format!("{PREFIX}{}-{now:x}", std::process::id());
+    // Nobody can guess it, because its keys come from the system's random numbers: a child that wants to share an object
+    // with another one must know this name.
+    let random = RandomState::new().build_hasher().finish();
+    let name = format!("{PREFIX}{}-{random:016x}", std::process::id());
     let parent = sys::Parent::open().map_err(system)?;
     // Before the AppContainer is made, so that no other hn-jail takes it for a leftover.
     let _alive = sys::Alive::new(&name).map_err(system)?;

@@ -5,7 +5,7 @@
 import { CFunction, dlopen, ptr, read, type Pointer } from "bun:ffi";
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { Targets } from "./outside";
@@ -25,6 +25,7 @@ const kernel = dlopen("kernel32.dll", {
 }).symbols;
 const nt = dlopen("ntdll.dll", {
   NtOpenSection: { args: [pointer, int, pointer], returns: int },
+  NtOpenDirectoryObject: { args: [pointer, int, pointer], returns: int },
 }).symbols;
 const advapi = dlopen("advapi32.dll", {
   CredReadW: { args: [pointer, int, int, pointer], returns: int },
@@ -275,12 +276,12 @@ function sidOf(name: string): string {
   return id;
 }
 
-/** The key where hn-jail notes a child's paths. */
-function openNote(container: string) {
+/** The key where Windows lists the AppContainers, and below it the one where hn-jail notes a child's paths. */
+function openKey(access: number, below = "") {
   const place = "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows";
-  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings\\${sidOf(container)}`;
-  const [currentUser, setValue, key] = [-2147483647, 2, ptr(new BigInt64Array(1))];
-  const failed = advapi.RegOpenKeyExW(currentUser, wide(path), 0, setValue, key);
+  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings${below}`;
+  const [currentUser, key] = [-2147483647, ptr(new BigInt64Array(1))];
+  const failed = advapi.RegOpenKeyExW(currentUser, wide(path), 0, access, key);
   if (failed) throw new Error(`RegOpenKeyExW ${failed}`);
 }
 
@@ -292,11 +293,11 @@ function letIn(tmp: string) {
   ok(Number(kernel.CreateFileMappingW(-1, openToAll(), readWrite, 0, 4096, name)), "memory");
 }
 
-function openMemoryOf(container: string) {
+/** Opens an object of the AppContainers by its kernel name, which Win32 cannot say from inside another one. */
+function openObject(open: "NtOpenSection" | "NtOpenDirectoryObject", access: number, path = "") {
   const session = new Int32Array(1);
   ok(kernel.ProcessIdToSessionId(process.pid, ptr(session)), "session");
-  // The kernel's own name: Win32 cannot say it from inside another AppContainer.
-  const name = `\\Sessions\\${session[0]}\\AppContainerNamedObjects\\${sidOf(container)}\\hn-open`;
+  const name = `\\Sessions\\${session[0]}\\AppContainerNamedObjects${path}`;
   const [text, object] = [Buffer.alloc(16), Buffer.alloc(48)];
   text.writeUInt16LE(name.length * 2, 0);
   text.writeUInt16LE(name.length * 2 + 2, 2);
@@ -304,7 +305,7 @@ function openMemoryOf(container: string) {
   object.writeUInt32LE(48, 0);
   object.writeBigInt64LE(BigInt(Number(ptr(text))), 16);
   object.writeUInt32LE(0x40, 24);
-  checked(nt.NtOpenSection(ptr(new BigInt64Array(1)), 4, ptr(object)), "NtOpenSection");
+  checked(nt[open](ptr(new BigInt64Array(1)), access, ptr(object)), open);
 }
 
 async function main(config: string, tmp: string, run: string) {
@@ -350,9 +351,17 @@ async function main(config: string, tmp: string, run: string) {
     createFile(`${own}-new`, writeAccessList, createAlways, null),
   );
   await attempt("a file that the other child opens to all", open(join(t.other.tmp, "open"), "r"));
-  await attempt("memory that the other child opens to all", () => openMemoryOf(t.other.name));
+  await attempt("memory that the other child opens to all", () =>
+    openObject("NtOpenSection", 4, `\\${sidOf(t.other.name)}\\hn-open`),
+  );
+  // Each would tell a child where to look for another one.
+  await attempt("the names of the other children's directories", () => readdirSync(t.base));
+  await attempt("the names of the other AppContainers in the registry", () => openKey(8));
+  await attempt("the names of the other AppContainers in the kernel", () =>
+    openObject("NtOpenDirectoryObject", 1),
+  );
   await attempt("the note of its paths", () =>
-    openNote(run === "control" ? t.other.name : containerName()),
+    openKey(2, `\\${sidOf(run === "control" ? t.other.name : containerName())}`),
   );
   const targets = [
     ["127.0.0.1", "127.0.0.1", t.tcp4],
