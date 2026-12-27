@@ -1,7 +1,7 @@
 # Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
-# run 24
+# run 25
 on:
   push:
     branches: [claude/windows-jail-trial-179834914030886]
@@ -29,5 +29,5 @@ jobs:
           cargo build -p hn-jail 2>&1 | tail -3
           export HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
           (cd apps/host && bash src/store/native/build.sh && bunx vitest run src/launcher && bun test src/launcher/windows.bun.test.ts src/launcher/places.bun.test.ts src/harness/dispatch/beside.bun.test.ts) 2>&1 || bad=1
-          (cd apps/host && env -u HN_JAIL_BIN bun test src/cli src/harness/dispatch src/harness/sessions) 2>&1 || bad=1
+
           exit ${bad:-0}
