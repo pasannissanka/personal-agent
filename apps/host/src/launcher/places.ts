@@ -89,7 +89,10 @@ export async function clear({ record, root, group }: Places) {
   return { empty, removed: gone && remove(record) };
 }
 
-/** Removes what a hostd that is no longer running left behind. `empty` is false if a child of it still runs. */
+/**
+ * Removes what a hostd that is no longer running left behind. `empty` is false if a child of it still runs, `removed` if
+ * something stays. That can also be because its pid is in use again (see `startOf`).
+ */
 export async function clearLeftovers(dataDir: string) {
   const records = join(dataDir, "children");
   let names: string[];
@@ -102,7 +105,7 @@ export async function clearLeftovers(dataDir: string) {
     names.map(async (name) => {
       const record = join(records, name);
       const left = readRecord(record);
-      if (left === undefined || isRunning(left.owner)) return { empty: true, removed: true };
+      if (left === undefined || isRunning(left.owner)) return { empty: true, removed: false };
       return clear({ record, ...left });
     }),
   );

@@ -186,24 +186,34 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     expect(childrenUp?.size).toBe(0);
   });
 
-  test("C-04 C-19 what an earlier hostd could not remove marks every run", async () => {
-    const given = { ...common("stained"), kind: "agentd" as const, exe: join(root, "agentd") };
-    const name = "hn-0123456789abcdef";
-    const left = join(root, name);
-    fs.mkdirSync(left);
-    fs.writeFileSync(join(left, "file"), "x");
-    fs.mkdirSync(join(given.dataDir, "children"));
-    const record = { root: left, group: null, owner: { pid: 999_999, start: "0" } };
-    fs.writeFileSync(join(given.dataDir, "children", name), JSON.stringify(record));
-    const code = `
-      process.chdir(${JSON.stringify(left)}); // Windows removes no directory that a program works in.
+  test.each([
+    ["is in use", 999_999],
+    ["has an owner whose pid is in use again", process.pid],
+  ])(
+    "C-04 C-19 what an earlier hostd left and %s marks every run",
+    async (why, pid) => {
+      const given = {
+        ...common(`stained ${pid}`),
+        kind: "agentd" as const,
+        exe: join(root, "agentd"),
+      };
+      const name = `hn-${pid.toString(16)}`;
+      const left = join(root, name);
+      fs.mkdirSync(left);
+      fs.writeFileSync(join(left, "file"), "x");
+      fs.mkdirSync(join(given.dataDir, "children"));
+      const record = { root: left, group: null, owner: { pid, start: null } };
+      fs.writeFileSync(join(given.dataDir, "children", name), JSON.stringify(record));
+      const code = `
+      // Windows removes no directory that a program works in.
+      if (${why === "is in use"}) process.chdir(${JSON.stringify(left)});
       console.log("ready");
       setInterval(() => {}, 1000);`;
-    const holder = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "ignore"] });
-    try {
-      await new Promise((resolve) => holder.stdout.once("data", resolve));
-      // In a process of its own, because the marks stay as long as hostd.
-      const hostd = `
+      const holder = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "ignore"] });
+      try {
+        await new Promise((resolve) => holder.stdout.once("data", resolve));
+        // In a process of its own, because the marks stay as long as hostd.
+        const hostd = `
         const { childrenUp, launch } = await import(${JSON.stringify(join(import.meta.dir, "index.ts"))});
         const child = await launch(${JSON.stringify(given)});
         console.log(JSON.stringify(childrenUp.marks));
@@ -211,17 +221,19 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
         await child.exited;
         console.log(JSON.stringify(childrenUp.marks));
         process.exit(0);`;
-      const run = Bun.spawn([process.execPath, "-e", hostd], { stdout: "pipe", stderr: "pipe" });
-      const said = (await new Response(run.stdout).text()).trim().split("\n");
-      const marks = { mark: "local_only", untrusted: true };
-      expect([said, await new Response(run.stderr).text()]).toEqual([
-        [marks, marks].map((it) => JSON.stringify(it)),
-        "",
-      ]);
-    } finally {
-      holder.kill();
-    }
-  }, 60_000);
+        const run = Bun.spawn([process.execPath, "-e", hostd], { stdout: "pipe", stderr: "pipe" });
+        const said = (await new Response(run.stdout).text()).trim().split("\n");
+        const marks = { mark: "local_only", untrusted: true };
+        expect([said, await new Response(run.stderr).text()]).toEqual([
+          [marks, marks].map((it) => JSON.stringify(it)),
+          "",
+        ]);
+      } finally {
+        holder.kill();
+      }
+    },
+    60_000,
+  );
 
   test("C-08 a manifest takes the server's files and its socket away", async () => {
     const narrow = { fs: { read: [], write: [] }, network: { allow: [] } };
