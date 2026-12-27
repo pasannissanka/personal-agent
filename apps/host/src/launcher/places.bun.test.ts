@@ -29,7 +29,11 @@ while (existsSync(root)) {
   for (const name of names) {
     const [path, aside] = [join(root, name), join(root, name + ".aside")];
     if (!attempt(() => renameSync(path, aside))) continue;
-    if (attempt(() => symlinkSync(victim, path, "junction"))) attempt(() => unlinkSync(path));
+    if (attempt(() => symlinkSync(victim, path, "junction"))) {
+      // For up to a millisecond, so that a clean-up meets the link at every one of its steps.
+      for (const end = performance.now() + Math.random(); performance.now() < end; );
+      attempt(() => unlinkSync(path));
+    }
     attempt(() => renameSync(aside, path));
   }
 }
@@ -52,31 +56,39 @@ async function race(round: number, removeIt: (path: string) => unknown): Promise
   const [root, victim] = [join(base, `root-${round}`), join(base, "victim")];
   fill(victim);
   for (let i = 0; i < 40; i++) fill(join(root, "tmp", `dir-${i}`));
+  const left = () => fs.readdirSync(victim).length;
   const other = Bun.spawn([process.execPath, "-e", SWAPPER, join(root, "tmp"), victim]);
   try {
     await other.stdout.getReader().read();
     // It can put something back while a directory is being removed, so once is not enough.
-    for (let i = 0; i < 200 && fs.existsSync(root); i++) removeIt(root);
+    for (let i = 0; i < 200 && fs.existsSync(root) && left() === FILES.length; i++) {
+      removeIt(root);
+    }
   } finally {
     other.kill();
     await other.exited;
   }
-  return fs.readdirSync(victim).length;
+  return left();
 }
 
-/** What `removeDirectory` must not do: look first, and then go by the name. */
+/** What `removeDirectory` must not do: look first, and then go by the name. Waits between the two for a link to come. */
 function removeByName(path: string): void {
   try {
     for (const entry of fs.readdirSync(path, { withFileTypes: true })) {
       const below = join(path, entry.name);
-      if (entry.isDirectory()) removeByName(below);
-      else fs.unlinkSync(below);
+      if (entry.isDirectory()) {
+        for (const end = Date.now() + 50; Date.now() < end && !isLink(below); );
+        removeByName(below);
+      } else fs.unlinkSync(below);
     }
     fs.rmdirSync(path);
   } catch {
     // Swapped meanwhile.
   }
 }
+
+const isLink = (path: string) =>
+  fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
 
 describe("clean-up beside a child that still runs", () => {
   test("C-06 a link that comes in place of a directory leads to no other files", async () => {
