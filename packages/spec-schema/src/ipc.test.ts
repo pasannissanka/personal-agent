@@ -56,7 +56,14 @@ const RUN_FIELDS = [
   "routing",
 ];
 /** The optional params that run.start and run.resume share. */
-const OPTIONAL_RUN_FIELDS = ["harness", "home", "notes", "parent_run_id"];
+const OPTIONAL_RUN_FIELDS = [
+  "harness",
+  "home",
+  "notes",
+  "agents",
+  "output_schema",
+  "parent_run_id",
+];
 const AGENT_METHODS = [
   "tool.call",
   "model.call",
@@ -575,6 +582,8 @@ describe("kernel API coverage", () => {
         fields.instructions,
         at(fields.home, "properties", "entries", "items"),
         at(fields.notes, "properties", "entries", "items"),
+        at(fields.agents, "properties", "entries", "items", "properties", "description"),
+        fields.output_schema,
         at(fields.tools, "items", "properties", "description"),
         at(fields.tools, "items", "properties", "input_schema"),
       ]) {
@@ -616,6 +625,20 @@ describe("kernel API coverage", () => {
         length,
         ok,
       });
+    }
+  });
+
+  it("run.start agents holds 1..32 agents", () => {
+    const doc = validDoc("ipc-host-request", "run-start.json");
+    const agent = { id: "synthetic", description: "Synthetic.", trusted: false };
+    for (const [count, ok] of [
+      [1, true],
+      [32, true],
+      [33, false],
+    ] as const) {
+      const agents = { entries: Array.from({ length: count }, () => agent), left_out: 0 };
+      const params = { ...(doc.params as JsonObject), agents };
+      expect({ count, ok: parses("ipc-host-request", { ...doc, params }) }).toEqual({ count, ok });
     }
   });
 

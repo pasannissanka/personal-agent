@@ -221,6 +221,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/empty-frames",              // minItems
     "ipc-cassette/model-call-acked",          // x-hn-refine c09-cassette-frames
     "ipc-cassette/model-call-duplicate-call-id", // x-hn-refine c09-cassette-frames
+    "ipc-cassette/model-call-failed",         // x-hn-refine c09-cassette-frames
     "ipc-cassette/model-chunk-no-open-call",  // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-from-the-requester", // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-to-unsent-id",     // x-hn-refine c09-cassette-frames
@@ -229,6 +230,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-cassette/tool-call-answered",        // x-hn-refine c09-cassette-frames
     "ipc-cassette/unanswered-request",        // x-hn-refine c09-cassette-frames
     "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
+    "ipc-host-request/run-start-agents-empty-entries", // minItems
     "ipc-host-request/run-start-context-empty-entries", // minItems
     "ipc-host-request/run-start-context-negative-left-out", // integer minimum 0 (emitted as i64)
     "ipc-host-request/run-start-negative-max-turns", // integer minimum 0 (emitted as i64)

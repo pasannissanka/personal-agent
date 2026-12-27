@@ -62,6 +62,8 @@ const badFrame = () => new HostSocketError("host.bad_frame");
 function fits(method: IpcAgentRequest["method"], status: HostResult["status"]): boolean {
   if (status === "denied") return true;
   if (method === "model.call") return status === "answered";
+  // hostd refuses an answer that does not match the run's `output_schema`.
+  if (method === "run.finish" && status === "failed") return true;
   return method === "tool.call" ? status !== "ack" && status !== "answered" : status === "ack";
 }
 

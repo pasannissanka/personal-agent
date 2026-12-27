@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { CoreToolName, type LogEvent } from "@hn/spec-schema";
-import { readRepoFile } from "@hn/testkit";
+import { CoreToolName, DataClass, type LogEvent, RiskClass } from "@hn/spec-schema";
+import { createRng, readRepoFile } from "@hn/testkit";
 import { parseToolName } from "@hn/validate";
+import { MAX_ANSWER_BYTES } from "../../harness/dispatch/answer";
 import {
   type Dispatch,
   MAX_OPEN_APPROVALS,
@@ -23,6 +24,7 @@ import {
   type Wire,
 } from "../../harness/dispatch/setup.bun.test";
 import { MAX_LINES, MAX_TEXT, Memory, memoryProjector } from "../../harness/memory/index";
+import { isGranted, type RunScope } from "../../harness/permissions/scope";
 import { runProjector, Sessions } from "../../harness/sessions/index";
 import { nodeTools } from "./index";
 
@@ -36,6 +38,15 @@ const AGENTS: Record<string, ReturnType<typeof definition>> = {
   researcher: definition("large", { tools: ["memory", "run_subagent", READ, "not_granted"] }),
   echo: definition("inherit"),
   public_only: definition("small", { dataClearance: "shareable" }),
+  planner: definition("small"),
+  talker: definition("small"),
+  unknown_form: definition("small"),
+};
+/** What these agents must answer with. */
+const OUTPUTS: Record<string, string> = {
+  planner: "core.Proposal",
+  talker: "core.TurnResult",
+  unknown_form: "core.PackDraft",
 };
 
 /** A hostd with the node tools next to the setup's own, over real Sessions and Memory. */
@@ -50,7 +61,12 @@ async function node(options: SetupOptions = {}) {
       return new Sessions({ ...on, stamp, dispatch }).dispatch;
     },
   });
-  for (const id of Object.keys(AGENTS)) n.agent(id, `You are the synthetic agent ${id}.`);
+  for (const id of Object.keys(AGENTS)) {
+    const prompt = `You are the synthetic agent ${id}.`;
+    const outputSchema = OUTPUTS[id];
+    const body = { prompt, ...(outputSchema && { outputSchema }) };
+    n.activate("agent", body, { id, author: "vendor" });
+  }
   /** A trusted run, so that whatever marks it later shows. */
   const main = (granted: Parameters<typeof scope>[0] = {}, over: Partial<RunRequest> = {}) =>
     n.running({ tools: TOOLS, ...granted }, { briefTrusted: true, ...over });
@@ -78,8 +94,8 @@ async function delegate({ wire, handle }: Run, args: Json = ASK, id = CALL) {
   expect(frame).toMatchObject({ method: "run.start" });
   return frame;
 }
-async function spawned(parent: Run, id = CALL) {
-  const frame = await delegate(parent, ASK, id);
+async function spawned(parent: Run, id = CALL, agent = ASK.agent) {
+  const frame = await delegate(parent, { ...ASK, agent }, id);
   parent.wire.ack(frame.id);
   return { wire: parent.wire, handle: frame.params.handle, runId: frame.params.run_id } as Run;
 }
@@ -423,6 +439,11 @@ describe("run_subagent", () => {
   });
 
   test.each<[string, Json, Json | undefined]>([
+    [
+      "an agent whose answer nobody can check",
+      { agent: "unknown_form", brief: BRIEF },
+      { error: "unknown_agent" },
+    ],
     ["unknown agent", { agent: "nobody", brief: BRIEF }, { error: "unknown_agent" }],
     [
       "C-04 clearance below the mark",
@@ -485,6 +506,242 @@ describe("run_subagent", () => {
     expect(n.dispatch.size).toBe(0);
   });
 });
+
+describe("the answer of a subagent with an outputSchema (ADR-0049)", () => {
+  const reason = "The synthetic persona asked for it.";
+  const proposal = {
+    summary: "One synthetic task.",
+    changes: [
+      {
+        op: "create",
+        type: "task",
+        fields: { title: "Synthetic task", kind: "task", status: "todo" },
+        reason,
+        based_on: [],
+      },
+    ],
+  };
+  const wrong = { ...proposal, changes: [{ ...proposal.changes[0], fields: { titel: "x" } }] };
+  const done = (more: Json = {}) => ({ outcome: "completed", ...more });
+  /** A parent with an open call to `agent`, whose run is accepted. */
+  async function typed(agent = "planner", options: SetupOptions = {}) {
+    const n = await node(options);
+    const parent = await n.main();
+    const child = await spawned(parent, CALL, agent);
+    /** agentd's run.finish and what hostd says to it. The parent's result comes first, so it is kept. */
+    const got: Record<number, Frame> = {};
+    const say = async (end: Json) => {
+      finish(child, end);
+      while (!got[CALL + 1]) {
+        const frame = await child.wire.next();
+        got[frame.id] = frame.result ?? frame;
+      }
+      const answer = got[CALL + 1];
+      delete got[CALL + 1];
+      return answer;
+    };
+    const result = async () => got[CALL] ?? (await answerTo(parent.wire, CALL));
+    return { n, parent, child, say, result };
+  }
+  const refused = (errors: unknown) => ({
+    status: "failed",
+    code: "invalid_args",
+    content: { errors },
+    taint: "shareable",
+  });
+
+  test("the child gets the schema, without our marks, and the main agent gets none", async () => {
+    const n = await node();
+    const parent = await n.running({ tools: TOOLS }, { agent: "planner" });
+    expect(parent.params).not.toHaveProperty("output_schema");
+    const { params } = await delegate(parent, { ...ASK, agent: "planner" });
+    const {
+      $schema: _,
+      $id: __,
+      ...schema
+    } = JSON.parse(readRepoFile("specs/dist/proposal.schema.json")) as Json;
+    expect(Object.keys(params.output_schema)).toEqual(
+      Object.keys(schema).filter((key) => !key.startsWith("x-hn-")),
+    );
+    expect(params.output_schema.required).toEqual(["summary", "changes"]);
+    expect(JSON.stringify(params.output_schema)).not.toContain('"x-hn-');
+  });
+
+  test("C-19 a valid Proposal reaches the parent as untrusted data and changes nothing", async () => {
+    const { n, parent, child, say, result } = await typed();
+    const before = n.store.all("SELECT * FROM entity");
+    expect(await say(done({ proposal, summary: "Not what was checked." }))).toEqual({
+      status: "ack",
+    });
+    expect(await result()).toEqual({ status: "ok", content: proposal, taint: "shareable" });
+    // C-19: from now on what the parent writes is a candidate.
+    expect(n.untrusted(parent.runId)).toBe(true);
+    expect(n.store.all("SELECT * FROM entity")).toEqual(before);
+    const ended = n.events().find((e) => e.kind === "run.ended");
+    expect(ended?.entity_ref.id).toBe(child.runId);
+    expect(ended?.payload).toMatchObject({ outcome: "completed", summary: proposal.summary });
+    expect(n.approvals.pending()).toEqual([]);
+  });
+
+  test("a wrong answer comes back with its errors once, and the next one counts", async () => {
+    const { say, result, n, child } = await typed();
+    const answer = await say(done({ proposal: wrong }));
+    const { errors } = answer.content as { errors: { path: string }[] };
+    expect(answer).toEqual(refused(errors));
+    const paths = errors.map(({ path }) => path);
+    expect(paths).toContain("changes.0.fields.titel");
+    // The run goes on under the same handle.
+    expect(await child.wire.call(child.handle, READ, {})).toMatchObject({ status: "ok" });
+    expect(n.finals).toEqual([]);
+    expect(await say(done({ proposal }))).toEqual({ status: "ack" });
+    expect(await result()).toMatchObject({ status: "ok", content: proposal });
+  });
+
+  test.each<[string, Json, string]>([
+    ["text", { summary: "Synthetic text." }, "not_a_json_object"],
+    ["nothing", {}, "not_a_json_object"],
+    ["too much", { proposal: { summary: "x".repeat(MAX_ANSWER_BYTES) } }, "too_large"],
+  ])("%s is no Proposal, and the second wrong answer ends the run", async (_name, more, code) => {
+    const { say, result, child, n } = await typed();
+    expect(await say(done(more))).toEqual(refused([{ code, path: "" }]));
+    expect(await say(done(more))).toEqual({ status: "ack" });
+    const content = { error_code: "ANSWER_INVALID" };
+    expect(await result()).toMatchObject({ status: "failed", code: "tool_error", content });
+    expect(await child.wire.call(child.handle, READ, {})).toEqual({
+      status: "denied",
+      code: "handle_expired",
+    });
+    expect(n.finals).toHaveLength(1);
+  });
+
+  test("C-04 the errors carry the mark of the run", async () => {
+    const { say, child } = await typed("planner", { tools: PRIVATE });
+    await child.wire.call(child.handle, READ, {});
+    expect(await say(done())).toMatchObject({ status: "failed", taint: "local_only" });
+  });
+
+  test.each(["paused", "cancelled"])("a %s run gets no second try", async (state) => {
+    const tools = { [READ]: { risk: "irreversible" } };
+    const { say, child, result } = await typed("planner", { tools });
+    if (state === "paused") {
+      await child.wire.call(child.handle, READ, {});
+      expect(await child.wire.pause(child.handle)).toEqual({ status: "ack" });
+    } else await child.wire.accept(child.wire.conn.cancel(child.runId, "user"));
+    expect(await say(done())).toEqual({ status: "ack" });
+    expect(await result()).toMatchObject({ content: { error_code: "ANSWER_INVALID" } });
+  });
+
+  test("the errors are short, whatever the answer holds", async () => {
+    const { say } = await typed();
+    const names = Array.from({ length: 50 }, (_, i) => `${i}`.padEnd(1000, "x"));
+    const fields = Object.fromEntries(names.map((name) => [name, 1]));
+    const long = { ...proposal, changes: [{ ...proposal.changes[0], fields }] };
+    const answer = await say(done({ proposal: long }));
+    expect(answer.content.errors).toHaveLength(20);
+    expect(JSON.stringify(answer).length).toBeLessThan(6000);
+  });
+
+  test("a run that was paused after a refusal gets no other try", async () => {
+    const { n, say, child, result } = await typed("planner", {
+      tools: { [READ]: { risk: "irreversible" } },
+    });
+    expect(await say(done())).toMatchObject({ status: "failed" });
+    const { approval_id } = await child.wire.call(child.handle, READ, {});
+    await child.wire.pause(child.handle);
+    n.approvals.decide(approval_id, "approved");
+    const resumed = await child.wire.resume(child.runId, approval_id);
+    expect(resumed).toHaveProperty("output_schema");
+    child.handle = resumed.handle;
+    expect(await say(done())).toEqual({ status: "ack" });
+    expect(await result()).toMatchObject({ content: { error_code: "ANSWER_INVALID" } });
+  });
+
+  test("a failure is not checked, and its text and proposal go nowhere", async () => {
+    const { say, result } = await typed();
+    const end = {
+      outcome: "failed",
+      error_code: "MAX_TURNS",
+      summary: "Synthetic.",
+      proposal: wrong,
+    };
+    expect(await say(end)).toEqual({ status: "ack" });
+    expect(await result()).toEqual({
+      status: "failed",
+      code: "tool_error",
+      content: { error_code: "MAX_TURNS" },
+      taint: "shareable",
+    });
+  });
+
+  test("a TurnResult can be plain text, which rests on no record", async () => {
+    const text = "Synthetic answer.";
+    const plain = await typed("talker");
+    await plain.say(done({ summary: text }));
+    expect(await plain.result()).toMatchObject({ status: "ok", content: { text, based_on: [] } });
+    const typedOne = await typed("talker");
+    const answer = { text, based_on: [newId()] };
+    await typedOne.say(done({ proposal: answer }));
+    expect(await typedOne.result()).toMatchObject({ status: "ok", content: answer });
+  });
+});
+
+test("C-11 a subagent never gets more than its parent has, and starts nobody", async () => {
+  const rng = createRng("child grants");
+  const n = await node();
+  const some = <T>(all: readonly T[]) => all.filter(() => rng.pick([true, false]));
+  const NAMES = ["memory", READ, "mcp__notes__*", "mcp__notes__create_page", "pack__a__x"];
+  const random = () =>
+    scope({
+      tools: ["run_subagent", ...some(NAMES)],
+      disallowedTools: some(["mcp__notes__create_page", "pack__a__*"]),
+      dataClearance: rng.pick(DataClass.options),
+      riskCeiling: rng.pick(RiskClass.options),
+      maxTurns: rng.int(1, 9),
+      maxBudget: rng.int(0, 9) / 4,
+      spawnDepth: rng.int(0, 3),
+    });
+  const rank = <T>(all: readonly T[], value: T) => all.indexOf(value);
+  let started = 0;
+  for (let i = 0; i < 200; i++) {
+    AGENTS.random = { tier: "small", scope: random() };
+    if (i === 0) n.agent("random", "You are a random synthetic agent.");
+    const asked = { ...random(), riskCeiling: rng.pick(RiskClass.options) };
+    const parent = await n.running(asked, { briefTrusted: true });
+    const spent = { turns: rng.int(0, asked.maxTurns), cost: rng.int(0, 4) / 8 };
+    n.dispatch.spend(parent.runId, spent);
+    const args = { agent: "random", brief: BRIEF };
+    const params = { handle: parent.handle, call_id: newId(), tool: "run_subagent", args };
+    parent.wire.post("tool.call", params, CALL);
+    const frame = await parent.wire.next();
+    if (frame.method !== "run.start") {
+      expect(["denied", "failed"]).toContain(frame.result.status);
+      continue;
+    }
+    started++;
+    const own = n.dispatch.record(parent.runId)?.scope as RunScope;
+    const child = n.dispatch.record(frame.params.run_id)?.scope as RunScope;
+    for (const tool of [...NAMES.filter((name) => !name.endsWith("*")), "mcp__notes__read"]) {
+      if (isGranted(child, tool))
+        expect({ tool, ok: isGranted(own, tool) }).toEqual({ tool, ok: true });
+    }
+    expect(rank(DataClass.options, child.dataClearance)).toBeGreaterThanOrEqual(
+      rank(DataClass.options, own.dataClearance),
+    );
+    expect(rank(RiskClass.options, child.riskCeiling)).toBeLessThanOrEqual(
+      rank(RiskClass.options, own.riskCeiling),
+    );
+    expect(child.maxTurns).toBeLessThanOrEqual(own.maxTurns - spent.turns);
+    expect(child.maxBudget).toBeLessThanOrEqual(own.maxBudget - spent.cost);
+    expect(child.spawnDepth).toBe(0);
+    expect(frame.params).not.toHaveProperty("agents");
+    parent.wire.ack(frame.id);
+    const more = { handle: frame.params.handle, call_id: newId(), tool: "run_subagent", args };
+    parent.wire.post("tool.call", more, CALL + 1);
+    expect(await answerTo(parent.wire, CALL + 1)).toMatchObject({ status: "denied" });
+  }
+  delete AGENTS.random;
+  expect(started).toBeGreaterThan(20);
+}, 60_000);
 
 describe("ToolContext.spawn", () => {
   /** READ spawns, and keeps what it got. */

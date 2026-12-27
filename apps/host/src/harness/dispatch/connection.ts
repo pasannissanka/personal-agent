@@ -9,6 +9,7 @@ import {
 import { validate } from "@hn/validate";
 import type { CallingRun } from "../../egress/index";
 import { isGranted } from "../permissions/scope";
+import { checkAnswer, outputSchemaOf } from "./answer";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
 import { type Context, contextFor, jobOf } from "./context";
 import { type Definition, definitionOf } from "./definition";
@@ -55,6 +56,7 @@ const EXPIRED: Handled = { status: "denied", code: "handle_expired" };
 const answered = (http_status: number) => ({ status: "answered", http_status }) as const;
 
 type ModelCall = Extract<IpcAgentRequest, { method: "model.call" }>["params"];
+type Finish = Extract<IpcAgentRequest, { method: "run.finish" }>["params"];
 type ModelCancel = Extract<IpcAgentEvent, { method: "model.cancel" }>["params"];
 
 export class Connection implements AgentConnection {
@@ -113,6 +115,10 @@ export class Connection implements AgentConnection {
   async #spawn(request: RunRequest): Promise<Over> {
     const { promise, resolve } = Promise.withResolvers<Over>();
     const definition = this.#define(request.agent);
+    // hostd could not check its answer (ADR-0049).
+    if (definition.output === "unknown") {
+      throw new DispatchError("dispatch.unknown_agent", "its outputSchema does not exist");
+    }
     const run = this.#runs.add(request, definition, this, resolve);
     this.#launch(run, definition, request).catch((error: unknown) => {
       if (!(error instanceof DispatchError)) this.#options.onFault?.(error);
@@ -163,10 +169,10 @@ export class Connection implements AgentConnection {
       throw new DispatchError("dispatch.agent_changed", "the run started with another definition");
     }
     this.#needRouting();
-    const { mark } = run;
-    // The notes can have changed since the run started.
+    const { mark, untrusted } = run;
+    // The notes and the agents can have changed since the run started.
     const context = contextFor(run, this.#options);
-    if (run.mark !== mark) this.#runs.changed(run);
+    if (run.mark !== mark || run.untrusted !== untrusted) this.#runs.changed(run);
     // It ends when the mark cannot be stored.
     if (run.state !== "paused") throw unknownRun();
     this.#options.onResume(run.id, resume.approvalId);
@@ -230,11 +236,13 @@ export class Connection implements AgentConnection {
   }
 
   /** A fresh handle for a run; the one it had is dead. Returns what agentd must know about the run. */
-  #attach(run: Run, { instructions }: Definition, context: Context) {
+  #attach(run: Run, { instructions, output }: Definition, context: Context) {
     const handle = `rh_${randomBytes(32).toString("base64url")}`;
     run.handle = handle;
     run.owner = this;
     run.state = "running";
+    // The main agent talks to the user, so its answer may be plain text (ADR-0049).
+    run.output = run.parent && output !== "unknown" ? output : undefined;
     this.#handles.set(handle, run);
     return {
       handle,
@@ -242,6 +250,7 @@ export class Connection implements AgentConnection {
       agent: run.agent,
       ...context,
       instructions,
+      ...(run.output && { output_schema: outputSchemaOf(run.output) }),
       job: jobOf(run),
       tier: run.tier,
       max_turns: run.scope.maxTurns,
@@ -387,11 +396,7 @@ export class Connection implements AgentConnection {
     const run = this.#find(params.handle);
     if ("status" in run) return run;
     if (method === "tool.call") return bytes > MAX_CALL_BYTES ? BAD_ARGS : this.call(params);
-    if (method === "run.finish") {
-      const { handle: _, ...end } = params;
-      this.#runs.end(run, { by: "agent", ...end });
-      return ACK;
-    }
+    if (method === "run.finish") return this.#finish(run, params, bytes);
     if (run.state !== "running") return EXPIRED;
     if (method === "model.call") return this.#callModel(run, params);
     // First, so that what is stored of the run holds what they cost.
@@ -399,6 +404,34 @@ export class Connection implements AgentConnection {
     if (!isRunning(run)) return EXPIRED;
     this.#options.onPause(run.id, params.state);
     halt(run, "paused");
+    return ACK;
+  }
+
+  /**
+   * The run is over, unless its answer has not the form that its definition asks for: then it may try once more
+   * (ADR-0049). Only a checked answer goes any further, and it stays untrusted (C-19).
+   */
+  #finish(run: Run, params: Finish, bytes: number): IpcResponse["result"] {
+    const { handle: _, proposal: __, summary, ...end } = params;
+    if (!run.output || end.outcome === "failed") {
+      // A text that comes with the failure would be an answer that nobody checked.
+      const text = !run.output && summary !== undefined && { summary };
+      this.#runs.end(run, { by: "agent", ...end, ...text });
+      return ACK;
+    }
+    const checked = checkAnswer(run.output, params, bytes);
+    if (checked.ok) {
+      const { answer } = checked;
+      const text = String(answer.summary ?? answer.text);
+      this.#runs.end(run, { by: "agent", outcome: "completed", summary: text, proposal: answer });
+      return ACK;
+    }
+    if (isRunning(run) && !run.wasRefused) {
+      run.wasRefused = true;
+      const { errors } = checked;
+      return { status: "failed", code: "invalid_args", content: { errors }, taint: run.mark };
+    }
+    this.#runs.end(run, { by: "agent", outcome: "failed", error_code: "ANSWER_INVALID" });
     return ACK;
   }
 
