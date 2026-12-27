@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: tokens and the first 10 catalog entries as data; nothing is drawn yet
+Status: target design (v1) · Implemented: tokens, the first 10 catalog entries as data, and the `surface` schema with its check; nothing is drawn yet
 
 # 09 — Generated UI
 
@@ -15,6 +15,13 @@ Agents never write UI code. They write a **surface spec** (`surface/1`): signed 
 | Styling     | Intents only (tone, emphasis, variant, gap, density presets); no colours, no pixel values                                                                                                            |
 | Lint        | `spec-runtime` lint rejects violations and returns repair hints to the authoring agent                                                                                                               |
 | Signing     | Surfaces are signed; clients verify before rendering ([C-22](../../CONSTRAINTS.md#c-22))                                                                                                             |
+
+The body of a `surface` object is the spec `surface`: `catalog`, `title`, `root`, `components` and `queries`.
+
+- **Queries:** `queries` gives each registered query that the surface uses a name, and literal arguments if it takes any. A pointer starts with that name: `/tasks/rows` leads into the result of the query called `tasks`. Inside the `item` of a List it leads into the row instead.
+- **Formats:** `date`, `time`, `duration` (from minutes), `number` and `money` (the currency is the field `currency` beside the amount).
+- **Command arguments:** text, numbers, true or false, or pointers. They are what the surface asks for; hostd checks them like any other request, and the risk class comes from the command registry ([C-13](../../CONSTRAINTS.md#c-13)).
+- **`validateSurface`** in `@hn/validate` checks what the schema cannot say: one tree from the root with every component used exactly once, at most 16 levels, at most 32 queries, at most 2,000 components drawn when every list is full (a list without `max_rows` counts as 50 rows), and no pointer to a query that the surface does not name. Each finding about a component names it. Whether the queries, their fields and the commands exist is for the linter of `spec-runtime`.
 
 ## Catalog `homenode.core@1`
 

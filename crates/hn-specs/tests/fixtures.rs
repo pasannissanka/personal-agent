@@ -273,6 +273,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "solve-result/empty-conflict",    // minItems
     "solve-result/placed-and-unplaced", // x-hn-refine solve-result-ids
     "solve-result/placed-twice",      // x-hn-refine solve-result-ids
+    "surface/no-components",          // minItems
     "surface-component/no-children",  // minItems
     "surface-component/progress-of-zero", // number exclusiveMinimum
     "surface-component/too-many-children", // maxItems

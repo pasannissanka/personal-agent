@@ -1,9 +1,4 @@
 {
   "code": "invalid_value",
-  "path": [
-    "components",
-    0,
-    "value",
-    "format"
-  ]
+  "path": ["components", 0, "value", "format"]
 }

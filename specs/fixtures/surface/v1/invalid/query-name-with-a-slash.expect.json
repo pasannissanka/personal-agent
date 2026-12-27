@@ -1,7 +1,4 @@
 {
   "code": "invalid_key",
-  "path": [
-    "queries",
-    "open/tasks"
-  ]
+  "path": ["queries", "open/tasks"]
 }

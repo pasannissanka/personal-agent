@@ -10,6 +10,9 @@ import {
   DataClass,
   OUTPUT_SPECS,
   type RegistryAuthor,
+  type Surface,
+  type SurfaceComponent,
+  Surface as SurfaceSpec,
   specs,
   TOOL_NAME_CHARSET,
   TOOL_NAME_GRAMMAR,
@@ -51,7 +54,15 @@ export type IssueCode =
   | "unknown_data_class"
   | "unsupported_ref"
   | "unsupported_keyword"
-  | "too_deep";
+  | "too_deep"
+  | "too_large"
+  | "missing_root"
+  | "unknown_component"
+  | "duplicate_component"
+  | "used_twice"
+  | "cycle"
+  | "unused_component"
+  | "undeclared_query";
 
 /** What is wrong and where. `path` can hold keys from the input, so never log it (C-26). */
 export interface Issue {
@@ -136,6 +147,130 @@ export function validateAgent(
   if (outputSchema !== undefined && !Object.hasOwn(OUTPUT_SPECS, outputSchema)) {
     issues.push({ code: "unknown_output_schema", path: ["outputSchema"] });
   }
+  return issues;
+}
+
+/** What is wrong with a surface. `component` is the id of the component to repair. */
+export interface SurfaceIssue extends Issue {
+  component?: string;
+}
+export type SurfaceResult = { ok: true; value: Surface } | { ok: false; issues: SurfaceIssue[] };
+
+/** How deep the components of a surface may nest, the root included. */
+const MAX_SURFACE_DEPTH = 16;
+/** How many components a surface may draw, when every list is full. */
+const MAX_DRAWN = 2000;
+/** The most rows that a List or an Agenda draws, also without `max_rows`. */
+const MAX_ROWS = 50;
+const MAX_QUERIES = 32;
+
+/**
+ * Check the body of a `surface` object: its spec, then that its components form one tree from the root, that the tree
+ * is not too deep or too large, and that each pointer names a query of the surface. Whether the query, its fields and
+ * the commands exist is not checked here: that needs the registry. Use the returned value, not the input.
+ */
+export function validateSurface(body: unknown): SurfaceResult {
+  const r = validate("surface", body);
+  if (!r.ok) {
+    return { ok: false, issues: r.issues.slice(0, MAX_ISSUES).map((i) => named(body, i)) };
+  }
+  const surface = r.value as Surface;
+  const issues = treeIssues(surface);
+  return issues.length > 0
+    ? { ok: false, issues: issues.slice(0, MAX_ISSUES) }
+    : { ok: true, value: surface };
+}
+
+/** Add the id of the component that a path leads into, when the id is a valid one. */
+function named(body: unknown, issue: Issue): SurfaceIssue {
+  const [list, n] = issue.path;
+  if (list !== "components" || typeof n !== "number" || !isObject(body)) return issue;
+  const component: unknown = Array.isArray(body.components) ? body.components[n] : undefined;
+  const id = isObject(component) ? SurfaceSpec.shape.root.safeParse(component.id).data : undefined;
+  return id === undefined ? issue : { ...issue, component: id };
+}
+
+type Path = (string | number)[];
+
+/** The components that this one holds. */
+function childrenOf(c: SurfaceComponent): { id: string; path: Path }[] {
+  if ("children" in c) return c.children.map((id, n) => ({ id, path: ["children", n] }));
+  return c.component === "List" ? [{ id: c.item, path: ["item"] }] : [];
+}
+
+/** The pointers of a component. */
+function pointersOf(c: SurfaceComponent): { pointer: string; path: Path }[] {
+  // An argument can have the name `path`, so `args` itself is not taken for a pointer.
+  const { args = {}, ...rest } = c.component === "Button" ? c : { ...c, args: undefined };
+  const props: [Path, unknown][] = [
+    ...Object.entries(rest).map(([key, value]): [Path, unknown] => [[key], value]),
+    ...Object.entries(args).map(([key, value]): [Path, unknown] => [["args", key], value]),
+  ];
+  return props.flatMap(([path, value]) =>
+    isObject(value) && typeof value.path === "string"
+      ? [{ pointer: value.path, path: [...path, "path"] }]
+      : [],
+  );
+}
+
+function treeIssues({ root, components, queries }: Surface): SurfaceIssue[] {
+  const issues: SurfaceIssue[] = [];
+  const at = new Map<string, number>();
+  for (const [n, { id }] of components.entries()) {
+    if (at.has(id)) {
+      issues.push({
+        code: "duplicate_component",
+        path: ["components", n, "id"],
+        component: id,
+      });
+    } else at.set(id, n);
+  }
+  if (!at.has(root)) issues.push({ code: "missing_root", path: ["root"], component: root });
+  if (Object.keys(queries).length > MAX_QUERIES)
+    issues.push({ code: "too_large", path: ["queries"] });
+
+  const seen = new Set<string>();
+  const parents = new Set<string>();
+  /** Returns how many components it draws. `inRow`: pointers lead into a row, so they name no query. */
+  const visit = (id: string, depth: number, inRow: boolean): number => {
+    const n = at.get(id);
+    const c = n === undefined ? undefined : components[n];
+    if (n === undefined || c === undefined) return 0;
+    const report = (code: IssueCode, path: Path = []) =>
+      issues.push({ code, path: ["components", n, ...path], component: id });
+    seen.add(id);
+    parents.add(id);
+    if (depth === MAX_SURFACE_DEPTH + 1) report("too_deep");
+    if (!inRow) {
+      for (const { pointer, path } of pointersOf(c)) {
+        if (!Object.hasOwn(queries, pointer.split("/")[1] ?? "")) report("undeclared_query", path);
+      }
+    }
+    let inside = 0;
+    for (const child of childrenOf(c)) {
+      if (!at.has(child.id)) report("unknown_component", child.path);
+      else if (parents.has(child.id)) report("cycle", child.path);
+      else if (seen.has(child.id)) report("used_twice", child.path);
+      else inside += visit(child.id, depth + 1, inRow || c.component === "List");
+    }
+    parents.delete(id);
+    if (c.component === "List") inside *= c.max_rows ?? MAX_ROWS;
+    if (c.component === "Agenda") inside = c.max_rows ?? MAX_ROWS;
+    if (1 + inside <= MAX_DRAWN) return 1 + inside;
+    report("too_large");
+    return 1; // Only the component that passes the limit is reported, not everything around it.
+  };
+  visit(root, 1, false);
+  if (!at.has(root)) return issues;
+
+  // What the root does not reach is never drawn. Report the top of each loose part, and the cycles among the rest.
+  const held = new Set(components.flatMap((c) => childrenOf(c).map((child) => child.id)));
+  for (const [id, n] of at) {
+    if (seen.has(id) || held.has(id)) continue;
+    issues.push({ code: "unused_component", path: ["components", n], component: id });
+    visit(id, 1, true);
+  }
+  for (const id of at.keys()) if (!seen.has(id)) visit(id, 1, true);
   return issues;
 }
 

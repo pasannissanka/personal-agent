@@ -133,7 +133,7 @@ describe("validateSurface", () => {
       id: "b",
       label: "Done",
       command: "complete-task",
-      args: { count: 1, task: { path } },
+      args: { path: "a name", count: 1, task: { path } },
     });
     const at = (n: number, ...path: string[]) => ["components", n, ...path, "path"];
 

@@ -6,20 +6,14 @@
     {
       "component": "Stack",
       "id": "today",
-      "children": [
-        "plan",
-        "focus",
-        "open"
-      ],
+      "children": ["plan", "focus", "open"],
       "gap": "l"
     },
     {
       "component": "Section",
       "id": "plan",
       "title": "Plan",
-      "children": [
-        "agenda"
-      ]
+      "children": ["agenda"]
     },
     {
       "component": "Agenda",
@@ -46,9 +40,7 @@
       "component": "Section",
       "id": "open",
       "title": "Open tasks",
-      "children": [
-        "tasks"
-      ]
+      "children": ["tasks"]
     },
     {
       "component": "List",
@@ -63,12 +55,7 @@
     {
       "component": "Stack",
       "id": "task",
-      "children": [
-        "task-title",
-        "task-due",
-        "task-effort",
-        "task-done"
-      ],
+      "children": ["task-title", "task-due", "task-effort", "task-done"],
       "gap": "xs"
     },
     {

@@ -2467,7 +2467,10 @@ const pointer = {
  */
 const bound = classed(z.object(pointer).strict(), P);
 /** A bound value that is shown as text. */
-const shown = classed(z.object({ ...pointer, format: classed(UiFormat, S).optional() }).strict(), P);
+const shown = classed(
+  z.object({ ...pointer, format: classed(UiFormat, S).optional() }).strict(),
+  P,
+);
 const wordsOrShown = classed(z.union([words(), shown]), P);
 
 /** A value that the author of a surface wrote into it. Never one from a record. */

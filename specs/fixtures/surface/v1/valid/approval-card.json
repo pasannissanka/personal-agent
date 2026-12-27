@@ -10,12 +10,7 @@
         "path": "/next/title"
       },
       "tone": "accent",
-      "children": [
-        "starts",
-        "cost",
-        "accept",
-        "refuse"
-      ]
+      "children": ["starts", "cost", "accept", "refuse"]
     },
     {
       "component": "Text",
