@@ -1,0 +1,9 @@
+{
+  "component": "Stat",
+  "id": "n",
+  "label": "Open",
+  "value": {
+    "path": "/n",
+    "format": "percent"
+  }
+}

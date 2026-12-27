@@ -114,6 +114,17 @@
                   "maxLength": 256,
                   "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
                   "x-hn-data-class": "pseudonymizable"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "time",
+                    "duration",
+                    "number",
+                    "money"
+                  ],
+                  "x-hn-data-class": "shareable"
                 }
               },
               "required": [
@@ -240,6 +251,17 @@
                   "maxLength": 256,
                   "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
                   "x-hn-data-class": "pseudonymizable"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "time",
+                    "duration",
+                    "number",
+                    "money"
+                  ],
+                  "x-hn-data-class": "shareable"
                 }
               },
               "required": [
@@ -310,6 +332,17 @@
                   "maxLength": 256,
                   "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
                   "x-hn-data-class": "pseudonymizable"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "time",
+                    "duration",
+                    "number",
+                    "money"
+                  ],
+                  "x-hn-data-class": "shareable"
                 }
               },
               "required": [
@@ -367,6 +400,17 @@
               "maxLength": 256,
               "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
               "x-hn-data-class": "pseudonymizable"
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "date",
+                "time",
+                "duration",
+                "number",
+                "money"
+              ],
+              "x-hn-data-class": "shareable"
             }
           },
           "required": [
@@ -556,6 +600,48 @@
           "maxLength": 64,
           "pattern": "^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$",
           "x-hn-data-class": "shareable"
+        },
+        "args": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 512
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$",
+                    "x-hn-data-class": "pseudonymizable"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false,
+                "x-hn-data-class": "pseudonymizable"
+              }
+            ]
+          },
+          "x-hn-data-class": "pseudonymizable"
         },
         "emphasis": {
           "type": "string",

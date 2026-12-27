@@ -1,0 +1,11 @@
+{
+  "catalog": "homenode.core@1",
+  "title": "Today",
+  "root": "count",
+  "components": [],
+  "queries": {
+    "tasks": {
+      "query": "open-tasks"
+    }
+  }
+}

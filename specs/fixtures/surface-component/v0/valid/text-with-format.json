@@ -1,0 +1,8 @@
+{
+  "component": "Text",
+  "id": "due",
+  "text": {
+    "path": "/due",
+    "format": "date"
+  }
+}

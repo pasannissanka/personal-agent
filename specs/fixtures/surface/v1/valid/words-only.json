@@ -1,0 +1,13 @@
+{
+  "catalog": "homenode.core@1",
+  "title": "Welcome",
+  "root": "hello",
+  "components": [
+    {
+      "component": "Text",
+      "id": "hello",
+      "text": "{{title}} <b>is drawn as it is</b>"
+    }
+  ],
+  "queries": {}
+}

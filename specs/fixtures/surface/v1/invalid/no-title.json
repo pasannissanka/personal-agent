@@ -1,0 +1,20 @@
+{
+  "catalog": "homenode.core@1",
+  "root": "count",
+  "components": [
+    {
+      "component": "Stat",
+      "id": "count",
+      "label": "Open",
+      "value": {
+        "path": "/tasks/count",
+        "format": "number"
+      }
+    }
+  ],
+  "queries": {
+    "tasks": {
+      "query": "open-tasks"
+    }
+  }
+}
