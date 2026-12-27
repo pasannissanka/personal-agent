@@ -39,7 +39,7 @@ export const jobOf = (run: Run) => (run.parent ? "subagent_default" : "main_agen
  * The most private class that the run may see and its model may too. Without the second part, one private note would
  * raise the mark of the run so far that the gateway refuses every model call.
  */
-function limitOf(run: Run, routing: ModelRouting | undefined): DataClass {
+export function limitOf(run: Run, routing: ModelRouting | undefined): DataClass {
   const job = routing?.jobs[jobOf(run)];
   const own = job?.tier === "inherit" ? run.tier : job?.tier;
   const tier = run.tier === "local" ? "local" : own;
