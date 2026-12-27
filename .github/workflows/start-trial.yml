@@ -1,0 +1,43 @@
+# How hostd could start (WS10-P2-01). Lives only on a branch that is never merged.
+name: start-trial
+
+on:
+  push:
+    branches: ["claude/ws10-p2-01-start-trial-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: bun
+      - name: Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory C:\hn-trial\v1, C:\hn-trial\out | Out-Null
+          bun build --compile spike/start/probe.ts --outfile C:\hn-trial\v1\probe.exe
+          & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /r:System.ServiceProcess.dll /out:C:\hn-trial\v1\starter.exe spike\start\starter.cs
+          Copy-Item spike\start\user.ps1 C:\hn-trial\
+      - name: Trial
+        shell: pwsh
+        run: spike/start/run.ps1
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: bun
+      - run: bash spike/start/linux.sh
