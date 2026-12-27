@@ -335,6 +335,7 @@ tasks:
       - "On Windows, when a run gets a more private mark or is marked as untrusted, every other run whose child is up gets it too, stored before the data goes to the child. A run that starts beside a marked one begins with its marks (C-04, C-19)"
       - "A child outside a run, such as a stdio MCP server, counts as beside every run that it is up with"
       - "A test with two runs: one reads local_only data, and the gateway refuses the next cloud model call of the other. On Linux, where children are kept apart, nothing changes"
+      - "While hostd deletes the directories of a child, another child that still runs cannot lead it to other files, by putting a link in place of a directory"
       - "The threat model says that two hostile children on Windows can share files and memory, and what hostd does about it"
     gate: P2-GATE-04
     size: S
