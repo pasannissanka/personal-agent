@@ -2,11 +2,12 @@
 import type { DataClass, IpcHostRequest, ModelRouting } from "@hn/spec-schema";
 import type { ContextLayer } from "../memory/index";
 import { isGranted } from "../permissions/scope";
-import { type Definition, definitionsIn, harnessPromptOf } from "./definition";
+import { type Definition, definitionsIn, systemPromptOf } from "./definition";
 import { isMorePrivate, mostPrivate, type Run, raise } from "./runs";
 import { DispatchError, type DispatchOptions } from "./types";
 
-type AgentList = NonNullable<Extract<IpcHostRequest, { method: "run.start" }>["params"]["agents"]>;
+type StartParams = Extract<IpcHostRequest, { method: "run.start" }>["params"];
+type AgentList = NonNullable<StartParams["agents"]>;
 
 /** The tool that starts a subagent. */
 const SPAWN_TOOL = "run_subagent";
@@ -22,7 +23,15 @@ export interface Context {
   readonly notes?: ContextLayer;
   /** The agents that the run may start, also part of L2. */
   readonly agents?: AgentList;
+  /** How to keep the session, L4, below the window of the model. */
+  readonly compaction?: StartParams["compaction"];
 }
+
+/** For a tier whose `contextTokens` is not in the routing: small enough for the usual models. */
+const DEFAULT_WINDOW = { local: 8192, small: 128_000, large: 128_000 } as const;
+/** The part of the window from which a summary replaces the older turns. */
+const COMPACT_AT = 0.7;
+const COMPACTION_JOB = "compaction";
 
 export const jobOf = (run: Run) => (run.parent ? "subagent_default" : "main_agent");
 
@@ -39,6 +48,30 @@ function limitOf(run: Run, routing: ModelRouting | undefined): DataClass {
     (limit, other) => (other && isMorePrivate(limit, other) ? other : limit),
     run.scope.dataClearance,
   );
+}
+
+/** The run's own tier. The routing says it for a run that inherits. */
+export function tierOf(run: Run, routing: ModelRouting | undefined): Run["tier"] {
+  const own = routing?.jobs[jobOf(run)]?.tier;
+  return run.tier === "local" || own === undefined || own === "inherit" ? run.tier : own;
+}
+
+/** The smallest window counts: a call can move to any tier of its job. */
+function compactionFor(
+  run: Run,
+  { registry, egress }: Pick<DispatchOptions, "registry" | "egress">,
+) {
+  const instructions = systemPromptOf(registry, "compaction");
+  const { routing } = egress;
+  if (!instructions || !routing?.jobs[COMPACTION_JOB]) return undefined;
+  const fallback = run.tier === "local" ? [] : (routing.jobs[jobOf(run)]?.fallback ?? []);
+  const windows = [tierOf(run, routing), ...fallback].flatMap((tier) =>
+    tier === "inherit" || tier === "queue"
+      ? []
+      : [routing.tiers[tier].contextTokens ?? DEFAULT_WINDOW[tier]],
+  );
+  if (windows.length === 0) return undefined;
+  return { instructions, at_tokens: Math.floor(Math.min(...windows) * COMPACT_AT) };
 }
 
 /**
@@ -84,7 +117,7 @@ export function contextFor(
   run: Run,
   { registry, memory, egress }: Pick<DispatchOptions, "registry" | "memory" | "egress">,
 ): Context {
-  const harness = harnessPromptOf(registry);
+  const harness = systemPromptOf(registry, "harness");
   if (!harness) throw new DispatchError("dispatch.no_harness_prompt", "no core pack is in force");
   const limit = limitOf(run, egress.routing);
   const { dataClass, ...layers } = memory.layers(run.agent, limit);
@@ -92,5 +125,11 @@ export function contextFor(
   const known = agentsFor(run, registry, limit);
   if (known) raise(run, known.dataClass);
   if (known && !known.isTrusted) run.untrusted = true;
-  return { harness, ...layers, ...(known && { agents: known.agents }) };
+  const compaction = compactionFor(run, { registry, egress });
+  return {
+    harness,
+    ...layers,
+    ...(known && { agents: known.agents }),
+    ...(compaction && { compaction }),
+  };
 }

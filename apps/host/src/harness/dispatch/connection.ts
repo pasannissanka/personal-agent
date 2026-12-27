@@ -11,10 +11,10 @@ import type { CallingRun } from "../../egress/index";
 import { isGranted } from "../permissions/scope";
 import { checkAnswer, outputSchemaOf } from "./answer";
 import { BAD_ARGS, type CallParams, callTool } from "./call";
-import { type Context, contextFor, jobOf } from "./context";
+import { type Context, contextFor, jobOf, tierOf } from "./context";
 import { type Definition, definitionOf } from "./definition";
 import { passOn, STOPPED } from "./models";
-import { halt, isRunning, type Run, type Runs, recordOf, stopCalls } from "./runs";
+import { halt, isMorePrivate, isRunning, type Run, type Runs, recordOf, stopCalls } from "./runs";
 import {
   type AgentConnection,
   type CallResult,
@@ -448,7 +448,9 @@ export class Connection implements AgentConnection {
         body,
         signal: stop.signal,
       });
-      const response = await this.#options.egress.llm(request, { run: (h) => this.#running(h) });
+      const response = await this.#options.egress.llm(request, {
+        run: (h) => this.#running(h, job),
+      });
       const status = await passOn(response, stop.signal, (data) => {
         this.#send({ method: "model.chunk", params: { handle, call_id, data } });
         return this.#drained(stop.signal);
@@ -464,10 +466,18 @@ export class Connection implements AgentConnection {
   }
 
   /** The run as the gateway may see it, and only while it may call (C-04, C-09, C-10). */
-  #running(handle: string): CallingRun | undefined {
+  #running(handle: string, job: string): CallingRun | undefined {
     const run = this.#find(handle);
     if ("status" in run || run.state !== "running") return undefined;
-    const { id, tier, mark } = run;
+    const { id, mark } = run;
+    const { routing } = this.#options.egress;
+    let { tier } = run;
+    if (routing?.jobs[job]?.tier === "inherit") {
+      // Such a job, as compaction, goes where the run's own calls go, and with nothing that they may not take (C-04).
+      const limit = routing.jobs[jobOf(run)]?.maxDataClass;
+      if (limit && isMorePrivate(mark, limit)) return undefined;
+      tier = tierOf(run, routing);
+    }
     return { id, tier, mark, begin: (isPaid) => this.#runs.begin(run, isPaid) };
   }
 

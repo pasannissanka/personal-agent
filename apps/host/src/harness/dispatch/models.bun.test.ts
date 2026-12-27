@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Duplex } from "node:stream";
-import { IpcHostEvent } from "@hn/spec-schema";
+import { IpcHostEvent, type ModelRouting } from "@hn/spec-schema";
 import { type ChildRuns, type Dial, Egress } from "../../egress/index";
 import { MAX_MODEL_CALLS } from "./index";
 import {
@@ -11,6 +11,7 @@ import {
   type Json,
   newId,
   READ,
+  RUN,
   request,
   setup,
   tempStore,
@@ -621,6 +622,44 @@ describe("model calls through the gateway", () => {
     expect((await until(wire, id)).results).toEqual([answered(403)]);
     expect(dialled).toBe(0);
     expect(rows()).toHaveLength(0);
+  });
+
+  test.each<["inherit" | "local" | "large", string, number]>([
+    ["inherit", "small", 200],
+    ["inherit", "large", 403],
+    ["large", "small", 200],
+    ["local", "small", 403],
+  ])("C-04 the summary of a run on tier %s sent to tier %s gets %i", async (tier, to, status) => {
+    const { n, rows } = await real(async () => new Response("data: synthetic\n\n"));
+    const { wire, handle, runId } = await n.running({}, { tier });
+    const call = { handle, call_id: newId(), ...CHAT, job: "compaction", tier: to };
+    const id = wire.post("model.call", call);
+    expect((await until(wire, id)).results).toEqual([answered(status)]);
+    expect(rows()).toHaveLength(status === 200 ? 1 : 0);
+    // It is a call like any other, so it uses a turn of the run.
+    expect(n.dispatch.record(runId)?.turns ?? 0).toBe(status === 200 ? 1 : 0);
+  });
+
+  test("C-04 a summary goes out with nothing that the run's own job may not take", async () => {
+    const routing = structuredClone(RUN.routing) as ModelRouting;
+    routing.jobs.compaction = { tier: "inherit", fallback: ["queue"], source: "plan" };
+    // The tier would take more than the job.
+    (routing.jobs.main_agent as { maxDataClass: string }).maxDataClass = "shareable";
+    const calls: (string | undefined)[] = [];
+    const egress = {
+      routing,
+      llm: async (sent: Request, child: ChildRuns) => {
+        calls.push(child.run(sent.headers.get("x-hn-run") ?? "")?.tier);
+        return new Response(null, { status: 503 });
+      },
+    };
+    const strict = await setup({ egress });
+    for (const briefClass of ["shareable", "pseudonymizable"] as const) {
+      const { wire, handle } = await strict.running({}, { briefClass, tier: "inherit" });
+      const call = { handle, call_id: newId(), ...CHAT, job: "compaction" };
+      await until(wire, wire.post("model.call", call));
+    }
+    expect(calls).toEqual(["small", undefined]);
   });
 
   test("C-03 a stopped call is logged cancelled", async () => {

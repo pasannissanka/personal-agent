@@ -70,11 +70,14 @@ export function definitionsIn(registry: DispatchOptions["registry"]): [string, D
   });
 }
 
-/** L0: the text about the harness that every run gets first. Only the vendor's core pack can bring it (C-27). */
-export function harnessPromptOf(registry: DispatchOptions["registry"]): string | undefined {
+/** A system prompt, such as L0, the text that every run gets first. Only the vendor's core pack can bring it (C-27). */
+export function systemPromptOf(
+  registry: DispatchOptions["registry"],
+  name: "harness" | "compaction",
+): string | undefined {
   const pack = registry.active("pack").find((o) => o.author === "vendor" && o.id === VENDOR_PACK);
   const system: unknown = pack?.body.system;
   const texts: { name?: unknown; prompt?: unknown }[] = Array.isArray(system) ? system : [];
-  const prompt = texts.find((text) => text?.name === "harness")?.prompt;
+  const prompt = texts.find((text) => text?.name === name)?.prompt;
   return typeof prompt === "string" && prompt !== "" ? prompt : undefined;
 }

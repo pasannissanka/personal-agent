@@ -1,5 +1,6 @@
 import { type Agent, RunState } from "@openai/agents-core";
 import { z } from "zod";
+import { Compacted } from "./compact";
 import { LoopError } from "./errors";
 import type { ResumeParams } from "./types";
 
@@ -16,6 +17,8 @@ const PausedRun = z.strictObject({
   call_id: z.string(),
   /** The SDK's state, with a version of its own. */
   sdk: z.string(),
+  /** The summary that stands in for older turns. The SDK's state still has them. */
+  compacted: Compacted.optional(),
 });
 export type PausedRun = z.infer<typeof PausedRun>;
 /** The call that waits for an approval. */
@@ -23,8 +26,19 @@ export type Waiting = Pick<PausedRun, "approval_id" | "tool_call" | "call_id">;
 
 type State = RunState<unknown, Agent>;
 
-export function pack(run_id: string, waiting: Waiting, state: State): string {
-  const paused: PausedRun = { version: 1, run_id, ...waiting, sdk: state.toString() };
+export function pack(
+  run_id: string,
+  waiting: Waiting,
+  state: State,
+  compacted?: Compacted,
+): string {
+  const paused: PausedRun = {
+    version: 1,
+    run_id,
+    ...waiting,
+    sdk: state.toString(),
+    ...(compacted && { compacted }),
+  };
   const text = JSON.stringify(paused);
   if (text.length > MAX_STATE) throw new LoopError("STATE_TOO_LARGE");
   return text;
