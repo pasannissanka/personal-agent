@@ -1,7 +1,7 @@
 # Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
-# run 30
+# run 31
 on:
   push:
     branches: [claude/windows-jail-trial-179834914030886]
@@ -16,8 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: claude/ws03-p2-06-windows-boundary
+          ref: claude/ws03-p2-05-windows-ways-out
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/windows-unzip
       - uses: jdx/mise-action@v2
         with:
@@ -26,9 +27,9 @@ jobs:
       - name: Tests
         shell: bash
         run: |
-          cargo build -p hn-jail 2>&1 | tail -3
-          export HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")" CI=true
-          cd apps/host && bash src/store/native/build.sh
-          for i in 1 2 3 4 5; do bun test ./src/launcher/boundary.bun.test.ts 2>&1 || bad=1; done
-          for i in 1 2 3; do bun test ./src/launcher/windows.bun.test.ts 2>&1 || bad=1; done
-          exit ${bad:-0}
+          t() { cargo test -p hn-jail --test windows_ways_out 2>&1 | grep -a "test result\|left:\|ended with\|panicked\|rash\|undefined" || true; }
+          git checkout -q 222f5b06d7e9d68d4b320ccdcb4b349daf20edb2 -- crates/hn-jail/tests
+          for i in 1 2 3; do echo "OLD gc"; BUN_JSC_collectContinuously=1 t; done
+          git checkout -q HEAD -- crates/hn-jail/tests
+          for i in 1 2 3; do echo "NEW gc"; BUN_JSC_collectContinuously=1 t; done
+          for i in 1 2 3 4 5 6; do echo "NEW plain"; t; done
