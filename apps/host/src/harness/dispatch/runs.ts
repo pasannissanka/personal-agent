@@ -1,8 +1,9 @@
-import { DataClass } from "@hn/spec-schema";
+import { DataClass, type RunStarted } from "@hn/spec-schema";
 import { childScope, mintScope } from "../permissions/index";
 import { parseScope, type RunScope } from "../permissions/scope";
 import type { OutputName } from "./answer";
 import type { Definition } from "./definition";
+import { machineClock, startedAt } from "./started";
 import {
   DispatchError,
   type DispatchOptions,
@@ -24,6 +25,7 @@ export interface Run {
   spent: number;
   mark: DataClass;
   untrusted: boolean;
+  readonly started: RunStarted | undefined;
   /** Calls are allowed only while it is running. */
   state: "running" | "paused" | "cancelled" | "ended";
   /** The connection that holds the run, and the one handle that is good there. */
@@ -67,7 +69,11 @@ export function raise(run: Run, dataClass: DataClass): void {
 export function recordOf(run: Run): RunRecord {
   const { id, parent, agent, definition, tier, scope, turns, spent, mark, untrusted } = run;
   const parentId = parent && { parentId: parent.id };
-  return { id, ...parentId, agent, definition, tier, scope, turns, spent, mark, untrusted };
+  const started = run.started && { started: run.started };
+  return {
+    ...{ id, ...parentId, agent, definition, tier, scope, turns, spent, mark, untrusted },
+    ...started,
+  };
 }
 
 function* lineage(run: Run): Generator<Run> {
@@ -87,7 +93,7 @@ export const isRunning = (run: Run): boolean => run.state === "running";
 
 const unknownRun = () => new DispatchError("dispatch.unknown_run", "there is no such run");
 
-type RunsOptions = Pick<DispatchOptions, "newId" | "onCount" | "onEnd" | "onFault">;
+type RunsOptions = Pick<DispatchOptions, "newId" | "clock" | "onCount" | "onEnd" | "onFault">;
 
 /** Every run that has not ended. */
 export class Runs {
@@ -145,6 +151,7 @@ export class Runs {
     if (isMorePrivate(mark, granted.dataClearance)) {
       throw new DispatchError("dispatch.above_clearance", "it may not see its brief or prompt");
     }
+    const started = startedAt((this.#options.clock ?? machineClock)());
     if (parent) this.spend(parent, 1, 0);
     return this.#insert({
       id: this.#options.newId(),
@@ -157,6 +164,7 @@ export class Runs {
       spent: 0,
       mark,
       untrusted: parent?.untrusted === true || briefTrusted !== true,
+      started,
       state: "running",
       owner,
       handle: undefined,
@@ -167,7 +175,7 @@ export class Runs {
     });
   }
 
-  restore({ parentId, scope, turns, spent, mark, untrusted, ...rest }: RunRecord): void {
+  restore({ parentId, scope, turns, spent, mark, untrusted, started, ...rest }: RunRecord): void {
     const valid =
       Number.isSafeInteger(turns) &&
       turns >= 0 &&
@@ -184,6 +192,7 @@ export class Runs {
       spent,
       mark,
       untrusted,
+      started,
       state: "paused",
       owner: undefined,
       handle: undefined,

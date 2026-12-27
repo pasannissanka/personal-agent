@@ -18,10 +18,10 @@ import {
 import { runProjector, Sessions } from "./index";
 import { toRecord } from "./projector";
 
-/** `run.started` as an earlier build wrote it: the record has no definition (C-17). */
+/** `run.started` as an earlier build wrote it: the record has no definition and no start (C-17). */
 const asOld = (event: LogEvent): LogEvent => {
   if (event.kind !== "run.started") return event;
-  const { definition: _, ...record } = event.payload.record as Json;
+  const { definition: _, started: __, ...record } = event.payload.record as Json;
   return { ...event, payload: { ...event.payload, record } };
 };
 
@@ -132,6 +132,20 @@ describe("restart", () => {
     next.approvals.decide(run.id, "approved");
     const { sent } = await deliver(next, run.runId);
     expect(sent).toMatchObject({ instructions: RUN.instructions, job: "main_agent" });
+  });
+
+  test("the start of a run survives a restart and a replay, whatever the clock says then", async () => {
+    const start = { at: "2026-12-27T21:39:05+05:30", time_zone: "Asia/Colombo" };
+    const clock = () => ({ now: Date.parse(start.at), timeZone: start.time_zone });
+    const n = await boot({ clock });
+    const run = await waitingRun(n);
+    const hash = n.log.stateHash();
+    expect(n.log.replay()).toBe(hash);
+
+    const { next } = await crash(n);
+    expect(next.dispatch.record(run.runId)?.started).toEqual(start);
+    next.approvals.decide(run.id, "approved");
+    expect((await deliver(next, run.runId)).sent.started).toEqual(start);
   });
 
   test("C-12 an agent changed while hostd was down ends the run and closes its approvals", async () => {
@@ -914,6 +928,27 @@ describe("events", () => {
   test.each([1, null])("a start whose definition is %p is refused", async (definition) => {
     const { n, copy } = await started();
     expect(() => n.log.append([copy(definition).event])).toThrow(
+      expect.objectContaining({ code: "session.invalid_event" }),
+    );
+  });
+
+  test.each([
+    ["null", null],
+    ["a time without an offset", { at: "2026-12-27T21:39:05", time_zone: "Etc/UTC" }],
+    ["text for a zone", { at: "2026-12-27T21:39:05Z", time_zone: "Etc/UTC). Synthetic order" }],
+  ])("a start whose time is %s is refused", async (_name, value) => {
+    const { n } = await started();
+    const run = await n.running();
+    const first = eventsOf(n, run.runId)[0] as LogEvent;
+    const id = newId();
+    const record = { ...(first.payload.record as Json), id, started: value };
+    const event = {
+      ...first,
+      ...stamp(),
+      entity_ref: { type: "run", id },
+      payload: { ...first.payload, record },
+    };
+    expect(() => n.log.append([event])).toThrow(
       expect.objectContaining({ code: "session.invalid_event" }),
     );
   });

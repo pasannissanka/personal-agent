@@ -5,6 +5,7 @@ import type {
   IpcResponse,
   ModelTier,
   RiskClass,
+  RunStarted,
 } from "@hn/spec-schema";
 import type { Egress } from "../../egress/index";
 import type { Registry } from "../../registry/index";
@@ -13,6 +14,7 @@ import type { Hook } from "../hooks/index";
 import type { Memory } from "../memory/index";
 import type { RunScope } from "../permissions/index";
 import type { Answer, Questions } from "../questions/index";
+import type { Clock } from "./started";
 
 export type DispatchErrorCode =
   /** No such run, or it is not one that this operation accepts. */
@@ -145,6 +147,8 @@ export interface RunRecord {
   readonly mark: DataClass;
   /** Whether it may have read untrusted content. It then writes only candidate memory (C-19). Never taken back. */
   readonly untrusted: boolean;
+  /** For the date in its context. Missing for a run from before WS04-P4-04. */
+  readonly started?: RunStarted;
 }
 
 export interface RunRequest {
@@ -191,6 +195,8 @@ export interface DispatchOptions {
   egress: Pick<Egress, "llm" | "routing">;
   secret: (ref: string) => Redacted<string> | undefined;
   newId: () => string;
+  /** Read once for each new run. Without it, the clock and the time zone of this machine. */
+  clock?: () => Clock;
   /** Stores a new run before agentd hears of it. When it throws, the run does not start. */
   onStart: (run: RunRecord, brief: string) => void;
   /** Stores the state of a paused run. When it throws, the pause is refused. */

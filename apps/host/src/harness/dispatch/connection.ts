@@ -250,6 +250,7 @@ export class Connection implements AgentConnection {
       agent: run.agent,
       ...context,
       instructions,
+      ...(run.started && { started: run.started }),
       ...(run.output && { output_schema: outputSchemaOf(run.output) }),
       job: jobOf(run),
       tier: run.tier,
