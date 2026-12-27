@@ -10,6 +10,10 @@ permissions:
 
 jobs:
   trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [table, rest]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -24,12 +28,14 @@ jobs:
         shell: bash
         run: |
           cargo build --release --locked --manifest-path spike/windows-jail/Cargo.toml
-          bun build --compile packages/testkit/src/boundary-probe-child.ts --outfile "$RUNNER_TEMP/bun-probe.exe"
+          bun build --compile packages/testkit/src/boundary-probe-child.ts --outfile "$RUNNER_TEMP/bin/bun-probe.exe"
+          echo 'console.log("bun runs", Bun.version)' > "$RUNNER_TEMP/hello.ts"
+          bun build --compile "$RUNNER_TEMP/hello.ts" --outfile "$RUNNER_TEMP/bin/hello.exe"
       - name: Trial
         shell: pwsh
-        run: spike/windows-jail/run.ps1 -Trial spike/windows-jail/target/release/trial.exe -BunProbe "$env:RUNNER_TEMP/bun-probe.exe"
+        run: spike/windows-jail/run.ps1 -Trial spike/windows-jail/target/release/trial.exe -Bin "$env:RUNNER_TEMP/bin" -Part ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-jail-trial
+          name: windows-jail-trial-${{ matrix.part }}
           path: C:\hn-trial\*.txt

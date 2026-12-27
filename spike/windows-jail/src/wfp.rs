@@ -30,10 +30,11 @@ pub fn open() -> Res<HANDLE> {
     }
     Ok(engine)
 }
-pub fn add(user: &str) -> Res {
+/// `also`: more access entries, for the tokens that a thread of the child can take.
+pub fn add(user: &str, also: &str) -> Res {
     let engine = open()?;
     let name = wide("Home Node jail trial").leak().as_mut_ptr();
-    let (sd, size) = descriptor(&format!("D:(A;;CC;;;{})", account_sid(user)?))?;
+    let (sd, size) = descriptor(&format!("D:(A;;CC;;;{}){also}", account_sid(user)?))?;
     let mut blob = FWP_BYTE_BLOB { size, data: sd.cast() };
     unsafe {
         let mut sub: FWPM_SUBLAYER0 = zeroed();

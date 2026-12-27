@@ -1,6 +1,6 @@
 # Windows jail trial (WS03-P2-02), never merged. For a throwaway machine only: it makes users, a file share and network
 # filters. The administrator's part is here; everything that hostd would do runs as a standard user, hn-host-trial.
-param([string]$Trial, [string]$BunProbe = "")
+param([string]$Trial, [string]$Bin, [ValidateSet("table", "rest")][string]$Part)
 $ErrorActionPreference = "Stop"
 $dir = "C:\hn-trial"
 function Native { & $args[0] @($args | Select-Object -Skip 1); if ($LASTEXITCODE -ne 0) { throw "$($args[0]) ended with $LASTEXITCODE" } }
@@ -13,7 +13,8 @@ Write-Host "administrator session: $((Get-Process -Id $PID).SessionId), processo
 Section "setup"
 New-Item -ItemType Directory -Force $dir, "$dir\tmp", "$dir\cfg", "$dir\secret", "$dir\user-only", "$dir\share", "C:\hn-open" | Out-Null
 Copy-Item $Trial "$dir\trial.exe"
-if ($BunProbe) { Copy-Item $BunProbe "$dir\bun-probe.exe" }
+Copy-Item "$Bin\*.exe" $dir
+Copy-Item (Get-Command node).Source "$dir\node.exe"
 foreach ($user in "hn-host-trial", "hn-jail-trial") {
   $password = "Aa1!" + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(12))
   New-LocalUser $user -Password (ConvertTo-SecureString $password -AsPlainText -Force) -PasswordNeverExpires | Out-Null
@@ -43,6 +44,7 @@ function AsHost($name) {
   if (-not $run.WaitForExit(420000)) { Write-Host "STUCK after 7 minutes"; Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir*" } | ForEach-Object CommandLine | Write-Host }
   if (Test-Path $out) { Get-Content $out | Write-Host }
 }
+if ($Part -eq "rest") {
 # "nap-not" is no role of the program: a child that did start would end with 64, a refusal with 70.
 Section "a missing primitive refuses the child"
 AsHost "refusal-control" refusal
@@ -71,8 +73,14 @@ try {
 } catch { Write-Host "not tested: $_" }
 Set-Service seclogon -StartupType Manual
 
-$probe = if ($BunProbe) { "$dir\bun-probe.exe" } else { "" }
-AsHost "suite" suite $probe
-$text = Get-Content "$dir\suite.txt" -Raw
+AsHost "rest" rest "$dir\bun-probe.exe"
+exit 0
+}
+AsHost "table" table user write full strict appc
+$text = Get-Content "$dir\table.txt" -Raw
 if ($env:GITHUB_STEP_SUMMARY -and $text -match "(?s)TABLE\r?\n(.*?)END") { Add-Content $env:GITHUB_STEP_SUMMARY $Matches[1] }
-if ($text -notmatch "TABLE") { throw "The suite did not finish." }
+if ($text -notmatch "TABLE") { throw "The table did not finish." }
+Section "filters that also name anonymous threads"
+Native "$dir\trial.exe" wfp-remove
+Native "$dir\trial.exe" wfp-add "(A;;CC;;;AN)"
+AsHost "table-anonymous" table strict

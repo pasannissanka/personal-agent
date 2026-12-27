@@ -126,7 +126,7 @@ fn tcp_as(anonymous: bool, address: &str) -> Result<(), String> {
             ok(ImpersonateAnonymousToken(GetCurrentThread())).map_err(|c| format!("token {c}"))?;
         } else {
             let mine = token(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY).map_err(|c| format!("token {c}"))?;
-            let only = SID_AND_ATTRIBUTES { Sid: sid("S-1-5-21-1-2-3-4").unwrap(), Attributes: 0 };
+            let only = SID_AND_ATTRIBUTES { Sid: sid("S-1-1-0").unwrap(), Attributes: 0 };
             let (mut less, mut copy) = (ptr::null_mut(), ptr::null_mut());
             ok(CreateRestrictedToken(mine, 0, 0, ptr::null(), 0, ptr::null(), 1, &only, &mut less)).map_err(|c| format!("restrict {c}"))?;
             ok(DuplicateTokenEx(less, TOKEN_IMPERSONATE | TOKEN_QUERY, ptr::null(), SecurityImpersonation, TokenImpersonation, &mut copy))
@@ -164,6 +164,7 @@ pub fn run(c: &Config, tmp: &str) {
     say("tcp 127.0.0.1, from a thread with a further restricted token", tcp_as(false, get("tcp4")));
     say("tcp 1.1.1.1:443, from a thread with a further restricted token", tcp_as(false, "1.1.1.1:443"));
     say("tcp 127.0.0.1, from an anonymous thread", tcp_as(true, get("tcp4")));
+    say("tcp 1.1.1.1:443, from an anonymous thread", tcp_as(true, "1.1.1.1:443"));
     say("udp 127.0.0.1", udp(get("udp")));
     say("ping 127.0.0.1", ping("127.0.0.1"));
     say("ping own address", ping(get("own_ip")));

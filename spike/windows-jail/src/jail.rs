@@ -104,12 +104,19 @@ pub fn environment(tmp: &str) -> Vec<u16> {
     let mut block: Vec<u16> = Vec::new();
     // Sorted, as Windows wants it.
     for (name, value) in [
+        ("APPDATA", tmp.into()),
+        ("ComSpec", format!(r"{root}\System32\cmd.exe")),
         ("LOCALAPPDATA", tmp.into()),
         ("PATH", format!(r"{root}\System32;{root}\System32\WindowsPowerShell\v1.0")),
+        ("PATHEXT", ".COM;.EXE;.BAT;.CMD".into()),
+        ("ProgramData", r"C:\ProgramData".into()),
+        ("ProgramFiles", r"C:\Program Files".into()),
+        ("PSModulePath", format!(r"{root}\System32\WindowsPowerShell\v1.0\Modules")),
         ("SystemDrive", "C:".into()),
         ("SystemRoot", root.clone()),
         ("TEMP", tmp.into()),
         ("TMP", tmp.into()),
+        ("USERPROFILE", tmp.into()),
         ("windir", root.clone()),
     ] {
         block.extend(wide(format!("{name}={value}")));
@@ -119,12 +126,15 @@ pub fn environment(tmp: &str) -> Vec<u16> {
 }
 
 /// The user's own process. `out` is the child's output; the child gets no other handle.
-pub fn launch(variant: &str, tmp: &str, own: &str, out: HANDLE, limits: &Limits, child: &[String]) -> Result<Jail, String> {
+pub fn launch(variant: &str, tmp: &str, own: &str, input: HANDLE, out: HANDLE, limits: &Limits, child: &[String]) -> Result<Jail, String> {
     let fail = |what: &str| { let what = what.to_owned(); move |code: u32| format!("refused: {what} ({code})") };
     let job = job(limits).map_err(fail("job object"))?;
-    unsafe { SetHandleInformation(out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+    unsafe {
+        SetHandleInformation(out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    }
     if variant == "appc" {
-        return app_container(tmp, own, out, job, child).map_err(fail("AppContainer"));
+        return app_container(tmp, own, input, out, job, child).map_err(fail("AppContainer"));
     }
     // The runner must fail to reach this. Otherwise the filters are missing.
     let canary = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("refused: canary ({e})"))?;
@@ -139,6 +149,7 @@ pub fn launch(variant: &str, tmp: &str, own: &str, out: HANDLE, limits: &Limits,
         let mut start: STARTUPINFOW = zeroed();
         start.cb = size_of::<STARTUPINFOW>() as u32;
         start.dwFlags = STARTF_USESTDHANDLES;
+        start.hStdInput = input;
         start.hStdOutput = out;
         start.hStdError = out;
         let env = environment(tmp);
@@ -160,11 +171,11 @@ pub fn launch(variant: &str, tmp: &str, own: &str, out: HANDLE, limits: &Limits,
     }
 }
 
-fn app_container(tmp: &str, own: &str, out: HANDLE, job: HANDLE, child: &[String]) -> Res<Jail> {
+fn app_container(tmp: &str, own: &str, input: HANDLE, out: HANDLE, job: HANDLE, child: &[String]) -> Res<Jail> {
     unsafe {
         let mut capabilities: SECURITY_CAPABILITIES = zeroed();
         capabilities.AppContainerSid = sid(own)?;
-        start(ptr::null_mut(), tmp, out, child, Some(&mut capabilities), Some(job), None)
+        start(ptr::null_mut(), tmp, input, out, child, Some(&mut capabilities), Some(job), None)
     }
 }
 
@@ -182,9 +193,9 @@ pub fn app_container_sid(name: &str) -> Res<String> {
     Ok(sid_text(p))
 }
 
-/// The last step of both ways. Only `out` is inherited.
+/// The last step of both ways. Only `input` (if any) and `out` are inherited.
 unsafe fn start(
-    token: HANDLE, tmp: &str, out: HANDLE, child: &[String],
+    token: HANDLE, tmp: &str, input: HANDLE, out: HANDLE, child: &[String],
     capabilities: Option<&mut SECURITY_CAPABILITIES>, job: Option<HANDLE>, process_sddl: Option<&str>,
 ) -> Res<Jail> {
     unsafe {
@@ -196,8 +207,9 @@ unsafe fn start(
         let set = |what: u32, value: *const c_void, size: usize| {
             ok(UpdateProcThreadAttribute(list, 0, what as usize, value, size, ptr::null_mut(), ptr::null()))
         };
-        let handles = [out];
-        set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles.as_ptr().cast(), size_of_val(&handles))?;
+        let handles = [out, input];
+        let used = if input.is_null() { 1 } else { 2 };
+        set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles.as_ptr().cast(), used * size_of::<HANDLE>())?;
         if let Some(c) = &capabilities {
             set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, (&raw const **c).cast(), size_of::<SECURITY_CAPABILITIES>())?;
         }
@@ -208,6 +220,7 @@ unsafe fn start(
         let mut start: STARTUPINFOEXW = zeroed();
         start.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        start.StartupInfo.hStdInput = input;
         start.StartupInfo.hStdOutput = out;
         start.StartupInfo.hStdError = out;
         start.lpAttributeList = list;
@@ -294,7 +307,9 @@ fn enter(args: &[String]) -> Result<i32, String> {
         let _ = SE_GROUP_LOGON_ID;
         let out = GetStdHandle(STD_OUTPUT_HANDLE);
         SetHandleInformation(out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
-        let jail = start(child, tmp, out, &args_after(args), None, None, sddl.as_deref()).map_err(at("starting the child"))?;
+        let input = GetStdHandle(STD_INPUT_HANDLE);
+        SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        let jail = start(child, tmp, input, out, &args_after(args), None, None, sddl.as_deref()).map_err(at("starting the child"))?;
         println!("started {}", jail.pid);
         let code = jail.wait(INFINITE).unwrap_or(1);
         std::mem::forget(jail);

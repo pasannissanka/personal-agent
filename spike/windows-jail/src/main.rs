@@ -23,16 +23,17 @@ use windows_sys::Win32::{
 };
 
 const GENEROUS: Limits = Limits { memory: 1 << 30, processes: 32, cpu: 10_000 };
-const VARIANTS: [&str; 5] = ["user", "write", "full", "strict", "appc"];
+const VARIANTS: [&str; 4] = ["user", "write", "strict", "appc"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |n: usize| args.get(n).map_or("", String::as_str);
     let code = match arg(0) {
-        "wfp-add" => done(wfp::add(jail::JAIL_USER)),
+        "wfp-add" => done(wfp::add(jail::JAIL_USER, arg(1))),
         "wfp-remove" => done(wfp::remove()),
         "as" => done(run_as(arg(1), arg(2), arg(3), &args[4..])),
-        "suite" => suite(arg(1)),
+        "table" => table(&args[1..]),
+        "rest" => rest(arg(1)),
         "refusal" => refusal(),
         "inner" => jail::inner(&args[1..]),
         "probe" => {
@@ -200,8 +201,12 @@ fn place(variant: &str, name: &str) -> Place {
 }
 fn start(variant: &str, place: &Place, limits: &Limits, child: &[&str]) -> Result<Run, String> {
     let (r, w) = jail::pipe().map_err(|e| e.to_string())?;
+    // An empty input, unless the name of the place asks for none.
+    let (none, input) = jail::pipe().map_err(|e| e.to_string())?;
+    unsafe { CloseHandle(input) };
+    let input = if place.tmp.ends_with("no-stdin") { ptr::null_mut() } else { none.as_raw_handle() };
     let child: Vec<String> = child.iter().map(|s| s.to_string()).collect();
-    let jail = launch(variant, &place.tmp, &place.own, w, limits, &child);
+    let jail = launch(variant, &place.tmp, &place.own, input, w, limits, &child);
     unsafe { CloseHandle(w) };
     Ok(Run { jail: jail?, lines: BufReader::new(r) })
 }
@@ -298,7 +303,7 @@ fn plant() -> probe::Config {
 }
 
 /// Runs as the user of hostd, without administrator rights.
-fn suite(probe_exe: &str) -> i32 {
+fn table(variants: &[String]) -> i32 {
     let me = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     println!("suite runs as {}", my_sid().unwrap());
     println!("this user opens the filter engine: {:?}", wfp::open().map(drop));
@@ -306,7 +311,7 @@ fn suite(probe_exe: &str) -> i32 {
     let mut table: BTreeMap<String, BTreeMap<&str, String>> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
     let mut columns = vec!["no jail"];
-    columns.extend(VARIANTS);
+    columns.extend(variants.iter().map(String::as_str));
     for column in &columns {
         let variant = if *column == "no jail" { "user" } else { column };
         let their = place(variant, "other");
@@ -362,8 +367,14 @@ fn suite(probe_exe: &str) -> i32 {
         println!("| {name} | {} |", cells.join(" | "));
     }
     println!("END");
+    0
+}
 
-    for v in &VARIANTS {
+/// The limits, the ways out through a system service, and a real runtime.
+fn rest(probe_exe: &str) -> i32 {
+    let me = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let planted = plant();
+    for v in VARIANTS {
         let small = Limits { memory: 256 << 20, processes: 6, cpu: 10_000 };
         show(&format!("limits, memory 256 MB: {v}"), &output(v, "memory", &small, &[&me, "memory"]));
         show(&format!("limits, 6 processes: {v}"), &output(v, "processes", &small, &[&me, "processes"]));
@@ -391,7 +402,7 @@ fn suite(probe_exe: &str) -> i32 {
             let file = format!(r"{DIR}\tmp\{v}-{name}\beat");
             let script = script.replace("CMD", &format!("{me} beat {file}")).replace("VAR", v)
                 .replace("OUT", &format!(r"{DIR}\tmp\{v}-{name}\out"));
-            let ended = output(v, &name, &GENEROUS, &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-Command", &script]);
+            let ended = output(v, &name, &GENEROUS, &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-NonInteractive", "-Command", &script]);
             let said = fs::read(format!(r"{DIR}\tmp\{v}-{name}\out")).unwrap_or_default();
             let text = format!("{ended}\n{}", String::from_utf8_lossy(&said).replace('\0', "").lines().filter(|l| !l.trim().is_empty()).take(8).collect::<Vec<_>>().join("\n"));
             thread::sleep(Duration::from_secs(3));
@@ -410,6 +421,16 @@ fn suite(probe_exe: &str) -> i32 {
                 q(&planted["db"]), q(&planted["pipe"]),
             );
             show(&format!("compiled Bun program: {v}"), &output(v, "bun", &GENEROUS, &[probe_exe, "probe", &targets]));
+            for (name, exe, args) in [
+                ("bun-no-stdin", probe_exe, vec!["probe", "[]"]),
+                ("hello", r"C:\hn-trial\hello.exe", vec![]),
+                ("hello-no-stdin", r"C:\hn-trial\hello.exe", vec![]),
+                ("node", r"C:\hn-trial\node.exe", vec!["-e", "console.log('node runs', process.version)"]),
+            ] {
+                let mut command = vec![exe];
+                command.extend(args);
+                show(&format!("{name}: {v}"), &output(v, name, &GENEROUS, &command));
+            }
         }
     }
     let _ = std::io::stdout().flush();
