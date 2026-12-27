@@ -12,7 +12,8 @@ socket.on("data", (chunk) => {
   rest = lines.pop() ?? "";
   for (const line of lines) socket.write(`${line}\n`);
 });
-socket.on("close", () => {
+// As agentd does: the host's end is the end.
+socket.on("end", () => {
   clearInterval(timer);
   process.exit(0);
 });
