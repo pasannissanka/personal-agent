@@ -1,0 +1,35 @@
+# Windows jail trial (WS03-P2-02). Lives only on this branch, which is never merged.
+name: windows-jail-trial
+
+on:
+  push:
+    branches: [claude/windows-jail-trial-179834914030886]
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: bun
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --release --locked --manifest-path spike/windows-jail/Cargo.toml
+          bun build --compile packages/testkit/src/boundary-probe-child.ts --outfile "$RUNNER_TEMP/bun-probe.exe"
+      - name: Trial
+        shell: pwsh
+        run: spike/windows-jail/run.ps1 -Trial spike/windows-jail/target/release/trial.exe -BunProbe "$env:RUNNER_TEMP/bun-probe.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-jail-trial
+          path: C:\hn-trial\*.txt
