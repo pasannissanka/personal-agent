@@ -18,11 +18,13 @@ const kernel = dlopen("kernel32.dll", {
   ReadProcessMemory: { args: [handle, handle, pointer, handle, pointer], returns: int },
   CreateFileW: { args: [pointer, "u32", int, pointer, int, int, handle], returns: handle },
   CreateFileMappingW: { args: [handle, pointer, int, int, int, pointer], returns: handle },
-  OpenFileMappingW: { args: [int, int, pointer], returns: handle },
   ProcessIdToSessionId: { args: [int, pointer], returns: int },
   GetCurrentProcess: { args: [], returns: handle },
   GetCurrentThread: { args: [], returns: handle },
   GetLastError: { args: [], returns: int },
+}).symbols;
+const nt = dlopen("ntdll.dll", {
+  NtOpenSection: { args: [pointer, int, pointer], returns: int },
 }).symbols;
 const advapi = dlopen("advapi32.dll", {
   CredReadW: { args: [pointer, int, int, pointer], returns: int },
@@ -293,8 +295,16 @@ function letIn(tmp: string) {
 function openMemoryOf(container: string) {
   const session = new Int32Array(1);
   ok(kernel.ProcessIdToSessionId(process.pid, ptr(session)), "session");
-  const name = `Session\\${session[0]}\\AppContainerNamedObjects\\${sidOf(container)}\\hn-open`;
-  ok(Number(kernel.OpenFileMappingW(4, 0, wide(name))), "OpenFileMappingW");
+  // The kernel's own name: Win32 cannot say it from inside another AppContainer.
+  const name = `\\Sessions\\${session[0]}\\AppContainerNamedObjects\\${sidOf(container)}\\hn-open`;
+  const [text, object] = [Buffer.alloc(16), Buffer.alloc(48)];
+  text.writeUInt16LE(name.length * 2, 0);
+  text.writeUInt16LE(name.length * 2 + 2, 2);
+  text.writeBigInt64LE(BigInt(Number(wide(name))), 8);
+  object.writeUInt32LE(48, 0);
+  object.writeBigInt64LE(BigInt(Number(ptr(text))), 16);
+  object.writeUInt32LE(0x40, 24);
+  checked(nt.NtOpenSection(ptr(new BigInt64Array(1)), 4, ptr(object)), "NtOpenSection");
 }
 
 async function main(config: string, tmp: string, run: string) {

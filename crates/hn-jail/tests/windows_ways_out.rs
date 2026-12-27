@@ -18,10 +18,11 @@ fn bun() -> String {
 /// How Windows refuses: access denied, or a packet that its firewall drops. Any other failure in the jail could have
 /// another reason than the jail. `EUNKNOWN` is Bun's word for a file server that refuses, and `80040154` is how the
 /// task scheduler does it.
-const REFUSALS: [&str; 9] = [
+const REFUSALS: [&str; 10] = [
     "EPERM",
     " 5",
     " 80070005",
+    " c0000022",
     " 80040154",
     "EUNKNOWN",
     " 10013",
