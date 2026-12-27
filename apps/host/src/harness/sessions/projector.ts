@@ -42,11 +42,11 @@ export type Usage = Pick<RunRecord, "id" | "turns" | "spent" | "mark" | "untrust
 const invalidEvent = (reason: string) => new SessionError("session.invalid_event", reason);
 
 /**
- * The approvals of a run for which agentd still waits: undecided, or decided and not delivered. One that was delivered
- * is not open any more, even when agentd did not use it.
+ * The approvals and questions of a run for which agentd still waits: without a word of the user, or with one that was
+ * not delivered. One that was delivered is not open any more, even when agentd did not use it.
  */
-export const OPEN_APPROVALS =
-  "SELECT a.id, a.state FROM approval a JOIN run r ON r.id = a.run_id WHERE r.id = ? AND a.state IN ('pending', 'approved', 'rejected') AND a.id NOT IN (SELECT value FROM json_each(r.delivered)) ORDER BY a.id";
+export const OPEN_WAITS =
+  "SELECT w.id, w.state FROM run r JOIN (SELECT id, run_id, state FROM approval WHERE state IN ('pending', 'approved', 'rejected') UNION ALL SELECT id, run_id, state FROM question WHERE state IN ('pending', 'answered')) w ON w.run_id = r.id WHERE r.id = ? AND w.id NOT IN (SELECT value FROM json_each(r.delivered)) ORDER BY w.id";
 
 export function toRecord(row: Row): RunRecord {
   return {
@@ -183,7 +183,7 @@ function change(store: Store, id: string, kind: RunEventKind, payload: LogEvent[
   if (kind === "run.paused") {
     requireKeys(payload, ["usage"]);
     need("running");
-    if (!store.get(OPEN_APPROVALS, id)) throw invalidEvent("nothing interrupted the run");
+    if (!store.get(OPEN_WAITS, id)) throw invalidEvent("nothing interrupted the run");
     count(store, id, payload.usage);
     set("paused");
   } else if (kind === "run.resumed") {
@@ -191,7 +191,7 @@ function change(store: Store, id: string, kind: RunEventKind, payload: LogEvent[
     need("paused");
     const { approval_id } = payload;
     const isDecided = store
-      .all(OPEN_APPROVALS, id)
+      .all(OPEN_WAITS, id)
       .some((a) => a.id === approval_id && a.state !== "pending");
     if (!isDecided) throw invalidEvent("no such decision waits for the run");
     set("running", [...delivered, approval_id as string]);
@@ -204,7 +204,7 @@ function change(store: Store, id: string, kind: RunEventKind, payload: LogEvent[
     // agentd had a good handle until it refused, and can have used it.
     count(store, id, payload.usage);
     set("paused", delivered.slice(0, -1));
-    if (!store.get(OPEN_APPROVALS, id)) throw invalidEvent("nothing is left to wait for");
+    if (!store.get(OPEN_WAITS, id)) throw invalidEvent("nothing is left to wait for");
   } else if (kind === "run.counted") {
     requireKeys(payload, ["usage"]);
     count(store, id, payload.usage);

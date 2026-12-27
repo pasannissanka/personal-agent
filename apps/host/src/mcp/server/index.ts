@@ -5,6 +5,7 @@
  * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0006, ADR-0043, ADR-0051 (see CONSTRAINTS.md for rules).
  */
 import type {
+  AskUserToolArgs,
   CoreToolName,
   DataClass,
   GetEntityToolArgs,
@@ -14,6 +15,7 @@ import type {
   RunSubagentToolArgs,
   SolveToolArgs,
 } from "@hn/spec-schema";
+import askUserSchema from "@hn/specs/tool-args-ask-user.schema.json";
 import getEntitySchema from "@hn/specs/tool-args-get-entity.schema.json";
 import memorySchema from "@hn/specs/tool-args-memory.schema.json";
 import proposeSchema from "@hn/specs/tool-args-propose.schema.json";
@@ -25,6 +27,7 @@ import {
   DispatchError,
   forModel,
   type HostTool,
+  isMorePrivate,
   type Over,
   type ToolContext,
   type ToolResult,
@@ -38,6 +41,7 @@ import {
   parseProposal,
   saysMoney,
 } from "../../harness/proposals/index";
+import { marksOf } from "../../harness/questions/index";
 import type { Outcome, Solver } from "../../harness/solver/index";
 import { type Read, Records, type Refusal, type Store } from "../../store/index";
 
@@ -242,6 +246,21 @@ async function runSubagent(
     : { status: "failed", code: "tool_error", content, dataClass };
 }
 
+/** Runs once the user has answered. The answer is a tool result like any other, so it can approve nothing (C-13). */
+function askUser(args: unknown, { answer, limit }: ToolContext): ToolResult {
+  const parsed = validate("tool-args-ask-user", args);
+  if (!parsed.ok || !answer) throw new Error("a question without an answer");
+  const { choices } = parsed.value as AskUserToolArgs;
+  const marks = marksOf(answer);
+  // Else the gateway would refuse every further model call of the run (C-04).
+  if (isMorePrivate(marks.dataClass, limit)) {
+    return { ...own, status: "failed", code: "unavailable", content: { error: "above_clearance" } };
+  }
+  const content =
+    answer.kind === "choice" ? { choice: choices?.[answer.index] } : { answer: answer.text };
+  return { ...marks, status: "ok", content };
+}
+
 /** The core tools that work so far. Dispatch denies every other name. */
 export function nodeTools({
   memory,
@@ -286,6 +305,14 @@ export function nodeTools({
       risk: "read",
       dataClass: "shareable",
       run: (args, context) => runSubagent(agent, args, context),
+    },
+    // It reads what the user answers. How private that is, its result says.
+    ask_user: {
+      ...described(askUserSchema),
+      risk: "read",
+      dataClass: "shareable",
+      asks: true,
+      run: async (args, context) => askUser(args, context),
     },
   } satisfies Partial<Record<CoreToolName, HostTool>>;
   return new Map<string, HostTool>(Object.entries(tools));
