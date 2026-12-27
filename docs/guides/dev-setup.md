@@ -63,7 +63,7 @@ In WSL, keep the repository and `HN_DATA_DIR` on the Linux disk. hostd does not 
 ```sh
 pnpm --filter @hn/host build      # apps/host/dist/hostd, and hn as another name for it
 pnpm --filter @hn/agentd build
-cargo build --release -p hn-jail
+cargo build --release -p hn-jail -p engined
 ```
 
 **3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) and `HN_NODE_KEY_PLACE` as hostd:
@@ -82,7 +82,7 @@ In a script, give the answers as lines on stdin, in the order of the questions. 
 ```sh
 systemd-run --user --scope -p Delegate=yes \
   env HN_JAIL_BIN="$PWD/target/release/hn-jail" HN_AGENTD_BIN="$PWD/apps/agentd/dist/agentd" \
-  HN_LLAMA_PORT=8080 apps/host/dist/hostd
+  HN_ENGINED_BIN="$PWD/target/release/engined" HN_LLAMA_PORT=8080 apps/host/dist/hostd
 ```
 
 hostd must be the only process in that scope, so do not start it through a script or `pnpm`. Without an OS keychain, as in WSL, add `HN_NODE_KEY_PLACE=file`.

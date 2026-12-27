@@ -34,6 +34,8 @@ export type LaunchErrorCode =
   | "launcher.secrets_mismatch"
   | "launcher.call_timeout"
   | "launcher.call_cpu"
+  | "launcher.output_too_large"
+  | "launcher.aborted"
   | "launcher.exited";
 
 export class LaunchError extends Error {
@@ -70,6 +72,14 @@ export interface LaunchOptions extends CommonOptions {
   readonly kind: ChildKind;
   /** Absolute path of the child's binary. */
   readonly exe: string;
+}
+
+export interface EngineOptions extends CommonOptions {
+  /** Absolute path of engined. */
+  readonly exe: string;
+  readonly signal?: AbortSignal;
+  /** For tests. */
+  readonly limits?: { readonly callMs?: number; readonly maxBytes?: number };
 }
 
 /** The caller has checked that `files` is what the owner approved (C-16). The launcher does not. */
@@ -123,11 +133,22 @@ interface Plan extends CommonOptions {
   prepare(own: string): Promise<{ readonly exe: string; readonly args: readonly string[] }>;
 }
 
-/** What each kind without a manifest gets. */
-const KINDS: ReadonlyMap<string, { readonly socket: boolean; readonly limits: Limits }> = new Map([
+interface Kind {
+  readonly socket: boolean;
+  readonly limits: Limits;
+}
+/** What each kind without a manifest gets. crates/engined/tests/jail.rs looks for the line of engined. */
+const KINDS: ReadonlyMap<string, Kind> = new Map([
   ["agentd", { socket: true, limits: { memMb: 1024, pids: 256, cpus: 1 } }],
   ["engined", { socket: false, limits: { memMb: 1024, pids: 64, cpus: 1 } }],
 ]);
+function kindOf(kind: string): Kind {
+  const allowed = KINDS.get(kind);
+  if (allowed === undefined) {
+    throw new LaunchError("launcher.unknown_child", "this kind of child has no jail profile");
+  }
+  return allowed;
+}
 const NO_LIMITS = "hostd has no cgroup of its own in which it can limit a child";
 const NO_DIRECTORIES = "the child's directories are missing, unsafe or could not be made";
 const STARTED = '{"status":"started"}\n';
@@ -139,10 +160,7 @@ const CALL_POLL_MS = 100;
 
 export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
   const { kind, exe } = options;
-  const allowed = KINDS.get(kind);
-  if (allowed === undefined) {
-    throw new LaunchError("launcher.unknown_child", "this kind of child has no jail profile");
-  }
+  const allowed = kindOf(kind);
   requireAbsolute(options.jail, exe);
   const prepare = async () => ({ exe, args: [] });
   const nothing = { items: [], secrets: {}, stdio: "ignore" } as const;
@@ -188,6 +206,65 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
     stdout: child.stdout as Readable,
     call: (work) => limitedCall(running, manifest.limits, work),
   };
+}
+
+/** Well above the slowest request, which took 13 seconds. engined's own limit counts steps, not time. */
+const ENGINE_MS = 60_000;
+/** More than the largest result with ids of a few characters. */
+const ENGINE_BYTES = 256 * 1024;
+
+/**
+ * Runs engined for one request, and resolves with all that it wrote. That can be nothing or a part: the caller checks
+ * it. engined is gone when this settles, unless it rejects with `launcher.kill_failed`.
+ */
+export async function runEngined(options: EngineOptions, request: string): Promise<string> {
+  const { jail, exe, signal, limits = {} } = options;
+  const { callMs = ENGINE_MS, maxBytes = ENGINE_BYTES } = limits;
+  const aborted = () => new LaunchError("launcher.aborted", "hostd does not need the answer now");
+  if (signal?.aborted) throw aborted();
+  requireAbsolute(jail, exe);
+  const { launched, child } = await startChild({
+    ...options,
+    kind: "engined",
+    ...kindOf("engined"),
+    items: [],
+    secrets: {},
+    stdio: "pipe",
+    prepare: async () => ({ exe, args: [] }),
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort = () => {};
+  const over = new Promise<never>((_, reject) => {
+    const late = new LaunchError("launcher.call_timeout", `no answer within ${callMs} ms`);
+    timer = setTimeout(() => reject(late), callMs);
+    onAbort = () => reject(aborted());
+    signal?.addEventListener("abort", onAbort);
+    if (signal?.aborted) onAbort();
+  });
+  try {
+    const answer = readAll(child.stdout as Readable, maxBytes);
+    child.stdin?.end(request);
+    return await Promise.race([answer, over]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+    await launched.stop();
+  }
+}
+
+function readAll(from: Readable, maxBytes: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    from.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= maxBytes) return void chunks.push(chunk);
+      from.destroy();
+      reject(new LaunchError("launcher.output_too_large", `more than ${maxBytes} bytes`));
+    });
+    from.once("close", () => resolve(Buffer.concat(chunks).toString()));
+    from.once("end", () => resolve(Buffer.concat(chunks).toString()));
+  });
 }
 
 function requireAbsolute(...paths: string[]): void {

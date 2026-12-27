@@ -13,6 +13,7 @@ import type {
   ModelTier,
   QueryToolArgs,
   RunSubagentToolArgs,
+  SolveToolArgs,
 } from "@hn/spec-schema";
 import askUserSchema from "@hn/specs/tool-args-ask-user.schema.json";
 import getEntitySchema from "@hn/specs/tool-args-get-entity.schema.json";
@@ -20,6 +21,7 @@ import memorySchema from "@hn/specs/tool-args-memory.schema.json";
 import proposeSchema from "@hn/specs/tool-args-propose.schema.json";
 import querySchema from "@hn/specs/tool-args-query.schema.json";
 import runSubagentSchema from "@hn/specs/tool-args-run-subagent.schema.json";
+import solveSchema from "@hn/specs/tool-args-solve.schema.json";
 import { type Issue, validate } from "@hn/validate";
 import {
   DispatchError,
@@ -40,6 +42,7 @@ import {
   saysMoney,
 } from "../../harness/proposals/index";
 import { marksOf } from "../../harness/questions/index";
+import type { Outcome, Solver } from "../../harness/solver/index";
 import { type Read, Records, type Refusal, type Store } from "../../store/index";
 
 export interface NodeToolsOptions {
@@ -48,6 +51,8 @@ export interface NodeToolsOptions {
   store: Store;
   /** Without it there is no `propose`. */
   proposals?: Proposals;
+  /** Without it there is no `solve`. */
+  solver?: Solver;
   /** What an agent's definition asks for. Undefined when there is no such agent. */
   agent: (id: string) => { tier: ModelTier; scope: RunScope } | undefined;
 }
@@ -181,6 +186,22 @@ function proposeTool(proposals: Proposals) {
   } satisfies HostTool;
 }
 
+async function solve(solver: Solver, args: unknown, { limit }: ToolContext): Promise<ToolResult> {
+  const parsed = validate("tool-args-solve", args);
+  if (!parsed.ok) return issuesOf(parsed.issues);
+  const outcome: Outcome = await solver.solve(parsed.value as SolveToolArgs, { limit });
+  const { dataClass, isTrusted } = outcome;
+  const source = { dataClass, ...(isTrusted && { trusted: true as const }) };
+  if ("answer" in outcome) return { status: "ok", content: outcome.answer, ...source };
+  if ("problem" in outcome) {
+    return { status: "failed", code: "invalid_args", content: outcome.problem, ...source };
+  }
+  const { failure } = outcome;
+  return failure === "limit"
+    ? { status: "failed", code: "tool_error", content: { error: "limit" }, ...source }
+    : { status: "failed", code: failure, ...source };
+}
+
 async function runSubagent(
   agentOf: NodeToolsOptions["agent"],
   args: unknown,
@@ -241,7 +262,13 @@ function askUser(args: unknown, { answer, limit }: ToolContext): ToolResult {
 }
 
 /** The core tools that work so far. Dispatch denies every other name. */
-export function nodeTools({ memory, store, proposals, agent }: NodeToolsOptions): ToolTable {
+export function nodeTools({
+  memory,
+  store,
+  proposals,
+  solver,
+  agent,
+}: NodeToolsOptions): ToolTable {
   const records = new Records(store);
   const tools = {
     memory: {
@@ -264,6 +291,14 @@ export function nodeTools({ memory, store, proposals, agent }: NodeToolsOptions)
       run: async (args, context) => getEntity(records, args, context),
     },
     ...(proposals && { propose: proposeTool(proposals) }),
+    ...(solver && {
+      solve: {
+        ...described(solveSchema),
+        risk: "read" as const,
+        dataClass: "shareable" as const,
+        run: async (args: unknown, context: ToolContext) => solve(solver, args, context),
+      },
+    }),
     // It changes nothing itself, and each call of the subagent is checked on its own.
     run_subagent: {
       ...described(runSubagentSchema),

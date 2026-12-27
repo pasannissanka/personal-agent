@@ -2,8 +2,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { redact } from "@hn/log";
+import { readRepoFile } from "@hn/testkit";
+import { validate } from "@hn/validate";
 import * as launcher from "./index";
 import { type LaunchedChild, launch } from "./index";
 
@@ -260,6 +262,19 @@ describe.skipIf(!jail)("launcher with the real hn-jail", () => {
     await expect(spun).rejects.toMatchObject({ code: "launcher.call_cpu" });
     await until(() => running(copy).length === 0);
     expect(await server.exited).toEqual({ removed: true });
+  }, 60_000);
+
+  test("C-08 the real engined answers a request under its profile", async () => {
+    // Built beside hn-jail. A missing one is a failure, never a skip.
+    const engined = join(dirname(jail ?? ""), "engined");
+    expect(fs.existsSync(engined)).toBe(true);
+    const request = readRepoFile("specs/fixtures/solve-request/v0/valid/two-days-with-rules.json");
+    const { dataDir } = options("engined");
+    const given = { jail: jail ?? "", exe: engined, dataDir, cgroup, timeoutMs: 20_000 };
+    const answer = JSON.parse(await launcher.runEngined(given, request));
+    expect(validate("solve-result", answer)).toMatchObject({ ok: true });
+    expect(answer.status).toBe("solved");
+    expect(running(engined)).toEqual([]);
   }, 60_000);
 
   test.each([
