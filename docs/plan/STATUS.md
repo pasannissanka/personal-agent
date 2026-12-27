@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A3
-Current task: review of the step A3 cards by the maintainer; no A3 card starts before it
+Current task: the Windows jail, lane 0 of step A3 (WS03-P2-03, -05, -04, -06), before any other security card
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
 Updated: 2026-12-27
@@ -25,14 +25,15 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 ## Current step: A3, tray, services and UI foundation
 
-Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. Lane 0, the Windows jail, goes first: no other security card starts before it is done. "Needs" names only cards of this step. The cards wait for the maintainer's review.
+Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. Lane 0, the Windows jail, goes first: no other security card starts before it is done. "Needs" names only cards of this step.
 
 | Lane | Task       | Title                                                        | Needs                  | Security | Status |
 | ---- | ---------- | ------------------------------------------------------------ | ---------------------- | -------- | ------ |
-| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | todo   |
+| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | done   |
 | 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo   |
 | 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo   |
-| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-04             | yes      | todo   |
+| 0    | WS03-P2-07 | Windows: runs that are up together share their marks         | WS03-P2-04             | yes      | todo   |
+| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-07             | yes      | todo   |
 | 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | todo   |
 | 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo   |
 | 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo   |
@@ -247,6 +248,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-27 | WS03-P2-03 done: hn-jail starts a child on Windows in an AppContainer of its own without capabilities and in a job object with limits for memory, processes and processor time. It asks Windows whether the suspended child is in both before it lets it run, and removes the access entries and the AppContainer at the end. The real agentd, compiled with an entry point for the test, answers over its inherited pipe on the Windows runner. Its shipped entry point still refuses on Windows, and hostd does not start it there before WS03-P2-04.                                                                                                                               |
 | 2026-12-27 | Step A2 is done: the maintainer merged its last card, WS05-P4-01 (#168). The 27 cards of step A3 are written and wait for review: 23 are new, `WS03-P2-03` and `WS03-P2-04` are split because they were size L, and `WS10-P0-04` and `WS10-P0-05` name what the bundle and OQ-09 changed.                                                                                                                                                                                                                                                                                                                                                                                             |
 | 2026-12-27 | WS05-P4-01 done, the exit of step A2: the main agent uses `query`, `get_entity`, `propose`, `solve` and `ask_user`, and starts a listed subagent. The day planner of the reference pack returns a `core.Proposal`, and `pnpm specs:gen` writes it as a file for `hn agents add`; no build brings it. A test in the real jail goes the whole way: planner added, day solved, blocks approved with `hn`, blocks found with `query`. The card's paths grew by `tools/codegen`, the test of the core pack and the scripted model in `packages/testkit`. Still missing: no agent is told the date, so the user must name it. What a local 8B model makes of it is in the PR.               |
 | 2026-12-27 | WS03-P4-01 done: what a subagent has seen counts for its parent as soon as it ends. Until now it counted only when the parent's call got the result, and after a restart no call waits, so a parent could go on in the cloud with what its subagent had read on this node. A subagent of a local run also comes back local, whatever its record says. Tests let random trees of runs pause, end and restart against the real gateway, and show that the gateway refuses a note that context assembly let through.                                                                                                                                                                     |

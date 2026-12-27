@@ -188,8 +188,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # hn-jail has no backend for macOS (WS03-P1-03) and Windows (P2) yet. There it refuses to start a child, which
-        # its tests check, and the tests with the real jail skip. The launcher's own tests skip on Windows too.
+        # hn-jail has no backend for macOS yet (WS03-P1-03): it refuses to start a child, which its tests check. On
+        # Windows its tests start real children, but hostd does not use it before WS03-P2-04. So the tests of hostd and
+        # agentd with the real jail skip on both.
         os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

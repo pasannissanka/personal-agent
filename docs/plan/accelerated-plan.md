@@ -136,7 +136,7 @@ Known gaps without a card in A2:
 
 ## A3: tray, services and UI foundation
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a3-tray-services-and-ui-foundation). They wait for the maintainer's review; no card starts before it.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a3-tray-services-and-ui-foundation). The maintainer merged them on 2026-12-27 (#169).
 
 What each point of the plan became:
 
@@ -149,24 +149,24 @@ What each point of the plan became:
 | Docker image                                                       | `WS10-P2-11`                                           |
 | `surface/1`                                                        | `WS01-P3-01`                                           |
 | `spec-runtime`, components and `spec-renderer`                     | `WS07-P2-01`, `WS07-P3-01` to `WS07-P3-03`             |
-| Windows jail ([ADR-0052](../adr/README.md#adr-0052))               | `WS03-P2-03` to `WS03-P2-06`                           |
+| Windows jail ([ADR-0052](../adr/README.md#adr-0052))               | `WS03-P2-03` to `WS03-P2-07`                           |
 | Left open by A2: conversations, today's date, wrong tool arguments | `WS01-P4-04`, `WS02-P4-07`, `WS04-P4-04`, `WS04-P4-05` |
 
 ### Lanes for A3
 
 | Lane                    | 1st          | 2nd          | 3rd          | 4th          | 5th          | 6th          | 7th          | 8th          |
 | ----------------------- | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ |
-| 0, Windows jail, first  | `WS03-P2-03` | `WS03-P2-05` | `WS03-P2-04` | `WS03-P2-06` |              |              |              |              |
+| 0, Windows jail, first  | `WS03-P2-03` | `WS03-P2-05` | `WS03-P2-04` | `WS03-P2-07` | `WS03-P2-06` |              |              |              |
 | 1, desktop app          | `WS10-P2-01` | `WS10-P2-05` | `WS10-P2-06` | `WS10-P2-07` | `WS10-P2-08` | `WS10-P2-09` | `WS10-P2-10` |              |
 | 2, node as a service    | `WS02-P2-06` | `WS10-P2-02` | `WS10-P2-03` | `WS10-P2-04` | `WS10-P0-05` | `WS10-P0-04` | `WS10-P2-11` |              |
 | 3, UI and harness       | `WS01-P3-01` | `WS07-P2-01` | `WS07-P3-01` | `WS07-P3-02` | `WS07-P3-03` | `WS04-P4-04` | `WS01-P4-04` | `WS02-P4-07` |
 | Fill, when a lane waits | `WS04-P4-05` |              |              |              |              |              |              |              |
 
-**The Windows jail goes first** (maintainer, 2026-12-27). Lane 0 holds the place for security cards until `WS03-P2-06` is merged: no other security card starts before that. `WS03-P2-03` and `WS03-P2-05` show early whether the AppContainer holds. If it does not, the lane stops and the maintainer decides how to go on.
+**The Windows jail goes first** (maintainer, 2026-12-27). Lane 0 holds the place for security cards until `WS03-P2-06` is merged: no other security card starts before that. `WS03-P2-03` and `WS03-P2-05` show early whether the AppContainer holds. If it does not, the lane stops and the maintainer decides how to go on. `WS03-P2-05` found one gap: two hostile children that work together can share files and memory. The maintainer decided on 2026-12-27 to go on, and that hostd treats such children as one (`WS03-P2-07`).
 
 **Can run beside lane 0:** the cards that are not security cards. `WS10-P2-01` and `WS01-P3-01` can start at once and share no source files with it. Then come `WS07-P2-01`, `WS07-P3-01` to `WS07-P3-03`, `WS04-P4-04`, and `WS10-P2-02` once ADR-0054 is accepted. **After lane 0**, lane 2 starts with `WS02-P2-06` and lane 1 goes on with `WS10-P2-05`.
 
-**Must be in sequence:** 18 of the 27 cards are security cards and merge one at a time, so review sets the pace again. Without lane 0, the way to the exit is 14 cards, seven of them security cards: `WS10-P2-01` to `WS10-P2-08`, `WS02-P2-06`, `WS01-P3-01`, `WS07-P2-01` and `WS07-P3-01` to `WS07-P3-03`.
+**Must be in sequence:** 19 of the 28 cards are security cards and merge one at a time, so review sets the pace again. Without lane 0, the way to the exit is 14 cards, seven of them security cards: `WS10-P2-01` to `WS10-P2-08`, `WS02-P2-06`, `WS01-P3-01`, `WS07-P2-01` and `WS07-P3-01` to `WS07-P3-03`.
 
 **Not on the way to the exit:** the updater and going back (`WS10-P2-09`, `WS10-P2-10`), Docker, the two P0 cards and the harness cards. If the week gets short, they go on beside A4. `WS01-P4-04`, `WS02-P4-07` and `WS04-P4-04` come first among them: the Ask screen and "plan my days" of A4 need them. The Windows jail is never replaced by an unjailed start (C-07).
 
