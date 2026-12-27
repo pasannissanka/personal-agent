@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { RUN, request, setup } from "./setup.bun.test";
 import { type Clock, startedAt } from "./started";
 
-const clockAt = (iso: string, timeZone: string): Clock => ({ now: Date.parse(iso), timeZone });
+const clockAt = (iso: string, timeZone: string | undefined): Clock => ({
+  now: Date.parse(iso),
+  timeZone,
+});
 
 describe("startedAt", () => {
   test.each([
@@ -23,12 +26,15 @@ describe("startedAt", () => {
     expect(Date.parse(at)).toBe(Date.parse(iso));
   });
 
-  test.each(["Etc/Unknown", "Mars/Base", ""])("the unknown zone %p counts as UTC", (zone) => {
-    expect(startedAt(clockAt("2026-12-27T16:09:05Z", zone))).toEqual({
-      at: "2026-12-27T16:09:05+00:00",
-      time_zone: "Etc/UTC",
-    });
-  });
+  test.each(["Etc/Unknown", "Mars/Base", "", "+05:30", undefined])(
+    "the unknown zone %p counts as UTC",
+    (zone) => {
+      expect(startedAt(clockAt("2026-12-27T16:09:05Z", zone))).toEqual({
+        at: "2026-12-27T16:09:05+00:00",
+        time_zone: "Etc/UTC",
+      });
+    },
+  );
 });
 
 describe("the date of a run", () => {

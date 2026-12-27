@@ -1,12 +1,12 @@
 /** The moment a run starts, in the words of the user's own clock and calendar. */
-import type { RunStarted } from "@hn/spec-schema";
+import { RunStarted } from "@hn/spec-schema";
 
-/** What the machine says, which is the user's own. */
+/** What this machine says. */
 export interface Clock {
   /** Epoch milliseconds. */
   readonly now: number;
-  /** An IANA name. */
-  readonly timeZone: string;
+  /** An IANA name. Undefined when the machine has none that `Intl` knows, as with some values of `TZ`. */
+  readonly timeZone: string | undefined;
 }
 
 export const machineClock = (): Clock => ({
@@ -30,10 +30,12 @@ function formatIn(timeZone: string): Intl.DateTimeFormat {
   });
 }
 
-/** A zone that nobody knows, as from a wrong `TZ`, counts as UTC: the line then says so, and the run can start. */
-function known(timeZone: string): [string, Intl.DateTimeFormat] {
+/** A zone that is missing or that nobody knows counts as UTC: the line then says so, and the run can start. */
+function known(timeZone: string | undefined): [string, Intl.DateTimeFormat] {
   try {
-    return [timeZone, formatIn(timeZone)];
+    // `Intl` takes more than the spec does: no zone at all, and a bare offset.
+    const zone = RunStarted.shape.time_zone.parse(timeZone);
+    return [zone, formatIn(zone)];
   } catch {
     return ["Etc/UTC", formatIn("Etc/UTC")];
   }
