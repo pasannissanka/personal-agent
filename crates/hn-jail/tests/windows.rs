@@ -2,8 +2,9 @@
 //! this test program that runs `probe`. Needs `bun` and an installed workspace.
 #![cfg(target_os = "windows")]
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
@@ -273,12 +274,27 @@ fn c_07_missing_primitive_refuses_launch() {
         assert_nothing_left(&d);
     }
     run(&d, "skill-script", &LIMITS[..2], &PROBE, &[]).assert_refused("no-job");
-    // Even its owner may only read this one.
-    let mut lock = Command::new("icacls");
-    lock.arg(&d.exe).args(["/inheritance:r", "/grant:r"]);
-    lock.args(["*S-1-3-4:(RX)", "*S-1-1-0:(RX)"]);
-    assert!(lock.output().unwrap().status.success());
-    run(&d, "skill-script", &LIMITS, &PROBE, &[]).assert_refused("no-access-entries");
+    // While another program holds the lock, no access list can be changed. The runner's administrator can change every
+    // one, so there is no file for this.
+    let hold =
+        r"$m = [Threading.Mutex]::new($true, 'Global\hn-jail-access'); 'held'; Start-Sleep 60";
+    let mut holder = Command::new("powershell")
+        .args(["-NoProfile", "-Command", hold])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = [0; 4];
+    holder
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut said)
+        .unwrap();
+    let outcome = run(&d, "skill-script", &LIMITS, &PROBE, &[]);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    assert_eq!(&said, b"held");
+    outcome.assert_refused("no-access-entries");
     assert_nothing_left(&d);
 }
 
