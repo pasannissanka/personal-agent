@@ -194,6 +194,14 @@ describe("C-13 an answer is no approval", () => {
     },
   );
 
+  test("a tool that asks and has a check never runs", async () => {
+    const check = () => ({ basis: "synthetic", dataClass: "none" });
+    const n = await node({ tools: { [WRITE]: { risk: "read", asks: true, check } } });
+    const run = await n.main();
+    expect(await run.wire.call(run.handle, WRITE)).toEqual(denied("rule_denied"));
+    expect(n.approvals.pending()).toEqual([]);
+  });
+
   test("a pack tool cannot have a question among its steps", async () => {
     const pack = "pack__planner__digest";
     const n = await node({ tools: { [pack]: { steps: [READ, ASK] } } });

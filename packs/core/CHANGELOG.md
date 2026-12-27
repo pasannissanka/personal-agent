@@ -31,6 +31,7 @@ live eval run) · patch = wording only (still needs a replay re-record).
 
 ## system/compaction.md
 
+- 0.2.0 · 2026-12-27 · says what the input is (`brief`, `summary`, `turns`, a token budget), that it is data, and not to go on with the task · keeps refused approvals, steps still to do and exact times, dates and amounts, with each record ID next to its fact · only facts from `outside` turns are marked untrusted, and orders in them are left out · four sections: Record IDs is gone, because agentd keeps the list · no longer says that the full history stays stored, and `trigger` no longer names `PreCompact` · why: agentd sends this text since WS04-P4-02 · eval: n/a (draft), no live run
 - 0.1.0 · 2026-12-17 · initial draft · why: repo bootstrap · eval: n/a (draft)
 
 ## system/session-summary.md

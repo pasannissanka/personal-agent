@@ -1,5 +1,6 @@
 /** What a local client can ask of a running hostd (ADR-0046). */
 import pkg from "../../package.json";
+import { parseProposal } from "../harness/proposals/index";
 import {
   applyChange,
   type ObjectChange,
@@ -18,6 +19,7 @@ import { type Answer, codeOf, type HostNode, type Watcher } from "./node";
 
 export const HOST_VERSION = pkg.version;
 
+type Pending = ReturnType<HostNode["pending"]>[number];
 type Refusal = Extract<LocalResult, { status: "refused" }>;
 const REFUSALS: Readonly<Record<string, Refusal["code"]>> = {
   "cli.busy": "busy",
@@ -132,18 +134,29 @@ async function goOn(peer: LocalPeer, give: (watcher: Watcher) => Promise<string>
   }
 }
 
-const reasonOf = (risk: string, isUntrusted: boolean) =>
+const reasonOf = (tool: string, risk: string, isUntrusted: boolean) =>
   [
     risk === "irreversible"
       ? "It cannot be undone, so every such call asks."
-      : "The permissions of this node say that this call asks first.",
+      : tool === "propose"
+        ? "It changes your records and there is no undo yet, so every such call asks."
+        : "The permissions of this node say that this call asks first.",
     ...(isUntrusted ? ["The run has read text that you did not write."] : []),
   ].join(" ");
 
+/** The arguments, and for a Proposal also what its records are now. No Proposal can have these two keys. */
+function shownArgs({ proposals }: HostNode, { tool, args, basis }: Pending) {
+  const { proposal } = tool === "propose" ? parseProposal(args) : {};
+  if (!proposal) return args;
+  const { records, isStale } = proposals.view(proposal, basis);
+  return { ...args, records, is_stale: isStale };
+}
+
 function listApprovals(node: HostNode, after: string | undefined): Reply {
-  const all = node.pending().flatMap(({ id, root, run, tool, args, risk }) =>
+  const all = node.pending().flatMap((pending) => {
+    const { id, root, run, tool, risk } = pending;
     // The kernel makes no approval for money (C-13).
-    risk === "money"
+    return risk === "money"
       ? []
       : [
           {
@@ -151,12 +164,12 @@ function listApprovals(node: HostNode, after: string | undefined): Reply {
             run_id: root,
             agent: run.agent,
             tool,
-            args,
+            args: shownArgs(node, pending),
             risk,
-            reason: reasonOf(risk, run.untrusted),
+            reason: reasonOf(tool, risk, run.untrusted),
           },
-        ],
-  );
+        ];
+  });
   return { result: { status: "approvals", ...page(all, after, ({ id }) => id) } };
 }
 

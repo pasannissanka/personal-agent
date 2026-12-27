@@ -1,12 +1,13 @@
 /**
  * hostd module `mcp/server`: the node MCP server, the kernel's own tools for agentd. It has no transport: a call is a
  * `tool.call` on the child's one socket, and Dispatch checks it before it gets here (ADR-0042). Owning workstream: WS06.
- * Constraints: C-02, C-04, C-11, C-14, C-19, C-29.
- * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0006, ADR-0043 (see CONSTRAINTS.md for rules).
+ * Constraints: C-02, C-04, C-11, C-13, C-14, C-19, C-29.
+ * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0006, ADR-0043, ADR-0051 (see CONSTRAINTS.md for rules).
  */
 import type {
   AskUserToolArgs,
   CoreToolName,
+  DataClass,
   GetEntityToolArgs,
   MemoryToolArgs,
   ModelTier,
@@ -16,9 +17,10 @@ import type {
 import askUserSchema from "@hn/specs/tool-args-ask-user.schema.json";
 import getEntitySchema from "@hn/specs/tool-args-get-entity.schema.json";
 import memorySchema from "@hn/specs/tool-args-memory.schema.json";
+import proposeSchema from "@hn/specs/tool-args-propose.schema.json";
 import querySchema from "@hn/specs/tool-args-query.schema.json";
 import runSubagentSchema from "@hn/specs/tool-args-run-subagent.schema.json";
-import { validate } from "@hn/validate";
+import { type Issue, validate } from "@hn/validate";
 import {
   DispatchError,
   forModel,
@@ -31,6 +33,12 @@ import {
 } from "../../harness/dispatch/index";
 import { type Memory, MemoryError } from "../../harness/memory/index";
 import type { RunScope } from "../../harness/permissions/index";
+import {
+  type Problem,
+  type Proposals,
+  parseProposal,
+  saysMoney,
+} from "../../harness/proposals/index";
 import { marksOf } from "../../harness/questions/index";
 import { type Read, Records, type Refusal, type Store } from "../../store/index";
 
@@ -38,6 +46,8 @@ export interface NodeToolsOptions {
   memory: Memory;
   /** With `entityProjector` among the projectors of its log. */
   store: Store;
+  /** Without it there is no `propose`. */
+  proposals?: Proposals;
   /** What an agent's definition asks for. Undefined when there is no such agent. */
   agent: (id: string) => { tier: ModelTier; scope: RunScope } | undefined;
 }
@@ -122,6 +132,55 @@ function getEntity(records: Records, args: unknown, context: ToolContext): ToolR
   }));
 }
 
+const MAX_ISSUES = 8;
+const MAX_PATH = 128;
+
+const refused = (content: object, dataClass: DataClass) =>
+  ({ status: "failed", code: "invalid_args", content, dataClass, trusted: true }) as const;
+const problemOf = ({ error, ...where }: Problem, dataClass: DataClass) =>
+  refused({ error, ...where }, dataClass);
+/** Where the arguments are wrong. The paths can hold keys that the model wrote. */
+const issuesOf = (issues: readonly Issue[]) =>
+  refused(
+    {
+      error: "invalid",
+      issues: issues
+        .slice(0, MAX_ISSUES)
+        .map(({ path, code }) => ({ path: path.join(".").slice(0, MAX_PATH), code })),
+    },
+    "shareable",
+  );
+
+function proposeTool(proposals: Proposals) {
+  return {
+    ...described(proposeSchema),
+    // hostd says so, never the model (C-13). What is wrong with bad arguments is for `check` to say.
+    risk: (args) => {
+      const { proposal } = parseProposal(args);
+      if (proposal && saysMoney(proposal)) return "money";
+      const deletes = proposal?.changes.some(({ op }) => op === "delete");
+      return deletes ? "irreversible" : "reversible";
+    },
+    dataClass: "shareable",
+    check: (args, author) => {
+      const { proposal, issues } = parseProposal(args);
+      if (!proposal) return issuesOf(issues);
+      const checked = proposals.check(proposal, author);
+      return "problem" in checked ? problemOf(checked.problem, checked.dataClass) : checked;
+    },
+    run: async (args, author) => {
+      const { proposal, issues } = parseProposal(args);
+      if (!proposal) return issuesOf(issues);
+      // Dispatch runs it only after a yes, and the yes has a basis (ADR-0051).
+      if (author.basis === undefined) throw new Error("propose without an approval");
+      const done = proposals.apply(proposal, author, author.basis);
+      if ("problem" in done) return problemOf(done.problem, done.dataClass);
+      const { records, dataClass } = done;
+      return { status: "ok", content: { records }, dataClass, trusted: true };
+    },
+  } satisfies HostTool;
+}
+
 async function runSubagent(
   agentOf: NodeToolsOptions["agent"],
   args: unknown,
@@ -182,7 +241,7 @@ function askUser(args: unknown, { answer, limit }: ToolContext): ToolResult {
 }
 
 /** The core tools that work so far. Dispatch denies every other name. */
-export function nodeTools({ memory, store, agent }: NodeToolsOptions): ToolTable {
+export function nodeTools({ memory, store, proposals, agent }: NodeToolsOptions): ToolTable {
   const records = new Records(store);
   const tools = {
     memory: {
@@ -204,6 +263,7 @@ export function nodeTools({ memory, store, agent }: NodeToolsOptions): ToolTable
       dataClass: "shareable",
       run: async (args, context) => getEntity(records, args, context),
     },
+    ...(proposals && { propose: proposeTool(proposals) }),
     // It changes nothing itself, and each call of the subagent is checked on its own.
     run_subagent: {
       ...described(runSubagentSchema),

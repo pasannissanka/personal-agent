@@ -7,6 +7,7 @@ import {
   TransportError,
 } from "../transport/index";
 import { budgetLines } from "./budget";
+import { isShownProposal, proposalLines } from "./proposal-view";
 
 export interface Terminal {
   dataDir: string;
@@ -244,7 +245,9 @@ const showApproval = ({ id, tool, agent, risk, reason, args }: Approval) =>
       `  agent: ${agent}`,
       `  risk: ${risk}`,
       ...(reason === undefined ? [] : [`  reason: ${reason}`]),
-      `  arguments: ${JSON.stringify(args, null, 2).replaceAll("\n", "\n  ")}`,
+      ...(tool === "propose" && isShownProposal(args)
+        ? proposalLines(args).map((line) => `  ${line}`)
+        : [`  arguments: ${JSON.stringify(args, null, 2).replaceAll("\n", "\n  ")}`]),
     ].join("\n"),
   );
 

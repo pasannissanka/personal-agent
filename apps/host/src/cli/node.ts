@@ -9,6 +9,7 @@ import { Egress, loadProviders } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
 import type { AgentConnection, RunEnd, RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
+import { Proposals } from "../harness/proposals/index";
 import {
   NOT_TYPED,
   Questions,
@@ -237,7 +238,13 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     logger.error("host.fault", { error_code: codeOf(error) ?? "host.internal" });
 
   const memory = new Memory(on);
-  const tools = nodeTools({ memory, store, agent: (id) => agentDefinition(registry, id) });
+  const proposals = new Proposals(on);
+  const tools = nodeTools({
+    memory,
+    store,
+    proposals,
+    agent: (id) => agentDefinition(registry, id),
+  });
   const registry = new Registry({ ...on, checks: nodeChecks(() => new Set(tools.keys())) });
   installPack(registry);
   const secret = (ref: string) => vault.get(ref);
@@ -570,6 +577,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     log,
     registry,
     memory,
+    proposals,
     scheduler,
     sessions,
 

@@ -1,0 +1,69 @@
+{
+  "version": "1.0.0",
+  "status": "active",
+  "maxBudget": 5,
+  "maxWeeklyBudget": 20,
+  "tiers": {
+    "local": {
+      "provider": "local",
+      "models": {
+        "text": "local:example-text"
+      },
+      "maxDataClass": "local_only",
+      "pricePerMtokUsd": {
+        "input": 0,
+        "output": 0
+      },
+      "contextTokens": 8192
+    },
+    "small": {
+      "provider": "example-cloud",
+      "models": {
+        "text": "cloud:example-small"
+      },
+      "maxDataClass": "pseudonymizable",
+      "pricePerMtokUsd": {
+        "input": 1,
+        "output": 1
+      },
+      "contextTokens": 200000
+    },
+    "large": {
+      "provider": "example-cloud",
+      "models": {
+        "text": "cloud:example-large"
+      },
+      "maxDataClass": "pseudonymizable",
+      "pricePerMtokUsd": {
+        "input": 2,
+        "output": 2
+      }
+    }
+  },
+  "jobs": {
+    "reader_text": {
+      "tier": "local",
+      "maxDataClass": "local_only",
+      "fallback": ["queue"],
+      "source": "plan"
+    },
+    "main_agent": {
+      "tier": "small",
+      "offlineTier": "local",
+      "maxDataClass": "pseudonymizable",
+      "fallback": ["large", "queue"],
+      "source": "plan"
+    },
+    "compaction": {
+      "tier": "inherit",
+      "fallback": ["queue"],
+      "source": "proposed"
+    }
+  },
+  "fallbackOrder": ["large", "small", "queue"],
+  "fallbackRules": {
+    "localOnlyNeverFallsBackToCloud": true,
+    "childNeverWiderThanParent": true,
+    "source": "plan"
+  }
+}

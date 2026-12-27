@@ -287,6 +287,12 @@ pub struct IpcHostRequestRunResumeParams {
     pub agents: ::std::option::Option<IpcHostRequestRunResumeParamsAgents>,
     pub approval_id: IpcHostRequestRunResumeParamsApprovalId,
     pub call_hash: IpcHostRequestRunResumeParamsCallHash,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub compaction: ::std::option::Option<IpcHostRequestRunResumeParamsCompaction>,
     pub decision: IpcHostRequestRunResumeParamsDecision,
     pub handle: IpcHostRequestRunResumeParamsHandle,
     #[serde(
@@ -672,6 +678,90 @@ impl ::std::str::FromStr for IpcHostRequestRunResumeParamsCallHash {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for IpcHostRequestRunResumeParamsCallHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostRequestRunResumeParamsCompaction`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostRequestRunResumeParamsCompaction {
+    pub at_tokens: ::std::num::NonZeroU64,
+    pub instructions: IpcHostRequestRunResumeParamsCompactionInstructions,
+}
+///`IpcHostRequestRunResumeParamsCompactionInstructions`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostRequestRunResumeParamsCompactionInstructions(::std::string::String);
+impl ::std::ops::Deref for IpcHostRequestRunResumeParamsCompactionInstructions {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostRequestRunResumeParamsCompactionInstructions>
+for ::std::string::String {
+    fn from(value: IpcHostRequestRunResumeParamsCompactionInstructions) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for IpcHostRequestRunResumeParamsCompactionInstructions {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 65536usize {
+            return Err("longer than 65536 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostRequestRunResumeParamsCompactionInstructions {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostRequestRunResumeParamsCompactionInstructions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostRequestRunResumeParamsCompactionInstructions {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for IpcHostRequestRunResumeParamsCompactionInstructions {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -2272,6 +2362,13 @@ pub struct IpcHostRequestRunResumeParamsRoutingTiers {
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunResumeParamsRoutingTiersLarge {
     #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
+    #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
         skip_serializing_if = "::std::option::Option::is_none"
@@ -2822,6 +2919,13 @@ for IpcHostRequestRunResumeParamsRoutingTiersLargeTodo {
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunResumeParamsRoutingTiersLocal {
     #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
+    #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
         skip_serializing_if = "::std::option::Option::is_none"
@@ -3361,6 +3465,13 @@ for IpcHostRequestRunResumeParamsRoutingTiersLocalTodo {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunResumeParamsRoutingTiersSmall {
+    #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
     #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
@@ -4392,6 +4503,12 @@ pub struct IpcHostRequestRunStartParams {
     pub agents: ::std::option::Option<IpcHostRequestRunStartParamsAgents>,
     pub brief: IpcHostRequestRunStartParamsBrief,
     pub brief_trusted: bool,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub compaction: ::std::option::Option<IpcHostRequestRunStartParamsCompaction>,
     pub handle: IpcHostRequestRunStartParamsHandle,
     #[serde(
         default,
@@ -4710,6 +4827,90 @@ impl ::std::str::FromStr for IpcHostRequestRunStartParamsBrief {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for IpcHostRequestRunStartParamsBrief {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`IpcHostRequestRunStartParamsCompaction`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct IpcHostRequestRunStartParamsCompaction {
+    pub at_tokens: ::std::num::NonZeroU64,
+    pub instructions: IpcHostRequestRunStartParamsCompactionInstructions,
+}
+///`IpcHostRequestRunStartParamsCompactionInstructions`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IpcHostRequestRunStartParamsCompactionInstructions(::std::string::String);
+impl ::std::ops::Deref for IpcHostRequestRunStartParamsCompactionInstructions {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<IpcHostRequestRunStartParamsCompactionInstructions>
+for ::std::string::String {
+    fn from(value: IpcHostRequestRunStartParamsCompactionInstructions) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for IpcHostRequestRunStartParamsCompactionInstructions {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 65536usize {
+            return Err("longer than 65536 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for IpcHostRequestRunStartParamsCompactionInstructions {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for IpcHostRequestRunStartParamsCompactionInstructions {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for IpcHostRequestRunStartParamsCompactionInstructions {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for IpcHostRequestRunStartParamsCompactionInstructions {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -6250,6 +6451,13 @@ pub struct IpcHostRequestRunStartParamsRoutingTiers {
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunStartParamsRoutingTiersLarge {
     #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
+    #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
         skip_serializing_if = "::std::option::Option::is_none"
@@ -6799,6 +7007,13 @@ for IpcHostRequestRunStartParamsRoutingTiersLargeTodo {
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunStartParamsRoutingTiersLocal {
     #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
+    #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
         skip_serializing_if = "::std::option::Option::is_none"
@@ -7337,6 +7552,13 @@ for IpcHostRequestRunStartParamsRoutingTiersLocalTodo {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
 #[serde(deny_unknown_fields)]
 pub struct IpcHostRequestRunStartParamsRoutingTiersSmall {
+    #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
     #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",

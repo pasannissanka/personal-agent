@@ -136,6 +136,12 @@
               "additionalProperties": false,
               "x-hn-data-class": "shareable"
             },
+            "contextTokens": {
+              "type": "integer",
+              "minimum": 2048,
+              "maximum": 100000000,
+              "x-hn-data-class": "shareable"
+            },
             "todo": {
               "type": "string",
               "minLength": 1,
@@ -238,6 +244,12 @@
               "additionalProperties": false,
               "x-hn-data-class": "shareable"
             },
+            "contextTokens": {
+              "type": "integer",
+              "minimum": 2048,
+              "maximum": 100000000,
+              "x-hn-data-class": "shareable"
+            },
             "todo": {
               "type": "string",
               "minLength": 1,
@@ -338,6 +350,12 @@
                 "output"
               ],
               "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "contextTokens": {
+              "type": "integer",
+              "minimum": 2048,
+              "maximum": 100000000,
               "x-hn-data-class": "shareable"
             },
             "todo": {

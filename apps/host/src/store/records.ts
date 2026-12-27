@@ -21,6 +21,16 @@ export interface Read {
   /** Whether nothing in it comes from an untrusted source. */
   isTrusted: boolean;
 }
+/** A record as it is stored, for hostd itself. */
+export interface Found {
+  type: string;
+  id: string;
+  row: Entity;
+  /** The exact text of it. */
+  body: string;
+  /** Of the row. */
+  dataClass: DataClass;
+}
 export interface Refusal {
   error: "above_clearance" | "bad_cursor" | "not_found";
   dataClass: DataClass;
@@ -32,7 +42,8 @@ const DEFAULT_LIMIT = 50;
 const MAX_PAGE_BYTES = 64 * 1024;
 
 const CLASSES = DataClass.options;
-const strictest = (classes: Iterable<DataClass>): DataClass => {
+/** Shareable when there is none. */
+export const strictest = (classes: Iterable<DataClass>): DataClass => {
   const found = new Set(classes);
   return CLASSES.find((c) => found.has(c)) ?? "shareable";
 };
@@ -51,6 +62,9 @@ const refusal = (error: Refusal["error"], dataClass: DataClass = "shareable"): R
 });
 
 const parse = ({ body }: Row) => JSON.parse(String(body)) as Entity;
+
+export const isVisibleField = (type: string, name: string, limit: DataClass): boolean =>
+  isVisible(fieldClass(type, name), limit);
 
 /** The fields that the reader may see. `provenance` is the host's own bookkeeping, and `trust` says what matters of it. */
 const visibleFields = (type: string, row: Entity, limit: DataClass): Entity =>
@@ -118,6 +132,20 @@ export class Records {
       dataClass: strictest([...compared, ...records.flatMap((record) => classesOf(type, record))]),
       isTrusted: page.slice(0, records.length).every(isTrusted),
     };
+  }
+
+  /** Every record with that id that a reader up to `limit` may see. Ids are unique, so there is at most one. */
+  find({ type, id }: { type?: string; id: string }, limit: DataClass): Found[] {
+    const types = type === undefined ? [...FIELDS.keys()] : [type];
+    const sql = `SELECT type, body FROM entity WHERE type IN (${types.map(() => "?")}) AND id = ? AND body IS NOT NULL`;
+    return this.#store
+      .all(sql, ...types, id)
+      .map((stored) => {
+        const row = parse(stored);
+        const body = String(stored.body);
+        return { type: String(stored.type), id, row, body, dataClass: rowClass(row) };
+      })
+      .filter(({ dataClass }) => isVisible(dataClass, limit));
   }
 
   /** The same answer for a record that never existed, that was deleted and that the reader may not see. */

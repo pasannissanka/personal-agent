@@ -241,3 +241,65 @@ describe("the context of a run", () => {
     expect(n.ended.map(([ended]) => ended)).toEqual([runId]);
   });
 });
+
+describe("compaction of a run", () => {
+  const PROMPT = "Synthetic prompt for a summary.";
+  const job = { tier: "inherit", fallback: ["queue"], source: "plan" };
+  /** A node whose core pack has the prompt, and whose tiers have these windows. */
+  async function node(
+    windows: Partial<Record<"local" | "small" | "large", number>> = {},
+    jobs: object = {},
+  ) {
+    const routing = structuredClone(RUN.routing) as ModelRouting;
+    for (const [tier, tokens] of Object.entries(windows)) {
+      routing.tiers[tier as "small"].contextTokens = tokens;
+    }
+    Object.assign(routing.jobs, { compaction: job, ...jobs });
+    if (!routing.jobs.compaction) delete routing.jobs.compaction;
+    const n = await setup({ egress: { routing } });
+    const system = [
+      { name: "harness", prompt: RUN.harness },
+      { name: "compaction", prompt: PROMPT },
+    ];
+    n.activate("pack", { system }, { id: "core", author: "vendor", version: "1.1.0" });
+    return n;
+  }
+  const rulesOf = async (n: Node, tier: RunRecord["tier"] = "inherit") =>
+    (await n.running({}, { tier })).params.compaction;
+
+  test("agentd gets the prompt of the core pack and 70% of the window of the run's tier", async () => {
+    const n = await node({ small: 100_000, local: 10_000 });
+    expect(await rulesOf(n)).toEqual({ instructions: PROMPT, at_tokens: 70_000 });
+    expect(await rulesOf(n, "local")).toEqual({ instructions: PROMPT, at_tokens: 7000 });
+  });
+
+  test("the smallest window counts when a call can move to another tier", async () => {
+    const main_agent = {
+      tier: "small",
+      maxDataClass: "shareable",
+      fallback: ["large", "queue"],
+      source: "plan",
+    };
+    const n = await node({ small: 100_000, large: 50_000 }, { main_agent });
+    expect((await rulesOf(n)).at_tokens).toBe(35_000);
+  });
+
+  test("a tier without a window in the routing gets a careful guess", async () => {
+    expect((await rulesOf(await node(), "local")).at_tokens).toBe(5734);
+    expect((await rulesOf(await node())).at_tokens).toBe(89_600);
+  });
+
+  test("a resumed run gets the rules again", async () => {
+    const n = await node({ small: 100_000 });
+    const { runId } = await paused(n);
+    const params = await n.connect().resume(runId);
+    expect(params.compaction).toEqual({ instructions: PROMPT, at_tokens: 70_000 });
+  });
+
+  test("without the prompt or the job a run starts and is never compacted", async () => {
+    const n = await node();
+    n.pack(RUN.harness, { version: "1.2.0" });
+    expect(await rulesOf(n)).toBeUndefined();
+    expect(await rulesOf(await node({}, { compaction: undefined }))).toBeUndefined();
+  });
+});

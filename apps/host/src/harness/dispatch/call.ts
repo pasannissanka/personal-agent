@@ -82,7 +82,7 @@ function partsOf(tools: DispatchOptions["tools"], name: string, tool: HostTool, 
     const { risk, dataClass } = tool;
     const own = typeof risk === "function" ? risk(args as Record<string, unknown>) : risk;
     // An answer lets the call run, and it approves nothing (C-13).
-    if (tool.asks && own !== "read") throw new Error("a question with a risk");
+    if (tool.asks && (own !== "read" || tool.check)) throw new Error("a question with a risk");
     return [part(name, { risk: own, dataClass })];
   }
   if (tool.steps.length === 0) throw new Error("no steps");
@@ -90,8 +90,8 @@ function partsOf(tools: DispatchOptions["tools"], name: string, tool: HostTool, 
     const found = tools.get(step);
     // A risk that depends on the step's own arguments is not known yet.
     // A question stops the run, and no step of a pack tool can do that.
-    const isBad = !found || "steps" in found || found.asks || typeof found.risk === "function";
-    if (isBad) throw new Error("bad step");
+    if (!found || "steps" in found || typeof found.risk === "function" || found.check || found.asks)
+      throw new Error("bad step");
     return part(step, { risk: found.risk, dataClass: found.dataClass });
   });
 }
@@ -156,6 +156,22 @@ export async function callTool(
   const call = { runId: run.id, tool: name, risk };
   decision = runHooks(decision, { name: "PreToolUse", ...call, args }, options.hooks);
 
+  // The call has run, so whatever is wrong with its result is a failure and never a denial: a model repeats those.
+  const withheld = (taint: DataClass): CallResult => ({
+    status: "failed",
+    code: "tool_error",
+    taint,
+  });
+  const see = (seen: DataClass, isTrusted: boolean) => {
+    const { mark, untrusted } = run;
+    raise(run, seen);
+    if (!isTrusted) run.untrusted = true;
+    if (run.mark !== mark || run.untrusted !== untrusted) onSeen();
+  };
+  const check = "steps" in tool ? undefined : tool.check;
+  // The strictest wins, so a rule can still deny it.
+  if (check && decision.outcome === "allow") decision = { outcome: "ask" };
+
   const limit = limitOf(run, options.egress.routing);
   const mayPass = decision.outcome === "allow" || decision.outcome === "ask";
   /** Else the call goes the way of any other, which denies it. */
@@ -166,6 +182,19 @@ export async function callTool(
     const open = [...approvals.pending(), ...questions.pending()];
     const own = open.filter(({ runId }) => isKin(runId));
     if (own.length >= MAX_OPEN_APPROVALS) return denied("budget_exceeded");
+  }
+  let basis: string | undefined;
+  if (check && decision.outcome === "ask" && approvalId === undefined) {
+    const checked = check(args, { run: recordOf(run), limit });
+    const { dataClass: taint } = checked;
+    // That the user is asked says something about the records too (C-04).
+    see(taint, true);
+    if (isMorePrivate(taint, run.scope.dataClearance)) return withheld(taint);
+    if (!("basis" in checked)) {
+      const { code, content } = checked;
+      return { status: "failed", code, ...(content !== undefined && { content }), taint };
+    }
+    basis = checked.basis;
   }
   // Last, because it can use up an approval or an answer (ADR-0039).
   let resolution: Resolution;
@@ -180,7 +209,13 @@ export async function callTool(
       // An approval is no answer either: `Questions` does not know its id.
       if (!answer) return denied("approval_invalid");
       resolution = { outcome: "allow" };
-    } else resolution = approvals.resolve(decision, { ...call, args }, approvalId);
+    } else {
+      resolution = approvals.resolve(
+        decision,
+        { ...call, args, ...(basis !== undefined && { basis }) },
+        approvalId,
+      );
+    }
   } catch (e) {
     const isBadCall =
       (e instanceof ApprovalError && e.code === "approval.invalid_call") ||
@@ -203,17 +238,17 @@ export async function callTool(
     if (value) secrets.push(value);
     return value;
   };
-  // The call has run, so whatever is wrong with its result is a failure and never a denial: a model repeats those.
-  const withheld = (taint: DataClass): CallResult => ({
-    status: "failed",
-    code: "tool_error",
-    taint,
-  });
   let result: ToolResult;
   let text: string;
   try {
     const about = { runId: run.id, run: recordOf(run), limit };
-    const context = { ...about, secret, spawn, ...(answer && { answer }) };
+    const context = {
+      ...about,
+      secret,
+      spawn,
+      ...(answer && { answer }),
+      ...(resolution.basis !== undefined && { basis: resolution.basis }),
+    };
     result = { ...(await tool.run(args, context)) };
     text = JSON.stringify(result.content ?? null, exact);
   } catch {
@@ -222,10 +257,7 @@ export async function callTool(
   }
   const taint = DataClass.safeParse(result.dataClass).data ?? "local_only";
   // Before the hooks, whatever they say (C-04).
-  const { mark, untrusted } = run;
-  raise(run, taint);
-  if (result.trusted !== true) run.untrusted = true;
-  if (run.mark !== mark || run.untrusted !== untrusted) onSeen();
+  see(taint, result.trusted === true);
   const verdict = runHooks(
     { outcome: "allow" },
     { name: "PostToolUse", ...call, dataClass: taint },
