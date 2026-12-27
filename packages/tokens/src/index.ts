@@ -96,16 +96,24 @@ export const type = {
 /** Gaps and padding, in density-independent pixels. */
 export const space = { none: 0, xs: 4, s: 8, m: 16, l: 24, xl: 40 } as const;
 
+/** Corners, in density-independent pixels. `full` is more than half of any height here, so the ends are round. */
+export const radius = { s: 6, m: 12, full: 999 } as const;
+
+/** Widths of lines, and sizes of parts that are not text. `touch` is the least height of what a finger presses. */
+export const size = { line: 1, mark: 4, bar: 8, touch: 48 } as const;
+
 export type Theme = {
   readonly color: ColorTokens;
   readonly type: typeof type;
   readonly space: typeof space;
+  readonly radius: typeof radius;
+  readonly size: typeof size;
 };
 
 export const THEME_NAMES = ["light", "dark"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const themes: Readonly<Record<ThemeName, Theme>> = {
-  light: { color: light, type, space },
-  dark: { color: dark, type, space },
+  light: { color: light, type, space, radius, size },
+  dark: { color: dark, type, space, radius, size },
 };
