@@ -1,6 +1,6 @@
 # Runs as the standard user hnuser.
 param([string]$What)
-$root = 'C:\hn-trial'; $out = "$root\out\probe.txt"; $me = "$env:COMPUTERNAME\$env:USERNAME"
+$root = 'C:\hn-trial'; $out = "$root\out\probe.txt"; $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 function Task($name, $trigger, $logon, $arguments, $exe = 'starter.exe') {
   $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
@@ -48,6 +48,6 @@ if ($What -eq 'files') {
   Try-It 'junction without administrator' { New-Item -ItemType Junction "$d\current" -Target "$d\2" | Out-Null }
   Try-It 'symlink without administrator' { New-Item -ItemType SymbolicLink "$d\link" -Target "$d\2" | Out-Null }
   Set-Content "$d\state" 'old'; Set-Content "$d\state.tmp" 'new'
-  Try-It 'replace a small file by rename' { [IO.File]::Replace("$d\state.tmp", "$d\state", $null); if ((Get-Content "$d\state") -ne 'new') { throw 'old' } }
+  Try-It 'replace a small file by rename' { [IO.File]::Replace("$d\state.tmp", "$d\state", [NullString]::Value); if ((Get-Content "$d\state") -ne 'new') { throw 'old' } }
   Stop-Process $p.Id
 }
