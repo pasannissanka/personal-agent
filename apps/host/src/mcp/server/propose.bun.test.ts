@@ -361,6 +361,14 @@ describe("checked before the user is asked", () => {
     expect(n.record()?.mark).toBe("shareable");
   });
 
+  test("C-04 an unusable id also carries the class of the records that were found", async () => {
+    const n = await node("pseudonymizable");
+    put(n, "task", 1);
+    const both = prop(update("task", 1, { title: "New" }), update("task", 9, { title: "New" }));
+    expect((await refusedEarly(n, both)).taint).toBe("pseudonymizable");
+    expect(n.record()?.mark).toBe("pseudonymizable");
+  });
+
   test("C-04 a field that the run may not see cannot be updated", async () => {
     const n = await node("pseudonymizable");
     put(n, "person", 1);

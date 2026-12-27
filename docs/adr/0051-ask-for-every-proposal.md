@@ -19,9 +19,8 @@ decision: No Proposal changes a record before the user says yes. The yes holds f
 
 ## Decision
 
-Every call of `propose` waits for the user, and `hostd` changes the records only when nothing that the Proposal names has changed since.
+Every call of `propose` waits for the user, and `hostd` changes the records only when nothing that the Proposal names has changed since. No permission rule can loosen this. A rule can still deny the call.
 
-- **Always ask.** The tool says so itself, and no permission rule can loosen it. A rule can still deny it.
 - **Check first, then ask.** `hostd` checks the spec, every id and what the event log would refuse before the user sees anything. An id that the run may not see gets the same answer as an unknown one.
 - **Bound to the records.** The request for approval holds a hash of every record that the Proposal names: those that it changes, points to or rests on. When the hash differs after the yes, the Proposal is refused as `stale`, nothing changes and the approval is used up.
 - **`hostd` sets the risk.** A deletion is `irreversible`, because an id never comes back. Everything else is `reversible`. A Proposal about a `transaction` or a `booking` counts as `money` and is denied (C-13). A `budget` or a `trip` is a plan and allowed.
@@ -43,7 +42,7 @@ Every call of `propose` waits for the user, and `hostd` changes the records only
 
 - **Easier:** shifts, tasks and plan blocks can enter the node, and every change has a yes in the log.
 - **Harder:** a plan with many blocks is one long question. A change to any record that it names means asking again.
-- **Debt accepted:** `hn rules` shows `propose` like any other tool, so its preview does not say that it always asks. After a crash between the yes and the change, the user is asked again (ADR-0039).
+- **Debt accepted:** `hn rules` shows `propose` like any other tool, so its preview does not say that it always asks. The log refuses a record above 256 KiB, and that size includes fields that the run may not see, so a refusal can hint at the size of a large hidden field, never at its content. After a crash between the yes and the change, the user is asked again (ADR-0039).
 - **Follow-up:** the undo, and with it a new decision about reversible changes; the old values as a field of the contract.
 
 ## Revisit when

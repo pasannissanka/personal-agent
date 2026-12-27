@@ -497,6 +497,7 @@ describe("permissions, hooks and approvals", () => {
     mcp__notes__send: { risk: "irreversible" },
     [PACK]: { steps: names, risk: undefined, dataClass: undefined },
     pack__planner__outer: { steps: [PACK], risk: undefined, dataClass: undefined },
+    checked: { check: () => ({ basis: "", dataClass: "shareable" }) },
   });
   test.each([
     ["its riskiest step asks", [READ, "mcp__notes__send"], {}, PACK, { status: "interrupted" }],
@@ -510,6 +511,7 @@ describe("permissions, hooks and approvals", () => {
     ["a denied step", [READ], { rule: true }, PACK, denied("rule_denied")],
     ["an unknown step", [READ, MISSING], {}, PACK, { status: "denied" }],
     ["a pack tool as a step", [READ], {}, "pack__planner__outer", { status: "denied" }],
+    ["a step with a check", ["checked"], {}, PACK, { status: "denied" }],
     ["harmless steps", [READ], {}, PACK, OK],
   ] as const)("a pack tool: %s", async (_name, names, has: Json, tool, expected) => {
     const n = await setup({ tools: steps(...names) });
@@ -588,13 +590,20 @@ describe("permissions, hooks and approvals", () => {
   });
 
   test("the open approvals of one run are capped", async () => {
-    const n = await setup();
+    let checks = 0;
+    const check = () => {
+      checks++;
+      return { basis: `sha256:${"0".repeat(64)}`, dataClass: "shareable" };
+    };
+    const n = await setup({ tools: { [WRITE]: { check } } });
     const { wire, handle } = await n.running();
     for (let i = 0; i < MAX_OPEN_APPROVALS; i++) {
       expect((await wire.call(handle, WRITE)).status).toBe("interrupted");
     }
     expect(await wire.call(handle, WRITE)).toEqual(denied("budget_exceeded"));
     expect(n.approvals.pending()).toHaveLength(MAX_OPEN_APPROVALS);
+    // A run that may not ask learns nothing from the check either.
+    expect(checks).toBe(MAX_OPEN_APPROVALS);
     const other = await n.running();
     expect((await other.wire.call(other.handle, WRITE)).status).toBe("interrupted");
     n.approvals.decide(n.approvals.pending()[0]?.id ?? "", "rejected");

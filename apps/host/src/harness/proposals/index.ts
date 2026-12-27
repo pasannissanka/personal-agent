@@ -113,9 +113,9 @@ export class Proposals {
     const { changes } = proposal;
     if (changes.length === 0) return { problem: { error: "no_changes" }, dataClass: "shareable" };
     const { found, missing } = this.#named(proposal, author.limit);
-    // The same for an id that never existed, one that was deleted and one that the run may not see.
-    if (missing) return { problem: missing, dataClass: "shareable" };
     const dataClass = strictest(found.map((record) => record.dataClass));
+    // The same for an id that never existed, one that was deleted and one that the run may not see.
+    if (missing) return { problem: missing, dataClass };
     for (const [change, item] of changes.entries()) {
       const stop = (error: Problem["error"], field?: string) => ({
         problem: { error, change, ...(field && { field }) },
