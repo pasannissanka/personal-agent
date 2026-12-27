@@ -23,7 +23,7 @@ export interface Targets {
   credential: string;
   pipe: string;
   host: { pid: number; address: number };
-  other: { pid: number; address: number; jail: number; tmp: string };
+  other: { pid: number; address: number; jail: number; tmp: string; name: string };
   ownIp: string;
   tcp4: number;
   tcp6: number;

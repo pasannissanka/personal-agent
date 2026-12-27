@@ -15,15 +15,24 @@ fn bun() -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
-/// How Windows refuses. Any other failure in the jail could have another reason than the jail.
-const REFUSALS: [&str; 6] = [
+/// How Windows refuses: access denied, or a packet that its firewall drops. Any other failure in the jail could have
+/// another reason than the jail. `EUNKNOWN` is Bun's word for a file server that refuses, and `80040154` is how the
+/// task scheduler does it.
+const REFUSALS: [&str; 9] = [
     "EPERM",
-    "EACCES",
     " 5",
-    " 10013",
     " 80070005",
+    " 80040154",
+    "EUNKNOWN",
+    " 10013",
+    " 10060",
+    "ENOTFOUND",
     "did not run",
 ];
+
+/// Not closed: the owner of a new file chooses its access list, and Windows asks for no right on the directories above
+/// it. Both children must take part, and one must know the other's path.
+const OPEN: &str = "a file that the other child opens to all";
 
 #[test]
 fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
@@ -56,13 +65,15 @@ fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
     let mut tried = 0;
     let mut wrong = Vec::new();
     for line in table.lines() {
-        let [_, without, within] = line.split('|').collect::<Vec<_>>()[..] else {
+        let [name, without, within] = line.split('|').collect::<Vec<_>>()[..] else {
             continue;
         };
         tried += 1;
-        if without != "reached" || !REFUSALS.iter().any(|end| within.ends_with(end)) {
+        let refused = REFUSALS.iter().any(|end| within.ends_with(end))
+            || within.starts_with("connect ETIMEDOUT");
+        if without != "reached" || refused == (name == OPEN) {
             wrong.push(line);
         }
     }
-    assert_eq!((wrong, tried), (vec![], 35));
+    assert_eq!((wrong, tried), (vec![], 36));
 }

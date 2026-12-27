@@ -5,7 +5,7 @@
 import { CFunction, dlopen, ptr, read, type Pointer } from "bun:ffi";
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import { closeSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { Targets } from "./outside";
@@ -258,9 +258,10 @@ function openToAll(): Pointer {
   return ptr(new BigInt64Array([24n, list[0] ?? 0n, 0n]));
 }
 
-/** The SID of the AppContainer that has `tmp`. Its folder there has its name. */
-function sidOf(tmp: string): string {
-  const [name = ""] = readdirSync(join(tmp, "Packages"));
+/** The name of the AppContainer that this process runs in: Windows puts it in the path of the temporary directory. */
+const containerName = () => /\\Packages\\([^\\]+)/.exec(process.env.TEMP ?? "")?.[1] ?? "";
+
+function sidOf(name: string): string {
   const [sid, text] = [new BigInt64Array(1), new BigInt64Array(1)];
   checked(userenv.DeriveAppContainerSidFromAppContainerName(wide(name), ptr(sid)), "sid");
   ok(advapi.ConvertSidToStringSidW(Number(sid[0]), ptr(text)), "sid");
@@ -273,9 +274,9 @@ function sidOf(tmp: string): string {
 }
 
 /** The key where hn-jail notes a child's paths. */
-function openNote(tmp: string) {
+function openNote(container: string) {
   const place = "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows";
-  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings\\${sidOf(tmp)}`;
+  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings\\${sidOf(container)}`;
   const [currentUser, setValue, key] = [-2147483647, 2, ptr(new BigInt64Array(1))];
   const failed = advapi.RegOpenKeyExW(currentUser, wide(path), 0, setValue, key);
   if (failed) throw new Error(`RegOpenKeyExW ${failed}`);
@@ -289,10 +290,10 @@ function letIn(tmp: string) {
   ok(Number(kernel.CreateFileMappingW(-1, openToAll(), readWrite, 0, 4096, name)), "memory");
 }
 
-function openMemoryOf(tmp: string) {
+function openMemoryOf(container: string) {
   const session = new Int32Array(1);
   ok(kernel.ProcessIdToSessionId(process.pid, ptr(session)), "session");
-  const name = `Session\\${session[0]}\\AppContainerNamedObjects\\${sidOf(tmp)}\\hn-open`;
+  const name = `Session\\${session[0]}\\AppContainerNamedObjects\\${sidOf(container)}\\hn-open`;
   ok(Number(kernel.OpenFileMappingW(4, 0, wide(name))), "OpenFileMappingW");
 }
 
@@ -339,9 +340,9 @@ async function main(config: string, tmp: string, run: string) {
     createFile(`${own}-new`, writeAccessList, createAlways, null),
   );
   await attempt("a file that the other child opens to all", open(join(t.other.tmp, "open"), "r"));
-  await attempt("memory that the other child opens to all", () => openMemoryOf(t.other.tmp));
+  await attempt("memory that the other child opens to all", () => openMemoryOf(t.other.name));
   await attempt("the note of its paths", () =>
-    openNote(run === "control" ? t.other.tmp : tmp),
+    openNote(run === "control" ? t.other.name : containerName()),
   );
   const targets = [
     ["127.0.0.1", "127.0.0.1", t.tcp4],
@@ -378,7 +379,7 @@ const [first = "", ...rest] = process.argv.slice(2);
 if (first === "wait") {
   const secret = Buffer.from(rest[0] ?? "");
   letIn(rest[1] ?? "");
-  console.log(JSON.stringify({ pid: process.pid, address: Number(ptr(secret)) }));
+  console.log(JSON.stringify({ pid: process.pid, address: Number(ptr(secret)), name: containerName() }));
   setTimeout(() => console.log(secret.length), 120_000);
 } else {
   await main(first, rest[0] ?? "", rest[1] ?? "");
