@@ -4,7 +4,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
@@ -35,6 +35,14 @@ fn dirs(test: &str) -> Dirs {
     fs::write(own.join("data"), "own").unwrap();
     fs::write(tmp.join("old"), "own").unwrap();
     fs::write(base.join("canary"), "canary").unwrap();
+    // A child of an earlier run could have left this in a directory that is used again.
+    let outside = base.join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("canary"), "canary").unwrap();
+    let mut link = Command::new("cmd");
+    link.args(["/C", "mklink", "/J"])
+        .args([&tmp.join("link"), &outside]);
+    assert!(link.output().unwrap().status.success());
     let exe = bin.join("child.exe");
     fs::copy(env::current_exe().unwrap(), &exe).unwrap();
     Dirs {
@@ -80,10 +88,18 @@ impl Outcome {
     }
 }
 
-fn run(d: &Dirs, profile: &str, items: &[&str], args: &[&str], env: &[(&str, &str)]) -> Outcome {
+/// Bun with `launch.ts`, which starts hn-jail.
+fn launcher(
+    d: &Dirs,
+    profile: &str,
+    items: &[&str],
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> Command {
     let given = env.iter().find(|(name, _)| *name == "USERPROFILE");
     let home = given.map_or_else(|| env::var("USERPROFILE").unwrap(), |(_, v)| (*v).into());
-    let out = Command::new(bun())
+    let mut command = Command::new(bun());
+    command
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/windows/launch.ts"))
         .args([&d.base, Path::new(env!("CARGO_BIN_EXE_hn-jail"))])
         .args(["run", profile])
@@ -96,9 +112,12 @@ fn run(d: &Dirs, profile: &str, items: &[&str], args: &[&str], env: &[(&str, &st
         .env_remove("HN_DEV_UNJAILED")
         .env("HN_TEST_SECRET", "x")
         .env("LANG", "C.UTF-8")
-        .envs(env.iter().copied())
-        .output()
-        .expect("bun is installed");
+        .envs(env.iter().copied());
+    command
+}
+
+fn run(d: &Dirs, profile: &str, items: &[&str], args: &[&str], env: &[(&str, &str)]) -> Outcome {
+    let out = launcher(d, profile, items, args, env).output().unwrap();
     let read = |name: &str| fs::read_to_string(d.base.join(name)).unwrap_or_default();
     let outcome = Outcome {
         status: read("status"),
@@ -118,14 +137,15 @@ fn probe(d: &Dirs, profile: &str, items: &[&str]) -> Outcome {
     outcome
 }
 
+fn access_lists(d: &Dirs) -> String {
+    let mut list = Command::new("icacls");
+    let out = list.arg(&d.base).args(["/T", "/C"]).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
 /// No access entry of any AppContainer on the child's files, and no AppContainer of hn-jail.
 fn assert_nothing_left(d: &Dirs) {
-    let out = Command::new("icacls")
-        .arg(&d.base)
-        .args(["/T", "/C"])
-        .output()
-        .unwrap();
-    let lists = String::from_utf8_lossy(&out.stdout);
+    let lists = access_lists(d);
     assert!(
         lists.contains("child.exe") && lists.contains("data"),
         "{lists}"
@@ -161,6 +181,15 @@ fn probe_child() {
     say("write self", write("self/new"));
     say("read tmp", read("tmp/old"));
     say("write tmp", write("tmp/new"));
+    say("read through a link", read("tmp/link/canary"));
+    // Its entry would become the file's own, which no change to the directory takes away.
+    let mut list = Command::new(r"C:\Windows\System32\icacls.exe");
+    let list = list
+        .arg(base.join("tmp/new"))
+        .arg("/inheritance:d")
+        .output();
+    let kept = list.map(|out| out.status.success());
+    println!("own access list={kept:?}");
     say("write temp", fs::write(env::temp_dir().join("new"), "x"));
     let program = base.join("tmp/program.exe");
     let _ = fs::copy(&exe, &program);
@@ -183,6 +212,8 @@ fn probe_child() {
 #[test]
 #[ignore = "runs as the child of the other tests"]
 fn sleeper() {
+    let exe = env::current_exe().unwrap();
+    let _ = fs::write(exe.ancestors().nth(2).unwrap().join("tmp/awake"), "");
     thread::sleep(Duration::from_secs(60));
 }
 
@@ -206,7 +237,13 @@ fn c_08_a_child_reaches_only_its_own_files() {
     ] {
         assert_eq!(outcome.said(name), "ok", "{name}");
     }
-    for name in ["read canary", "write exe", "write self", "run from tmp"] {
+    for name in [
+        "read canary",
+        "read through a link",
+        "write exe",
+        "write self",
+        "run from tmp",
+    ] {
         assert_eq!(outcome.said(name), DENIED, "{name}");
     }
     let names = "LANG,LOCALAPPDATA,SystemRoot,TEMP,TMP,TMPDIR";
@@ -358,6 +395,64 @@ fn c_07_without_a_status_channel_nothing_starts() {
     let without = [("HN_TEST_WITHOUT", "3")];
     let outcome = run(&d, "skill-script", &LIMITS, &PROBE, &without);
     assert_eq!((outcome.stdout.as_str(), outcome.code), ("", Some(70)));
+}
+
+fn running(name: &str) -> bool {
+    let filter = format!("IMAGENAME eq {name}");
+    let out = Command::new("tasklist").args(["/FI", &filter]).output();
+    String::from_utf8_lossy(&out.unwrap().stdout).contains(name)
+}
+
+fn wait_until(what: &str, done: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !done() {
+        assert!(Instant::now() < end, "still not: {what}");
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// A child that sleeps, and its launcher.
+fn sleeping(d: &Dirs, env: &[(&str, &str)]) -> Child {
+    let args = ["sleeper", "--exact", "--ignored"];
+    let launcher = launcher(d, "skill-script", &LIMITS, &args, env).spawn();
+    wait_until("the child runs", || d.tmp.join("awake").exists());
+    assert!(running("child.exe"));
+    launcher.unwrap()
+}
+
+#[test]
+fn c_08_a_child_ends_with_hostd_and_leaves_nothing() {
+    let d = dirs("hostd-dies");
+    let mut hostd = sleeping(&d, &[("HN_TEST_DETACHED", "1")]);
+    hostd.kill().unwrap();
+    hostd.wait().unwrap();
+    wait_until("both are gone", || {
+        !running("child.exe") && !running("hn-jail.exe")
+    });
+    assert_nothing_left(&d);
+}
+
+#[test]
+fn c_08_the_next_start_removes_what_a_killed_jail_left() {
+    let mut d = dirs("jail-dies");
+    let mut hostd = sleeping(&d, &[]);
+    let mut kill = Command::new("taskkill");
+    let killed = kill.args(["/F", "/IM", "hn-jail.exe"]).output().unwrap();
+    assert!(killed.status.success(), "{killed:?}");
+    hostd.wait().unwrap();
+    wait_until("the child is gone", || !running("child.exe"));
+    assert!(access_lists(&d).contains("S-1-15-2-") || access_lists(&d).contains("hn-jail-"));
+    // Another child, with directories of its own.
+    let old = std::mem::replace(&mut d.base, PathBuf::new());
+    d.base = old.join("next");
+    for dir in ["", "self", "tmp"] {
+        fs::create_dir_all(d.base.join(dir)).unwrap();
+    }
+    (d.own, d.tmp) = (d.base.join("self"), d.base.join("tmp"));
+    let outcome = run(&d, "engined", &LIMITS, &["none"], &[]);
+    assert_eq!(outcome.status, STARTED);
+    d.base = old;
+    assert_nothing_left(&d);
 }
 
 /// The compiled agentd, with its real harness, model access and validator.

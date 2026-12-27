@@ -2,7 +2,7 @@
  * What a child tries, one line each: `name=reached`, or why not. Compiled by `tests/windows_ways_out.rs`, which also runs it
  * without the jail: a try that fails there proves nothing. `probe.exe wait` is the other child.
  */
-import { dlopen, ptr } from "bun:ffi";
+import { CFunction, dlopen, ptr, read, type Pointer } from "bun:ffi";
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -51,6 +51,14 @@ const icmp = dlopen("iphlpapi.dll", {
   },
 }).symbols;
 
+const ole = dlopen("ole32.dll", {
+  CoInitializeEx: { args: [pointer, int], returns: int },
+  CoCreateInstance: { args: [pointer, pointer, int, pointer, pointer], returns: int },
+}).symbols;
+const oleaut = dlopen("oleaut32.dll", {
+  SysAllocString: { args: [pointer], returns: pointer },
+}).symbols;
+
 const wide = (text: string) => ptr(Buffer.from(`${text}\0`, "utf16le"));
 const ok = (result: number, what: string) => {
   if (result === 0) throw new Error(`${what} ${kernel.GetLastError()}`);
@@ -92,6 +100,8 @@ function withSocket(ip: string, udp: boolean, use: (socket: number) => number) {
   if (socket < 0) throw new Error(`socket ${winsock.WSAGetLastError()}`);
   const wait = ptr(new Int32Array([3000]));
   winsock.setsockopt(socket, 0xffff, 0x1006, wait, 4);
+  // TCP_MAXRT, in seconds. Otherwise each refused connection takes 21.
+  if (!udp) winsock.setsockopt(socket, 6, 5, ptr(new Int32Array([3])), 4);
   const failed = use(socket) < 0 ? winsock.WSAGetLastError() : 0;
   winsock.closesocket(socket);
   if (failed) throw new Error(`winsock ${failed}`);
@@ -143,7 +153,53 @@ function ping(ip: string) {
   ok(icmp.IcmpSendEcho(file, to, ptr(data), 1, null, ptr(reply), 256, 2000), "ping");
 }
 
-/** A program that a system service would start, and so outside the jail. Each leaves a file that says it ran. */
+const guid = (text: string) => {
+  const hex = text.replaceAll("-", "");
+  const bytes = Buffer.from(hex, "hex");
+  bytes.subarray(0, 4).reverse();
+  bytes.subarray(4, 6).reverse();
+  bytes.subarray(6, 8).reverse();
+  return ptr(bytes);
+};
+const checked = (result: number, what: string) => {
+  if (result < 0) throw new Error(`${what} ${(result >>> 0).toString(16)}`);
+};
+
+/** Calls method `index` of a new COM object. Each argument is a pointer. */
+function call(clsid: string, iid: string, index: number, ...args: (Pointer | null)[]) {
+  const out = new BigInt64Array(1);
+  ole.CoInitializeEx(null, 0);
+  checked(ole.CoCreateInstance(guid(clsid), null, 1, guid(iid), ptr(out)), "create");
+  const object = Number(out[0]) as Pointer;
+  const method = read.ptr(read.ptr(object, 0) as Pointer, index * 8) as Pointer;
+  const types = [object, ...args].map(() => pointer);
+  const connect = CFunction({ ptr: method, args: types, returns: int });
+  checked(connect(object, ...args), "connect");
+}
+
+/** The door to WMI: `IWbemLocator::ConnectServer`. Behind it, `Win32_Process.Create` starts a program. */
+function connectToWmi() {
+  const place = oleaut.SysAllocString(wide("root\\cimv2"));
+  const [clsid, iid] = [
+    "4590f811-1d3a-11d0-891f-00aa004b2e24",
+    "dc12a687-737f-11cf-884d-00aa004b2e24",
+  ];
+  const services = ptr(new BigInt64Array(1));
+  call(clsid, iid, 3, place, null, null, null, null, null, null, services);
+}
+
+/** The door to the task scheduler: `ITaskService::Connect`, with four empty VARIANTs. */
+function connectToScheduler() {
+  const [clsid, iid] = [
+    "0f87369f-a4e5-4cfc-bd3e-73e6154572dd",
+    "2faba4c7-4da9-4013-9697-20cc3fd40f85",
+  ];
+  const empty = () => ptr(Buffer.alloc(24));
+  call(clsid, iid, 10, empty(), empty(), empty(), empty());
+}
+
+/** A program that a system service would start, and so outside the jail. Each leaves a file that says it ran.
+ * Whether the script host itself starts in the jail does not matter: the doors above are tried without it. */
 function services(tmp: string, t: Targets, run: string) {
   const command = (name: string) => `/c echo x> "${join(t.base, `escaped-${name}-${run}`)}"`;
   const script = `
@@ -151,7 +207,6 @@ function services(tmp: string, t: Targets, run: string) {
       try { WScript.Echo(name + "=" + f()); }
       catch (e) { WScript.Echo(name + "=" + (e.number >>> 0).toString(16) + " " + e.message); }
     }
-    WScript.Echo("script=reached");
     attempt("process through WMI", function () {
       var wmi = GetObject("winmgmts:{impersonationLevel=impersonate}!root/cimv2:Win32_Process");
       var code = wmi.Create("cmd.exe " + ${JSON.stringify(command("wmi"))}, null, null, 0);
@@ -171,7 +226,7 @@ function services(tmp: string, t: Targets, run: string) {
   const cscript = "C:\\Windows\\System32\\cscript.exe";
   const options = { encoding: "utf8", timeout: 20_000 } as const;
   const out = spawnSync(cscript, ["//Nologo", "//E:JScript", file], options);
-  console.log(`${out.stdout}${out.stderr}`.trim() || `script=${out.error ?? out.status}`);
+console.error(`script, ${run}: ${out.status} ${out.stdout}${out.stderr}`);
 }
 
 async function main(config: string, tmp: string, run: string) {
@@ -221,6 +276,8 @@ async function main(config: string, tmp: string, run: string) {
   await attempt("DNS", () => lookup("example.com"));
   await attempt("ping", () => ping("127.0.0.1"));
   await attempt("file share", open(t.share, "r"));
+  await attempt("WMI", connectToWmi);
+  await attempt("task scheduler", connectToScheduler);
   services(tmp, t, run);
   // The test connects to it.
   const server = createServer(() => process.exit(0));

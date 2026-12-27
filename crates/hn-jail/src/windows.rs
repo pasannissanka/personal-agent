@@ -25,13 +25,21 @@ const NOT_CLEAN: i32 = 71;
 /// Variables that Windows itself needs or sets, so no secret may have their names.
 const OWN_VARIABLES: [&str; 4] = ["LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP"];
 
+/// Starts the name of every AppContainer that hn-jail makes.
+const PREFIX: &str = "hn-jail-";
+/// Between the paths that are noted with an AppContainer. No path can hold it.
+const SEPARATOR: char = '|';
+/// Windows takes no longer note.
+const NOTE_LENGTH: usize = 2047;
+
 /// The steps of a launch that Windows can refuse. The tests let each of them fail.
 trait System {
     type Sid;
     type Job;
     type Process;
     /// An AppContainer without capabilities and without a place to store data.
-    fn make_container(&self, name: &str) -> io::Result<Self::Sid>;
+    /// `grants` are noted with it, so that `sweep` finds them if this process is killed.
+    fn make_container(&self, name: &str, grants: &[(&Path, Access)]) -> io::Result<Self::Sid>;
     fn set_access(&self, path: &Path, sid: &Self::Sid, access: Access) -> io::Result<()>;
     fn delete_container(&self, name: &str) -> io::Result<()>;
     fn make_job(&self, limits: Limits) -> io::Result<Self::Job>;
@@ -83,7 +91,7 @@ fn launch<'a, S: System>(
     grants: &[(&'a Path, Access)],
     limits: Limits,
 ) -> Result<(Jailed<'a, S>, S::Process), Refusal> {
-    let sid = match system.make_container(name) {
+    let sid = match system.make_container(name, grants) {
         Ok(sid) => sid,
         Err(e) => {
             // It can fail halfway, with the AppContainer made.
@@ -150,8 +158,8 @@ impl System for Windows<'_> {
     type Job = sys::Job;
     type Process = sys::Process;
 
-    fn make_container(&self, name: &str) -> io::Result<sys::Sid> {
-        let sid = sys::make_container(name)?;
+    fn make_container(&self, name: &str, grants: &[(&Path, Access)]) -> io::Result<sys::Sid> {
+        let sid = sys::make_container(name, &note(grants)?)?;
         // Windows makes a folder that the child could write to. No profile has such a grant.
         let folder = sys::container_folder(&sid)?;
         let own = folder.ancestors().find(|p| p.ends_with(name));
@@ -160,9 +168,7 @@ impl System for Windows<'_> {
     }
 
     fn set_access(&self, path: &Path, sid: &sys::Sid, access: Access) -> io::Result<()> {
-        // Several children can share a binary, and each has an hn-jail of its own.
-        let _lock = sys::Lock::take(r"Global\hn-jail-access", 10_000)?;
-        sys::set_access(path, sid, access)
+        set_access(path, sid, access)
     }
 
     fn delete_container(&self, name: &str) -> io::Result<()> {
@@ -209,6 +215,46 @@ impl System for Windows<'_> {
         }
         Ok(())
     }
+}
+
+fn set_access(path: &Path, sid: &sys::Sid, access: Access) -> io::Result<()> {
+    // Several children can share a binary, and each has an hn-jail of its own.
+    let _lock = sys::Lock::take(r"Global\hn-jail-access", 10_000)?;
+    sys::set_access(path, sid, access)
+}
+
+fn note(grants: &[(&Path, Access)]) -> io::Result<OsString> {
+    let paths: Vec<_> = grants
+        .iter()
+        .map(|(path, _)| path.to_string_lossy())
+        .collect();
+    let note = paths.join(&SEPARATOR.to_string());
+    match note.encode_utf16().count() > NOTE_LENGTH {
+        true => Err(io::Error::other("the child's paths are too long")),
+        false => Ok(note.into()),
+    }
+}
+
+/// Removes what an hn-jail left that was killed: the job object ended its child, but nobody took the access away. What
+/// cannot be removed stays noted for the next start. It is no reason to refuse: it names an AppContainer that no
+/// child will ever run in again.
+fn sweep() -> io::Result<()> {
+    for (name, note) in sys::containers()? {
+        if !name.starts_with(PREFIX) || sys::Alive::is(&name) {
+            continue;
+        }
+        let sid = sys::sid_of(&name)?;
+        let note = note.to_string_lossy();
+        let paths = note.split(SEPARATOR).map(Path::new).filter(|p| p.exists());
+        let mut done = true;
+        for path in paths {
+            done &= set_access(path, &sid, Access::None).is_ok();
+        }
+        if done {
+            sys::delete_container(&name)?;
+        }
+    }
+    Ok(())
 }
 
 /// The binary's entry point. Returns the exit code.
@@ -258,7 +304,16 @@ fn run(status: &mut Option<File>, host: Option<OwnedHandle>) -> Result<i32, Refu
 
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default().as_nanos();
-    let name = format!("hn-jail-{}-{now:x}", std::process::id());
+    let name = format!("{PREFIX}{}-{now:x}", std::process::id());
+    let parent = sys::Parent::open().map_err(system)?;
+    // Before the AppContainer is made, so that no other hn-jail takes it for a leftover.
+    let _alive = sys::Alive::new(&name).map_err(system)?;
+    if let Err(e) = sweep() {
+        let _ = writeln!(
+            io::stderr(),
+            "hn-jail: cannot remove what is left of a crash: {e}"
+        );
+    }
     let mut grants = vec![(exe, Access::Run)];
     if request.reads("$SELF/**") {
         grants.push((self_dir, Access::Read));
@@ -289,8 +344,8 @@ fn run(status: &mut Option<File>, host: Option<OwnedHandle>) -> Result<i32, Refu
     // Closed now: its end tells the launcher that no more will come.
     let told = status.take().map(|mut status| status.write_all(STARTED));
     let code = match told {
-        Some(Ok(())) => process.wait().unwrap_or(REFUSED),
-        // The launcher is gone, so nothing owns this child.
+        // Without its launcher nothing owns this child: it ends here, and then its access goes.
+        Some(Ok(())) => process.wait(&parent).ok().flatten().unwrap_or(REFUSED),
         _ => REFUSED,
     };
     let clean = jailed.clean();
@@ -432,7 +487,7 @@ mod tests {
         type Sid = ();
         type Job = ();
         type Process = ();
-        fn make_container(&self, _: &str) -> io::Result<()> {
+        fn make_container(&self, _: &str, _: &[(&Path, Access)]) -> io::Result<()> {
             self.step("container", ())
         }
         fn set_access(&self, path: &Path, (): &(), access: Access) -> io::Result<()> {

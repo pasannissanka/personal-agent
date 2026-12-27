@@ -89,18 +89,20 @@ mod windows {
     use std::path::{Path, PathBuf};
     use std::ptr;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation};
     use windows_sys::Win32::Foundation::*;
     use windows_sys::Win32::Security::Authorization::*;
     use windows_sys::Win32::Security::Isolation::*;
     use windows_sys::Win32::Security::*;
     use windows_sys::Win32::Storage::FileSystem::{
         DELETE, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_TYPE_CHAR,
-        GetFileType,
+        GetFileType, SYNCHRONIZE,
     };
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::System::Console::GetConsoleMode;
     use windows_sys::Win32::System::JobObjects::*;
     use windows_sys::Win32::System::Pipes::GetNamedPipeInfo;
+    use windows_sys::Win32::System::Registry::*;
     use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
     use windows_sys::Win32::System::Threading::*;
 
@@ -237,12 +239,12 @@ mod windows {
         }
     }
 
-    /// Makes an AppContainer without capabilities. It fails when the name is taken.
-    pub fn make_container(name: &str) -> io::Result<Sid> {
-        let (name, mut sid) = (wide(name), ptr::null_mut());
-        let text = name.as_ptr();
+    /// Makes an AppContainer without capabilities. It fails when the name is taken. Windows keeps the note with it.
+    pub fn make_container(name: &str, note: &OsStr) -> io::Result<Sid> {
+        let (name, note, mut sid) = (wide(name), wide(note), ptr::null_mut());
+        let (text, note) = (name.as_ptr(), note.as_ptr());
         // SAFETY: the texts end with a zero and outlive the call, and there is no list of capabilities.
-        hresult(unsafe { CreateAppContainerProfile(text, text, text, ptr::null(), 0, &mut sid) })?;
+        hresult(unsafe { CreateAppContainerProfile(text, text, note, ptr::null(), 0, &mut sid) })?;
         Ok(Sid(sid))
     }
 
@@ -264,6 +266,181 @@ mod windows {
     pub fn delete_container(name: &str) -> io::Result<()> {
         // SAFETY: the text ends with a zero and outlives the call.
         hresult(unsafe { DeleteAppContainerProfile(wide(name).as_ptr()) })
+    }
+
+    /// The SID that belongs to a name, whether the AppContainer is there or not.
+    pub fn sid_of(name: &str) -> io::Result<Sid> {
+        let mut sid = ptr::null_mut();
+        // SAFETY: the text ends with a zero and outlives the call.
+        hresult(unsafe {
+            DeriveAppContainerSidFromAppContainerName(wide(name).as_ptr(), &mut sid)
+        })?;
+        Ok(Sid(sid))
+    }
+
+    /// Where Windows lists the AppContainers of this user.
+    const CONTAINERS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
+
+    /// Name and note of every AppContainer of this user.
+    pub fn containers() -> io::Result<Vec<(String, OsString)>> {
+        let mut key = ptr::null_mut();
+        // SAFETY: the text outlives the call, which only writes to `key`.
+        match unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                wide(CONTAINERS).as_ptr(),
+                0,
+                KEY_READ,
+                &mut key,
+            )
+        } {
+            // This user never had one.
+            ERROR_FILE_NOT_FOUND => return Ok(Vec::new()),
+            result => code(result)?,
+        }
+        let mut found = Vec::new();
+        for index in 0.. {
+            let mut name = [0; 256];
+            let (mut length, none) = (name.len() as u32, ptr::null_mut());
+            // SAFETY: the key is open, and the call writes at most `length` characters.
+            let result = unsafe {
+                RegEnumKeyExW(
+                    key,
+                    index,
+                    name.as_mut_ptr(),
+                    &mut length,
+                    none,
+                    ptr::null_mut(),
+                    none,
+                    ptr::null_mut(),
+                )
+            };
+            if result != 0 {
+                // SAFETY: the key is open and not used after this.
+                unsafe { RegCloseKey(key) };
+                if result != ERROR_NO_MORE_ITEMS {
+                    code(result)?;
+                }
+                break;
+            }
+            // One that is being made or deleted at this moment can lack a value.
+            let (moniker, note) = (
+                value(key, &name, "Moniker"),
+                value(key, &name, "Description"),
+            );
+            if let (Ok(moniker), Ok(note)) = (moniker, note)
+                && let Ok(moniker) = moniker.into_string()
+            {
+                found.push((moniker, note));
+            }
+        }
+        Ok(found)
+    }
+
+    /// A text of the registry. `subkey` ends with a zero.
+    fn value(key: HKEY, subkey: &[u16], name: &str) -> io::Result<OsString> {
+        let mut buffer = vec![0u16; 4096];
+        let mut size = size_of_val(buffer.as_slice()) as u32;
+        // SAFETY: the key is open, both texts end with a zero, and the call writes at most `size` bytes. It fails for a
+        // value that is no text, and ends the text with a zero.
+        unsafe {
+            let (to, none) = (buffer.as_mut_ptr().cast(), ptr::null_mut());
+            let name = wide(name);
+            code(RegGetValueW(
+                key,
+                subkey.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_SZ,
+                none,
+                to,
+                &mut size,
+            ))?;
+            Ok(text(buffer.as_ptr()))
+        }
+    }
+
+    /// A name that is taken for as long as this process lives, however it ends.
+    pub struct Alive(#[expect(dead_code, reason = "held open")] OwnedHandle);
+
+    impl Alive {
+        pub fn new(name: &str) -> io::Result<Self> {
+            // SAFETY: the text outlives the call, whose result is checked before it is owned.
+            unsafe {
+                let handle =
+                    CreateEventW(ptr::null(), 1, 0, wide(format!(r"Global\{name}")).as_ptr());
+                check(i32::from(!handle.is_null()))?;
+                Ok(Self(OwnedHandle::from_raw_handle(handle)))
+            }
+        }
+
+        /// Only a name that is surely gone is not alive: one that may not be opened is.
+        pub fn is(name: &str) -> bool {
+            // SAFETY: the text outlives the call. A handle that comes back is closed at once and nobody else has it.
+            unsafe {
+                let name = wide(format!(r"Global\{name}"));
+                let handle = OpenEventW(SYNCHRONIZE, 0, name.as_ptr());
+                if handle.is_null() {
+                    return GetLastError() != ERROR_FILE_NOT_FOUND;
+                }
+                CloseHandle(handle);
+                true
+            }
+        }
+    }
+
+    /// The process that started this one.
+    pub struct Parent(OwnedHandle);
+
+    impl Parent {
+        /// Fails if it has ended already.
+        pub fn open() -> io::Result<Self> {
+            // SAFETY: the structure is plain data that the call fills, with its size given. The handle is checked before
+            // it is owned.
+            let parent = unsafe {
+                let mut info: PROCESS_BASIC_INFORMATION = zeroed();
+                let (to, size) = ((&raw mut info).cast(), size_of_val(&info) as u32);
+                let me = GetCurrentProcess();
+                let status = NtQueryInformationProcess(
+                    me,
+                    ProcessBasicInformation,
+                    to,
+                    size,
+                    ptr::null_mut(),
+                );
+                if status < 0 {
+                    return Err(io::Error::other(format!("no parent: {status:x}")));
+                }
+                let id = info.InheritedFromUniqueProcessId as u32;
+                let access = PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
+                let handle = OpenProcess(access, 0, id);
+                check(i32::from(!handle.is_null()))?;
+                OwnedHandle::from_raw_handle(handle)
+            };
+            // SAFETY: this pseudo-handle is always valid.
+            let me = unsafe { GetCurrentProcess() };
+            // The number can belong to a new process by now. A parent is older than its child.
+            if created(parent.as_raw_handle())? > created(me)? {
+                return Err(io::Error::other("the parent has ended"));
+            }
+            Ok(Self(parent))
+        }
+    }
+
+    /// When a process was made, in the system's unit.
+    fn created(process: RawHandle) -> io::Result<u64> {
+        // SAFETY: the handle is open, and the call only writes to the four values.
+        let time = unsafe {
+            let [mut made, mut ended, mut kernel, mut user]: [FILETIME; 4] = zeroed();
+            check(GetProcessTimes(
+                process,
+                &mut made,
+                &mut ended,
+                &mut kernel,
+                &mut user,
+            ))?;
+            made
+        };
+        Ok(u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime))
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -638,17 +815,19 @@ mod windows {
             }
         }
 
-        /// Waits for its end and returns its exit code.
-        pub fn wait(&self) -> io::Result<i32> {
+        /// Waits for its end and returns its exit code, or `None` as soon as the parent of this process has ended.
+        pub fn wait(&self, parent: &Parent) -> io::Result<Option<i32>> {
             let (process, mut code) = (self.process.as_raw_handle(), 0);
-            // SAFETY: the handle is open, and the second call only writes to `code`.
+            let either = [process, parent.0.as_raw_handle()];
+            // SAFETY: the handles are open, and the last call only writes to `code`.
             unsafe {
-                if WaitForSingleObject(process, INFINITE) != WAIT_OBJECT_0 {
-                    return Err(io::Error::last_os_error());
+                match WaitForMultipleObjects(2, either.as_ptr(), 0, INFINITE) {
+                    WAIT_OBJECT_0 => check(GetExitCodeProcess(process, &mut code))?,
+                    1 => return Ok(None),
+                    _ => return Err(io::Error::last_os_error()),
                 }
-                check(GetExitCodeProcess(process, &mut code))?;
             }
-            Ok(code as i32)
+            Ok(Some(code as i32))
         }
     }
 

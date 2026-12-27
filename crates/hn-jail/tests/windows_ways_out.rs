@@ -46,15 +46,13 @@ fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
     let mut tried = 0;
     let mut wrong = Vec::new();
     for line in table.lines() {
-        let [name, without, within] = line.split('|').collect::<Vec<_>>()[..] else {
+        let [_, without, within] = line.split('|').collect::<Vec<_>>()[..] else {
             continue;
         };
         tried += 1;
-        // The script itself must run in the jail, or its tries say nothing.
-        let expected = name == "script";
-        if without != "reached" || (within == "reached") != expected || within == "undefined" {
+        if without != "reached" || within == "reached" || within == "undefined" {
             wrong.push(line);
         }
     }
-    assert_eq!((wrong, tried), (vec![], 32));
+    assert_eq!((wrong, tried), (vec![], 31));
 }
