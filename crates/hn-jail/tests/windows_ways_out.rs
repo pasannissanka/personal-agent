@@ -54,5 +54,5 @@ fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
             wrong.push(line);
         }
     }
-    assert_eq!((wrong, tried), (vec![], 31));
+    assert_eq!((wrong, tried), (vec![], 32));
 }

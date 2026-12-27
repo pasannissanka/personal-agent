@@ -182,14 +182,6 @@ fn probe_child() {
     say("read tmp", read("tmp/old"));
     say("write tmp", write("tmp/new"));
     say("read through a link", read("tmp/link/canary"));
-    // Its entry would become the file's own, which no change to the directory takes away.
-    let mut list = Command::new(r"C:\Windows\System32\icacls.exe");
-    let list = list
-        .arg(base.join("tmp/new"))
-        .arg("/inheritance:d")
-        .output();
-    let kept = list.map(|out| out.status.success());
-    println!("own access list={kept:?}");
     say("write temp", fs::write(env::temp_dir().join("new"), "x"));
     let program = base.join("tmp/program.exe");
     let _ = fs::copy(&exe, &program);
@@ -248,7 +240,6 @@ fn c_08_a_child_reaches_only_its_own_files() {
     }
     let names = "LANG,LOCALAPPDATA,SystemRoot,TEMP,TMP,TMPDIR";
     assert_eq!(outcome.said("environment"), names);
-    assert_eq!(outcome.said("own access list"), "Ok(true)");
     assert_eq!(outcome.said("process 2"), "ok");
     assert_eq!(outcome.said("300 MB"), "refused");
 }

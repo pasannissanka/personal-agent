@@ -16,6 +16,7 @@ const pointer = "ptr" as const;
 const kernel = dlopen("kernel32.dll", {
   OpenProcess: { args: [int, int, int], returns: handle },
   ReadProcessMemory: { args: [handle, handle, pointer, handle, pointer], returns: int },
+  CreateFileW: { args: [pointer, "u32", int, pointer, int, int, handle], returns: handle },
   GetCurrentProcess: { args: [], returns: handle },
   GetCurrentThread: { args: [], returns: handle },
   GetLastError: { args: [], returns: int },
@@ -260,6 +261,14 @@ async function main(config: string, tmp: string, run: string) {
   await attempt("other child's hn-jail", () => openProcess(t.other.jail, 0x10));
   await attempt("other child's files, to read", open(join(t.other.tmp, "file"), "r"));
   await attempt("other child's files, to write", open(join(t.other.tmp, run), "w"));
+  // With it, a file could keep an entry that hn-jail does not find when it removes the child's access.
+  await attempt("the access list of its own file", () => {
+    const own = join(tmp, "own");
+    writeFileSync(own, "x");
+    const [writeAccessList, openExisting] = [0x40000, 3];
+    const file = kernel.CreateFileW(wide(own), writeAccessList, 7, null, openExisting, 0, 0);
+    if (Number(file) === -1) throw new Error(`open ${kernel.GetLastError()}`);
+  });
   const targets = [
     ["127.0.0.1", "127.0.0.1", t.tcp4],
     ["::1", "::1", t.tcp6],
