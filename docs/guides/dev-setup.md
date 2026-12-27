@@ -108,11 +108,11 @@ apps/host/dist/hn memory promote <id>  # let the agents use a candidate; discard
 ```
 
 A character that a terminal would hide or act on is shown as its code, such as `\u202e`. Nothing approves more than one
-call (C-13). When no agent can start after a decision, hostd keeps the decision: give it again, or restart hostd. No tool
-that is built yet asks by itself. Your own rules make one ask.
+call (C-13). When no agent can start after a decision, hostd keeps the decision: give it again, or restart hostd. A change to
+your records (`propose`) asks every time, and shows each new and old value. Your own rules can make other tools ask too.
 
 An agent whose tools include `ask_user` can also ask you something. `hn ask` shows the question, with the number of each
-choice, and waits for your answer. The main agent does not use it yet. When nobody types there, the question stays open:
+choice, and waits for your answer. The main agent does this when a detail is missing. When nobody types there, the question stays open:
 
 ```sh
 apps/host/dist/hn questions              # what agents ask you; hn status shows how many
@@ -166,6 +166,20 @@ apps/host/dist/hn agents remove shorten
 To change an agent, give the file a new `version` and add it again: `hn` shows what differs. The spec of `body` is `specs/dist/agent-definition.schema.json`.
 `promptClass` says who may read the prompt, and the description, which the main agent sees too. With `local_only`, no cloud model may, and the shipped routing has no model for such a run (C-04).
 An id that an agent of someone else has is taken, and your agent cannot list `run_subagent` (C-11). When an update of Home Node brings an agent with your id, yours goes out of force.
+
+**9. A day planner.** The reference pack has an agent that plans around shifts. No build of Home Node brings it: you add it yourself.
+
+```sh
+apps/host/dist/hn agents add specs/fixtures/packs/day-planner.agent.json
+apps/host/dist/hn ask "Add a shift on 2 March 2026 from 09:00 to 15:00, and two tasks: water the plants, 30 minutes, and sort the papers, 60 minutes. My offset is +01:00."
+apps/host/dist/hn approve <id>    # the records are written only now
+apps/host/dist/hn ask "Plan my open tasks on 2 March 2026 between 08:00 and 18:00, offset +01:00."
+apps/host/dist/hn approve <id>    # the times come from engined, not from the model
+apps/host/dist/hn ask "What is planned for 2 March 2026?"
+```
+
+Give the date and the offset: no agent is told what day it is yet. `llama-server` needs a context of at least 16,384 tokens
+for this (`-c 16384`), because the tools alone take about 6,000. `pnpm specs:gen` writes the JSON file from the pack, so change the pack and not the file.
 
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |

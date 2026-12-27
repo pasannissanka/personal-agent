@@ -6,6 +6,8 @@ import { redact } from "@hn/log";
 import { CoreToolName, type RegistryObject } from "@hn/spec-schema";
 import { createRng, FakeClock, ulid } from "@hn/testkit";
 import type { Memory } from "../harness/memory/index";
+import type { Proposals } from "../harness/proposals/index";
+import type { Solver } from "../harness/solver/index";
 import { nodeTools } from "../mcp/server/index";
 import { EventLog, openStore, type Store } from "../store";
 import { agentDefinition, coreChecks, installPack } from "./core-pack";
@@ -137,7 +139,13 @@ describe("installPack", () => {
 
 describe("the main agent's prompt", () => {
   const offered = [
-    ...nodeTools({ memory: {} as Memory, store: {} as Store, agent: () => undefined }).keys(),
+    ...nodeTools({
+      memory: {} as Memory,
+      store: {} as Store,
+      proposals: {} as Proposals,
+      solver: {} as Solver,
+      agent: () => undefined,
+    }).keys(),
   ];
   /** The tools that the definition lists, and the core tools that its text names. */
   const named = ({ tools, prompt }: { tools: string[]; prompt: string }) => {
@@ -154,13 +162,14 @@ describe("the main agent's prompt", () => {
     prompt: string;
   };
 
-  test("C-27 names only tools that hostd offers", () => {
-    expect(named(main).sort()).toEqual(["memory", "run_subagent"]);
+  test("C-27 lists every tool that hostd offers, and names no other", () => {
+    expect([...main.tools].sort()).toEqual([...offered].sort());
+    expect(named(main).sort()).toEqual([...offered].sort());
     expect(missing(main)).toEqual([]);
   });
 
   test.each<[string, Json, string]>([
-    ["its list", { tools: ["memory", "solve"] }, "solve"],
+    ["its list", { tools: ["memory", "schedule"] }, "schedule"],
     ["its text", { prompt: "Look with catalog_get." }, "catalog_get"],
     ["its text, as a call", { prompt: "Then `search(text)`." }, "search"],
   ])("C-27 the check finds a tool that hostd does not offer in %s", (_where, change, tool) => {

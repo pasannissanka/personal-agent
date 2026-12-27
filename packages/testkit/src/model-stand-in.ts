@@ -22,6 +22,8 @@ export interface ModelScript {
   tool?: string;
   /** The main agent hands this brief to a `coordinator` subagent, which then makes the `memory` call. */
   delegate?: string;
+  /** Picks each answer itself: a call of any tool, or the final text. The settings above for calls then do nothing. */
+  next?: (request: ChatRequest) => { tool: string; args: object } | string;
 }
 
 const NOTE = { action: "write", text: "gym is at 15:30 on weekdays" };
@@ -29,7 +31,7 @@ const NOTE = { action: "write", text: "gym is at 15:30 on weekdays" };
 /**
  * An OpenAI chat completions endpoint on 127.0.0.1, not streamed. Without a `tool` message it asks for a `memory`
  * write (with `delegate`, the main agent asks for `run_subagent`), with one it answers with text, or asks for the
- * next call of a `memory` list. `stop` also drops the requests that are still open.
+ * next call of a `memory` list. With `next`, that decides. `stop` also drops the requests that are still open.
  */
 export async function serveModel(script: ModelScript = {}) {
   const { answer = "Noted.", silent = false, memory = NOTE, tool = "memory" } = script;
@@ -50,19 +52,25 @@ export async function serveModel(script: ModelScript = {}) {
     requests.push(request);
     const asked = JSON.stringify(request.messages.filter((m) => m.role === "user"));
     if (typeof silent === "string" ? asked.includes(silent) : silent) return;
+    const results = request.messages.filter((m) => m.role === "tool").length;
     const isMain = delegate !== undefined && !asked.includes(delegate);
     const calls = isMain ? [{ agent: "coordinator", brief: delegate }] : [memory].flat();
-    const results = request.messages.filter((m) => m.role === "tool").length;
     const args = calls[results];
-    const isDone = args === undefined;
-    const name = isMain ? "run_subagent" : tool;
-    const call = { name, arguments: JSON.stringify(args) };
+    const listed = args ? { tool: isMain ? "run_subagent" : tool, args } : answer;
+    const turn = script.next ? script.next(request) : listed;
+    const isDone = typeof turn === "string";
     const message = isDone
-      ? { role: "assistant", content: answer }
+      ? { role: "assistant", content: turn }
       : {
           role: "assistant",
           content: null,
-          tool_calls: [{ id: `call_${results + 1}`, type: "function", function: call }],
+          tool_calls: [
+            {
+              id: `call_${results + 1}`,
+              type: "function",
+              function: { name: turn.tool, arguments: JSON.stringify(turn.args) },
+            },
+          ],
         };
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({

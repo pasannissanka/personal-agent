@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RegistryObject } from "@hn/spec-schema";
+import { AgentDefinition, RegistryObject } from "@hn/spec-schema";
 import { describe, expect, it } from "vitest";
-import { readPack, renderCorePack } from "./core-pack.ts";
+import { readPack, renderAgentFile, renderCorePack } from "./core-pack.ts";
 
 const root = join(import.meta.dirname, "../../..");
 const files = () => readPack(join(root, "packs/core"));
@@ -46,5 +46,29 @@ describe("core pack compiler", () => {
     const path = "agents/coordinator.md";
     const changed = { ...before, [path]: `${before[path]}!` };
     expect(renderCorePack(changed)).not.toBe(renderCorePack(before));
+  });
+});
+
+describe("the day planner as a file for hn agents add", () => {
+  const pack = () => readPack(join(root, "specs/fixtures/packs/day-planner"));
+
+  it("holds the agent without the notes of its authors, in the form of the agent spec", () => {
+    const text = renderAgentFile(pack(), "day-planner");
+    const { kind, id, body } = JSON.parse(text);
+    expect([kind, id]).toEqual(["agent", "day-planner"]);
+    expect(AgentDefinition.parse(body)).toEqual(body);
+    expect(body.prompt).not.toContain("<!--");
+    expect(renderAgentFile(pack(), "day-planner")).toBe(text);
+  });
+
+  it("is no part of the core pack", () => {
+    expect(renderCorePack(files())).not.toContain('"id": "day-planner"');
+  });
+
+  it("refuses an unknown agent and a field that no agent has", () => {
+    expect(() => renderAgentFile(pack(), "nobody")).toThrow(/no agent/);
+    const path = "agents/day-planner.md";
+    const extra = pack()[path]?.replace("mode: proposer", "mode: proposer\nrole: planner") ?? "";
+    expect(() => renderAgentFile({ ...pack(), [path]: extra }, "day-planner")).toThrow(/role/);
   });
 });
