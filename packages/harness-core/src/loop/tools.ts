@@ -14,13 +14,16 @@ type Result = IpcResponse["result"];
 type ToolDefinition = RunParams["tools"][number];
 type Args = Record<string, unknown>;
 
-/** Only the shape. The tool checks what is in the arguments, on the host's side (C-29). */
-function isJsonObject(text: string): boolean {
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Undefined for any other text. This is only the shape: the host checks what is in it (C-29). */
+export function jsonObject(text: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return isObject(value) ? value : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -90,7 +93,7 @@ export class HostTools {
       used.add(callId);
       // Some servers send nothing for a tool without parameters.
       if (item.arguments === "") return { ...item, callId, arguments: "{}" };
-      if (isJsonObject(item.arguments)) return { ...item, callId };
+      if (jsonObject(item.arguments)) return { ...item, callId };
       this.#texts.set(callId, "failed: invalid_args");
       return { ...item, callId, arguments: "{}" };
     });
