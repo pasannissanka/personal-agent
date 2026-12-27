@@ -137,12 +137,18 @@ interface Kind {
   readonly socket: boolean;
   readonly limits: Limits;
 }
-const ENGINED: Kind = { socket: false, limits: { memMb: 1024, pids: 64, cpus: 1 } };
-/** What each kind without a manifest gets. */
+/** What each kind without a manifest gets. crates/engined/tests/jail.rs looks for the line of engined. */
 const KINDS: ReadonlyMap<string, Kind> = new Map([
   ["agentd", { socket: true, limits: { memMb: 1024, pids: 256, cpus: 1 } }],
-  ["engined", ENGINED],
+  ["engined", { socket: false, limits: { memMb: 1024, pids: 64, cpus: 1 } }],
 ]);
+function kindOf(kind: string): Kind {
+  const allowed = KINDS.get(kind);
+  if (allowed === undefined) {
+    throw new LaunchError("launcher.unknown_child", "this kind of child has no jail profile");
+  }
+  return allowed;
+}
 const NO_LIMITS = "hostd has no cgroup of its own in which it can limit a child";
 const NO_DIRECTORIES = "the child's directories are missing, unsafe or could not be made";
 const STARTED = '{"status":"started"}\n';
@@ -154,10 +160,7 @@ const CALL_POLL_MS = 100;
 
 export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
   const { kind, exe } = options;
-  const allowed = KINDS.get(kind);
-  if (allowed === undefined) {
-    throw new LaunchError("launcher.unknown_child", "this kind of child has no jail profile");
-  }
+  const allowed = kindOf(kind);
   requireAbsolute(options.jail, exe);
   const prepare = async () => ({ exe, args: [] });
   const nothing = { items: [], secrets: {}, stdio: "ignore" } as const;
@@ -223,7 +226,7 @@ export async function runEngined(options: EngineOptions, request: string): Promi
   const { launched, child } = await startChild({
     ...options,
     kind: "engined",
-    ...ENGINED,
+    ...kindOf("engined"),
     items: [],
     secrets: {},
     stdio: "pipe",
