@@ -63,7 +63,10 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     await child?.exited;
     child = undefined;
   });
-  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Windows can hold on to the files of a program that has just ended.
+  afterAll(() =>
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }),
+  );
 
   function dataDirOf(name: string) {
     const dataDir = join(root, name);
@@ -229,7 +232,9 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
           "",
         ]);
       } finally {
+        const gone = new Promise((resolve) => holder.once("exit", resolve));
         holder.kill();
+        await gone;
       }
     },
     60_000,
