@@ -136,7 +136,10 @@ function isRunning({ pid, start }: { pid: number; start: unknown }): boolean {
   return startOf(pid) === start;
 }
 
-/** When a process started, in clock ticks since the boot. Null for a dead one, and where there is no /proc. */
+/**
+ * When a process started, in clock ticks since the boot. Null for a dead one, and where there is no /proc. There a pid
+ * that is used again counts as the old hostd, so its records wait for a later launch. No child of it runs then.
+ */
 function startOf(pid: number): string | null {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");

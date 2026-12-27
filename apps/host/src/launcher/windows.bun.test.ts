@@ -123,10 +123,17 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     expect(text).toContain('"method":"model.call"');
     const made = recorded(given.dataDir).root;
     expect(isUp("agentd.exe")).toBe(true);
+    // What a child can leave in its directory: a way to other files, and a file that cannot be deleted as it is.
+    const other = join(root, "other");
+    fs.mkdirSync(other);
+    fs.writeFileSync(join(other, "file"), "stays");
+    fs.symlinkSync(other, join(made, "tmp", "link"), "junction");
+    fs.writeFileSync(join(made, "tmp", "locked"), "", { mode: 0o444 });
     await stop();
     expect(await exited).toEqual({ removed: true });
     await until(() => !isUp("agentd.exe"));
     expect(fs.existsSync(made)).toBe(false);
+    expect(fs.readFileSync(join(other, "file"), "utf8")).toBe("stays");
     expect(fs.readdirSync(join(given.dataDir, "children"))).toEqual([]);
   }, 60_000);
 
