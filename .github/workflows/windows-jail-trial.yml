@@ -1,4 +1,4 @@
-# Windows jail trial (WS03-P2-02). Lives only on this branch, which is never merged.
+# Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
 on:
@@ -10,12 +10,8 @@ permissions:
 
 jobs:
   trial:
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [table, rest]
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,19 +19,14 @@ jobs:
       - uses: ./.github/actions/windows-unzip
       - uses: jdx/mise-action@v2
         with:
-          install_args: bun
-      - name: Build
-        shell: bash
-        run: |
-          cargo build --release --locked --manifest-path spike/windows-jail/Cargo.toml
-          bun build --compile packages/testkit/src/boundary-probe-child.ts --outfile "$RUNNER_TEMP/bin/bun-probe.exe"
-          echo 'console.log("bun runs", Bun.version)' > "$RUNNER_TEMP/hello.ts"
-          bun build --compile "$RUNNER_TEMP/hello.ts" --outfile "$RUNNER_TEMP/bin/hello.exe"
-      - name: Trial
+          install_args: bun node
+      - name: Experiment
         shell: pwsh
-        run: spike/windows-jail/run.ps1 -Trial spike/windows-jail/target/release/trial.exe -Bin "$env:RUNNER_TEMP/bin" -Part ${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-jail-trial-${{ matrix.part }}
-          path: C:\hn-trial\*.txt
+        run: |
+          cargo build --manifest-path spike/exp/Cargo.toml
+          mkdir C:\exp | Out-Null
+          bun build --compile spike/exp/child.ts --outfile C:\exp\child.exe
+          icacls C:\exp /grant "*S-1-15-2-1:(OI)(CI)RX"
+          bun spike/exp/drive.ts spike/exp/target/debug/exp.exe C:\exp\child.exe
+          echo "######## node"
+          node spike/exp/drive.ts spike/exp/target/debug/exp.exe C:\exp\child.exe
