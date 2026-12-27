@@ -2,6 +2,7 @@ import { LlmError } from "@hn/llm";
 import { Agent, type AgentInputItem, type Model, Runner, user } from "@openai/agents-core";
 import { fenceUntrusted } from "../context/fence";
 import { refusedText, systemTextOf } from "../context/layers";
+import { Compactor } from "./compact";
 import { codeOf } from "./errors";
 import { type PausedRun, pack, restore, unpack } from "./state";
 import { HostTools, jsonObject } from "./tools";
@@ -9,6 +10,8 @@ import type { LoopEnd, LoopOptions, ResumeParams, RunParams, StartParams } from 
 
 /** The limit of a summary in the specs, in characters. */
 const MAX_SUMMARY = 8192;
+/** The job of the routing for the summary of older turns. */
+const COMPACTION_JOB = "compaction";
 
 const failed = (error_code: string): LoopEnd => ({
   type: "finished",
@@ -26,15 +29,16 @@ function completed(text: string) {
   return { outcome: "completed" as const, ...(summary && { summary }) };
 }
 
-/** The run's model. The host hears of every answer: it counts turns and money by it. */
+/** A model for one job of the run. */
 function modelOf(
-  { handle, job, tier }: RunParams,
+  { handle, tier }: RunParams,
   { host, llm, signal }: LoopOptions,
-  tools: HostTools,
-): Model {
+  job: string,
+  parent = tier,
+): Pick<Model, "getResponse"> {
   const model = llm.model(job, {
     run: handle,
-    ...(tier !== "inherit" && { parent: tier }),
+    ...(parent !== "inherit" && { parent }),
     // A run on the local tier must not reach a cloud one through its job's routing (C-04).
     offline: tier === "local",
   });
@@ -52,6 +56,36 @@ function modelOf(
         input_tokens: inputTokens,
         output_tokens: outputTokens,
       });
+      return response;
+    },
+  };
+}
+
+/** The summary of a run is made on the tier that the run itself uses: the job for it has none of its own. */
+function compactorOf(run: RunParams, options: LoopOptions, past: PausedRun | undefined) {
+  const { job, tier, routing } = run;
+  const own = tier === "local" ? tier : (routing.jobs?.[job]?.tier ?? tier);
+  return new Compactor(
+    run.compaction,
+    (request) =>
+      modelOf(run, options, COMPACTION_JOB, own === "inherit" ? tier : own).getResponse(request),
+    past?.compacted,
+  );
+}
+
+/** The model as the SDK sees it: it gets the whole run and does not know that older turns are left out. */
+function agentModel(
+  run: RunParams,
+  options: LoopOptions,
+  tools: HostTools,
+  compactor: Compactor,
+): Model {
+  const model = modelOf(run, options, run.job);
+  return {
+    async getResponse(request) {
+      const fitted = await compactor.fit(request);
+      const response = await model.getResponse(fitted);
+      compactor.learn(fitted, response.usage.inputTokens);
       return { ...response, output: tools.prepare(request, response.output) };
     },
     getStreamedResponse() {
@@ -81,10 +115,11 @@ async function attempt(run: RunParams, options: LoopOptions): Promise<LoopEnd> {
     const paused: PausedRun | undefined = isResume(run) ? unpack(run) : undefined;
     const isApproved = isResume(run) && run.decision === "approved";
     tools = new HostTools(run, options, isApproved ? paused : undefined);
+    const compactor = compactorOf(run, options, paused);
     const agent = new Agent({
       name: run.agent,
       instructions: systemTextOf(run),
-      model: modelOf(run, options, tools),
+      model: agentModel(run, options, tools, compactor),
       tools: tools.tools,
     });
     const runner = new Runner({
@@ -105,7 +140,10 @@ async function attempt(run: RunParams, options: LoopOptions): Promise<LoopEnd> {
       });
     for (;;) {
       const { state, finalOutput, history } = await go(input);
-      if (tools.waiting) return { type: "paused", state: pack(run.run_id, tools.waiting, state) };
+      if (tools.waiting) {
+        const packed = pack(run.run_id, tools.waiting, state, compactor.past);
+        return { type: "paused", state: packed };
+      }
       if (!run.output_schema) return { type: "finished", ...completed(finalOutput ?? "") };
       // How often the agent may try again is up to the host.
       const refused = await submit(run, options, finalOutput ?? "");

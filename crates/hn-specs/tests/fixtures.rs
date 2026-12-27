@@ -243,6 +243,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "log-event/negative-logical",                          // integer minimum 0
     "model-routing/active-with-todo", // x-hn-refine c27-active-routing-complete
     "model-routing/cloud-fallback-allowed", // boolean const (emitted as bool)
+    "model-routing/context-tokens-too-small", // minimum
     "model-routing/local-only-job-falls-back-to-cloud", // x-hn-refine c04-routing-clearance
     "model-routing/local-only-job-on-cloud-tier", // x-hn-refine c04-routing-clearance
     "model-routing/negative-weekly-budget", // number minimum

@@ -84,7 +84,12 @@ Rules that must always apply stay small and always loaded; most personal data is
 ## Sessions and compaction
 
 - A conversation is a tree of `session_entry` rows (resume, fork, replay for evals); subagent sessions carry `parent_session_id`.
-- At about **70%** of the context window, older turns are compacted into a summary entry (`PreCompact` fires first); full history stays stored.
+- Within one run, a summary replaces the older turns once a request reaches about **70%** of the context window. hostd sends the prompt and the limit with the run; agentd makes the summary with the `compaction` job, on the run's own tier. It is a model call like any other: it uses a turn and counts for the run and the budget.
+  - The brief, the newest turns and the ids of all replaced records stay (the newest ids, when there are very many). The summary is data, in a fence ([C-29](../../CONSTRAINTS.md#c-29)). The run keeps its marks ([C-04](../../CONSTRAINTS.md#c-04)).
+  - The state of a paused run holds the summary and also the turns that it replaces.
+  - The window is `contextTokens` of the tier in the model routing. Without it hostd takes 8,192 tokens for the local tier and 128,000 for a cloud one. The smallest window of all tiers that the job can use counts.
+  - Without a summary, because the call failed, the run goes on with all its turns.
+  - Not there yet: the `PreCompact` event, and a conversation over several questions.
 - When a session ends, its summary is embedded for later `search`.
 
 Decisions: [ADR-0001](../adr/README.md#adr-0001), [ADR-0013](../adr/README.md#adr-0013), [ADR-0018](../adr/README.md#adr-0018) · Constraints: [C-04](../../CONSTRAINTS.md#c-04), [C-19](../../CONSTRAINTS.md#c-19), [C-27](../../CONSTRAINTS.md#c-27), [C-29](../../CONSTRAINTS.md#c-29)

@@ -1000,6 +1000,13 @@ pub struct ModelRoutingTiers {
 #[serde(deny_unknown_fields)]
 pub struct ModelRoutingTiersLarge {
     #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
+    #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
         skip_serializing_if = "::std::option::Option::is_none"
@@ -1512,6 +1519,13 @@ impl<'de> ::serde::Deserialize<'de> for ModelRoutingTiersLargeTodo {
 #[serde(deny_unknown_fields)]
 pub struct ModelRoutingTiersLocal {
     #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
+    #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",
         skip_serializing_if = "::std::option::Option::is_none"
@@ -2015,6 +2029,13 @@ impl<'de> ::serde::Deserialize<'de> for ModelRoutingTiersLocalTodo {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
 #[serde(deny_unknown_fields)]
 pub struct ModelRoutingTiersSmall {
+    #[serde(
+        rename = "contextTokens",
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub context_tokens: ::std::option::Option<i64>,
     #[serde(
         default,
         deserialize_with = "::json_serde::deserialize_some",

@@ -154,6 +154,7 @@ Code refers to **tiers**, never model IDs ([C-27](../../CONSTRAINTS.md#c-27)). T
 | Job                                               | Tier                                                     | Tools                               | Data allowed                  |
 | ------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- | ----------------------------- |
 | Quarantined reader (email, notifications, roster) | local, 4B class (9B for images), JSON grammar            | none                                | Raw untrusted text            |
+| Compaction of a long run                          | the tier that the run itself uses                        | none                                | What the run has read         |
 | Embeddings for `search`                           | local small embedding model                              | none                                | All                           |
 | Main agent: routing, merge, re-plan               | small cloud (Haiku or mini class); local if offline-only | `run_subagent`, `solve`, read tools | IDs, enums, user-written text |
 | Subagents (proposers)                             | small cloud by default, per-definition override          | per `AgentDefinition`               | Up to its data clearance      |

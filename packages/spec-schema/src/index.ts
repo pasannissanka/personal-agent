@@ -453,6 +453,9 @@ const routingTier = <P extends z.ZodType, C extends z.ZodType>(
         ),
         maxDataClass: classed(clearance, S),
         pricePerMtokUsd: classed(z.object({ input: price(), output: price() }).strict(), S),
+        // How many tokens the smallest chat model of the tier takes, its answer included. hostd guesses when it is
+        // missing.
+        contextTokens: classed(z.int().min(2048).max(100_000_000), S).optional(),
         todo: text(S, 512).optional(),
       })
       .strict(),
@@ -679,6 +682,16 @@ const agentList = z
   })
   .strict();
 
+/** How to shorten a long run. The summary is made from what the run has read, so it is data (C-29). */
+const compactionRules = z
+  .object({
+    // The prompt for the summary; the harness has none of its own (C-27).
+    instructions: text(L, 65536),
+    // The size of a request, in tokens, from which a summary replaces the older turns.
+    at_tokens: classed(z.int().min(1), S),
+  })
+  .strict();
+
 /** What the loop needs for a run; run.start and run.resume both carry it, so a fresh agentd can resume. */
 const runFields = {
   run_id: classed(Ulid, S),
@@ -696,6 +709,8 @@ const runFields = {
   // The JSON Schema of the last answer, for the model. With it hostd checks the `proposal` of run.finish (ADR-0049); a
   // TurnResult may still come as text in `summary`. Without it the answer is plain text.
   output_schema: opaque().optional(),
+  // L4: without it nothing is left out of a long run.
+  compaction: classed(compactionRules, L).optional(),
   job: classed(JobName, S),
   tier: classed(ModelTier, S),
   max_turns: classed(z.int().min(0), S),

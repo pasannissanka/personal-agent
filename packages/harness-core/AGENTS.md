@@ -1,6 +1,6 @@
 # @hn/harness-core — Harness runtime library: loop, context, tool-name grammar, subagents, hook event emission
 
-Zone: runtime · Workstream: WS04 · Active from: P1 · Status: loop v0 with the context layers, the list of agents and typed answers; compaction and hook events are stubs
+Zone: runtime · Workstream: WS04 · Active from: P1 · Status: loop v0 with the context layers, the list of agents, typed answers and compaction; hook events are stubs
 
 ## Purpose
 
@@ -24,6 +24,7 @@ May import: spec-schema, validate, llm, log. Must not import: protocol, bun:sqli
 - With an `output_schema` the loop hands in the answer itself and goes on when the host refuses it. The host checks and counts the tries (ADR-0049); never do it here.
 - A run pauses with our version around the SDK's own state; raise it with every change that an older state breaks (ADR-0034).
 - `runLoop` never rejects and gives error codes only, never a message (C-26).
+- `loop/compact.ts` changes only what a request holds, never the SDK's own history. A call stays with its result, and a summary is data (C-29).
 - NEVER put a prompt here: the run's `instructions` bring it (C-27, ADR-0044).
 
 ## Commands
