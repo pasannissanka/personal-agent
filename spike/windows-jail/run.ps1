@@ -19,7 +19,8 @@ foreach ($user in "hn-host-trial", "hn-jail-trial") {
   New-LocalUser $user -Password (ConvertTo-SecureString $password -AsPlainText -Force) -PasswordNeverExpires | Out-Null
   Add-LocalGroupMember -SID S-1-5-32-545 -Member $user
   $file = if ($user -eq "hn-jail-trial") { "$dir\secret\jail-password" } else { "$dir\secret\host-password" }
-  Set-Content -NoNewline $file $password
+  [IO.File]::WriteAllText($file, $password)
+  Write-Host "$file $((Get-Item $file).Length)"
 }
 # Users and AppContainers read the programs. Only the user of hostd writes tmp and cfg and reads the password.
 Native icacls $dir /inheritance:r /grant "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" "*S-1-15-2-1:(OI)(CI)RX" /q
@@ -39,7 +40,7 @@ function AsHost($name) {
   Section $name
   $out = "$dir\$name.txt"
   & "$dir\trial.exe" as hn-host-trial "$dir\secret\host-password" $out "$dir\trial.exe" @args
-  Get-Content $out | Write-Host
+  if (Test-Path $out) { Get-Content $out | Write-Host }
 }
 # "nap-not" is no role of the program: a child that did start would end with 64, a refusal with 70.
 Section "a missing primitive refuses the child"
