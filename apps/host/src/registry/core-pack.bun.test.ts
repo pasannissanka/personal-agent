@@ -161,7 +161,7 @@ describe("the main agent's prompt", () => {
 
   test.each<[string, Json, string]>([
     ["its list", { tools: ["memory", "solve"] }, "solve"],
-    ["its text", { prompt: "Ask with ask_user." }, "ask_user"],
+    ["its text", { prompt: "Look with catalog_get." }, "catalog_get"],
     ["its text, as a call", { prompt: "Then `search(text)`." }, "search"],
   ])("C-27 the check finds a tool that hostd does not offer in %s", (_where, change, tool) => {
     expect(missing({ ...main, ...change })).toEqual([tool]);

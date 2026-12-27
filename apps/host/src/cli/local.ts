@@ -52,9 +52,22 @@ function page<T>(all: readonly T[], after: string | undefined, keyOf: (item: T) 
   return { items, more: items.length < rest.length };
 }
 
-const noticeOf = (run_id: string, answer: Answer): Notice => {
+const noticesOf = (peer: LocalPeer, run_id: string, answer: Answer): Notice[] => {
   if (answer.outcome === "paused") {
-    return { method: "run.paused", params: { run_id, approvals: answer.approvals } };
+    const { approvals, questions } = answer;
+    if (approvals.length === 0 && !peer.knows("run.asked")) {
+      // It could not answer, and would wait for ever. The run itself goes on once a newer client answers.
+      const end = { outcome: "failed", code: "local.client_too_old" } as const;
+      return [{ method: "run.ended", params: { run_id, end } }];
+    }
+    return [
+      ...(approvals.length > 0
+        ? [{ method: "run.paused", params: { run_id, approvals } } as const]
+        : []),
+      ...(questions.length > 0
+        ? [{ method: "run.asked", params: { run_id, questions } } as const]
+        : []),
+    ];
   }
   const { outcome } = answer;
   const end =
@@ -63,25 +76,28 @@ const noticeOf = (run_id: string, answer: Answer): Notice => {
       : outcome === "failed"
         ? { outcome, code: short(answer.code) }
         : { outcome };
-  return { method: "run.ended", params: { run_id, end } };
+  return [{ method: "run.ended", params: { run_id, end } }];
 };
 
 /** Passes on what happens to a run, but only once the client knows the run. */
 function follow(peer: LocalPeer) {
-  const early: ((run_id: string) => Notice)[] = [];
-  let show = (notice: (run_id: string) => Notice): void => {
-    early.push(notice);
+  type Tell = (run_id: string) => Notice[];
+  const early: Tell[] = [];
+  let show = (tell: Tell): void => {
+    early.push(tell);
   };
   const watcher: Watcher = {
     key: peer,
-    onStep: (step) => show((run_id) => ({ method: "run.progress", params: { run_id, ...step } })),
-    onAnswer: (answer) => show((run_id) => noticeOf(run_id, answer)),
+    onStep: (step) => show((run_id) => [{ method: "run.progress", params: { run_id, ...step } }]),
+    onAnswer: (answer) => show((run_id) => noticesOf(peer, run_id, answer)),
   };
   const started = (run_id: string): Reply => ({
     result: { status: "started", run_id },
     after: () => {
-      show = (notice) => peer.send(notice(run_id));
-      for (const notice of early) show(notice);
+      show = (tell) => {
+        for (const notice of tell(run_id)) peer.send(notice);
+      };
+      for (const tell of early) show(tell);
     },
   });
   return { watcher, started };
@@ -108,14 +124,11 @@ async function ask(node: HostNode, peer: LocalPeer, text: string, typed: boolean
   }
 }
 
-async function decide(
-  node: HostNode,
-  peer: LocalPeer,
-  { approval_id, decision }: Extract<LocalCall, { method: "approval.decide" }>["params"],
-): Promise<Reply> {
+/** Gives the node the user's word on a call or a question. Its run goes on, and the client hears of it. */
+async function goOn(peer: LocalPeer, give: (watcher: Watcher) => Promise<string>): Promise<Reply> {
   const { watcher, started } = follow(peer);
   try {
-    return started(await node.decide(approval_id, decision, watcher));
+    return started(await give(watcher));
   } catch (error) {
     return refusalOf(error);
   }
@@ -158,6 +171,18 @@ function listApprovals(node: HostNode, after: string | undefined): Reply {
         ];
   });
   return { result: { status: "approvals", ...page(all, after, ({ id }) => id) } };
+}
+
+function listQuestions(node: HostNode, after: string | undefined): Reply {
+  const all = node.questions().map(({ id, root, run, asked }) => ({
+    id,
+    run_id: root,
+    agent: run.agent,
+    text: asked.question,
+    choices: asked.choices ?? [],
+    untrusted: run.untrusted,
+  }));
+  return { result: { status: "questions", ...page(all, after, ({ id }) => id) } };
 }
 
 function listMemory({ memory }: HostNode, after: string | undefined): Reply {
@@ -276,7 +301,9 @@ export function localHandler(
       case "approval.list":
         return listApprovals(node, call.params.after);
       case "approval.decide":
-        return decide(node, peer, call.params);
+        return goOn(peer, (watcher) =>
+          node.decide(call.params.approval_id, call.params.decision, watcher),
+        );
       case "memory.list":
         return listMemory(node, call.params.after);
       case "memory.promote":
@@ -289,10 +316,13 @@ export function localHandler(
         return changeObject(node, call.params.change);
       case "object.apply":
         return changeObject(node, call.params.change, call.params.change_hash);
-      // The client hears of an internal error until WS02-P4-04 builds these.
       case "question.list":
+        return listQuestions(node, call.params.after);
       case "question.answer":
-        throw new Error("not built yet");
+        // The user is authenticated by the endpoint, and nothing from agentd gets here (C-09).
+        return goOn(peer, (watcher) =>
+          node.answer(call.params.question_id, call.params.answer, watcher),
+        );
     }
   };
 }

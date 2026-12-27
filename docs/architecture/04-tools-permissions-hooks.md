@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity`, `propose` and `run_subagent` (`apps/host/src/mcp/server`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), questions of a run (`apps/host/src/harness/questions`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity`, `propose`, `ask_user` and `run_subagent` (`apps/host/src/mcp/server`)
 
 # 04 — Tools, permissions and hooks
 
@@ -53,7 +53,11 @@ The `node` MCP server is the host's tool table behind Dispatch. A call reaches i
   - The yes holds for the exact Proposal and for the records that it names as they were. When one has changed since, the answer is `stale` and nothing changes. All changes are written in one transaction, or none.
   - A new record is at least as private as what the run has seen ([C-04](../../CONSTRAINTS.md#c-04)). It is `untrusted` when the run may have read untrusted text ([C-19](../../CONSTRAINTS.md#c-19)). The yes changes neither.
   - `hn approvals` shows each change with the old and the new value, and marks the words of the agent.
-- `run_subagent` waits until the subagent's run is over. The summary comes back with the last data-class mark of that run and is never trusted. An agent whose clearance is below what the caller has seen does not start, because the brief can carry it ([C-04](../../CONSTRAINTS.md#c-04)). A Proposal is not passed on until there is an `outputSchema` to check it. A run has at most 8 subagents at a time and shares its limit of 8 open approvals with them. When the caller is resumed under a new handle, or hostd restarts, a summary that it still waited for is lost.
+- `run_subagent` waits until the subagent's run is over. The summary comes back with the last data-class mark of that run and is never trusted. An agent whose clearance is below what the caller has seen does not start, because the brief can carry it ([C-04](../../CONSTRAINTS.md#c-04)). A Proposal is not passed on until there is an `outputSchema` to check it. A run has at most 8 subagents at a time and shares its limit of 8 open approvals and questions with them. When the caller is resumed under a new handle, or hostd restarts, a summary that it still waited for is lost.
+- `ask_user` stops the run as an approval does, also over a restart of hostd, until a local client answers ([ADR-0050](../adr/README.md#adr-0050)). The answer is the result of the call.
+  - What the user typed is their own text: `pseudonymizable` and trusted. Any other text is `local_only` and untrusted. A choice changes neither the class nor the trust of the run, because the run wrote it itself ([C-04](../../CONSTRAINTS.md#c-04), [C-19](../../CONSTRAINTS.md#c-19)). A run that may not see what the user types cannot ask, and an answer above what its model may see does not reach it: the call fails with `above_clearance`.
+  - A question has its own table and events, and neither list knows the ids of the other. So an answer never approves a call, whatever it says ([C-13](../../CONSTRAINTS.md#c-13)). A rule that says `ask` for `ask_user` adds nothing, because the user is asked anyway; a `deny` refuses the question.
+  - A client of contract 1.0 cannot answer. It hears that its run failed with `local.client_too_old`, while the run waits for a newer client.
 
 ## Generated capabilities
 
@@ -118,7 +122,7 @@ The host mints a scope for each run and checks it on every call ([C-10](../../CO
 - A handle belongs to the connection it was minted for. Pausing or cancelling a run stops its calls, resuming gives it a new handle, and a run ends with its parent. A result that arrives after the run ended or got a new handle is withheld.
 - A run may make a call while its turns and budget are not exceeded. What a subagent spends also counts against its parent.
 - A pack tool is checked as itself and once more for each step, so a rule against a step also stops the pack tool.
-- A run has at most 8 open approvals.
+- A run has at most 8 open approvals and questions together.
 - When a call has run, a problem with its result is answered as `failed`, never as `denied`, or the model could repeat a write.
 
 ## Taint tracking

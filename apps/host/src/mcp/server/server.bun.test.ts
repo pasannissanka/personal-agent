@@ -113,16 +113,17 @@ const PRIVATE = {
   },
 };
 
-test("C-14 the table is memory, run_subagent, query and get_entity, all core names", async () => {
+test("C-14 the table has the tools that work so far, all core names", async () => {
   const { memory, store } = await node();
   const table = nodeTools({ memory, store, agent: () => undefined });
-  expect([...table.keys()].sort()).toEqual(["get_entity", "memory", "query", "run_subagent"]);
+  const names = ["ask_user", "get_entity", "memory", "query", "run_subagent"];
+  expect([...table.keys()].sort()).toEqual(names);
   for (const name of table.keys()) {
     expect(parseToolName(name)).toEqual({ tier: "core", name });
     expect(CoreToolName.options as string[]).toContain(name);
   }
   expect(table.get("memory")).toMatchObject({ risk: "draft", dataClass: "shareable" });
-  for (const name of ["run_subagent", "query", "get_entity"]) {
+  for (const name of ["ask_user", "run_subagent", "query", "get_entity"]) {
     expect(table.get(name)).toMatchObject({ risk: "read", dataClass: "shareable" });
   }
 });

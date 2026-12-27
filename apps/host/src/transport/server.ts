@@ -51,6 +51,8 @@ export const minorFor = (method: string): number =>
 export interface LocalPeer {
   /** Does nothing when the client is gone, or too old to know such an event. */
   send(notice: Notice): void;
+  /** Whether the client's version of the contract has this event. */
+  knows(method: Notice["method"]): boolean;
 }
 
 export interface Reply {
@@ -115,11 +117,15 @@ class Client implements LocalPeer {
   }
 
   send(notice: Notice): void {
-    if (this.#state !== "greeted" || minorFor(notice.method) > this.#minor) return;
+    if (this.#state !== "greeted" || !this.knows(notice.method)) return;
     const frame = { jsonrpc: "2.0", ...notice };
     // Without the event the client would wait for ever.
     if (validate("local-event", frame).ok) this.#write(frame);
     else this.#drop("local.invalid_event");
+  }
+
+  knows(method: Notice["method"]): boolean {
+    return minorFor(method) <= this.#minor;
   }
 
   /** Ends the connection once the client has read everything, or DRAIN_MS later. */

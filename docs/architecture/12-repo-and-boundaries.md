@@ -61,7 +61,7 @@ Every package may additionally use `@hn/testkit` in tests and `@hn/config` in to
 ```
 apps/host/
   src/main.ts
-  src/harness/{dispatch,permissions,hooks,approvals,sessions,memory}/index.ts   # harness kernel
+  src/harness/{dispatch,permissions,hooks,approvals,questions,sessions,memory}/index.ts   # harness kernel
   src/{store,vault,registry,egress,scheduler,launcher,transport,bundle,update,cli,platform}/index.ts
   src/mcp/{server,client}/index.ts      # node MCP server; host MCP client
   config/model-routing.default.json     # ModelRouting default (02)
