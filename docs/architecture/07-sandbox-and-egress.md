@@ -8,13 +8,13 @@ Anything LLM-driven or third-party runs unprivileged: `agentd`, local MCP server
 
 `crates/hn-jail` (Rust) applies the sandbox, then execs the child. It follows the open-source `srt` pattern used by Claude Code and Codex.
 
-| Target                 | Mechanism                                                                          | Network                                                |
-| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| macOS                  | Seatbelt profile generated per child, deny by default                              | No socket rule; one inherited host socket              |
-| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                | No network namespace access; one inherited host socket |
-| Windows                | Dedicated sandbox user, write-restricted token, Windows Filtering Platform rules   | Loopback to proxy ports only                           |
-| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network | Proxy sidecar                                          |
-| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools        | Host allowlist                                         |
+| Target                 | Mechanism                                                                                  | Network                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| macOS                  | Seatbelt profile generated per child, deny by default                                      | No socket rule; one inherited host socket              |
+| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                        | No network namespace access; one inherited host socket |
+| Windows                | AppContainer without capabilities, in a job object ([ADR-0052](../adr/README.md#adr-0052)) | None; inherited pipes to hostd                         |
+| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network         | Proxy sidecar                                          |
+| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools                | Host allowlist                                         |
 
 Platform-specific code is selected with `cfg(target_os)`; Linux-only crates (Landlock, seccomp) are target-gated. `unsafe` is confined and annotated ([C-25](../../CONSTRAINTS.md#c-25)).
 
@@ -85,7 +85,7 @@ If a required primitive is unavailable, the child does **not** start and Doctor 
 | Landlock ABI < 4                                                                     | Child refused                                                                            |
 | Unprivileged user namespaces blocked (e.g. Ubuntu 24.04+ AppArmor without a profile) | Child refused; Doctor shows the fix                                                      |
 | Seatbelt profile error                                                               | Child refused                                                                            |
-| Windows sandbox user or WFP rules missing                                            | Child refused                                                                            |
+| AppContainer, its access entries or the job object cannot be made (Windows)          | Child refused                                                                            |
 | Dev mode `HN_DEV_UNJAILED=1`                                                         | agentd runs unjailed with a loud banner; refused when `CI=true`; inert in release builds |
 
 ## IPC sockets
@@ -128,7 +128,7 @@ One socket per child, created by the launcher as a connected pair and inherited 
 
 - Host runs as a separate process with a short, audited dependency allowlist (`apps/host/deps.allowlist.json`, [C-05](../../CONSTRAINTS.md#c-05)).
 - Linux and Docker: children run as the OS user of hostd, and the jail is the boundary ([ADR-0041](../adr/README.md#adr-0041)). The Docker image runs as a non-root `homenode` user.
-- Windows: sandbox user.
+- Windows: children run as the OS user of hostd, each in an AppContainer with an identity of its own ([ADR-0052](../adr/README.md#adr-0052)).
 
 ## Build order
 
@@ -139,7 +139,7 @@ Egress gateway and vault-attached tokens → Linux sandbox (P1) → macOS and Wi
 - macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
 - Ubuntu 24.04+ needs an AppArmor profile for user namespaces: `bwrap-userns-restrict` from the `apparmor-profiles` package. It lets bubblewrap make the namespace and keeps its child restricted.
 - Bun must start without `/proc`, which no profile grants. 1.4.4 aborts there; the pin is 1.5.0, and a launcher test starts it in the real jail.
-- The Windows path is the least mature (`srt` Windows is alpha; some HTTPS stacks fail inside it). If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
+- A sandbox user with a write-restricted token and WFP rules did not hold in our trial: a child gets around the rules by changing the token of a thread, and DNS goes out through a system service ([ADR-0052](../adr/README.md#adr-0052)). An AppContainer held in the trial. Until its backend exists, `hn-jail` refuses every child on Windows. If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
 
 ## Boundary tests
 
