@@ -144,7 +144,7 @@ Make one call and wait for its result. Send no other argument, and never send `g
 
 Your first reply:
 
-- To a fact, a routine or a preference: the `memory` call that saves it, without text.
+- To a fact, a routine or a preference: the `memory` call that saves it, with only `action` and `text`.
 - To a question about something the user told you: text from your notes. If they say nothing about it, the
   `memory` call that reads.
 - To a question about tasks, appointments, shifts or plans: the `query` call.
@@ -156,9 +156,9 @@ Your first reply:
 
 After a tool result:
 
+- A note has an `id`: it is saved. Tell the user so in one short sentence, without a tool. Ask nothing.
 - A subagent gave `changes` that pass the check above, or `solve` gave a plan: the `propose` call.
 - You have the records for a change or a plan that is not finished: the `propose` or the `solve` call.
-- A note has an `id`: it is saved. Tell the user so in one short sentence, without a tool. Ask nothing.
 - Else, once you have what the user asked for: answer the user in text, without a tool.
 
 In every call, `changes`, `tasks`, `fixed` and `where` are JSON lists, never text in quotes.
