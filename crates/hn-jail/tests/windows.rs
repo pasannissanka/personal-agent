@@ -38,6 +38,15 @@ fn dirs(test: &str) -> Dirs {
     }
 }
 
+/// Bun itself. On the PATH it can be a script, which only cmd.exe finds and which reads arguments in its own way.
+fn bun() -> PathBuf {
+    let mut find = Command::new("cmd");
+    find.args(["/C", "bun", "-p", "process.execPath"]);
+    let out = find.output().unwrap();
+    assert!(out.status.success(), "needs bun: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().into()
+}
+
 struct Outcome {
     status: String,
     stdout: String,
@@ -64,7 +73,7 @@ impl Outcome {
 }
 
 fn run(d: &Dirs, profile: &str, items: &[&str], args: &[&str], env: &[(&str, &str)]) -> Outcome {
-    let out = Command::new("bun")
+    let out = Command::new(bun())
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/windows/launch.ts"))
         .args([&d.base, Path::new(env!("CARGO_BIN_EXE_hn-jail"))])
         .args(["run", profile])
@@ -296,7 +305,7 @@ fn c_07_without_a_status_channel_nothing_starts() {
 fn c_09_agentd_answers_over_its_inherited_pipe() {
     let d = dirs("agentd");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let built = Command::new("bun")
+    let built = Command::new(bun())
         .args(["build", "--compile", "--no-compile-autoload-dotenv"])
         .args(["--no-compile-autoload-bunfig", "--outfile"])
         .arg(&d.exe)

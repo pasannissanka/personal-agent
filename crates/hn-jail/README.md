@@ -2,7 +2,7 @@
 
 Binary the host launcher spawns to jail children (agentd, MCP stdio servers, skill scripts, engined). Per-OS backends behind cfg(target_os).
 
-Status: the Linux backend works (WS03-P1-02). On macOS and Windows the binary refuses to start a child. See AGENTS.md.
+Status: the Linux backend works (WS03-P1-02), and the Windows backend starts and confines a child (WS03-P2-03), but hostd's launcher does not use it before WS03-P2-04. On macOS the binary refuses to start a child. See AGENTS.md.
 
 ## How the launcher calls it (Linux)
 
@@ -61,3 +61,40 @@ hn-jail waits for the child and returns its exit code. Killing hn-jail kills a s
 - Allow for hn-jail's and bubblewrap's own processes and threads in `pids.max`: five with a socket as stdin and stdout.
 - Make the cgroup, check that it is one, and set its limits. hn-jail only joins it.
 - Know that the child keeps the OS user that runs hn-jail (ADR-0041).
+
+## Windows
+
+The command line, the status line and the items are those of Linux. The child runs in an AppContainer of its own without capabilities, inside a job object ([ADR-0052](../../docs/adr/0052-jail-windows-children-in-an-appcontainer.md)). hn-jail starts it suspended, asks Windows whether it is in both with every limit, and only then lets it run.
+
+Three more items are required, each exactly once. On Linux the cgroup sets these limits, and the items are refused.
+
+| Item               | Limit                                                                      |
+| ------------------ | -------------------------------------------------------------------------- |
+| `memory:<bytes>`   | Committed memory of all processes of the child together                    |
+| `processes:<n>`    | Processes that run at once. hn-jail itself is not counted                  |
+| `cpu-rate:<n>`     | Share of all processors together, in hundredths of a percent: 1 to 10000   |
+
+Descriptors have the numbers of Linux. They come in the table that libuv and the C runtimes hand to a new process, so `child_process.spawn` with `stdio` fills it.
+
+| Descriptor | Meaning                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| 0, 1, 2    | The child's stdio: a pipe or the null device, all three. Anything else is refused                       |
+| 3          | The status line, as on Linux                                                                            |
+| 4          | A pipe to hostd in place of the Unix socket. The child gets it as 4 in its own table                     |
+
+Paths have the form `C:\dir\name` and are the real names of the files, in the case and length that Windows reports. `<exe>` is an `.exe`.
+
+- **Files.** While the child runs, `<exe>`, `<self>` and `<tmp>` have an access entry for its AppContainer. hn-jail removes them when it ends. So hostd's user must be allowed to change the access of these files.
+- **What every AppContainer can read** stays readable: Windows' own files, and others that are open to "all application packages". It stands in for `linux_read`.
+- **What the child can still write to:** a registry key of its AppContainer, which goes when it ends. The folder that belongs to it is deleted before the child starts. `NUL` is open to every child.
+- **Environment.** Windows needs `SystemRoot` and `LOCALAPPDATA`, and sets `TEMP` and `TMP` itself. They point into `<tmp>`, or to a place that does not exist when the child has none. No secret can have these names.
+- **The end.** hn-jail ends whatever the child left running. It returns the child's exit code, or 71 if it could not remove everything. If hn-jail is killed, the child dies with it, but its entries and its AppContainer stay until WS03-P2-05.
+
+| Code                                          | Meaning                                                                      |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `no-appcontainer`                             | Windows did not make the AppContainer                                        |
+| `no-access-entries`                           | An access entry could not be set                                             |
+| `no-job`                                      | A limit is missing, or Windows did not take the job object or one of them    |
+| `not-confined`                                | The started child was not in both, or the limits differ. It never ran        |
+| `bad-stdio`, `no-host-socket`                 | Descriptor 0, 1 or 2, or 4, is not what the table above asks for             |
+| `exec-failed`, `system-error`, and the others | As on Linux                                                                  |
