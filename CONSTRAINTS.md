@@ -237,9 +237,10 @@ Known gaps, closed by review:
   - test `C-07 missing primitive refuses launch` for the macOS backend in crates/hn-jail (stub P2)
   - test `C-07 missing primitive refuses launch` in crates/hn-jail `tests/no_backend.rs`: an OS without a backend starts no child, run by ci `jail` on macOS
   - test `C-07 without a jail nothing is launched, and there is no answer` in apps/host
+  - test `C-07 without hn-jail nothing starts, and nothing is left` in apps/host, on Windows
   - test `C-07 HN_DEV_UNJAILED refused when CI=true` in apps/agentd, and in crates/hn-jail on Linux and Windows
   - test `C-07 HN_DEV_UNJAILED is inert in release builds` via workflow `release.yml` (stub P2)
-- **Status:** `enforced` (Linux, and hn-jail on Windows). The macOS backend and its tests are `stub (P2)`; until then hn-jail refuses every launch there. hostd starts no child on Windows before WS03-P2-04.
+- **Status:** `enforced` (Linux and Windows). The macOS backend and its tests are `stub (P2)`; until then hn-jail refuses every launch there.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `apps/host/src/main.ts`, `apps/agentd/src/main.ts`
 - **ADR:** ADR-0017, ADR-0052
 

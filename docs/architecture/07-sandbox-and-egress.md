@@ -64,9 +64,11 @@ On Linux the launcher makes one cgroup v2 group per child, sets its limits and h
 | `engined`        | 1 GiB, no swap                    | 64                     | one processor  |
 | Stdio MCP server | `mem_mb` of its manifest, no swap | `pids` of its manifest | one processor  |
 
+On Windows the job object of `hn-jail` sets the same limits, with two differences: only processes are counted, not threads, and the memory limit is on what the child commits. Stopping a child ends `hn-jail`, and Windows ends the child with it, also when hostd itself is killed.
+
 engined runs for one request and is then stopped. It has 60 seconds and may write 256 KiB; over either, the launcher kills it.
 
-A stdio MCP server also has limits per call. While a call runs, the launcher watches it from outside: over `call_timeout_s` of time or `cpu_s` of processor time, it kills the server. Processor time cannot be split between calls that overlap, so each call counts all that the server uses while it runs.
+A stdio MCP server also has limits per call. While a call runs, the launcher watches it from outside: over `call_timeout_s` of time or `cpu_s` of processor time, it kills the server. Processor time cannot be split between calls that overlap, so each call counts all that the server uses while it runs. On Windows the launcher cannot read the processor time. A server has at most one processor, so there a call ends after `cpu_s` of time, also when it only waited.
 
 ### Stdio MCP servers
 
@@ -139,7 +141,7 @@ Egress gateway and vault-attached tokens → Linux sandbox (P1) → macOS and Wi
 - macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
 - Ubuntu 24.04+ needs an AppArmor profile for user namespaces: `bwrap-userns-restrict` from the `apparmor-profiles` package. It lets bubblewrap make the namespace and keeps its child restricted.
 - Bun must start without `/proc`, which no profile grants. 1.4.4 aborts there; the pin is 1.5.0, and a launcher test starts it in the real jail.
-- A sandbox user with a write-restricted token and WFP rules did not hold in our trial: a child gets around the rules by changing the token of a thread, and DNS goes out through a system service ([ADR-0052](../adr/README.md#adr-0052)). An AppContainer held in the trial. Until its backend exists, `hn-jail` refuses every child on Windows. If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
+- A sandbox user with a write-restricted token and WFP rules did not hold in our trial: a child gets around the rules by changing the token of a thread, and DNS goes out through a system service ([ADR-0052](../adr/README.md#adr-0052)). An AppContainer held in the trial. If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
 
 ## Boundary tests
 

@@ -2,7 +2,7 @@
 
 Binary the host launcher spawns to jail children (agentd, MCP stdio servers, skill scripts, engined). Per-OS backends behind cfg(target_os).
 
-Status: the Linux backend works (WS03-P1-02), and the Windows backend starts and confines a child (WS03-P2-03), but hostd's launcher does not use it before WS03-P2-04. On macOS the binary refuses to start a child. See AGENTS.md.
+Status: the Linux backend works (WS03-P1-02), and the Windows backend starts and confines a child (WS03-P2-03). hostd's launcher uses both. On macOS the binary refuses to start a child. See AGENTS.md.
 
 ## How the launcher calls it (Linux)
 
