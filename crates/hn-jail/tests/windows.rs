@@ -325,7 +325,8 @@ fn c_07_missing_primitive_refuses_launch() {
     assert_eq!(&said, b"held");
     outcome.assert_refused("no-access-entries");
     // hn-jail could not make sure that no entry is left, so the next start does.
-    run(&d, "skill-script", &LIMITS[..2], &PROBE, &[]).assert_refused("no-job");
+    let outcome = run(&d, "skill-script", &LIMITS, &PROBE, &[]);
+    assert_eq!(outcome.status, STARTED);
     assert_nothing_left(&d);
 }
 
