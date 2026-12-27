@@ -136,7 +136,7 @@ Known gaps without a card in A2:
 
 ## A3: tray, services and UI foundation
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a3-tray-services-and-ui-foundation). They wait for the maintainer's review; no card starts before it.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a3-tray-services-and-ui-foundation). The maintainer merged them on 2026-12-27 (#169).
 
 What each point of the plan became:
 

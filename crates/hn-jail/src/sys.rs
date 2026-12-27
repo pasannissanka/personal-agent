@@ -88,6 +88,7 @@ mod windows {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
     use std::path::{Path, PathBuf};
     use std::ptr;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use windows_sys::Win32::Foundation::*;
     use windows_sys::Win32::Security::Authorization::*;
     use windows_sys::Win32::Security::Isolation::*;
@@ -144,9 +145,28 @@ mod windows {
         OsString::from_wide(text)
     }
 
+    static TAKEN: AtomicBool = AtomicBool::new(false);
+
+    /// Takes ownership of the pipes that this process inherited besides its stdio, by number. `None` for anything else,
+    /// and for a pipe that is in the table twice: it can have only one owner. Later calls return nothing.
+    pub fn take_pipes() -> Vec<Option<OwnedHandle>> {
+        if TAKEN.swap(true, Ordering::Relaxed) {
+            return Vec::new();
+        }
+        let table = inherited_descriptors();
+        let once = |handle| table.iter().filter(|&&other| other == handle).count() == 1;
+        let own = |(n, &handle): (usize, &RawHandle)| {
+            // SAFETY: the handle is an open pipe that the parent made for this process. It is not stdio, is in the table
+            // once, and the table is read only once, so it has no other owner.
+            (n > 2 && is_pipe(handle) && once(handle))
+                .then(|| unsafe { OwnedHandle::from_raw_handle(handle) })
+        };
+        table.iter().enumerate().map(own).collect()
+    }
+
     /// The table of descriptors that the C runtimes and libuv hand to a new process: a count, a byte of flags for
     /// each descriptor and then a handle for each.
-    pub fn inherited_descriptors() -> Vec<RawHandle> {
+    fn inherited_descriptors() -> Vec<RawHandle> {
         // SAFETY: an all-zero STARTUPINFOW is valid, and the call only fills it.
         let info = unsafe {
             let mut info: STARTUPINFOW = zeroed();
@@ -184,13 +204,6 @@ mod windows {
         table
     }
 
-    /// Takes ownership of an inherited pipe. `None` for anything else, such as the value -1 of a descriptor that is
-    /// not open, which Windows takes for this process itself. The caller takes each handle at most once.
-    pub fn take_pipe(handle: RawHandle) -> Option<OwnedHandle> {
-        // SAFETY: the handle is open, was made by the parent for this process, and has no other owner.
-        is_pipe(handle).then(|| unsafe { OwnedHandle::from_raw_handle(handle) })
-    }
-
     /// A pipe. False for a socket, which the system calls a pipe in other places.
     pub fn is_pipe(handle: RawHandle) -> bool {
         let none = ptr::null_mut();
@@ -198,7 +211,7 @@ mod windows {
         unsafe { GetNamedPipeInfo(handle, none, none, none, none) != 0 }
     }
 
-    /// The null device, or another device that is no console.
+    /// A device that is no console, such as the null device.
     pub fn is_null_device(handle: RawHandle) -> bool {
         let mut mode = 0;
         // SAFETY: both calls check the handle, and only write to `mode`.
@@ -255,9 +268,11 @@ mod windows {
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Access {
-        /// Read and execute.
+        /// Read a program and run it.
+        Run,
+        /// Read, but not run or load as a library.
         Read,
-        /// Everything but changing the access list or the owner.
+        /// Everything but running it and changing its access list or owner.
         Write,
         /// Takes away all entries of the SID.
         None,
@@ -266,8 +281,9 @@ mod windows {
     /// Changes what the SID may do with a file, or with a directory and all below it. Other entries stay.
     /// Two changes at once would lose one of them: the caller holds `Lock`.
     pub fn set_access(path: &Path, sid: &Sid, access: Access) -> io::Result<()> {
-        let read = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+        let read = FILE_GENERIC_READ;
         let (mode, rights) = match access {
+            Access::Run => (GRANT_ACCESS, read | FILE_GENERIC_EXECUTE),
             Access::Read => (GRANT_ACCESS, read),
             Access::Write => (GRANT_ACCESS, read | FILE_GENERIC_WRITE | DELETE),
             Access::None => (REVOKE_ACCESS, 0),

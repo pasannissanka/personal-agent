@@ -213,18 +213,18 @@ impl System for Windows<'_> {
 
 /// The binary's entry point. Returns the exit code.
 pub fn main() -> i32 {
-    let table = sys::inherited_descriptors();
-    let take = |n: usize| table.get(n).and_then(|&h| sys::take_pipe(h));
+    let mut pipes = sys::take_pipes();
+    let mut take = |n: usize| pipes.get_mut(n).and_then(Option::take);
     let Some(status) = take(STATUS) else {
         let _ = writeln!(io::stderr(), "hn-jail: no status pipe on descriptor 3");
         return REFUSED;
     };
-    let mut status = File::from(status);
+    let mut status = Some(File::from(status));
     match run(&mut status, take(HOST)) {
         Ok(code) => code,
         Err(refusal) => {
             let line = status_line(&refusal);
-            let _ = status.write_all(line.as_bytes());
+            let _ = status.map(|mut status| status.write_all(line.as_bytes()));
             let _ = io::stderr().write_all(line.as_bytes());
             REFUSED
         }
@@ -232,7 +232,7 @@ pub fn main() -> i32 {
 }
 
 /// Starts the child, reports it, and returns its exit code when it has ended and its access is gone.
-fn run(status: &mut File, host: Option<OwnedHandle>) -> Result<i32, Refusal> {
+fn run(status: &mut Option<File>, host: Option<OwnedHandle>) -> Result<i32, Refusal> {
     check_dev_flag()?;
     let args: Result<Vec<String>, _> = env::args_os().skip(1).map(OsString::into_string).collect();
     let args = args.unwrap_or_default();
@@ -259,14 +259,15 @@ fn run(status: &mut File, host: Option<OwnedHandle>) -> Result<i32, Refusal> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default().as_nanos();
     let name = format!("hn-jail-{}-{now:x}", std::process::id());
-    let mut grants = vec![(exe, Access::Read)];
+    let mut grants = vec![(exe, Access::Run)];
     if request.reads("$SELF/**") {
         grants.push((self_dir, Access::Read));
     }
     let mut data = windows.clone();
+    let temp = tmp.join("Packages").join(&name);
     if request.writes("$TMP/**") {
         // Windows points TEMP here, whatever the environment says.
-        fs::create_dir_all(tmp.join("Packages").join(&name).join(r"AC\Temp")).map_err(system)?;
+        fs::create_dir_all(temp.join(r"AC\Temp")).map_err(system)?;
         data = tmp.into();
         grants.push((tmp, Access::Write));
     } else if request.reads("$TMP/**") {
@@ -283,24 +284,29 @@ fn run(status: &mut File, host: Option<OwnedHandle>) -> Result<i32, Refusal> {
         directory: windows.join("System32"),
         descriptors,
     };
-    let (jailed, process) = launch(&child, &name, &grants, limits)?;
-    if status.write_all(STARTED).is_err() {
+    let result = launch(&child, &name, &grants, limits);
+    let (jailed, process) = result.inspect_err(|_| drop(fs::remove_dir_all(&temp)))?;
+    // Closed now: its end tells the launcher that no more will come.
+    let told = status.take().map(|mut status| status.write_all(STARTED));
+    let code = match told {
+        Some(Ok(())) => process.wait().unwrap_or(REFUSED),
         // The launcher is gone, so nothing owns this child.
-        let _ = jailed.job.as_ref().map(sys::Job::kill);
-    }
-    let code = process.wait();
-    if !jailed.clean() {
+        _ => REFUSED,
+    };
+    let clean = jailed.clean();
+    let _ = fs::remove_dir_all(&temp);
+    if !clean {
         let _ = writeln!(io::stderr(), "hn-jail: not all of the jail was removed");
         return Ok(NOT_CLEAN);
     }
-    Ok(code.unwrap_or(REFUSED))
+    Ok(code)
 }
 
 /// All three are required: a job without one of them would limit less than the launcher believes.
 fn limits(items: &[&str]) -> Result<Limits, Refusal> {
     let number = |name: &str| {
         let mut values = items.iter().filter_map(|item| item.strip_prefix(name));
-        match (values.next().map(str::parse), values.next()) {
+        match (values.next().map(str::parse::<usize>), values.next()) {
             (Some(Ok(value)), None) => Ok(value),
             _ => refuse("no-job", format!("needs {name}<number> exactly once")),
         }
@@ -310,7 +316,8 @@ fn limits(items: &[&str]) -> Result<Limits, Refusal> {
         value.map_err(|_| refusal("no-job", format!("too large: {name}")))
     };
     Ok(Limits {
-        memory: number("memory:")?,
+        // Windows counts whole pages, and would report another number than it was given.
+        memory: number("memory:")? & !4095,
         processes: small("processes:")?,
         cpu_rate: small("cpu-rate:")?,
     })
@@ -320,7 +327,7 @@ fn limits(items: &[&str]) -> Result<Limits, Refusal> {
 fn check_places(paths: &ChildPaths, windows: &Path) -> Result<(), Refusal> {
     check_paths(paths).map_err(|e| refusal("bad-profile", e.to_string()))?;
     let bad = |why: &str, path: &Path| refuse("bad-path", format!("{why}: {path:?}"));
-    for path in [paths.exe, paths.self_dir, paths.tmp] {
+    for path in [paths.exe, paths.self_dir, paths.tmp, paths.home] {
         // A link would open something other than what the paths were checked for. Windows answers `\\?\C:\...`.
         let real = path.canonicalize().unwrap_or_default();
         if real.as_os_str() != OsStr::new(&format!(r"\\?\{}", path.display())) {
@@ -333,6 +340,9 @@ fn check_places(paths: &ChildPaths, windows: &Path) -> Result<(), Refusal> {
     }
     let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
     let windows = lower(windows);
+    if lower(paths.exe).starts_with(&windows) {
+        return bad("a program of Windows", paths.exe);
+    }
     for path in [paths.self_dir, paths.tmp] {
         let own = lower(path);
         let system = own.starts_with(&windows) || windows.starts_with(&own);
@@ -344,8 +354,8 @@ fn check_places(paths: &ChildPaths, windows: &Path) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// What the child inherits, by number. Everything is a pipe or the null device: the child must get no handle to a
-/// console, a file or a socket of hostd.
+/// What the child inherits, by number. Everything is a pipe or a device such as the null device: the child must
+/// get no handle to a console, a file or a socket of hostd.
 fn descriptors(
     request: &Request,
     host: Option<&OwnedHandle>,
@@ -361,7 +371,7 @@ fn descriptors(
     {
         return refuse(
             "bad-stdio",
-            format!("descriptor {n} is not a pipe or the null device"),
+            format!("descriptor {n} is not a pipe or a null device"),
         );
     }
     let mut all: Vec<_> = stdio.into_iter().map(Some).collect();

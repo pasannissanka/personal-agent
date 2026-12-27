@@ -70,7 +70,7 @@ Three more items are required, each exactly once. On Linux the cgroup sets these
 
 | Item               | Limit                                                                      |
 | ------------------ | -------------------------------------------------------------------------- |
-| `memory:<bytes>`   | Committed memory of all processes of the child together                    |
+| `memory:<bytes>`   | Committed memory of all processes of the child together, in whole pages    |
 | `processes:<n>`    | Processes that run at once. hn-jail itself is not counted                  |
 | `cpu-rate:<n>`     | Share of all processors together, in hundredths of a percent: 1 to 10000   |
 
@@ -78,13 +78,13 @@ Descriptors have the numbers of Linux. They come in the table that libuv and the
 
 | Descriptor | Meaning                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
-| 0, 1, 2    | The child's stdio: a pipe or the null device, all three. Anything else is refused                       |
+| 0, 1, 2    | The child's stdio: a pipe or `NUL`, all three. A console, a file or a socket is refused                      |
 | 3          | The status line, as on Linux                                                                            |
 | 4          | A pipe to hostd in place of the Unix socket. The child gets it as 4 in its own table                     |
 
 Paths have the form `C:\dir\name` and are the real names of the files, in the case and length that Windows reports. `<exe>` is an `.exe`.
 
-- **Files.** While the child runs, `<exe>`, `<self>` and `<tmp>` have an access entry for its AppContainer. hn-jail removes them when it ends. So hostd's user must be allowed to change the access of these files.
+- **Files.** While the child runs, `<exe>`, `<self>` and `<tmp>` have an access entry for its AppContainer. hn-jail removes them when it ends. So hostd's user must be allowed to change the access of these files, and none of them may be a file of Windows. The child can run only `<exe>`: nothing in `<self>` or `<tmp>` runs or loads as a library.
 - **What every AppContainer can read** stays readable: Windows' own files, and others that are open to "all application packages". It stands in for `linux_read`.
 - **What the child can still write to:** a registry key of its AppContainer, which goes when it ends. The folder that belongs to it is deleted before the child starts. `NUL` is open to every child.
 - **Environment.** Windows needs `SystemRoot` and `LOCALAPPDATA`, and sets `TEMP` and `TMP` itself. They point into `<tmp>`, or to a place that does not exist when the child has none. No secret can have these names.

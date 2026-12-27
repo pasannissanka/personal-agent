@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 const PROBE: [&str; 4] = ["probe_child", "--exact", "--ignored", "--nocapture"];
-const LIMITS: [&str; 3] = ["memory:268435456", "processes:8", "cpu-rate:10000"];
+const LIMITS: [&str; 3] = ["memory:268435457", "processes:8", "cpu-rate:10000"];
 const STARTED: &str = "{\"status\":\"started\"}\n";
 
 /// Held by each test, so that no other test's AppContainer is there when one looks for what is left.
@@ -80,12 +80,14 @@ impl Outcome {
 }
 
 fn run(d: &Dirs, profile: &str, items: &[&str], args: &[&str], env: &[(&str, &str)]) -> Outcome {
+    let given = env.iter().find(|(name, _)| *name == "USERPROFILE");
+    let home = given.map_or_else(|| env::var("USERPROFILE").unwrap(), |(_, v)| (*v).into());
     let out = Command::new(bun())
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/windows/launch.ts"))
         .args([&d.base, Path::new(env!("CARGO_BIN_EXE_hn-jail"))])
         .args(["run", profile])
         .args([&d.exe, &d.own, &d.tmp])
-        .arg(env::var("USERPROFILE").unwrap())
+        .arg(home)
         .args(items)
         .arg("--")
         .args(args)
@@ -159,6 +161,10 @@ fn probe_child() {
     say("read tmp", read("tmp/old"));
     say("write tmp", write("tmp/new"));
     say("write temp", fs::write(env::temp_dir().join("new"), "x"));
+    let program = base.join("tmp/program.exe");
+    let _ = fs::copy(&exe, &program);
+    let mut own = Command::new(&program);
+    say("run from tmp", own.arg("--help").status().map(drop));
     let mut names: Vec<_> = env::vars().map(|(name, _)| name).collect();
     names.sort();
     println!("environment={}", names.join(","));
@@ -199,7 +205,7 @@ fn c_08_a_child_reaches_only_its_own_files() {
     ] {
         assert_eq!(outcome.said(name), "ok", "{name}");
     }
-    for name in ["read canary", "write exe", "write self"] {
+    for name in ["read canary", "write exe", "write self", "run from tmp"] {
         assert_eq!(outcome.said(name), DENIED, "{name}");
     }
     let names = "LANG,LOCALAPPDATA,SystemRoot,TEMP,TMP,TMPDIR";
@@ -238,6 +244,17 @@ fn c_08_every_profile_applies_and_items_take_grants_away() {
 }
 
 #[test]
+fn c_21_a_secret_reaches_the_child_under_its_own_name() {
+    let d = dirs("secret");
+    let items = [&LIMITS[..], &["secret:SAMPLE"]].concat();
+    let secret = [("HN_SECRET_SAMPLE", "synthetic")];
+    let outcome = run(&d, "mcp-stdio", &items, &PROBE, &secret);
+    let names = "LANG,LOCALAPPDATA,SAMPLE,SystemRoot,TEMP,TMP,TMPDIR";
+    assert_eq!(outcome.said("environment"), names);
+    assert_eq!(outcome.code, Some(0));
+}
+
+#[test]
 fn c_08_the_job_limits_processes() {
     let d = dirs("processes");
     let items = [LIMITS[0], "processes:2", LIMITS[2]];
@@ -248,7 +265,7 @@ fn c_08_the_job_limits_processes() {
 
 #[test]
 fn c_07_missing_primitive_refuses_launch() {
-    let mut d = dirs("missing");
+    let d = dirs("missing");
     // Windows itself refuses these.
     for rate in ["cpu-rate:0", "cpu-rate:10001"] {
         let items = [LIMITS[0], LIMITS[1], rate];
@@ -256,9 +273,13 @@ fn c_07_missing_primitive_refuses_launch() {
         assert_nothing_left(&d);
     }
     run(&d, "skill-script", &LIMITS[..2], &PROBE, &[]).assert_refused("no-job");
-    // Even an administrator cannot change the access to this one.
-    d.exe = r"C:\Windows\System32\cmd.exe".into();
+    // Even its owner may only read this one.
+    let mut lock = Command::new("icacls");
+    lock.arg(&d.exe).args(["/inheritance:r", "/grant:r"]);
+    lock.args(["*S-1-3-4:(RX)", "*S-1-1-0:(RX)"]);
+    assert!(lock.output().unwrap().status.success());
     run(&d, "skill-script", &LIMITS, &PROBE, &[]).assert_refused("no-access-entries");
+    assert_nothing_left(&d);
 }
 
 #[test]
@@ -295,6 +316,17 @@ fn c_07_a_bad_request_is_a_typed_refusal() {
     let own = std::mem::replace(&mut d.own, d.base.join("SELF"));
     refused(&d, "skill-script", &[], &[], "bad-path");
     d.own = own;
+    let home = r"C:\Users\RUNNER~1";
+    refused(
+        &d,
+        "skill-script",
+        &[],
+        &[("USERPROFILE", home)],
+        "bad-path",
+    );
+    let exe = std::mem::replace(&mut d.exe, r"C:\Windows\System32\cmd.exe".into());
+    refused(&d, "skill-script", &[], &[], "bad-path");
+    d.exe = exe;
     let script = d.base.join(r"bin\child.cmd");
     fs::write(&script, "echo ran").unwrap();
     let exe = std::mem::replace(&mut d.exe, script);
