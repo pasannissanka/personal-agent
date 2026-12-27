@@ -226,7 +226,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     logger.error("host.fault", { error_code: codeOf(error) ?? "host.internal" });
 
   const memory = new Memory(on);
-  const tools = nodeTools({ memory, agent: (id) => agentDefinition(registry, id) });
+  const tools = nodeTools({ memory, store, agent: (id) => agentDefinition(registry, id) });
   const registry = new Registry({ ...on, checks: nodeChecks(() => new Set(tools.keys())) });
   installPack(registry);
   const secret = (ref: string) => vault.get(ref);

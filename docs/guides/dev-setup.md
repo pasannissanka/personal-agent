@@ -154,7 +154,7 @@ apps/host/dist/hn agents remove shorten
 ```
 
 To change an agent, give the file a new `version` and add it again: `hn` shows what differs. The spec of `body` is `specs/dist/agent-definition.schema.json`.
-`promptClass` says who may read the prompt. With `local_only`, no cloud model may, and the shipped routing has no model for such a run (C-04).
+`promptClass` says who may read the prompt, and the description, which the main agent sees too. With `local_only`, no cloud model may, and the shipped routing has no model for such a run (C-04).
 An id that an agent of someone else has is taken, and your agent cannot list `run_subagent` (C-11). When an update of Home Node brings an agent with your id, yours goes out of force.
 
 | `agents: cannot start here (…)` | Meaning                                               |

@@ -23,9 +23,9 @@ const NEXT: Record<RegistryState, readonly RegistryState[]> = {
 export const VENDOR_PACK = "core";
 
 /**
- * The class of an agent's prompt, which counts for the mark of its runs (C-04). The user agreed to the one that their
- * own agent states, with the prompt in view (ADR-0049). A prompt that came with the product holds nothing private. For
- * any other author nobody knows what the run that wrote the prompt had seen.
+ * The class of an agent's prompt and description, which counts for the mark of a run that reads them (C-04). The user
+ * agreed to the one that their own agent states, with both in view (ADR-0049). What came with the product holds nothing
+ * private. For any other author nobody knows what the run that wrote the text had seen.
  */
 export function promptClassOf({
   author,

@@ -306,7 +306,7 @@ describe("agents of the user", () => {
 
 test("C-12 an agent with every tool finds no way to change a rule", async () => {
   const memory = {} as Memory;
-  const names = [...nodeTools({ memory, agent: () => undefined }).keys()];
+  const names = [...nodeTools({ memory, store: {} as Store, agent: () => undefined }).keys()];
   expect(names.filter((name) => /rule|permission|object|registry/.test(name))).toEqual([]);
 
   const n = await agentSide.setup();

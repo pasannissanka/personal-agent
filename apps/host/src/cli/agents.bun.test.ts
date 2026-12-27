@@ -114,6 +114,31 @@ test("C-12 hn asks for nothing that hostd did not explain", async () => {
   }
 }, 30_000);
 
+test("an agent whose grants hostd cannot read can still be removed", async () => {
+  const request = async (method: string) =>
+    method === "object.apply"
+      ? { status: "ack" }
+      : {
+          ...{ status: "change", change_hash: `sha256:${"0".repeat(64)}`, replaces: "x" },
+          effect: { kind: "agent", before: null, after: null },
+        };
+  const out: string[] = [];
+  const code = await makeChange(
+    { request } as never,
+    { action: "retire", ref: "x" },
+    { kind: "agent", show: () => "Remove?", done: "Done.", reasons: () => undefined },
+    { out: (line: string) => out.push(line), err: () => {}, confirm: async () => true } as never,
+  );
+  expect([code, out]).toEqual([0, ["Done."]]);
+});
+
+test("C-12 an agent can have every tool of the node but run_subagent", async () => {
+  const { add } = await setup();
+  const added = await add({}, { tools: ["memory", "query", "get_entity"] });
+  expect(added.err).toContain("  tools: memory, query, get_entity");
+  expect(added.code).toBe(0);
+}, 30_000);
+
 test("C-26 a prompt cannot write to the terminal", async () => {
   const { add } = await setup();
   const { err } = await add({}, { prompt: "One\u001b[2Jtwo\r\nthree" });
