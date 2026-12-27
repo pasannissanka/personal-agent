@@ -13,6 +13,7 @@ live eval run) · patch = wording only (still needs a replay re-record).
 
 ## agents/coordinator.md
 
+- 0.3.0 · 2026-12-27 · uses `query`, `get_entity`, `propose`, `solve` and `ask_user`, and starts a subagent from the list that agentd adds; checks a subagent's `changes` and passes them to `propose`; says what to do after a tool result; says that notes are shown and that the date is not · why: these tools exist now and the prompt still said that there was no planner, no agent list and nothing to change but notes (WS05-P4-01) · eval: n/a (draft)
 - 0.2.0 · 2026-12-26 · names only the tools that hostd offers, saves stated facts with `memory` and does not delete notes, answers directly when no subagent is listed, plain-text answers, examples without quoted requests · why: 3B and 8B models called `run_subagent` for a plain fact and gave up (WS05-P2-01) · eval: n/a (draft)
 - 0.1.0 · 2026-12-17 · initial section skeleton · why: repo bootstrap · eval: n/a (draft)
 

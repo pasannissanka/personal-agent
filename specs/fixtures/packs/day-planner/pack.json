@@ -1,6 +1,6 @@
 {
   "name": "day-planner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Reference pack (golden fixture): plans days and weeks around shifts, sleep and gym. Never bundled.",
   "license": "Apache-2.0",
   "keywords": ["homenode", "reference-pack", "fixture"],
