@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the kernel's permissions, hooks, approvals and dispatch; the runtime's loop (one run, with pause and resume). The rest is a stub
+Status: target design (v1) · Implemented: the kernel's permissions, hooks, approvals and dispatch, subagents with checked answers; the runtime's loop (one run, with pause and resume, and one more try for a typed answer). The rest is a stub
 
 # 02 — Harness
 
@@ -50,6 +50,9 @@ Only the main agent and pack-architect ship with the app (in the built-in `core`
 - The main agent spawns a subagent with the `run_subagent` core tool, passing a brief and record IDs.
 - A subagent starts **fresh**: L0 + L1 + its own L2 + the task brief (L3). It never receives the main agent's history ([03](03-context-and-memory.md)).
 - It returns a typed **Proposal** (plan blocks, tasks, drafts, budget changes) plus a short summary. Only these go back up; its transcript is kept for audit and replay.
+- hostd gives the main agent a list of the agents that it may start, with id and description, for each start and resume. The list has the active agents whose run would not be refused: cleared for what the main agent has seen, with an `outputSchema` that exists. An agent whose description is too private for the main agent's model is not in it. A description that is not the vendor's is fenced as data ([C-29](../../CONSTRAINTS.md#c-29)), and all of them count for the mark of the run ([C-04](../../CONSTRAINTS.md#c-04)): with one agent whose description is `local_only`, those with a lower clearance leave the list. A description that a model wrote also marks the run as untrusted ([C-19](../../CONSTRAINTS.md#c-19)). At most 32 are listed, the vendor's first.
+- An agent with an `outputSchema` gets that schema after its prompt and hands in one JSON object. hostd checks it. The first wrong answer comes back with what is wrong and where, and the run goes on; the second one ends it (`ANSWER_INVALID`). A `core.TurnResult` may be plain text. So may any answer of the main agent.
+- What comes back is untrusted, also when its form is right ([C-19](../../CONSTRAINTS.md#c-19)). A Proposal changes nothing until it goes through `propose` and the user approves it.
 - The main agent merges proposals, calls deterministic engines via `solve`, and sends risky actions to the Approvals inbox. Engines decide; LLMs interpret and explain ([ADR-0021](../adr/README.md#adr-0021)).
 
 ### Routing
@@ -98,7 +101,7 @@ type AgentDefinition = {
 ```
 
 - `validateAgent` in `@hn/validate` also checks that the tools and the `outputSchema` exist, and that only an agent of the vendor lists `run_subagent`. hostd does not use it yet (WS02-P4-06).
-- `outputSchema` names a spec that ships with the app. hostd will check the answer with `validateOutput` (WS04-P4-03, [ADR-0049](../adr/README.md#adr-0049)). A `core.Proposal` is a summary and a list of changes to core entities, each with a reason and the ids it rests on. A `core.TurnResult` is the text for the user and the ids it rests on.
+- `outputSchema` names a spec that ships with the app. hostd checks the answer of a subagent with `validateOutput` ([ADR-0049](../adr/README.md#adr-0049)). A `core.Proposal` is a summary and a list of changes to core entities, each with a reason and the ids it rests on. A `core.TurnResult` is the text for the user and the ids it rests on.
 - Triggers are not fields: a `trigger` registry object points at its agent.
 - The host sends the definition with every `run.start` and `run.resume`, from the active registry object. A paused run ends when that object has changed ([ADR-0044](../adr/README.md#adr-0044)).
 - A prompt counts for the run's data-class mark ([C-04](../../CONSTRAINTS.md#c-04)): one from the vendor is `shareable`, any other is `local_only` until hostd reads `promptClass` (WS02-P4-06). No job in the shipped routing takes `local_only`, not even on the local tier. So a run of an agent that the user wrote cannot call a model yet, and a run that delegates to one cannot call one afterwards.

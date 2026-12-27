@@ -10,6 +10,11 @@ export type RunParams = StartParams | ResumeParams;
 
 /** The part of the host connection that the loop uses. */
 export interface LoopHost {
+  /** Only for an answer with an `output_schema`: `failed` says what is wrong with it, and the run goes on. */
+  call(
+    method: "run.finish",
+    params: Params<IpcAgentRequest, "run.finish">,
+  ): Promise<IpcResponse["result"]>;
   call(
     method: "tool.call",
     params: Params<IpcAgentRequest, "tool.call">,
@@ -33,5 +38,5 @@ export type LoopEnd =
   | { type: "paused"; state: string }
   | { type: "finished"; outcome: "completed"; summary?: string }
   | { type: "finished"; outcome: "failed"; error_code: string }
-  /** The host has ended the run, so there is nothing to tell it. */
+  /** The host has ended the run, or has taken its answer already, so there is nothing to tell it. */
   | { type: "gone" };

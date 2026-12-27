@@ -69,7 +69,7 @@ async function life(params: Run, answers: ModelResponse[], ...results: Result[])
   const sent: Parameters<Options["host"]["call"]>[1][] = [];
   const host: Options["host"] = {
     async call(_method, call) {
-      sent.push(call);
+      sent.push(call as (typeof sent)[number]);
       const result = results.shift();
       if (!result) throw new Error("synthetic: no result left");
       return result;
