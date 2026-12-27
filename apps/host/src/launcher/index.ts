@@ -212,7 +212,7 @@ const ENGINE_BYTES = 256 * 1024;
 
 /**
  * Runs engined for one request, and resolves with all that it wrote. That can be nothing or a part: the caller checks
- * it. engined is gone when this settles.
+ * it. engined is gone when this settles, unless it rejects with `launcher.kill_failed`.
  */
 export async function runEngined(options: EngineOptions, request: string): Promise<string> {
   const { jail, exe, signal, limits = {} } = options;

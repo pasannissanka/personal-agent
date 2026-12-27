@@ -70,7 +70,8 @@ function portOf(text: string | undefined): number | undefined {
 
 const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".homenode"));
 
-function optionsOf(io: Io): NodeOptions {
+/** Exported for tests. */
+export function optionsOf(io: Io): NodeOptions {
   const { env, err } = io;
   const dataDir = dataDirOf(io);
   const beside = (name: string) => join(dirname(process.execPath), name);

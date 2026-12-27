@@ -1,11 +1,12 @@
 /** The tool `solve` through the real Dispatch, so that mark and trust are real. */
-import { describe, expect, test } from "bun:test";
-import * as fs from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import nodeFs, * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@hn/log";
 import type { LogEvent, ModelRouting, SolveRequest } from "@hn/spec-schema";
 import { readFixtureJson, readRepoFile } from "@hn/testkit";
+import { optionsOf } from "../../cli/index";
 import { openNode } from "../../cli/node";
 import { type Json, RUN, setup, stamp } from "../../harness/dispatch/setup.bun.test";
 import { Memory, memoryProjector } from "../../harness/memory/index";
@@ -201,3 +202,49 @@ test.each([
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+// Windows has no hn-jail yet, and the launcher passes descriptors that it does not have.
+test.skipIf(process.platform === "win32")(
+  "C-06 C-07 hostd starts HN_ENGINED_BIN through HN_JAIL_BIN, and a jail that refuses is a failure",
+  async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "hn-solve-jail-")));
+    const path = (name: string) => join(root, name);
+    for (const name of ["data", "cgroup"]) fs.mkdirSync(path(name));
+    const statfs = spyOn(nodeFs, "statfsSync"); // "it is a cgroup v2"
+    statfs.mockReturnValue({ type: 0x63677270 } as unknown as fs.StatsFs);
+    const refused = '{"status":"refused","code":"synthetic","reason":"a synthetic reason"}';
+    const said: string[] = [];
+    /** Writes a jail that reports this status, and then answers with what it was asked. */
+    const solve = (status: string) => {
+      fs.writeFileSync(path("status"), `${status}\n`);
+      const script = [
+        "#!/bin/sh",
+        `echo "$2 $3" > "${path("seen")}"`,
+        `cat "${path("status")}" >&3`,
+        "exec 3>&-",
+        "exec cat",
+      ];
+      fs.writeFileSync(path("jail"), script.join("\n"), { mode: 0o755 });
+      const env = {
+        HN_DATA_DIR: path("data"),
+        HN_JAIL_BIN: path("jail"),
+        HN_ENGINED_BIN: path("engined"),
+        HN_CGROUP: path("cgroup"),
+      };
+      const io = { env, out: () => {}, err: (line: string) => void said.push(line) };
+      const signal = new AbortController().signal;
+      return optionsOf({ ...io, stop: signal }).solve?.("synthetic request", signal);
+    };
+    try {
+      expect(await solve('{"status":"started"}')).toBe("synthetic request");
+      expect(fs.readFileSync(path("seen"), "utf8")).toBe(`engined ${path("engined")}\n`);
+      expect(said).toEqual([]);
+      const error = await solve(refused)?.catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: "launcher.refused" });
+      expect(said).toEqual(["a synthetic reason"]);
+    } finally {
+      statfs.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

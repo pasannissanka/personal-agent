@@ -72,8 +72,7 @@ export class Solver {
       text = await run;
     } catch (error) {
       onFault(error);
-      const isLate = error instanceof LaunchError && error.code === "launcher.call_timeout";
-      return { failure: isLate ? "timeout" : "unavailable" };
+      return { failure: isLaunchError(error, "launcher.call_timeout") ? "timeout" : "unavailable" };
     }
     const result = read(text);
     if (result?.status === "refused" && result.code === "limit") return { failure: "limit" };
@@ -98,6 +97,11 @@ export class Solver {
         signal.throwIfAborted();
         return this.#options.run(request, signal);
       })
+      .catch((error: unknown) => {
+        // It may still run, so no other one starts until hostd does.
+        if (isLaunchError(error, "launcher.kill_failed")) this.#stop.abort();
+        throw error;
+      })
       .finally(() => {
         this.#open--;
       });
@@ -105,6 +109,9 @@ export class Solver {
     return run;
   }
 }
+
+const isLaunchError = (error: unknown, code: LaunchError["code"]) =>
+  error instanceof LaunchError && error.code === code;
 
 /** Undefined when it is not a result. */
 function read(text: string): SolveResult | undefined {

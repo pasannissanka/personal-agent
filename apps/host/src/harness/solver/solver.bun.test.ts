@@ -264,7 +264,11 @@ describe("the request", () => {
   const repeats = { recurrence: "FREQ=WEEKLY" };
   const sliver = { between: [{ start: at("10:00:10"), end: at("10:00:50") }] };
   const short = { start: at("09:00:30"), end: at("09:01:30") };
+  const late = { start: "9999-12-31T08:00:00-12:00", end: "9999-12-31T20:00:00-12:00" };
+  const early = { start: "0000-01-01T08:00:00+12:00", end: "0000-01-01T20:00:00+12:00" };
   test.each<[string, string, Json, Json, Json]>([
+    ["a window at the end of time", "task", { effort_minutes: 1 }, late, { error: "out_of_range" }],
+    ["one at its start", "task", { effort_minutes: 1 }, early, { error: "out_of_range" }],
     ["no whole minute", "task", { effort_minutes: 1 }, short, { error: "window_too_short" }],
     ["a task without a length", "task", {}, {}, { error: "no_length", id: id(1) }],
     ["an effort of 0", "task", { effort_minutes: 0 }, {}, { error: "no_length", id: id(1) }],
@@ -544,6 +548,19 @@ describe("the answer", () => {
     const n = await scene(() => Promise.reject(error));
     expect(await n.run()).toMatchObject({ failure, dataClass: "pseudonymizable" });
     expect(n.faults).toEqual([error]);
+  });
+
+  test("C-08 when one cannot be killed, no other one starts", async () => {
+    let runs = 0;
+    const n = await scene(() => {
+      runs++;
+      return Promise.reject(new LaunchError("launcher.kill_failed", "synthetic"));
+    });
+    const results = await Promise.all([n.run(), n.run()]);
+    expect([...results, await n.run()].map((r) => "failure" in r && r.failure)).toEqual(
+      Array(3).fill("unavailable"),
+    );
+    expect(runs).toBe(1);
   });
 
   test("C-08 one engine at a time, four calls wait, and close ends them", async () => {

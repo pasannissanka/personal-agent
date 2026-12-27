@@ -8,6 +8,8 @@ import {
 import { type Found, isVisibleField, type Records, strictest } from "../../store/index";
 
 const MINUTE = 60_000;
+const FIRST = Date.parse("0001-01-01T00:00:00Z");
+const LAST = Date.parse("9999-12-31T00:00:00Z");
 
 export interface Problem {
   error:
@@ -18,7 +20,8 @@ export interface Problem {
     | "no_length"
     | "too_long"
     | "no_window"
-    | "window_too_short";
+    | "window_too_short"
+    | "out_of_range";
   id?: string;
   field?: string;
 }
@@ -93,6 +96,10 @@ function build(
 ): Built {
   const zero = Math.ceil(Date.parse(start) / MINUTE) * MINUTE;
   const horizon = Math.floor((Date.parse(end) - zero) / MINUTE);
+  // Beyond them a date in another offset may have no four digits for its year.
+  if (!(Date.parse(start) >= FIRST && Date.parse(end) <= LAST)) {
+    throw new Refused({ error: "out_of_range" });
+  }
   if (horizon < 1) throw new Refused({ error: "window_too_short" });
 
   const has = (id: string, field: string) => {
