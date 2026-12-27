@@ -62,6 +62,7 @@ const OPTIONAL_RUN_FIELDS = [
   "notes",
   "agents",
   "output_schema",
+  "compaction",
   "parent_run_id",
 ];
 const AGENT_METHODS = [
