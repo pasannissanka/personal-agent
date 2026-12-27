@@ -85,6 +85,9 @@ export async function tempStore() {
   const dir = mkdtempSync(join(tmpdir(), "hn-dispatch-"));
   dirs.push(dir);
   const store = await openStore({ path: join(dir, "node.db"), platform });
+  // Nothing here survives the process, so nothing has to reach the disk. Thousands of flushes let tests run out of
+  // time on a runner with a slow disk.
+  store.run("PRAGMA synchronous = OFF");
   stores.push(store);
   return store;
 }
