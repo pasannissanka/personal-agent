@@ -1,4 +1,5 @@
 ---
+
 id: ADR-0027
 title: Use Vitest by default, bun test for Bun-only code
 status: Proposed

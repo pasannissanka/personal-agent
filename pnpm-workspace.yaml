@@ -50,7 +50,8 @@ minimumReleaseAge: 1440
 strictPeerDependencies: true
 engineStrict: true
 
-# `ws` is an optional peer of the model SDK, and the tests of the UI bring one in. agentd must not get it (C-03).
+# `ws` is an optional peer of the model SDK, and happy-dom brings one in. Without this the lockfile makes it a
+# dependency of agentd. It only keeps it out of that graph; what keeps agentd off the network is the jail (C-03).
 overrides:
   "openai>ws": "-"
   "@openai/agents-core>ws": "-"
