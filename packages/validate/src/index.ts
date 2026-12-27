@@ -163,11 +163,14 @@ const MAX_DRAWN = 2000;
 /** The most rows that a List or an Agenda draws, also without `max_rows`. */
 const MAX_ROWS = 50;
 const MAX_QUERIES = 32;
+/** Of one query or one command. */
+const MAX_ARGS = 16;
 
 /**
  * Check the body of a `surface` object: its spec, then that its components form one tree from the root, that the tree
  * is not too deep or too large, and that each pointer names a query of the surface. Whether the query, its fields and
- * the commands exist is not checked here: that needs the registry. Use the returned value, not the input.
+ * the commands exist is not checked here: that needs the registry. Use the returned value, not the input. Limit the
+ * bytes of the body first: this parses all of it.
  */
 export function validateSurface(body: unknown): SurfaceResult {
   const r = validate("surface", body);
@@ -229,6 +232,11 @@ function treeIssues({ root, components, queries }: Surface): SurfaceIssue[] {
   if (Object.keys(queries).length > MAX_QUERIES)
     issues.push({ code: "too_large", path: ["queries"] });
 
+  const tooMany = (args: object = {}) => Object.keys(args).length > MAX_ARGS;
+  for (const [name, { args }] of Object.entries(queries)) {
+    if (tooMany(args)) issues.push({ code: "too_large", path: ["queries", name, "args"] });
+  }
+
   const seen = new Set<string>();
   const parents = new Set<string>();
   /** Returns how many components it draws. `inRow`: pointers lead into a row, so they name no query. */
@@ -241,6 +249,7 @@ function treeIssues({ root, components, queries }: Surface): SurfaceIssue[] {
     seen.add(id);
     parents.add(id);
     if (depth === MAX_SURFACE_DEPTH + 1) report("too_deep");
+    if (c.component === "Button" && tooMany(c.args)) report("too_large", ["args"]);
     if (!inRow) {
       for (const { pointer, path } of pointersOf(c)) {
         if (!Object.hasOwn(queries, pointer.split("/")[1] ?? "")) report("undeclared_query", path);

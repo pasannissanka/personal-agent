@@ -127,6 +127,20 @@ describe("validateSurface", () => {
     ]);
   });
 
+  it("finds more than 16 arguments of a query or a command", () => {
+    const args = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`a${i}`, i]));
+    const body = (n: number) => ({
+      ...surface({ component: "Button", id: "root", label: "Go", command: "go", args: args(n) }),
+      queries: { tasks: { query: "open-tasks", args: args(n) } },
+    });
+    expect(issues(body(16))).toEqual([]);
+    expect(issues(body(17))).toEqual([
+      { code: "too_large", path: ["queries", "tasks", "args"] },
+      { code: "too_large", path: ["components", 0, "args"], component: "root" },
+    ]);
+  });
+
   describe("pointers", () => {
     const button = (path: string) => ({
       component: "Button",
@@ -171,7 +185,8 @@ describe("validateSurface", () => {
       JSON.stringify(surface(text("root"))).replace('"queries":{', '"queries":{"__proto__":{},'),
     );
     const r = validateSurface(body);
-    if (r.ok) expect(Object.hasOwn(r.value.queries, "__proto__")).toBe(false);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(Object.keys(r.value.queries)).toEqual(["tasks"]);
   });
 
   it.each([null, undefined, 1, "x", [], {}, { components: [null, 1, []] }])(
