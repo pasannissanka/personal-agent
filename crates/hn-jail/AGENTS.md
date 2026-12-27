@@ -22,7 +22,7 @@ May depend on: hn-specs; landlock/seccompiler/libc only under cfg(target_os=linu
 - `cargo clippy -p hn-jail --all-targets --target x86_64-pc-windows-msvc` checks the Windows code from Linux. Its tests run in the `jail` CI job.
 
 ## Tests
-Unit tests in-crate (`#[cfg(test)]`); `tests/linux.rs` runs the real binary with python3 as the child; `tests/windows.rs` runs it on Windows with Bun as hostd and itself as the child; `tests/no_backend.rs` checks the refusal on macOS.
+Unit tests in-crate (`#[cfg(test)]`); `tests/linux.rs` runs the real binary with python3 as the child; `tests/windows.rs` runs it on Windows with Bun as hostd and itself as the child; `tests/windows_ways_out.rs` tries to get out, beside a control without the jail (needs an administrator); `tests/no_backend.rs` checks the refusal on macOS.
 
 ## Read first
 README.md (the launcher's contract); docs/architecture/07-sandbox-and-egress.md; ADR-0017, ADR-0052

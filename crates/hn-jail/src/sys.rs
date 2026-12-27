@@ -239,27 +239,61 @@ mod windows {
         }
     }
 
-    /// Makes an AppContainer without capabilities. It fails when the name is taken. Windows keeps the note with it.
-    pub fn make_container(name: &str, note: &OsStr) -> io::Result<Sid> {
-        let (name, note, mut sid) = (wide(name), wide(note), ptr::null_mut());
-        let (text, note) = (name.as_ptr(), note.as_ptr());
+    /// Makes an AppContainer without capabilities. It fails when the name is taken.
+    pub fn make_container(name: &str) -> io::Result<Sid> {
+        let (name, mut sid) = (wide(name), ptr::null_mut());
+        let text = name.as_ptr();
         // SAFETY: the texts end with a zero and outlive the call, and there is no list of capabilities.
-        hresult(unsafe { CreateAppContainerProfile(text, text, note, ptr::null(), 0, &mut sid) })?;
+        hresult(unsafe { CreateAppContainerProfile(text, text, text, ptr::null(), 0, &mut sid) })?;
         Ok(Sid(sid))
+    }
+
+    fn sid_text(sid: &Sid) -> io::Result<OsString> {
+        let mut found = ptr::null_mut();
+        // SAFETY: the SID is valid. The text that comes back is read once and then freed as documented.
+        unsafe {
+            check(ConvertSidToStringSidW(sid.0, &mut found))?;
+            let copy = text(found);
+            LocalFree(found.cast());
+            Ok(copy)
+        }
     }
 
     /// Where Windows lets the AppContainer store data of its own.
     pub fn container_folder(sid: &Sid) -> io::Result<PathBuf> {
-        let (mut name, mut path) = (ptr::null_mut(), ptr::null_mut());
-        // SAFETY: the SID is valid; each text that a call returns is read once and then freed as documented.
+        let (name, mut path) = (wide(sid_text(sid)?), ptr::null_mut());
+        // SAFETY: the name outlives the call. The path that comes back is read once and then freed as documented.
         unsafe {
-            check(ConvertSidToStringSidW(sid.0, &mut name))?;
-            let found = hresult(GetAppContainerFolderPath(name, &mut path));
-            LocalFree(name.cast());
-            found?;
+            hresult(GetAppContainerFolderPath(name.as_ptr(), &mut path))?;
             let folder = PathBuf::from(text(path));
             CoTaskMemFree(path.cast());
             Ok(folder)
+        }
+    }
+
+    /// Our own value in the key that Windows keeps for an AppContainer, and deletes with it.
+    const NOTE: &str = "HnJailPaths";
+
+    /// Keeps a text with an AppContainer. Its child cannot change it.
+    pub fn note(sid: &Sid, note: &OsStr) -> io::Result<()> {
+        let mut key = OsString::from(CONTAINERS);
+        key.push(r"\");
+        key.push(sid_text(sid)?);
+        let (key, name, note) = (wide(key), wide(NOTE), wide(note));
+        let (value, size) = (note.as_ptr().cast(), size_of_val(note.as_slice()) as u32);
+        let mut open = ptr::null_mut();
+        // SAFETY: all texts outlive the calls, `value` is readable for `size` bytes, and the key is closed once.
+        unsafe {
+            code(RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut open,
+            ))?;
+            let set = code(RegSetValueExW(open, name.as_ptr(), 0, REG_SZ, value, size));
+            RegCloseKey(open);
+            set
         }
     }
 
@@ -281,7 +315,7 @@ mod windows {
     /// Where Windows lists the AppContainers of this user.
     const CONTAINERS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
 
-    /// Name and note of every AppContainer of this user.
+    /// Name and note of every AppContainer of this user. The note is empty for one without.
     pub fn containers() -> io::Result<Vec<(String, OsString)>> {
         let mut key = ptr::null_mut();
         // SAFETY: the text outlives the call, which only writes to `key`.
@@ -323,15 +357,11 @@ mod windows {
                 }
                 break;
             }
-            // One that is being made or deleted at this moment can lack a value.
-            let (moniker, note) = (
-                value(key, &name, "Moniker"),
-                value(key, &name, "Description"),
-            );
-            if let (Ok(moniker), Ok(note)) = (moniker, note)
+            // One that is being deleted at this moment can lack its name.
+            if let Ok(moniker) = value(key, &name, "Moniker")
                 && let Ok(moniker) = moniker.into_string()
             {
-                found.push((moniker, note));
+                found.push((moniker, value(key, &name, NOTE).unwrap_or_default()));
             }
         }
         Ok(found)
@@ -339,7 +369,7 @@ mod windows {
 
     /// A text of the registry. `subkey` ends with a zero.
     fn value(key: HKEY, subkey: &[u16], name: &str) -> io::Result<OsString> {
-        let mut buffer = vec![0u16; 4096];
+        let mut buffer = vec![0u16; 32 << 10];
         let mut size = size_of_val(buffer.as_slice()) as u32;
         // SAFETY: the key is open, both texts end with a zero, and the call writes at most `size` bytes. It fails for a
         // value that is no text, and ends the text with a zero.

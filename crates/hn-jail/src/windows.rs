@@ -28,9 +28,7 @@ const OWN_VARIABLES: [&str; 4] = ["LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP"];
 /// Starts the name of every AppContainer that hn-jail makes.
 const PREFIX: &str = "hn-jail-";
 /// Between the paths that are noted with an AppContainer. No path can hold it.
-const SEPARATOR: char = '|';
-/// Windows takes no longer note.
-const NOTE_LENGTH: usize = 2047;
+const SEPARATOR: &str = "|";
 
 /// The steps of a launch that Windows can refuse. The tests let each of them fail.
 trait System {
@@ -159,7 +157,10 @@ impl System for Windows<'_> {
     type Process = sys::Process;
 
     fn make_container(&self, name: &str, grants: &[(&Path, Access)]) -> io::Result<sys::Sid> {
-        let sid = sys::make_container(name, &note(grants)?)?;
+        let sid = sys::make_container(name)?;
+        let paths: Vec<_> = grants.iter().map(|(path, _)| path.as_os_str()).collect();
+        // Before the first access entry: if this fails, there is nothing else to remove.
+        sys::note(&sid, &paths.join(OsStr::new(SEPARATOR)))?;
         // Windows makes a folder that the child could write to. No profile has such a grant.
         let folder = sys::container_folder(&sid)?;
         let own = folder.ancestors().find(|p| p.ends_with(name));
@@ -221,18 +222,6 @@ fn set_access(path: &Path, sid: &sys::Sid, access: Access) -> io::Result<()> {
     // Several children can share a binary, and each has an hn-jail of its own.
     let _lock = sys::Lock::take(r"Global\hn-jail-access", 10_000)?;
     sys::set_access(path, sid, access)
-}
-
-fn note(grants: &[(&Path, Access)]) -> io::Result<OsString> {
-    let paths: Vec<_> = grants
-        .iter()
-        .map(|(path, _)| path.to_string_lossy())
-        .collect();
-    let note = paths.join(&SEPARATOR.to_string());
-    match note.encode_utf16().count() > NOTE_LENGTH {
-        true => Err(io::Error::other("the child's paths are too long")),
-        false => Ok(note.into()),
-    }
 }
 
 /// Removes what an hn-jail left that was killed: the job object ended its child, but nobody took the access away. What

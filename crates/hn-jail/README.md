@@ -88,7 +88,10 @@ Paths have the form `C:\dir\name` and are the real names of the files, in the ca
 - **What every AppContainer can read** stays readable: Windows' own files, and others that are open to "all application packages". It stands in for `linux_read`.
 - **What the child can still write to:** a registry key of its AppContainer, which goes when it ends. The folder that belongs to it is deleted before the child starts. `NUL` is open to every child.
 - **Environment.** Windows needs `SystemRoot` and `LOCALAPPDATA`, and sets `TEMP` and `TMP` itself. They point into `<tmp>`, or to a place that does not exist when the child has none. No secret can have these names.
-- **The end.** hn-jail ends whatever the child left running. It returns the child's exit code, or 71 if it could not remove everything. If hn-jail is killed, the child dies with it, but its entries and its AppContainer stay until WS03-P2-05.
+- **The end.** hn-jail ends whatever the child left running. It returns the child's exit code, or 71 if it could not remove everything.
+- **When hostd dies,** hn-jail ends the child and removes its access, as at any other end. It watches the process that started it.
+- **When hn-jail is killed,** its job object ends the child, but the access entries and the AppContainer stay. They name an AppContainer that no child will run in again. The next hn-jail of the same user removes them: the paths are noted in the registry key that Windows keeps for the AppContainer, which its child cannot change.
+- **Ways out.** `tests/windows_ways_out.rs` tries 31 of them, each also without the jail, where it must succeed.
 
 | Code                                          | Meaning                                                                      |
 | --------------------------------------------- | ---------------------------------------------------------------------------- |

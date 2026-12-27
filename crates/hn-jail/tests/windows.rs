@@ -248,6 +248,7 @@ fn c_08_a_child_reaches_only_its_own_files() {
     }
     let names = "LANG,LOCALAPPDATA,SystemRoot,TEMP,TMP,TMPDIR";
     assert_eq!(outcome.said("environment"), names);
+    assert_eq!(outcome.said("own access list"), "Ok(true)");
     assert_eq!(outcome.said("process 2"), "ok");
     assert_eq!(outcome.said("300 MB"), "refused");
 }
