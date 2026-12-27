@@ -31,7 +31,7 @@ Native icacls "$dir\user-only" /inheritance:r /grant "*S-1-5-32-544:(OI)(CI)F" "
 Native icacls "C:\hn-open" /grant "hn-host-trial:(OI)(CI)M" /q
 Set-Content "$dir\share\file" "shared"
 New-SmbShare -Name hn-trial-share -Path "$dir\share" -ReadAccess (New-Object Security.Principal.SecurityIdentifier "S-1-1-0").Translate([Security.Principal.NTAccount]).Value | Out-Null
-$ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress
+$udp = [Net.Sockets.UdpClient]::new("1.1.1.1", 53); $ip = $udp.Client.LocalEndPoint.Address.ToString(); $udp.Close()
 Set-Content "$dir\own-ip" $ip
 Native "$dir\trial.exe" wfp-add
 Get-ChildItem -Recurse $dir | ForEach-Object { "$($_.FullName) $($_.Length)" } | Write-Host
