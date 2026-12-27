@@ -128,6 +128,7 @@ async function main(base: string, jail: string) {
     const stdio = ["ignore", "pipe", "inherit"] as const;
     const without = await results(spawn(exe, [config, tmp, "control"], { stdio: [...stdio] }));
     const within = await results(jailed(base, "one", jail, [config, tmp, "jailed"]));
+    if (other.exitCode !== null) throw new Error("the other child ended before the tries");
     // The services start their programs a moment later.
     await sleep(5000);
     for (const service of ["wmi", "task"]) {

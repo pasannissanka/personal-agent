@@ -316,7 +316,7 @@ mod windows {
     const CONTAINERS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
 
     /// Name and note of every AppContainer of this user. The note is empty for one without.
-    pub fn containers() -> io::Result<Vec<(String, OsString)>> {
+    pub fn containers() -> io::Result<Vec<(String, io::Result<OsString>)>> {
         let mut key = ptr::null_mut();
         // SAFETY: the text outlives the call, which only writes to `key`.
         match unsafe {
@@ -361,7 +361,11 @@ mod windows {
             if let Ok(moniker) = value(key, &name, "Moniker")
                 && let Ok(moniker) = moniker.into_string()
             {
-                found.push((moniker, value(key, &name, NOTE).unwrap_or_default()));
+                let note = match value(key, &name, NOTE) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(OsString::new()),
+                    note => note,
+                };
+                found.push((moniker, note));
             }
         }
         Ok(found)

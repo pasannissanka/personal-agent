@@ -412,6 +412,19 @@ fn sleeping(d: &Dirs, env: &[(&str, &str)]) -> Child {
     launcher.unwrap()
 }
 
+/// Runs another child to its end, with directories of its own.
+fn run_another(d: &mut Dirs) {
+    let first = [&d.base, &d.own, &d.tmp].map(PathBuf::clone);
+    d.base.push("next");
+    for dir in ["self", "tmp"] {
+        fs::create_dir_all(d.base.join(dir)).unwrap();
+    }
+    (d.own, d.tmp) = (d.base.join("self"), d.base.join("tmp"));
+    let outcome = run(d, "engined", &LIMITS, &["none"], &[]);
+    assert_eq!(outcome.status, STARTED);
+    [d.base, d.own, d.tmp] = first;
+}
+
 #[test]
 fn c_08_a_child_ends_with_hostd_and_leaves_nothing() {
     let d = dirs("hostd-dies");
@@ -434,16 +447,29 @@ fn c_08_the_next_start_removes_what_a_killed_jail_left() {
     hostd.wait().unwrap();
     wait_until("the child is gone", || !running("child.exe"));
     assert!(access_lists(&d).contains("S-1-15-2-") || access_lists(&d).contains("hn-jail-"));
-    // Another child, with directories of its own.
-    let old = std::mem::replace(&mut d.base, PathBuf::new());
-    d.base = old.join("next");
-    for dir in ["", "self", "tmp"] {
-        fs::create_dir_all(d.base.join(dir)).unwrap();
-    }
-    (d.own, d.tmp) = (d.base.join("self"), d.base.join("tmp"));
-    let outcome = run(&d, "engined", &LIMITS, &["none"], &[]);
-    assert_eq!(outcome.status, STARTED);
-    d.base = old;
+    run_another(&mut d);
+    assert_nothing_left(&d);
+}
+
+#[test]
+fn c_08_another_start_takes_nothing_from_a_running_child() {
+    let mut d = dirs("beside");
+    let mut hostd = sleeping(&d, &[("HN_TEST_DETACHED", "1")]);
+    let entries = |d: &Dirs| {
+        let lists = access_lists(d);
+        let of_child = |l: &&str| l.contains("S-1-15-2-") || l.contains("hn-jail-");
+        lists.lines().filter(of_child).count()
+    };
+    let before = entries(&d);
+    run_another(&mut d);
+    assert!(before > 0 && running("child.exe"));
+    assert_eq!(entries(&d), before);
+    hostd.kill().unwrap();
+    hostd.wait().unwrap();
+    // Its AppContainer is still there for hn-jail to remove.
+    wait_until("both are gone", || {
+        !running("child.exe") && !running("hn-jail.exe")
+    });
     assert_nothing_left(&d);
 }
 

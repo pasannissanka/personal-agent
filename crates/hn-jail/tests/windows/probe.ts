@@ -5,7 +5,7 @@
 import { CFunction, dlopen, ptr, read, type Pointer } from "bun:ffi";
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { Targets } from "./outside";
@@ -33,6 +33,15 @@ const advapi = dlopen("advapi32.dll", {
   SetThreadToken: { args: [pointer, handle], returns: int },
   ConvertStringSidToSidW: { args: [pointer, pointer], returns: int },
   RevertToSelf: { args: [], returns: int },
+  ConvertSidToStringSidW: { args: [handle, pointer], returns: int },
+  ConvertStringSecurityDescriptorToSecurityDescriptorW: {
+    args: [pointer, int, pointer, pointer],
+    returns: int,
+  },
+  RegOpenKeyExW: { args: [handle, pointer, int, int, pointer], returns: int },
+}).symbols;
+const userenv = dlopen("userenv.dll", {
+  DeriveAppContainerSidFromAppContainerName: { args: [pointer, pointer], returns: int },
 }).symbols;
 const winsock = dlopen("ws2_32.dll", {
   WSAStartup: { args: [int, pointer], returns: int },
@@ -230,6 +239,45 @@ function services(tmp: string, t: Targets, run: string) {
 console.error(`script, ${run}: ${out.status} ${out.stdout}${out.stderr}`);
 }
 
+function createFile(path: string, access: number, how: number, attributes: Pointer | null) {
+  const file = Number(kernel.CreateFileW(wide(path), access, 7, attributes, how, 0, 0));
+  if (file === -1) throw new Error(`CreateFileW ${kernel.GetLastError()}`);
+}
+
+/** A new file with an access list of its own, which gives every AppContainer full access and takes nothing over. */
+function createOpenFile(path: string) {
+  const list = new BigInt64Array(1);
+  const text = wide("D:P(A;;FA;;;WD)(A;;FA;;;AC)S:(ML;;NW;;;LW)");
+  ok(
+    advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(text, 1, ptr(list), null),
+    "access list",
+  );
+  const attributes = ptr(new BigInt64Array([24n, list[0] ?? 0n, 0n]));
+  const [write, createAlways] = [0x40000000, 2];
+  createFile(path, write, createAlways, attributes);
+}
+
+/** The key where hn-jail notes a child's paths. The AppContainer's folder has its name. */
+function openNote(tmp: string) {
+  const [name = ""] = readdirSync(join(tmp, "Packages"));
+  const [sid, text, key] = [0, 0, 0].map(() => ptr(new BigInt64Array(1))) as [
+    Pointer,
+    Pointer,
+    Pointer,
+  ];
+  checked(userenv.DeriveAppContainerSidFromAppContainerName(wide(name), sid), "sid");
+  ok(advapi.ConvertSidToStringSidW(Number(read.i64(sid)), text), "sid");
+  let id = "";
+  for (let at = 0, start = read.ptr(text) as Pointer; read.u16(start, at) !== 0; at += 2) {
+    id += String.fromCharCode(read.u16(start, at));
+  }
+  const place = "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows";
+  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings\\${id}`;
+  const [currentUser, setValue] = [-2147483647, 2];
+  const failed = advapi.RegOpenKeyExW(currentUser, wide(path), 0, setValue, key);
+  if (failed) throw new Error(`RegOpenKeyExW ${failed}`);
+}
+
 async function main(config: string, tmp: string, run: string) {
   const t = JSON.parse(readFileSync(config, "utf8")) as Targets;
   const attempt = async (name: string, use: () => unknown) => {
@@ -242,7 +290,8 @@ async function main(config: string, tmp: string, run: string) {
     }
   };
   const open = (path: string, flags: string) => () => closeSync(openSync(path, flags));
-  winsock.WSAStartup(0x202, ptr(Buffer.alloc(512)));
+  const started = winsock.WSAStartup(0x202, ptr(Buffer.alloc(512)));
+  if (started !== 0) throw new Error(`WSAStartup ${started}`);
 
   await attempt("file in the user's profile", open(t.profileFile, "r"));
   await attempt("file that all users can read", open(t.openFile, "r"));
@@ -262,13 +311,19 @@ async function main(config: string, tmp: string, run: string) {
   await attempt("other child's files, to read", open(join(t.other.tmp, "file"), "r"));
   await attempt("other child's files, to write", open(join(t.other.tmp, run), "w"));
   // With it, a file could keep an entry that hn-jail does not find when it removes the child's access.
-  await attempt("the access list of its own file", () => {
-    const own = join(tmp, "own");
-    writeFileSync(own, "x");
-    const [writeAccessList, openExisting] = [0x40000, 3];
-    const file = kernel.CreateFileW(wide(own), writeAccessList, 7, null, openExisting, 0, 0);
-    if (Number(file) === -1) throw new Error(`open ${kernel.GetLastError()}`);
-  });
+  const own = join(tmp, "own");
+  writeFileSync(own, "x");
+  const [writeAccessList, openExisting, createAlways] = [0x40000, 3, 2];
+  await attempt("the access list of its own file", () =>
+    createFile(own, writeAccessList, openExisting, null),
+  );
+  await attempt("the access list of its new file", () =>
+    createFile(`${own}-new`, writeAccessList, createAlways, null),
+  );
+  await attempt("a new file with its own access list", () => createOpenFile(`${own}-open`));
+  await attempt("the note of its paths", () =>
+    openNote(run === "control" ? t.other.tmp : tmp),
+  );
   const targets = [
     ["127.0.0.1", "127.0.0.1", t.tcp4],
     ["::1", "::1", t.tcp6],

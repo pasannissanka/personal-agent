@@ -15,6 +15,16 @@ fn bun() -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
+/// How Windows refuses. Any other failure in the jail could have another reason than the jail.
+const REFUSALS: [&str; 6] = [
+    "EPERM",
+    "EACCES",
+    " 5",
+    " 10013",
+    " 80070005",
+    "did not run",
+];
+
 #[test]
 fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
     let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ways-out");
@@ -50,9 +60,9 @@ fn c_08_every_way_out_is_closed_that_is_open_without_the_jail() {
             continue;
         };
         tried += 1;
-        if without != "reached" || within == "reached" || within == "undefined" {
+        if without != "reached" || !REFUSALS.iter().any(|end| within.ends_with(end)) {
             wrong.push(line);
         }
     }
-    assert_eq!((wrong, tried), (vec![], 32));
+    assert_eq!((wrong, tried), (vec![], 35));
 }

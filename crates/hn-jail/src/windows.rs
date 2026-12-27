@@ -66,7 +66,8 @@ struct Jailed<'a, S: System> {
 }
 
 impl<S: System> Jailed<'_, S> {
-    /// Ends all that runs in the jail and removes what was made for it. It goes on after a failure, and says so.
+    /// Ends all that runs in the jail and removes what was made for it. It goes on after a failure, and says so. The
+    /// AppContainer stays while an access entry could be left, so that the next start finds both.
     fn clean(&self) -> bool {
         let mut done = self
             .job
@@ -78,7 +79,7 @@ impl<S: System> Jailed<'_, S> {
                 .set_access(path, &self.sid, Access::None)
                 .is_ok();
         }
-        done & self.system.delete_container(self.name).is_ok()
+        done && self.system.delete_container(self.name).is_ok()
     }
 }
 
@@ -226,24 +227,31 @@ fn set_access(path: &Path, sid: &sys::Sid, access: Access) -> io::Result<()> {
 
 /// Removes what an hn-jail left that was killed: the job object ended its child, but nobody took the access away. What
 /// cannot be removed stays noted for the next start. It is no reason to refuse: it names an AppContainer that no
-/// child will ever run in again.
+/// child will ever run in again. Returns the first failure, after it has tried them all.
 fn sweep() -> io::Result<()> {
+    let mut result = Ok(());
     for (name, note) in sys::containers()? {
-        if !name.starts_with(PREFIX) || sys::Alive::is(&name) {
-            continue;
-        }
-        let sid = sys::sid_of(&name)?;
-        let note = note.to_string_lossy();
-        let paths = note.split(SEPARATOR).map(Path::new).filter(|p| p.exists());
-        let mut done = true;
-        for path in paths {
-            done &= set_access(path, &sid, Access::None).is_ok();
-        }
-        if done {
-            sys::delete_container(&name)?;
+        if name.starts_with(PREFIX) && !sys::Alive::is(&name) {
+            result = result.and(note.and_then(|note| remove(&name, &note.to_string_lossy())));
         }
     }
-    Ok(())
+    result
+}
+
+/// The AppContainer goes last, because the paths are noted with it.
+fn remove(name: &str, note: &str) -> io::Result<()> {
+    let sid = sys::sid_of(name)?;
+    for path in note.split(SEPARATOR).filter(|path| is_local(path)) {
+        if Path::new(path).try_exists()? {
+            set_access(Path::new(path), &sid, Access::None)?;
+        }
+    }
+    sys::delete_container(name)
+}
+
+/// A path on a drive. hn-jail notes no other, and to open one could connect to another computer.
+fn is_local(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic())
 }
 
 /// The binary's entry point. Returns the exit code.
@@ -285,6 +293,13 @@ fn run(status: &mut Option<File>, host: Option<OwnedHandle>) -> Result<i32, Refu
     }
     let system = |e: io::Error| refusal("system-error", e.to_string());
     let windows = sys::windows_directory().map_err(system)?;
+    // Before this child's paths are checked, because it can take a while.
+    if let Err(e) = sweep() {
+        let _ = writeln!(
+            io::stderr(),
+            "hn-jail: cannot remove what is left of a crash: {e}"
+        );
+    }
     check_places(&request.paths, &windows)?;
     let descriptors = descriptors(&request, host.as_ref())?;
     let ChildPaths {
@@ -297,12 +312,6 @@ fn run(status: &mut Option<File>, host: Option<OwnedHandle>) -> Result<i32, Refu
     let parent = sys::Parent::open().map_err(system)?;
     // Before the AppContainer is made, so that no other hn-jail takes it for a leftover.
     let _alive = sys::Alive::new(&name).map_err(system)?;
-    if let Err(e) = sweep() {
-        let _ = writeln!(
-            io::stderr(),
-            "hn-jail: cannot remove what is left of a crash: {e}"
-        );
-    }
     let mut grants = vec![(exe, Access::Run)];
     if request.reads("$SELF/**") {
         grants.push((self_dir, Access::Read));
@@ -552,6 +561,37 @@ mod tests {
             );
             let ran = steps.iter().any(|s| s.starts_with("resume"));
             assert_eq!(ran, fails == "resume", "{fails}: {steps:?}");
+        }
+    }
+
+    #[test]
+    fn c_08_an_appcontainer_stays_while_its_access_does() {
+        let fake = Fake {
+            fails: "revoke",
+            steps: RefCell::default(),
+        };
+        let grants = [
+            (Path::new("a"), Access::Read),
+            (Path::new("b"), Access::Write),
+        ];
+        let (jailed, ()) = launch(&fake, "name", &grants, LIMITS).ok().unwrap();
+        assert!(!jailed.clean());
+        let steps = fake.steps.take();
+        assert!(steps.ends_with(&["kill ()", "revoke \"a\"", "revoke \"b\""].map(String::from)));
+    }
+
+    #[test]
+    fn c_08_only_paths_on_a_drive_are_cleaned() {
+        assert!(is_local(r"C:\dir"));
+        for path in [
+            "",
+            "C:",
+            "C:dir",
+            r"\\host\share",
+            r"\\?\UNC\host\share",
+            r"\dir",
+        ] {
+            assert!(!is_local(path), "{path}");
         }
     }
 
