@@ -189,8 +189,7 @@ jobs:
       fail-fast: false
       matrix:
         # hn-jail has no backend for macOS yet (WS03-P1-03): it refuses to start a child, which its tests check. On
-        # Windows the launcher's own test starts real children, up to `hn ask`. The boundary suite does not run there
-        # before WS03-P2-06.
+        # Windows the launcher's own test and the boundary suite start real children, up to `hn ask`.
         os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -225,12 +224,12 @@ jobs:
         run: |
           pnpm --filter @hn/host test
           pnpm --filter @hn/agentd test
-      - name: Host launcher and hn ask, with the real jail on Windows
+      - name: Host launcher, boundary suite and hn ask, with the real jail on Windows
         if: runner.os == 'Windows'
         shell: bash
         run: |
           export HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
-          cd apps/host && bun test src/launcher/windows.bun.test.ts
+          cd apps/host && bun test src/launcher/windows.bun.test.ts src/launcher/boundary.bun.test.ts
       - name: Host launcher, boundary and egress tests, with the real jail
         # HN_JAIL_BIN turns the real-jail tests on.
         if: runner.os == 'Linux'

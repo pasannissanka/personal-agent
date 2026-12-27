@@ -71,13 +71,19 @@ jobs:
           bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/host test
           bash "$RUNNER_TEMP/in-cgroup.sh" pnpm --filter @hn/agentd test
       - name: Host and agentd tests
-        # The boundary suite is one of them. It skips where hn-jail has no backend: macOS until WS03-P1-03, Windows
-        # until P2.
+        # The boundary suite is one of them, and skips here: macOS has no backend until WS03-P1-03, and on Windows it
+        # needs the binary of the next step.
         if: runner.os != 'Linux'
         shell: bash
         run: |
           pnpm --filter @hn/host test
           pnpm --filter @hn/agentd test
+      - name: Boundary suite, launcher and hn ask, with the real children in the real jail on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          export HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
+          cd apps/host && bun test src/launcher/windows.bun.test.ts src/launcher/boundary.bun.test.ts
 
   slow:
     # E2E and live-model evals. Informational: continue-on-error until they are stable (WS11).
