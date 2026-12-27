@@ -76,7 +76,7 @@ Rules for the sessions:
 
 ## A2: agent harness
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a2-agent-harness). The maintainer reviewed and merged them on 2026-12-26.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#step-a2-done-2026-12-27-agent-harness). The maintainer reviewed and merged them on 2026-12-26.
 
 What each point of the plan became:
 
@@ -136,13 +136,70 @@ Known gaps without a card in A2:
 
 ## A3: tray, services and UI foundation
 
-1. `WS10-P2` Tauri tray on Windows and Linux, as a local client of hostd. Every action is also a menu item.
-2. `WS10-P2` systemd unit and Windows Service. Without a Windows jail the service still runs hostd, but starts no agents (C-07). The jail is `WS03-P2-03` and `WS03-P2-04` ([ADR-0052](../adr/README.md#adr-0052)).
-3. `WS10-P2` Installers, unsigned, and the updater with `requireSignedVersion` (C-22). They are for testing and are not published.
-4. `WS10-P0-04`, `WS10-P0-05` Nightly build matrix and release dry run, both deferred from P0.
-5. `WS10-P2` Docker image with a non-root user.
-6. `WS01-P3` `surface/1` schema.
-7. `WS07-P1-01`, `WS07-P2`, `WS07-P3` Tokens, `spec-runtime`, `spec-renderer` and only the catalog components that A4 uses.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a3-tray-services-and-ui-foundation). They wait for the maintainer's review; no card starts before it.
+
+What each point of the plan became:
+
+| Point                                                              | Cards                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------ |
+| Tray on Windows and Linux, a local client of hostd                 | `WS10-P2-05`, `WS10-P2-06`, `WS10-P2-07`               |
+| hostd as a service on Linux and Windows                            | `WS10-P2-01`, `WS02-P2-06`, `WS10-P2-03`, `WS10-P2-04` |
+| Installers, unsigned; the updater; going back                      | `WS10-P2-02`, `WS10-P2-08`, `WS10-P2-09`, `WS10-P2-10` |
+| Nightly matrix and release dry run, deferred from P0               | `WS10-P0-04`, `WS10-P0-05`                             |
+| Docker image                                                       | `WS10-P2-11`                                           |
+| `surface/1`                                                        | `WS01-P3-01`                                           |
+| `spec-runtime`, components and `spec-renderer`                     | `WS07-P2-01`, `WS07-P3-01` to `WS07-P3-03`             |
+| Windows jail ([ADR-0052](../adr/README.md#adr-0052))               | `WS03-P2-03` to `WS03-P2-06`                           |
+| Left open by A2: conversations, today's date, wrong tool arguments | `WS01-P4-04`, `WS02-P4-07`, `WS04-P4-04`, `WS04-P4-05` |
+
+### Lanes for A3
+
+| Lane                    | 1st          | 2nd          | 3rd          | 4th          | 5th          | 6th          | 7th          | 8th          |
+| ----------------------- | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ |
+| 0, Windows jail, first  | `WS03-P2-03` | `WS03-P2-05` | `WS03-P2-04` | `WS03-P2-06` |              |              |              |              |
+| 1, desktop app          | `WS10-P2-01` | `WS10-P2-05` | `WS10-P2-06` | `WS10-P2-07` | `WS10-P2-08` | `WS10-P2-09` | `WS10-P2-10` |              |
+| 2, node as a service    | `WS02-P2-06` | `WS10-P2-02` | `WS10-P2-03` | `WS10-P2-04` | `WS10-P0-05` | `WS10-P0-04` | `WS10-P2-11` |              |
+| 3, UI and harness       | `WS01-P3-01` | `WS07-P2-01` | `WS07-P3-01` | `WS07-P3-02` | `WS07-P3-03` | `WS04-P4-04` | `WS01-P4-04` | `WS02-P4-07` |
+| Fill, when a lane waits | `WS04-P4-05` |              |              |              |              |              |              |              |
+
+**The Windows jail goes first** (maintainer, 2026-12-27). Lane 0 holds the place for security cards until `WS03-P2-06` is merged: no other security card starts before that. `WS03-P2-03` and `WS03-P2-05` show early whether the AppContainer holds. If it does not, the lane stops and the maintainer decides how to go on.
+
+**Can run beside lane 0:** the cards that are not security cards. `WS10-P2-01` and `WS01-P3-01` can start at once and share no source files with it. Then come `WS07-P2-01`, `WS07-P3-01` to `WS07-P3-03`, `WS04-P4-04`, and `WS10-P2-02` once ADR-0054 is accepted. **After lane 0**, lane 2 starts with `WS02-P2-06` and lane 1 goes on with `WS10-P2-05`.
+
+**Must be in sequence:** 18 of the 27 cards are security cards and merge one at a time, so review sets the pace again. Without lane 0, the way to the exit is 14 cards, seven of them security cards: `WS10-P2-01` to `WS10-P2-08`, `WS02-P2-06`, `WS01-P3-01`, `WS07-P2-01` and `WS07-P3-01` to `WS07-P3-03`.
+
+**Not on the way to the exit:** the updater and going back (`WS10-P2-09`, `WS10-P2-10`), Docker, the two P0 cards and the harness cards. If the week gets short, they go on beside A4. `WS01-P4-04`, `WS02-P4-07` and `WS04-P4-04` come first among them: the Ask screen and "plan my days" of A4 need them. The Windows jail is never replaced by an unjailed start (C-07).
+
+The rules of A1 hold, with these changes:
+
+- ADR-0054 is reserved for `WS10-P2-01`. Any other card takes 0055 or later. `WS10-P2-02` and all that build on it wait until the maintainer has accepted ADR-0054.
+- The next free store migration is the number after the highest on `main` when the card merges.
+- `apps/desktop/**` and `.github/**` are sensitive paths, so most PRs of lanes 1 and 2 need a Security review block, also those of cards that are not security cards.
+- Lane 1 has the right of way in `apps/desktop/src-tauri/**`, `Cargo.toml` and `ci.yml`, lane 2 in the rest of `apps/desktop/**` and in `apps/host/src/cli/**`.
+- `WS01-P3-01`, `WS01-P4-04` and `WS04-P4-04` all change `packages/spec-schema` and `specs/dist`. The one that merges later runs `pnpm specs:gen` again and never merges generated files by hand.
+- After the last card of A3, one session writes the cards of A4 for review.
+
+### Findings that the A3 cards build on
+
+- **A Windows Service does not fit ADR-0046 as it is.** hostd must run as the user's own account, and a service with such an account needs its password. A task at logon needs none. `WS10-P2-01` compares the ways and the maintainer decides.
+- **The Tauri updater replaces the app's package, not a running service,** and going back to the previous version is ours to build (`WS10-P2-01`, `WS10-P2-10`).
+- **`requireSignedVersion` is off by default.** Version 2.12.0 closed CVE-2026-95625 only for those who switch it on ([entry](https://app.opencve.io/cve/CVE-2026-95625)). The version on 2026-12-27 is [2.14.1](https://v2.tauri.app/release/updater/all-versions/).
+- **On Linux a click on a tray icon sends no event,** and the icon may not show without a menu ([tray-icon](https://docs.rs/crate/tray-icon/0.24.0/source/src/lib.rs)). So everything is a menu item.
+- **Ubuntu 24.04 stops bubblewrap from making user namespaces.** The installer needs an AppArmor profile, as P0-SPK-c did.
+- **A container may refuse the jail** for the same reason. `WS10-P2-11` finds out which rights it needs.
+- **CP-SAT is linked on Linux only** ([ADR-0053](../adr/README.md#adr-0053)). The solver on Windows is the skeleton, which places tasks but does not optimise.
+- **The 10 components are enough for Today.** Ask and Approvals are screens of the app, not surfaces. The other 15 of `WS07-P2` wait until a surface needs them.
+- **The date is not in the context,** so an agent cannot know what "tomorrow" is.
+- **Llama 3.1 8B sends nested tool arguments as text in quotes.** hostd refuses them and the model repeats the call. With lists repaired by hand, one of seven tries reached an approval, so `WS04-P4-05` helps but does not make an 8B model a good planner.
+
+Known gaps without a card in A3:
+
+- The bridge between the page in the window and hostd comes with the Expo app in A4. Until then a fixture surface is shown by the renderer's tests, not in the app.
+- llama-server is not in the bundle. The user starts a model server, as today.
+- With all tools the first answer of an 8B model on four cores takes 4 to 5 minutes, close to hostd's limit of 300 seconds.
+- The description of `run_subagent` still says that the main agent gets a summary.
+- Before any public release: the licence check of the libraries in the OR-Tools wheel, the updater key (`WS10-P0-06`) and the signing route.
+- `WS11-P1-04`, recording evals through the real hostd, is still open.
 
 ## A4: desktop UI
 

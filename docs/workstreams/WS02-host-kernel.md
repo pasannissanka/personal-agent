@@ -378,6 +378,36 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS02-P2-06
+    title: "Settings file, so that a service can start hostd"
+    phase: P2
+    depends_on: [WS02-P2-03]
+    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "The port of the local model server and the place of the node key are kept in a settings file in the data directory. `hn setup` writes it, and hostd starts without `HN_LLAMA_PORT` and `HN_NODE_KEY_PLACE`. The variables still win when they are set"
+      - "The file holds no secret (C-21). hostd refuses a file with an unknown or wrong setting and names it"
+      - "No setting can name another hn-jail, agentd or engined, or weaken the jail (C-07, test)"
+      - "Without a model routing hostd starts and serves local clients, so that a tray can say that the setup is missing"
+      - "hostd ends in order when a service manager stops it, and its exit codes tell a wrong setting, where a restart does not help, from a crash"
+    gate: P2-GATE-01
+    size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-07
+    title: "A conversation over several questions"
+    phase: P4
+    depends_on: [WS01-P4-04, WS04-P4-02]
+    paths: ["apps/host/src/harness/**", "apps/host/src/cli/**", "apps/host/src/store/**"]
+    acceptance:
+      - "A question of a conversation reaches the main agent with the earlier questions and answers, within a limit on size. The oldest go first"
+      - "Taint goes along: what an earlier run of the conversation had seen counts for the next one, so no earlier answer reaches a cloud model that could not read it (C-04, canary test)"
+      - "Earlier answers are rendered as data and never as typed text of the user (C-19, C-29)"
+      - "`hn ask --continue` goes on with the last conversation. Without it each question starts fresh, as today"
+      - "It survives a restart of hostd and replays to the same state hash. A deleted conversation is not sent again"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS02 Host kernel
