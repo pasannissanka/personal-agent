@@ -271,6 +271,38 @@ tasks:
     gate: P2-GATE-04
     size: M
     security: false
+  - id: WS03-P2-03
+    title: "Windows backend: AppContainer and job object"
+    phase: P2
+    depends_on: [WS03-P2-02]
+    paths: ["crates/hn-jail/**"]
+    acceptance:
+      - "Starts only after the maintainer has accepted ADR-0052"
+      - "Each child gets an AppContainer of its own without capabilities, in a job object, and inherits only the handles named for it; the four profiles apply, and one that cannot be expressed stops the child (C-07, C-08)"
+      - "Access entries exist only for the child's own files and are removed afterwards, also after a crash of hostd"
+      - "One C-07 refusal test each: the AppContainer, its access entries, the job object or one of its limits cannot be made. hn-jail checks from outside that the started child is in both"
+      - "The probes of the trial are tests: files, key store, hostd's pipe and memory, another child's handles and files, TCP and UDP also from a thread with another token, DNS, ping, file shares"
+      - "Three ways out that the trial left open are tested against a control that works: a process started through WMI, one through the task scheduler, and a connection to a port that the child opens"
+      - "unsafe stays in src/sys.rs (C-25); jail job green on the Windows runner"
+    gate: P2-GATE-04
+    size: L
+    security: true
+    labels: ["risk:security"]
+  - id: WS03-P2-04
+    title: "Launcher and agentd on Windows"
+    phase: P2
+    depends_on: [WS03-P2-03]
+    paths: ["apps/host/src/launcher/**", "apps/agentd/src/**", ".github/workflows/ci.yml", ".github/workflows/nightly.yml", "docs/architecture/**", "docs/security/threat-model.md"]
+    acceptance:
+      - "The launcher starts agentd and stdio MCP servers through hn-jail on Windows, each over its own unnamed channel (C-06, C-09)"
+      - "Limits, call limits, clean-up after a crash, a manifest's narrower grants and a server's secrets work as on Linux, or the launch is refused (C-07, C-08, C-21)"
+      - "A run of hn ask with a stand-in model passes on Windows with agentd in the jail"
+      - "The boundary suite (`apps/host/src/launcher/boundary.bun.test.ts`) passes on Windows with the real children, on PRs and nightly. Its result is recorded for P2-GATE-04; red applies scope valve 2"
+      - "The docs that still name a sandbox user on Windows say AppContainer: 01-trust-zones, 13-deployment and the threat model"
+    gate: P2-GATE-04
+    size: L
+    security: true
+    labels: ["risk:security"]
   - id: WS03-P4-01
     title: "Taint across subagents, and the /llm backstop"
     phase: P4
@@ -305,15 +337,15 @@ After P1 exits, no agentd or connector work merges unjailed in CI. A PR touching
 
 ## Deliverables by phase
 
-| Deliverable | Content                                                                                                                                                                                      | Acceptance                                             |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                          | `P0-GATE-01`, `P0-GATE-05`                             |
-| WS03-P1     | Profiles as data, Linux backend, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                                                | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05`               |
-| WS03-P2     | Cloud model providers and spending limits for a window and a week; macOS backend (`WS03-P1-03`, moved from P1); Windows sandbox user, restricted token and WFP rules; boundary tests on both | `P2-GATE-06`; `P2-GATE-04` (red applies scope valve 2) |
-| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                               | `P4-GATE-03`                                           |
-| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus         | `P5-GATE-03`                                           |
-| WS03-P6     | Release egress audit                                                                                                                                                                         | `P6-GATE-01`                                           |
-| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                                      | `P7-GATE-05`                                           |
+| Deliverable | Content                                                                                                                                                                                 | Acceptance                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| WS03-P0     | P0-SPK-c; boundary rules live with failing fixtures                                                                                                                                     | `P0-GATE-01`, `P0-GATE-05`                             |
+| WS03-P1     | Profiles as data, Linux backend, launcher with per-child sockets, egress gateway and audit log, per-run taint, boundary suite                                                           | `P1-GATE-02`, `P1-GATE-04`, `P1-GATE-05`               |
+| WS03-P2     | Cloud model providers and spending limits for a window and a week; macOS backend (`WS03-P1-03`, moved from P1); Windows backend with an AppContainer (ADR-0052); boundary tests on both | `P2-GATE-06`; `P2-GATE-04` (red applies scope valve 2) |
+| WS03-P4     | Taint carried across subagent runs; `/llm` proxy backstop test                                                                                                                          | `P4-GATE-03`                                           |
+| WS03-P5     | stdio MCP servers under hn-jail; an ADR and code for how a server's own HTTP reaches the gateway over its one socket, limited to its manifest hosts; egress audit with canary corpus    | `P5-GATE-03`                                           |
+| WS03-P6     | Release egress audit                                                                                                                                                                    | `P6-GATE-01`                                           |
+| WS03-P7     | Sibling sandboxes for `run_skill_script`: no network, no sockets (C-08)                                                                                                                 | `P7-GATE-05`                                           |
 
 ## Constraints touched
 
@@ -321,7 +353,7 @@ C-03, C-04, C-05, C-06, C-07, C-08, C-09, C-24, C-25. Never-cut list in [roadmap
 
 ## ADRs
 
-ADR-0004, ADR-0017, ADR-0018, ADR-0019, ADR-0031.
+ADR-0004, ADR-0017, ADR-0018, ADR-0019, ADR-0031, ADR-0052.
 
 ## Done when
 
