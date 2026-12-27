@@ -71,8 +71,9 @@ export function makeDirectories({ root }: Places) {
 /** Kills what is left in the group and removes everything. The record stays if anything else does. */
 export async function clear({ record, root, group }: Places) {
   if (group === null) {
-    // The caller saw hn-jail end, or hostd is gone and hn-jail ends with it. Windows then ends the child a moment
-    // later, and until that its files cannot be deleted.
+    // The caller saw hn-jail end, or hostd is gone and hn-jail ends with it. Windows ends the child with it, which can
+    // take a moment, and some files cannot be deleted before that. A hostile child can lock hostd's user out of a
+    // directory that it made: that one stays, with the record, and keeps no other child from starting.
     const end = Date.now() + KILL_MS;
     let gone = removeDirectory(root);
     while (!gone && Date.now() < end) {
@@ -138,7 +139,7 @@ function isRunning({ pid, start }: { pid: number; start: unknown }): boolean {
 
 /**
  * When a process started, in clock ticks since the boot. Null for a dead one, and where there is no /proc. There a pid
- * that is used again counts as the old hostd, so its records wait for a later launch. No child of it runs then.
+ * that is used again counts as the old hostd, so its records wait for a later start of hostd. No child of it runs then.
  */
 function startOf(pid: number): string | null {
   try {

@@ -137,6 +137,23 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     expect(fs.readdirSync(join(given.dataDir, "children"))).toEqual([]);
   }, 60_000);
 
+  test("C-06 a directory that a child has locked stays with its record, and the next child starts", async () => {
+    const given = { ...common("locked"), kind: "agentd" as const, exe: join(root, "agentd") };
+    const first = await launch(given);
+    const made = recorded(given.dataDir).root;
+    const locked = join(made, "tmp", "locked");
+    fs.mkdirSync(locked);
+    fs.writeFileSync(join(locked, "file"), "x");
+    const icacls = (...args: string[]) => expect(spawnSync("icacls", args).status).toBe(0);
+    icacls(locked, "/inheritance:r");
+    await first.stop();
+    expect(await first.exited).toEqual({ removed: false });
+    expect(recorded(given.dataDir).root).toBe(made);
+    child = await launch(given);
+    icacls(locked, "/reset");
+    fs.rmSync(made, { recursive: true });
+  }, 60_000);
+
   test("C-09 C-21 a stdio server has pipes, its secret and its files", async () => {
     const { server, ask, said } = await startServer("server");
     const echo = "p".repeat(2_000_000); // more than any buffer on the way holds

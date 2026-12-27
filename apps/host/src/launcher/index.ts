@@ -103,7 +103,10 @@ export interface LaunchedChild {
   readonly socket: Duplex | null;
   /** Resolves when the child is gone. `removed` is false if its directories or its cgroup are still there. */
   readonly exited: Promise<{ readonly removed: boolean }>;
-  /** Kills the child. Rejects with `launcher.kill_failed` if anything of it still runs after some seconds. */
+  /**
+   * Kills the child. Rejects with `launcher.kill_failed` if anything of it still runs after some seconds. On Windows
+   * only hn-jail is seen to end, and Windows ends the child with it.
+   */
   stop(): Promise<void>;
 }
 
