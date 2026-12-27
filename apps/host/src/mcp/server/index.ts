@@ -1,11 +1,20 @@
 /**
  * hostd module `mcp/server`: the node MCP server, the kernel's own tools for agentd. It has no transport: a call is a
  * `tool.call` on the child's one socket, and Dispatch checks it before it gets here (ADR-0042). Owning workstream: WS06.
- * Constraints: C-02, C-04, C-11, C-14, C-19.
+ * Constraints: C-02, C-04, C-11, C-14, C-19, C-29.
  * Architecture: docs/architecture/04-tools-permissions-hooks.md, ADR-0006, ADR-0043 (see CONSTRAINTS.md for rules).
  */
-import type { CoreToolName, MemoryToolArgs, ModelTier, RunSubagentToolArgs } from "@hn/spec-schema";
+import type {
+  CoreToolName,
+  GetEntityToolArgs,
+  MemoryToolArgs,
+  ModelTier,
+  QueryToolArgs,
+  RunSubagentToolArgs,
+} from "@hn/spec-schema";
+import getEntitySchema from "@hn/specs/tool-args-get-entity.schema.json";
 import memorySchema from "@hn/specs/tool-args-memory.schema.json";
+import querySchema from "@hn/specs/tool-args-query.schema.json";
 import runSubagentSchema from "@hn/specs/tool-args-run-subagent.schema.json";
 import { validate } from "@hn/validate";
 import {
@@ -19,9 +28,12 @@ import {
 } from "../../harness/dispatch/index";
 import { type Memory, MemoryError } from "../../harness/memory/index";
 import type { RunScope } from "../../harness/permissions/index";
+import { type Read, Records, type Refusal, type Store } from "../../store/index";
 
 export interface NodeToolsOptions {
   memory: Memory;
+  /** With `entityProjector` among the projectors of its log. */
+  store: Store;
   /** What an agent's definition asks for. Undefined when there is no such agent. */
   agent: (id: string) => { tier: ModelTier; scope: RunScope } | undefined;
 }
@@ -69,6 +81,43 @@ function useMemory(memory: Memory, args: unknown, { run }: ToolContext): ToolRes
   }
 }
 
+/**
+ * Says that the run gets no record and no field above its limit. It goes by the limit alone: an answer that depends on
+ * what was left out would tell something about it (C-04).
+ */
+const leftOut = ({ limit }: ToolContext) =>
+  limit === "local_only" ? {} : { left_out: "above_clearance" };
+
+function toResult(read: Read | Refusal, content: (read: Read) => object): ToolResult {
+  if ("error" in read) return { ...badArgs(read.error), dataClass: read.dataClass };
+  const { dataClass, isTrusted } = read;
+  return {
+    status: "ok",
+    content: content(read),
+    dataClass,
+    ...(isTrusted && { trusted: true }),
+  };
+}
+
+function queryRecords(records: Records, args: unknown, context: ToolContext): ToolResult {
+  const parsed = validate("tool-args-query", args);
+  if (!parsed.ok) return badArgs();
+  return toResult(records.query(parsed.value as QueryToolArgs, context), ({ records, cursor }) => ({
+    records,
+    ...(cursor && { cursor }),
+    ...leftOut(context),
+  }));
+}
+
+function getEntity(records: Records, args: unknown, context: ToolContext): ToolResult {
+  const parsed = validate("tool-args-get-entity", args);
+  if (!parsed.ok) return badArgs();
+  return toResult(records.get(parsed.value as GetEntityToolArgs, context), ({ records }) => ({
+    record: records[0],
+    ...leftOut(context),
+  }));
+}
+
 async function runSubagent(
   agentOf: NodeToolsOptions["agent"],
   args: unknown,
@@ -114,13 +163,27 @@ async function runSubagent(
 }
 
 /** The core tools that work so far. Dispatch denies every other name. */
-export function nodeTools({ memory, agent }: NodeToolsOptions): ToolTable {
+export function nodeTools({ memory, store, agent }: NodeToolsOptions): ToolTable {
+  const records = new Records(store);
   const tools = {
     memory: {
       ...described(memorySchema),
       risk: "draft",
       dataClass: "shareable",
       run: async (args, context) => useMemory(memory, args, context),
+    },
+    // Shareable is the least that a call can read. Its result says how private it really is.
+    query: {
+      ...described(querySchema),
+      risk: "read",
+      dataClass: "shareable",
+      run: async (args, context) => queryRecords(records, args, context),
+    },
+    get_entity: {
+      ...described(getEntitySchema),
+      risk: "read",
+      dataClass: "shareable",
+      run: async (args, context) => getEntity(records, args, context),
     },
     // It changes nothing itself, and each call of the subagent is checked on its own.
     run_subagent: {

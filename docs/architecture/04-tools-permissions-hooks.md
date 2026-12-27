@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory` and `run_subagent` (`apps/host/src/mcp/server`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity` and `run_subagent` (`apps/host/src/mcp/server`)
 
 # 04 — Tools, permissions and hooks
 
@@ -20,7 +20,7 @@ All agents draw from **one tool registry**; each gets an allowlisted subset. Age
 
 | Tool               | What it does                                                                    | Risk                     |
 | ------------------ | ------------------------------------------------------------------------------- | ------------------------ |
-| `query`            | Run a registered query or filter entities by type (200 rows max, paged)         | read                     |
+| `query`            | Filter and order entities of one type (200 rows max, paged)                     | read                     |
 | `get_entity`       | Fetch one record by ID                                                          | read                     |
 | `search`           | Hybrid text and vector search ([03](03-context-and-memory.md))                  | read                     |
 | `propose`          | Submit a typed Proposal (plan blocks, tasks, drafts, budget changes)            | the proposal's own risk  |
@@ -40,6 +40,12 @@ This table and the `CoreToolName` enum in `packages/spec-schema` list the same n
 The `node` MCP server is the host's tool table behind Dispatch. A call reaches it as `tool.call` on the child's one socket ([ADR-0042](../adr/README.md#adr-0042)) and `run.start` lists the tools of a run with their descriptions and argument schemas ([ADR-0044](../adr/README.md#adr-0044)), so agentd needs no MCP transport. The arguments of each tool are a spec, `tool-args-<name>`. A tool that is not built yet is not in the table, and a call to it is denied.
 
 - `memory` answers with the class of the notes it shows. Its result is trusted while every note in it is active ([ADR-0043](../adr/README.md#adr-0043)).
+- `query` and `get_entity` read the records that are up to the run's clearance and that its model may see too.
+  - A record above that limit is gone before any condition, order, page or cursor is worked out. A field above it is left out, and a condition or an order on it is refused, because the hits would tell its value ([C-04](../../CONSTRAINTS.md#c-04)). The answer then has `left_out: "above_clearance"`, whatever is stored: it says what a run with this limit never gets, not that something was found. `get_entity` answers `not_found` for a hidden, a deleted and an unknown id alike.
+  - The class of a query result covers every visible record of the type, the fields in the answer and the fields that it was asked about, also when nothing matches. The result is trusted while no record in it is `untrusted`.
+  - A page holds at most 64 KiB of records. A larger record is a page of its own; the store takes none over 256 KiB. Without `order_by`, the newest id comes first, and that also settles ties. A cursor is good for the same run and question, until the list of hits changes or hostd restarts. After that the answer is `bad_cursor`, and the query starts again.
+  - hostd reads all records of the type and compares them itself, so nothing from the model becomes SQL. Indexes come when a type grows too large for that. Until then the time that a call takes also depends on how many hidden records there are and how large they are.
+  - `provenance` is not in a record: it is the host's own bookkeeping.
 - `run_subagent` waits until the subagent's run is over. The summary comes back with the last data-class mark of that run and is never trusted. An agent whose clearance is below what the caller has seen does not start, because the brief can carry it ([C-04](../../CONSTRAINTS.md#c-04)). A Proposal is not passed on until there is an `outputSchema` to check it. A run has at most 8 subagents at a time and shares its limit of 8 open approvals with them. When the caller is resumed under a new handle, or hostd restarts, a summary that it still waited for is lost.
 
 ## Generated capabilities

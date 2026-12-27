@@ -56,8 +56,9 @@ async function node(options: SetupOptions = {}) {
     projectors: [memoryProjector, runProjector],
     dispatch: (all, on) => {
       memory = new Memory({ ...on, stamp });
-      const tools = nodeTools({ memory, agent: (id) => AGENTS[id] });
-      const dispatch = { ...all, tools: new Map([...all.tools, ...tools]) };
+      const tools = nodeTools({ memory, store: on.store, agent: (id) => AGENTS[id] });
+      // The setup's stubs win: its READ is a fake "query". records.bun.test.ts tests the real one.
+      const dispatch = { ...all, tools: new Map([...tools, ...all.tools]) };
       return new Sessions({ ...on, stamp, dispatch }).dispatch;
     },
   });
@@ -112,16 +113,18 @@ const PRIVATE = {
   },
 };
 
-test("C-14 the table is memory and run_subagent, both core tool names", async () => {
-  const { memory } = await node();
-  const table = nodeTools({ memory, agent: () => undefined });
-  expect([...table.keys()].sort()).toEqual(["memory", "run_subagent"]);
+test("C-14 the table is memory, run_subagent, query and get_entity, all core names", async () => {
+  const { memory, store } = await node();
+  const table = nodeTools({ memory, store, agent: () => undefined });
+  expect([...table.keys()].sort()).toEqual(["get_entity", "memory", "query", "run_subagent"]);
   for (const name of table.keys()) {
     expect(parseToolName(name)).toEqual({ tier: "core", name });
     expect(CoreToolName.options as string[]).toContain(name);
   }
   expect(table.get("memory")).toMatchObject({ risk: "draft", dataClass: "shareable" });
-  expect(table.get("run_subagent")).toMatchObject({ risk: "read", dataClass: "shareable" });
+  for (const name of ["run_subagent", "query", "get_entity"]) {
+    expect(table.get(name)).toMatchObject({ risk: "read", dataClass: "shareable" });
+  }
 });
 
 /** The tool's description and schema, from the spec without what only the spec tools read. */
@@ -140,11 +143,15 @@ function ofSpec(name: string) {
 test.each([
   ["memory", "memory"],
   ["run_subagent", "run-subagent"],
+  ["query", "query"],
+  ["get_entity", "get-entity"],
 ])("C-14 %s is described by its spec in specs/dist", async (tool, spec) => {
   const n = await node();
-  const table = nodeTools({ memory: n.memory, agent: () => undefined });
+  const table = nodeTools({ memory: n.memory, store: n.store, agent: () => undefined });
   const expected = ofSpec(spec);
   expect(table.get(tool)).toMatchObject(expected);
+  // What agentd gets for these two is in records.bun.test.ts: here the stub "query" wins.
+  if (tool === "query" || tool === "get_entity") return;
   const { params } = await n.main();
   const sent = (params.tools as Json[]).find((t) => t.name === tool);
   const { description, inputSchema: input_schema } = expected;

@@ -136,7 +136,9 @@ describe("installPack", () => {
 });
 
 describe("the main agent's prompt", () => {
-  const offered = [...nodeTools({ memory: {} as Memory, agent: () => undefined }).keys()];
+  const offered = [
+    ...nodeTools({ memory: {} as Memory, store: {} as Store, agent: () => undefined }).keys(),
+  ];
   /** The tools that the definition lists, and the core tools that its text names. */
   const named = ({ tools, prompt }: { tools: string[]; prompt: string }) => {
     const words = new Set(prompt.match(/[a-z]+(?:_[a-z]+)*/g));
