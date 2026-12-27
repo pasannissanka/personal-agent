@@ -1,6 +1,6 @@
 /** Projects registry events into the `registry_object` table and refuses the ones that break a rule (ADR-0038). */
 import { createHash } from "node:crypto";
-import { type LogEvent, type RegistryObject, RegistryState } from "@hn/spec-schema";
+import { DataClass, type LogEvent, type RegistryObject, RegistryState } from "@hn/spec-schema";
 import { parseToolName, validate } from "@hn/validate";
 import { canonicalJson, type Projector, type Store } from "../store/index";
 import { RegistryError } from "./errors";
@@ -21,6 +21,20 @@ const NEXT: Record<RegistryState, readonly RegistryState[]> = {
 
 /** The pack that ships with the app. */
 export const VENDOR_PACK = "core";
+
+/**
+ * The class of an agent's prompt and description, which counts for the mark of a run that reads them (C-04). The user
+ * agreed to the one that their own agent states, with both in view (ADR-0049). What came with the product holds nothing
+ * private. For any other author nobody knows what the run that wrote the text had seen.
+ */
+export function promptClassOf({
+  author,
+  body,
+}: Pick<RegistryObject, "author" | "body">): DataClass {
+  if (author === "vendor") return "shareable";
+  const stated = author === "user" ? DataClass.safeParse(body.promptClass) : undefined;
+  return stated?.data ?? "local_only";
+}
 /** The pack-architect is a model, so what it writes is untrusted. */
 export const TRUST = { vendor: "system", user: "user", "pack-architect": "untrusted" } as const;
 

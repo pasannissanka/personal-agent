@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import type { LocalRequest, LocalResponse, RegistryObject } from "@hn/spec-schema";
 import { compareRules } from "../harness/permissions/index";
 import { canonicalJson } from "../store/index";
+import { grantsOf } from "./core-pack";
 import { RegistryError } from "./errors";
 import type { Registry } from "./index";
 import { contentHash } from "./projector";
 
 export type ObjectChange = Extract<LocalRequest, { method: "object.preview" }>["params"]["change"];
+type ObjectKind = Extract<ObjectChange, { action: "add" }>["kind"];
 type Preview = Extract<LocalResponse["result"], { status: "change" }>;
 
 interface Plan {
@@ -21,30 +23,40 @@ interface Plan {
 const notFound = () => new RegistryError("registry.not_found", "no such object is in force");
 const notYours = () => new RegistryError("registry.not_yours", "someone else made this object");
 
+/** What changes when `old` goes out of force and an object of the user with `body` comes into force. */
+function effectOf(
+  kind: ObjectKind,
+  inForce: ReturnType<Registry["inForce"]>,
+  old: string | null,
+  body?: RegistryObject["body"],
+): Preview["effect"] {
+  if (kind === "agent") {
+    const before = inForce.find(({ ref }) => ref === old)?.object;
+    return {
+      kind,
+      before: before ? grantsOf(before) : null,
+      after: body ? grantsOf({ author: "user", body }) : null,
+    };
+  }
+  const rest = inForce.filter(({ ref }) => ref !== old).map(({ object }) => object.body);
+  const before = inForce.map(({ object }) => object.body);
+  return { kind, ...compareRules(before, body ? [...rest, body] : rest) };
+}
+
 /** What the change would do now. Throws when the user cannot make it. */
 function plan(registry: Registry, change: ObjectChange): Plan {
-  const rules = registry.inForce("permission");
-  /** With `without` out of force and `body` in force. */
-  const effect = (without: string | null, body?: RegistryObject["body"]): Plan["effect"] => {
-    const rest = rules.filter(({ ref }) => ref !== without).map(({ object }) => object.body);
-    const before = rules.map(({ object }) => object.body);
-    return { kind: "permission", ...compareRules(before, body ? [...rest, body] : rest) };
-  };
-
   if (change.action === "retire") {
     const { ref } = change;
     const object = registry.get(ref);
     if (object?.state !== "active") throw notFound();
     if (object.author !== "user") throw notYours();
-    // Agents follow with WS02-P4-06. No other kind is the client's to change (C-16).
-    if (object.kind !== "permission") throw notFound();
-    return { replaces: ref, effect: effect(ref) };
+    const { kind } = object;
+    // No other kind is the client's to change (C-16).
+    if (kind !== "permission" && kind !== "agent") throw notFound();
+    return { replaces: ref, effect: effectOf(kind, registry.inForce(kind), ref) };
   }
 
   const { kind, id, version, body } = change;
-  if (kind !== "permission") {
-    throw new RegistryError("registry.unsupported_kind", "the host cannot add this kind yet");
-  }
   if (registry.isTaken(kind, id)) throw notYours();
   const claim = { kind, id, version, author: "user", state: "draft", body } as const;
   // Checked before it is hashed, which takes only plain JSON.
@@ -53,9 +65,15 @@ function plan(registry: Registry, change: ObjectChange): Plan {
   if (registry.find(object)) {
     throw new RegistryError("registry.version_exists", "this version was submitted before");
   }
-  const old = rules.find((o) => o.object.id === id && o.object.pack === undefined);
+  const inForce = registry.inForce(kind);
+  const old = inForce.find((o) => o.object.id === id && o.object.pack === undefined);
   const replaces = old?.ref ?? null;
-  return { replaces, object, effect: effect(replaces, body) };
+  const effect = effectOf(kind, inForce, replaces, body);
+  // The user would agree to an agent without seeing what it may do.
+  if (effect.kind === "agent" && effect.after === null) {
+    throw new RegistryError("registry.invalid_object", "no run could start with this agent");
+  }
+  return { replaces, object, effect };
 }
 
 const hashOf = (change: ObjectChange, { replaces, effect }: Plan) =>

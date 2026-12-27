@@ -15,9 +15,12 @@ export type RegistryErrorCode =
 export class RegistryError extends Error {
   override readonly name = "RegistryError";
   readonly code: RegistryErrorCode;
+  /** What the body check found first: a code of the host's own. */
+  readonly issue: string | undefined;
 
-  constructor(code: RegistryErrorCode, detail: string) {
+  constructor(code: RegistryErrorCode, detail: string, issue?: string) {
     super(`${code}: ${detail}`);
     this.code = code;
+    this.issue = issue;
   }
 }

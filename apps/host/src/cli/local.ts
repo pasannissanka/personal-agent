@@ -1,6 +1,11 @@
 /** What a local client can ask of a running hostd (ADR-0046). */
 import pkg from "../../package.json";
-import { applyChange, type ObjectChange, previewChange } from "../registry/index";
+import {
+  applyChange,
+  type ObjectChange,
+  previewChange,
+  type RegistryError,
+} from "../registry/index";
 import type {
   LocalCall,
   LocalHandler,
@@ -195,7 +200,8 @@ function changeObject({ registry }: HostNode, change: ObjectChange, agreed?: str
       case "registry.invalid_object":
       case "registry.version_exists":
       case "registry.unsupported_kind":
-        return refused("invalid_object", code);
+        // What the check found, else what is wrong with the object as a whole.
+        return refused("invalid_object", (error as RegistryError).issue ?? code);
       default:
         throw error;
     }

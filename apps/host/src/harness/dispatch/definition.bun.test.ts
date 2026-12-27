@@ -210,6 +210,21 @@ describe("the mark at the start", () => {
   });
 });
 
+describe("the class that an agent states for its prompt", () => {
+  test.each<[string, unknown, DataClass]>([
+    ["user", "shareable", "shareable"],
+    ["user", "pseudonymizable", "pseudonymizable"],
+    ["user", "local_only", "local_only"],
+    ["user", "public", "local_only"],
+    ["pack-architect", "shareable", "local_only"],
+  ])("C-04 counts only when the user wrote the agent: %s, %s", async (author, stated, mark) => {
+    const n = await setup();
+    n.agent("mine", undefined, { author, body: { prompt: OTHER_PROMPT, promptClass: stated } });
+    const { runId } = await n.running({}, { agent: "mine", briefClass: "shareable" });
+    expect(n.dispatch.record(runId)?.mark).toBe(mark);
+  });
+});
+
 describe("resume and the definition", () => {
   const HOW = { callHash: `sha256:${"0".repeat(64)}`, state: "s", decision: "approved" } as const;
   const resumeOn = (wire: Wire, runId: string) =>

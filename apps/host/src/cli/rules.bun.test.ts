@@ -1,73 +1,23 @@
 // `hn rules` through a running hostd. Without a jail, with a scripted model.
 import { afterEach, expect, test } from "bun:test";
-import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchUnjailed, localRouting, serveModel } from "@hn/testkit";
 import { connectLocal } from "../transport/index";
 import { runCli } from "./index";
 import { parseRule } from "./rules";
+import { cleanUp, cleanups, running } from "./running.bun.test";
 
-const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
+afterEach(cleanUp);
 /** No run can start on Windows yet, as in local.bun.test.ts. */
 const WIN = process.platform === "win32";
-const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const clean of cleanups.splice(0).reverse()) await clean();
-});
 
-/** A running hostd. `hn` runs a command on it; `answers` are what the user types. */
-async function running() {
-  const dataDir = fs.mkdtempSync(join(tmpdir(), "hn-rules-"));
-  cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
-  fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(localRouting()));
-  const llm = await serveModel();
-  cleanups.push(() => llm.stop());
-  const env = {
-    HN_DATA_DIR: dataDir,
-    HN_NODE_KEY_PLACE: "file",
-    HN_LLAMA_PORT: String(llm.port),
-  };
-  const stop = new AbortController();
-  const ready = Promise.withResolvers<void>();
-  const say = (line: string) => {
-    if (line.includes("local.listening")) ready.resolve();
-  };
-  const launch = () => launchUnjailed(MAIN);
-  const over = runCli([], { env, out: say, err: say, stop: stop.signal, launch });
-  cleanups.push(() => {
-    stop.abort();
-    return over;
-  });
-  await Promise.race([ready.promise, over]);
-
-  async function hn(args: string[], answer?: string | (() => Promise<string>)) {
-    const out: string[] = [];
-    const err: string[] = [];
-    const asked: string[] = [];
-    const prompt = {
-      isTerminal: true,
-      ask: async (question: string) => {
-        asked.push(question);
-        return typeof answer === "function" ? answer() : answer;
-      },
-      close() {},
-    };
-    const code = await runCli(args, {
-      env,
-      out: (line) => void out.push(line),
-      err: (line) => void err.push(line),
-      stop: new AbortController().signal,
-      prompt,
-    });
-    return { code, out: out.join("\n"), err: err.join("\n"), asked };
-  }
-  const list = async () => (await hn(["rules"])).out;
-  return { dataDir, hn, list };
+async function setup() {
+  const n = await running();
+  return { ...n, list: async () => (await n.hn(["rules"])).out };
 }
 
 test("hn rules adds, lists, replaces and removes a rule, and asks before it takes one away", async () => {
-  const { hn, list } = await running();
+  const { hn, list } = await setup();
   expect(await list()).toBe("There are no rules. The defaults apply.");
   const added = await hn(["rules", "add", "mine", "deny", "memory", "mcp__web__*"]);
   expect(added).toMatchObject({ code: 0, out: "The rule is in force.", asked: [] });
@@ -102,19 +52,19 @@ test("hn rules adds, lists, replaces and removes a rule, and asks before it take
 }, 30_000);
 
 test("C-12 a rule that changed while hn asked is left alone", async () => {
-  const { hn, list } = await running();
+  const { hn, list } = await setup();
   await hn(["rules", "add", "mine", "deny", "memory"]);
   const late = await hn(["rules", "remove", "mine"], async () => {
     await hn(["rules", "add", "other", "ask", "memory"]);
     return "y";
   });
   expect(late.code).toBe(1);
-  expect(late.err).toContain("The rules have changed since");
+  expect(late.err).toContain("Something has changed since");
   expect(await list()).toContain("mine (yours)");
 }, 30_000);
 
 test("a pattern that no tool can have is refused, and a rule without effect says so", async () => {
-  const { hn, list } = await running();
+  const { hn, list } = await setup();
   const bad = await hn(["rules", "add", "mine", "deny", "Memory"]);
   expect(bad.code).toBe(1);
   expect(bad.err).toContain("hostd refused the rule");
@@ -125,7 +75,7 @@ test("a pattern that no tool can have is refused, and a rule without effect says
 }, 30_000);
 
 test("hostd pages the objects by their reference and lists agents too", async () => {
-  const { hn, list, dataDir } = await running();
+  const { hn, list, dataDir } = await setup();
   const ids = Array.from({ length: 52 }, (_, n) => `r${99 - n}`);
   const me = await connectLocal({ dataDir });
   cleanups.push(() => me.close());
@@ -155,7 +105,7 @@ test.skipIf(WIN).each([
 ])(
   "C-13 with a rule that asks, hn ask stops, and hn %s lets the run go on",
   async (how, notes) => {
-    const { hn } = await running();
+    const { hn } = await setup();
     expect((await hn(["rules", "add", "ask-memory", "ask", "memory"])).code).toBe(0);
     const asked = await hn(["ask", "Remember my gym time."]);
     expect(asked.code).toBe(1);
