@@ -8,6 +8,7 @@ import { readFixtureJson } from "@hn/testkit";
 import pkg from "../package.json";
 
 const jail = process.env.HN_JAIL_BIN;
+const WIN = process.platform === "win32";
 const main = join(import.meta.dir, "main.ts");
 const dev = { HN_DEV_UNJAILED: "1" };
 const children: ChildProcess[] = [];
@@ -26,7 +27,7 @@ function start(
   socket = true,
   group: number[] = [],
 ) {
-  const pipes = socket ? ["pipe" as const] : [];
+  const pipes = socket ? [WIN ? ("overlapped" as const) : ("pipe" as const)] : [];
   const stdio = ["ignore", "pipe", "pipe", "pipe", ...pipes, ...group] as const;
   const child = spawn(file, args, { cwd: "/", env, stdio: [...stdio] });
   children.push(child);
@@ -79,13 +80,6 @@ describe("agentd started bare", () => {
     const agentd = start(process.execPath, [main], dev);
     const served = await runStart(agentd);
     expect(agentd.output.out + agentd.output.err).toMatch(/without a sandbox/i);
-    if (process.platform === "win32") {
-      // Windows gives a child no socket as descriptor 4, so until its launcher comes (P2) agentd refuses there.
-      expect(served).toEqual([]);
-      expect(agentd.output.err).toContain("host.closed");
-      expect(await agentd.code).toBe(78);
-      return;
-    }
     expect(served).toMatchObject(SERVES);
     agentd.socket.end();
     expect(await agentd.code).toBe(0);
@@ -93,7 +87,8 @@ describe("agentd started bare", () => {
 });
 
 // Runs only where HN_JAIL_BIN names the binary, and needs HN_TEST_CGROUP, a cgroup v2 directory. The `jail` CI job sets both.
-describe.skipIf(!jail)("the built agentd and the real hn-jail", () => {
+// On Windows the launcher's own test does it (apps/host/src/launcher/windows.bun.test.ts).
+describe.skipIf(!jail || WIN)("the built agentd and the real hn-jail", () => {
   let root = "";
   let exe = "";
 
