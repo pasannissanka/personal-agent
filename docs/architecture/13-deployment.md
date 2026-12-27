@@ -69,7 +69,7 @@ A pack that fails validation at boot is disabled, never crashes the node.
 ## CI and release pipeline
 
 - Pull requests: Linux, affected packages only (Turbo `--affected`, Cargo alongside). CI jobs: `changes`, `ts`, `rust`, `guard`, `jail`, `secrets`, and the aggregator `ci-ok` (the only required check).
-- The `jail` job runs on Linux, macOS and Windows, on PRs touching `crates/hn-jail/**`, `apps/host/src/{launcher,egress}/**` or anything else the jail tests use (the `jail` filter in `ci.yml`), or labelled `ci:full`; the six-target matrix runs nightly. Tests that need the real jail run only where `hn-jail` has a backend: Linux and Windows now, macOS from WS03-P1-03. There `hn-jail` refuses to start a child until then.
+- The `jail` job runs on Linux, macOS and Windows, on PRs touching `crates/hn-jail/**`, `apps/host/src/{launcher,egress,transport}/**` or anything else the jail tests use (the `jail` filter in `ci.yml`), or labelled `ci:full`; the six-target matrix runs nightly. Tests that need the real jail run only where `hn-jail` has a backend: Linux and Windows now, macOS from WS03-P1-03. There `hn-jail` refuses to start a child until then.
 - `ci-ok` accepts a skipped `ts`, `rust` or `jail` job only when `changes` says that nothing the job checks has changed. Every other job must pass.
 - Release (tags): signed and notarised installers for macOS (arm64, x64), Windows and Linux; Docker image; EAS builds; web export and relay Worker deploy from the same pipeline. Signing jobs are gated by a protected `release` environment.
 

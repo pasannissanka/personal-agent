@@ -82,8 +82,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          export HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
-          cd apps/host && bun test src/launcher/windows.bun.test.ts src/launcher/boundary.bun.test.ts
+          # Without the binary the tests would skip.
+          [ -x target/debug/hn-jail.exe ]
+          HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
+          export HN_JAIL_BIN
+          cd apps/host
+          bun test ./src/launcher/windows.bun.test.ts
+          bun test ./src/launcher/boundary.bun.test.ts
 
   slow:
     # E2E and live-model evals. Informational: continue-on-error until they are stable (WS11).

@@ -145,13 +145,14 @@ Egress gateway and vault-attached tokens → Linux sandbox (P1) → macOS and Wi
 
 ## Boundary tests
 
-| Test             | Asserts                                                                        | Runs                                                          |
-| ---------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own             | Every PR and nightly (Linux, Windows); macOS with its backend |
-| One layer alone  | What namespaces, Landlock and seccomp each deny without the other two          | Every PR (Linux, jailed)                                      |
-| Socket isolation | MCP server cannot reach agentd's socket                                        | Every PR and nightly (Linux, Windows)                         |
-| Profile goldens  | Generated profiles match committed goldens; no network for scripts and engined | Every PR touching `crates/hn-jail/**` (`jail` CI job)         |
-| Fail-closed      | Each missing primitive refuses launch                                          | Per-backend unit tests                                        |
-| Taint            | Tainted run cannot egress above clearance                                      | Every PR                                                      |
+| Test             | Asserts                                                                                                                                  | Runs                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own                                                                       | Every PR and nightly (Linux, Windows); macOS with its backend |
+| One layer alone  | What namespaces, Landlock and seccomp each deny without the other two                                                                    | Every PR (Linux, jailed)                                      |
+| Socket isolation | MCP server cannot reach agentd's socket                                                                                                  | Every PR and nightly (Linux)                                  |
+| Pipe isolation   | No child can connect to the pipe for local clients. The pipe of agentd does not show in the list of pipes, so a child has no name to try | Every PR and nightly (Windows)                                |
+| Profile goldens  | Generated profiles match committed goldens; no network for scripts and engined                                                           | Every PR touching `crates/hn-jail/**` (`jail` CI job)         |
+| Fail-closed      | Each missing primitive refuses launch                                                                                                    | Per-backend unit tests                                        |
+| Taint            | Tainted run cannot egress above clearance                                                                                                | Every PR                                                      |
 
 Decisions: [ADR-0004](../adr/README.md#adr-0004), [ADR-0017](../adr/README.md#adr-0017), [ADR-0018](../adr/README.md#adr-0018), [ADR-0019](../adr/README.md#adr-0019) · Constraints: [C-01](../../CONSTRAINTS.md#c-01), [C-03](../../CONSTRAINTS.md#c-03), [C-04](../../CONSTRAINTS.md#c-04), [C-05](../../CONSTRAINTS.md#c-05), [C-06](../../CONSTRAINTS.md#c-06), [C-07](../../CONSTRAINTS.md#c-07), [C-08](../../CONSTRAINTS.md#c-08), [C-09](../../CONSTRAINTS.md#c-09), [C-25](../../CONSTRAINTS.md#c-25)

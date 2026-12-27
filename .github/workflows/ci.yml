@@ -62,7 +62,7 @@ jobs:
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
-          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -228,8 +228,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          export HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
-          cd apps/host && bun test src/launcher/windows.bun.test.ts src/launcher/boundary.bun.test.ts
+          # Without the binary the tests would skip.
+          [ -x target/debug/hn-jail.exe ]
+          HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
+          export HN_JAIL_BIN
+          cd apps/host
+          bun test ./src/launcher/windows.bun.test.ts
+          bun test ./src/launcher/boundary.bun.test.ts
       - name: Host launcher, boundary and egress tests, with the real jail
         # HN_JAIL_BIN turns the real-jail tests on.
         if: runner.os == 'Linux'

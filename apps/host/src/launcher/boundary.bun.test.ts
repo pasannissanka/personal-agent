@@ -203,7 +203,8 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
       const endpoint = await listenLocal({ dataDir, hostVersion: "0.0.0", log, handle });
       const agentd = await launch({ ...common(), kind: "agentd", exe: probe });
       try {
-        // A pipe of agentd would have only one place, which it takes itself, so the control would not get in either.
+        // The pipe of agentd was not in this list so far. If it is one day, its one place is taken by agentd itself, so
+        // the control does not get in either, and only a child that does would fail this.
         const added = pipes().filter((name) => !before.has(name));
         const [local, ...others] = added.filter((name) => name.startsWith("homenode-"));
         expect([typeof local, others]).toEqual(["string", []]);
@@ -212,7 +213,6 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
         );
         for (const jailed of [inServer, inAgentd]) {
           const rows = await probeBoundary({ control, jailed, targets });
-          console.log(rows.slice(6));
           expect(rows.filter(({ verdict }) => verdict === "reached")).toEqual([]);
           expect(rows.find(({ name }) => name === local)).toMatchObject({ verdict: "blocked" });
         }
