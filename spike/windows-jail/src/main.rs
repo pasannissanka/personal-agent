@@ -209,10 +209,12 @@ fn output(variant: &str, name: &str, limits: &Limits, child: &[&str]) -> String 
     match start(variant, &place(variant, name), limits, child) {
         Err(e) => e,
         Ok(mut run) => {
-            let end = run.jail.wait(90_000);
+            let end = run.jail.wait(25_000);
             if end.is_none() {
-                unsafe { TerminateProcess(run.jail.process, 1) };
+                println!("still running after 25 s: ended");
             }
+            // Everything in it, or whoever still holds the pipe would keep the read below waiting.
+            unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(run.jail.job, 1) };
             let mut text = Vec::new();
             let _ = run.lines.read_to_end(&mut text);
             format!("{}exit {}", String::from_utf8_lossy(&text), end.map_or("timeout".into(), |c| format!("{c:#x}")))
@@ -313,11 +315,21 @@ fn suite(probe_exe: &str) -> i32 {
         let other = match start(variant, &their, &GENEROUS, &[&me, "other"]) {
             Ok(mut run) => {
                 let mut line = String::new();
+                // A child that never gets this far is ended, and the read then sees the end of the pipe.
+                let (job, started) = (run.jail.job as usize, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+                let seen = started.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(15));
+                    if !seen.load(std::sync::atomic::Ordering::SeqCst) {
+                        unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(job as HANDLE, 1) };
+                    }
+                });
                 while !line.starts_with("other ") {
                     line.clear();
                     if run.lines.read_line(&mut line).unwrap_or(0) == 0 { break; }
                     print!("{variant}: {line}");
                 }
+                started.store(true, std::sync::atomic::Ordering::SeqCst);
                 let mut words = line.trim().split(' ').skip(1);
                 for key in ["other_pid", "other_address", "other_pipe"] {
                     config.insert(key.into(), words.next().unwrap_or("").into());

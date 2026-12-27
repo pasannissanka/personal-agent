@@ -39,7 +39,8 @@ Get-ChildItem -Recurse $dir | ForEach-Object { "$($_.FullName) $($_.Length)" } |
 function AsHost($name) {
   Section $name
   $out = "$dir\$name.txt"
-  & "$dir\trial.exe" as hn-host-trial "$dir\secret\host-password" $out "$dir\trial.exe" @args
+  $run = Start-Process -PassThru -NoNewWindow "$dir\trial.exe" (@("as", "hn-host-trial", "$dir\secret\host-password", $out, "$dir\trial.exe") + $args)
+  if (-not $run.WaitForExit(420000)) { Write-Host "STUCK after 7 minutes"; Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir*" } | ForEach-Object CommandLine | Write-Host }
   if (Test-Path $out) { Get-Content $out | Write-Host }
 }
 # "nap-not" is no role of the program: a child that did start would end with 64, a refusal with 70.
