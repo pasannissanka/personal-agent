@@ -194,9 +194,12 @@ describe.skipIf(!jail)("launcher with the real hn-jail", () => {
       const records = join(given.dataDir, "children");
       const before = fs.existsSync(records) ? fs.readdirSync(records) : [];
       say();
-      // The first launch writes its record just before it makes anything else.
+      // The launch writes its record just before it makes anything else. A name with a dot is only the draft of one: a
+      // hostd killed then has made nothing, and leaves that file.
       await until(
-        () => fs.existsSync(records) && fs.readdirSync(records).some((r) => !before.includes(r)),
+        () =>
+          fs.existsSync(records) &&
+          fs.readdirSync(records).some((r) => !r.startsWith(".") && !before.includes(r)),
       );
       await Bun.sleep(delay);
       host.kill("SIGKILL");
