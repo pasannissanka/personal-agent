@@ -20,6 +20,7 @@ import {
 } from "@hn/testkit";
 import { listenLocal } from "../transport/index";
 import { type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
+import { removeDirectory } from "./places";
 import { IS_WINDOWS } from "./windows";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
@@ -112,11 +113,11 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
     await child?.exited;
     child = undefined;
   });
-  afterAll(() => {
+  afterAll(async () => {
     six?.stop();
-    // Windows can hold on to the files of a program that has just ended.
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
-  });
+    // Windows can hold on to the files of a program that has just ended, and Bun does not retry by itself.
+    while (!removeDirectory(root)) await Bun.sleep(100);
+  }, 20_000);
 
   const control: RunProbe = async (args) => {
     // Not spawnSync: the listeners of this process have to answer meanwhile.
