@@ -32,7 +32,8 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each l
 | 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | done   |
 | 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | done   |
 | 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | done   |
-| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-04             | yes      | todo   |
+| 0    | WS03-P2-07 | Windows: runs that are up together share their marks         | WS03-P2-04             | yes      | todo   |
+| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-07             | yes      | todo   |
 | 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | todo   |
 | 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo   |
 | 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo   |
