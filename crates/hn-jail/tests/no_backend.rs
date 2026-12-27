@@ -1,5 +1,5 @@
-//! An OS without a backend: hn-jail refuses and starts nothing. WS03-P1-03 (macOS) and P2 (Windows) replace this.
-#![cfg(not(target_os = "linux"))]
+//! An OS without a backend: hn-jail refuses and starts nothing. WS03-P1-03 (macOS) replaces this.
+#![cfg(not(any(target_os = "linux", target_os = "windows")))]
 
 use std::process::Command;
 
