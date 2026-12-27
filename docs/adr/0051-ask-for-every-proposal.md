@@ -1,7 +1,7 @@
 ---
 id: ADR-0051
 title: Ask the user for every Proposal and bind the yes to the records as they were
-status: Proposed
+status: Accepted
 date: 2026-12-27
 deciders: [maintainer]
 source: WS02-P4-03
