@@ -277,7 +277,6 @@ tasks:
     depends_on: [WS03-P2-02]
     paths: ["crates/hn-jail/**"]
     acceptance:
-      - "Starts only after the maintainer has accepted ADR-0052"
       - "Each child gets an AppContainer of its own without capabilities, in a job object, and inherits only the handles named for it; the four profiles apply, and one that cannot be expressed stops the child (C-07, C-08)"
       - "Access entries exist only for the child's own files and are removed afterwards, also after a crash of hostd"
       - "One C-07 refusal test each: the AppContainer, its access entries, the job object or one of its limits cannot be made. hn-jail checks from outside that the started child is in both"

@@ -8,13 +8,13 @@ Anything LLM-driven or third-party runs unprivileged: `agentd`, local MCP server
 
 `crates/hn-jail` (Rust) applies the sandbox, then execs the child. It follows the open-source `srt` pattern used by Claude Code and Codex.
 
-| Target                 | Mechanism                                                                                            | Network                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| macOS                  | Seatbelt profile generated per child, deny by default                                                | No socket rule; one inherited host socket              |
-| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                                  | No network namespace access; one inherited host socket |
-| Windows                | AppContainer without capabilities, in a job object ([ADR-0052](../adr/README.md#adr-0052), proposed) | None; inherited pipes to hostd                         |
-| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network                   | Proxy sidecar                                          |
-| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools                          | Host allowlist                                         |
+| Target                 | Mechanism                                                                                  | Network                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| macOS                  | Seatbelt profile generated per child, deny by default                                      | No socket rule; one inherited host socket              |
+| Linux                  | bubblewrap namespaces + seccomp + Landlock (ABI 4+)                                        | No network namespace access; one inherited host socket |
+| Windows                | AppContainer without capabilities, in a job object ([ADR-0052](../adr/README.md#adr-0052)) | None; inherited pipes to hostd                         |
+| Docker (headless node) | Container per connector: all capabilities dropped, read-only root, no host network         | Proxy sidecar                                          |
+| All (later)            | wasmtime + WASI capability handles for first-party and agent-authored tools                | Host allowlist                                         |
 
 Platform-specific code is selected with `cfg(target_os)`; Linux-only crates (Landlock, seccomp) are target-gated. `unsafe` is confined and annotated ([C-25](../../CONSTRAINTS.md#c-25)).
 
@@ -126,7 +126,7 @@ One socket per child, created by the launcher as a connected pair and inherited 
 
 - Host runs as a separate process with a short, audited dependency allowlist (`apps/host/deps.allowlist.json`, [C-05](../../CONSTRAINTS.md#c-05)).
 - Linux and Docker: children run as the OS user of hostd, and the jail is the boundary ([ADR-0041](../adr/README.md#adr-0041)). The Docker image runs as a non-root `homenode` user.
-- Windows: children run as the OS user of hostd, each in an AppContainer with an identity of its own ([ADR-0052](../adr/README.md#adr-0052), proposed).
+- Windows: children run as the OS user of hostd, each in an AppContainer with an identity of its own ([ADR-0052](../adr/README.md#adr-0052)).
 
 ## Build order
 

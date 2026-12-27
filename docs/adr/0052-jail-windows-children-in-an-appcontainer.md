@@ -1,7 +1,7 @@
 ---
 id: ADR-0052
 title: Jail Windows children in an AppContainer
-status: Proposed
+status: Accepted
 date: 2026-12-27
 deciders: [maintainer]
 source: WS03-P2-02, OQ-08

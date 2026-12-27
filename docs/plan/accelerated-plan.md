@@ -137,7 +137,7 @@ Known gaps without a card in A2:
 ## A3: tray, services and UI foundation
 
 1. `WS10-P2` Tauri tray on Windows and Linux, as a local client of hostd. Every action is also a menu item.
-2. `WS10-P2` systemd unit and Windows Service. Without a Windows jail the service still runs hostd, but starts no agents (C-07). The jail is `WS03-P2-03` and `WS03-P2-04`, once the maintainer has accepted [ADR-0052](../adr/README.md#adr-0052).
+2. `WS10-P2` systemd unit and Windows Service. Without a Windows jail the service still runs hostd, but starts no agents (C-07). The jail is `WS03-P2-03` and `WS03-P2-04` ([ADR-0052](../adr/README.md#adr-0052)).
 3. `WS10-P2` Installers, unsigned, and the updater with `requireSignedVersion` (C-22). They are for testing and are not published.
 4. `WS10-P0-04`, `WS10-P0-05` Nightly build matrix and release dry run, both deferred from P0.
 5. `WS10-P2` Docker image with a non-root user.

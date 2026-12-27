@@ -120,7 +120,7 @@ Ordered deliverables
 1. `WS02-P2` boot sequence: snapshot, expand-only migrations, self-test, then commit or roll back to N-1.
 2. `WS10-P2` Tauri tray (every action also a menu item), keychain and socket bridge; OS service (launchd, systemd, Windows Service); `apps/desktop/src-tauri` joins the Cargo workspace; signed and notarized installers with the atomic bundle; updater 2.12.0 or later with `requireSignedVersion`; Docker image with a non-root user.
 3. `WS09-P2` update-rollout endpoint in the relay Worker (cohorts 1%, 10%, 50%, 100%; freeze above 2% failures).
-4. `WS03-P2` macOS backend in hn-jail (`WS03-P1-03`, moved from P1; it keeps its ID) with its boundary tests, before the signed macOS install ships; Windows backend with an AppContainer in hn-jail (ADR-0052, proposed); boundary tests on Windows.
+4. `WS03-P2` macOS backend in hn-jail (`WS03-P1-03`, moved from P1; it keeps its ID) with its boundary tests, before the signed macOS install ships; Windows backend with an AppContainer in hn-jail (ADR-0052); boundary tests on Windows.
 5. `WS11-P2` install-smoke on three OSes and Docker.
 6. Lanes: `WS05-P2` CP-SAT over stdio; `WS07-P2` 15 more catalog components.
 7. `WS00` gate review; decompose P3.
