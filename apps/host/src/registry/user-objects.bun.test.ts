@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { redact } from "@hn/log";
 import type { RegistryObject } from "@hn/spec-schema";
-import { createRng, FakeClock, ulid } from "@hn/testkit";
+import { createRng, FakeClock, readFixtureJson, ulid } from "@hn/testkit";
 import * as agentSide from "../harness/dispatch/setup.bun.test";
 import type { Memory } from "../harness/memory/index";
 import { nodeTools } from "../mcp/server/index";
 import { EventLog, openStore, type Store } from "../store";
-import { coreChecks } from "./core-pack";
+import { agentDefinition, installPack, nodeChecks } from "./core-pack";
 import {
   applyChange,
   contentHash,
@@ -40,14 +40,16 @@ async function setup() {
   const store = await openStore({ path: join(dir, "node.db"), platform });
   stores.push(store);
   const log = new EventLog(store, [registryProjector]);
-  const registry = new Registry({ store, log, stamp, checks: coreChecks });
+  const registry = new Registry({ store, log, stamp, checks: nodeChecks(() => TOOLS) });
   const events = () => store.all("SELECT seq FROM event").length;
   /** Someone else's rule, in force. */
-  const other = (author: RegistryObject["author"], id: string, pack?: string) => {
-    const claim = {
-      ...{ kind: "permission" as const, id, version: "1.0.0", author, body: DENY },
-      ...(pack && { pack }),
-    };
+  const other = (
+    author: RegistryObject["author"],
+    id: string,
+    pack?: string,
+    over: Pick<RegistryObject, "kind" | "body"> = { kind: "permission", body: DENY },
+  ) => {
+    const claim = { ...over, id, version: "1.0.0", author, ...(pack && { pack }) };
     const ref = registry.submit(
       { ...claim, state: "draft", content_hash: contentHash(claim) },
       author,
@@ -67,14 +69,22 @@ const DENY = { rules: [{ effect: "deny", tools: ["memory"] }] };
 const ASK = { rules: [{ effect: "ask", tools: ["memory"] }] };
 const add = (id: string, version: string, body: object = ASK) =>
   ({ action: "add", kind: "permission", id, version, body }) as ObjectChange;
-const code = (fn: () => unknown) => {
+const caught = (fn: () => unknown) => {
   try {
     fn();
   } catch (e) {
-    return (e as { code?: string }).code;
+    return e as { code?: string; issue?: string };
   }
-  return "no error";
+  return { code: "no error" };
 };
+const code = (fn: () => unknown) => caught(fn).code;
+
+const TOOLS = new Set(["memory", "run_subagent"]);
+const WORKER = readFixtureJson<RegistryObject["body"]>(
+  "agent-definition/v0/valid/plain-text-worker.json",
+);
+const addAgent = (id: string, version: string, over: object = {}) =>
+  ({ action: "add", kind: "agent", id, version, body: { ...WORKER, ...over } }) as ObjectChange;
 
 describe("rules of the user", () => {
   test("a preview changes nothing; the change with its hash does, and replays to the same state", async () => {
@@ -159,16 +169,14 @@ describe("rules of the user", () => {
     expect(n.events()).toBe(before);
   });
 
-  test("refuses a bad body, a used version, another kind and an unknown object", async () => {
+  test("refuses a bad body, a used version and an unknown object", async () => {
     const n = await setup();
     n.make(add("mine", "1.0.1"));
     const before = n.events();
     const bad = { rules: [{ effect: "deny", tools: ["Memory*"] }] };
-    const agent = { ...add("mine", "1.0.3"), kind: "agent" } as ObjectChange;
     const cases: [ObjectChange, string][] = [
       [add("mine", "1.0.2", bad), "registry.invalid_object"],
       [add("mine", "1.0.1"), "registry.version_exists"],
-      [agent, "registry.unsupported_kind"],
       [{ action: "retire", ref: "01JD0000000000000000000009" }, "registry.not_found"],
     ];
     for (const [change, expected] of cases) {
@@ -182,6 +190,117 @@ describe("rules of the user", () => {
     expect(code(() => previewChange(n.registry, { action: "retire", ref }))).toBe(
       "registry.not_found",
     );
+  });
+});
+
+describe("agents of the user", () => {
+  const agents = ({ registry }: Awaited<ReturnType<typeof setup>>) =>
+    registry.inForce("agent").map(({ object: o }) => `${o.id}@${o.version}`);
+
+  test("a preview says what the agent may do, before and after, and the change replays to the same state", async () => {
+    const n = await setup();
+    const first = addAgent("mine", "1.0.0");
+    const before = n.events();
+    const grants = {
+      ...{ tools: [], disallowed_tools: [], tier: "inherit", data_clearance: "shareable" },
+      ...{ risk_ceiling: "read", prompt_class: "pseudonymizable", max_turns: 1, max_budget_usd: 0 },
+    };
+    expect(previewChange(n.registry, first)).toMatchObject({
+      replaces: null,
+      effect: { kind: "agent", before: null, after: grants },
+    });
+    expect(n.events()).toBe(before);
+    n.make(first);
+    expect(agentDefinition(n.registry, "mine")).toMatchObject({ tier: "inherit" });
+
+    const ref = n.registry.inForce("agent")[0]?.ref as string;
+    const more = { tools: ["memory"], dataClearance: "local_only", promptClass: "local_only" };
+    const next = addAgent("mine", "1.0.1", more);
+    expect(previewChange(n.registry, next)).toMatchObject({
+      replaces: ref,
+      effect: {
+        before: grants,
+        after: { tools: ["memory"], data_clearance: "local_only", prompt_class: "local_only" },
+      },
+    });
+    n.make(next);
+    expect(agents(n)).toEqual(["mine@1.0.1"]);
+
+    const retire = {
+      action: "retire",
+      ref: n.registry.inForce("agent")[0]?.ref as string,
+    } as const;
+    expect(previewChange(n.registry, retire).effect).toMatchObject({
+      before: { tools: ["memory"] },
+      after: null,
+    });
+    n.make(retire);
+    expect(agents(n)).toEqual([]);
+    const hash = n.log.stateHash();
+    expect(n.log.replay()).toBe(hash);
+  });
+
+  test("C-12 the hash also covers what the grants do not show, such as the prompt", async () => {
+    const n = await setup();
+    const { change_hash } = previewChange(n.registry, addAgent("mine", "1.0.0"));
+    const other = addAgent("mine", "1.0.0", { prompt: "Another synthetic prompt." });
+    expect(code(() => applyChange(n.registry, other, change_hash))).toBe("registry.changed");
+    expect(agents(n)).toEqual([]);
+  });
+
+  test.each<[string, object, string]>([
+    ["C-11 run_subagent", { tools: ["run_subagent"] }, "agent.forbidden_tool"],
+    ["an unknown tool", { tools: ["memory", "mcp__web__search"] }, "agent.unknown_tool"],
+    ["a core tool that is not built yet", { tools: ["memory", "solve"] }, "agent.unknown_tool"],
+    ["a pattern that no tool fits", { tools: ["mcp__web__*"] }, "agent.unknown_tool"],
+    ["an unknown output schema", { outputSchema: "core.Nothing" }, "agent.unknown_output_schema"],
+    ["C-13 money", { riskCeiling: "money" }, "agent.invalid_body"],
+    ["another field", { note: "synthetic" }, "agent.invalid_body"],
+    ["no prompt class", { promptClass: undefined }, "agent.invalid_body"],
+  ])("refuses an agent with %s", async (_name, over, issue) => {
+    const n = await setup();
+    const before = n.events();
+    const body = JSON.parse(JSON.stringify({ ...WORKER, ...over }));
+    const change = { ...addAgent("mine", "1.0.0"), body } as ObjectChange;
+    expect(caught(() => previewChange(n.registry, change))).toMatchObject({
+      ...{ code: "registry.invalid_object", issue },
+    });
+    expect(n.events()).toBe(before);
+  });
+
+  test("C-12 one agent per id in all packs: not beside the vendor's, nor beside the user's", async () => {
+    const n = await setup();
+    installPack(n.registry);
+    const before = n.events();
+    expect(code(() => previewChange(n.registry, addAgent("coordinator", "9.0.0")))).toBe(
+      "registry.not_yours",
+    );
+    const vendors = n.registry.inForce("agent").find(({ object }) => object.id === "coordinator");
+    const retire = { action: "retire", ref: vendors?.ref as string } as const;
+    expect(code(() => previewChange(n.registry, retire))).toBe("registry.not_yours");
+    expect(n.events()).toBe(before);
+
+    n.make(addAgent("mine", "1.0.0"));
+    const another = { kind: "agent", body: WORKER } as const;
+    expect(caught(() => n.other("pack-architect", "mine", "sports", another))).toMatchObject({
+      issue: "agent.id_taken",
+    });
+    expect(agentDefinition(n.registry, "mine")).toBeDefined();
+  });
+
+  test("C-11 an update that brings an agent with the id of the user's one puts the user's out of force", async () => {
+    const n = await setup();
+    n.make(addAgent("mine", "1.0.0"));
+    const claim = {
+      ...{ kind: "agent", id: "mine", pack: "core", version: "1.0.0", author: "vendor" },
+      body: WORKER,
+    } as const;
+    const object = { ...claim, state: "draft", content_hash: contentHash(claim) };
+    installPack(n.registry, [object]);
+    const [mine, ...others] = n.registry.inForce("agent");
+    expect([mine?.object.author, others]).toEqual(["vendor", []]);
+    expect(installPack(n.registry, [object])).toBe(0);
+    expect(n.log.replay()).toBe(n.log.stateHash());
   });
 });
 
