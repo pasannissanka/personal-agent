@@ -38,6 +38,9 @@
 # apps/host/src/harness/proposals/** (C-04, C-13, C-19)
 /apps/host/src/harness/proposals/** @OWNER
 
+# apps/host/src/harness/questions/** (C-04, C-13, C-19)
+/apps/host/src/harness/questions/** @OWNER
+
 # apps/host/src/harness/sessions/** (C-10)
 /apps/host/src/harness/sessions/** @OWNER
 
