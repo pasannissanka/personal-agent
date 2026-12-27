@@ -227,6 +227,62 @@ describe("restart", () => {
     expect(next.dispatch.record(parent.runId)?.spent).toBe(0.5);
   });
 
+  /** A paused parent and its paused subagent after a restart, where nobody waits for the subagent any more. */
+  async function orphaned(tier: "small" | "local" = "small") {
+    const n = await boot();
+    const parent = await n.running({}, { tier, briefTrusted: true });
+    const sub = await child(parent);
+    const [below, above] = [await ask(sub), await ask(parent)];
+    await pause(sub);
+    await pause(parent);
+    const { next } = await crash(n);
+    for (const id of [below, above]) next.approvals.decide(id, "approved");
+    return { next, parent, sub, below };
+  }
+
+  test.each<[string, boolean, (n: Node, sub: Run) => unknown]>([
+    ["has finished", true, (_, sub) => sub.wire.finish(sub.handle)],
+    ["has finished, before the parent goes on", false, (_, sub) => sub.wire.finish(sub.handle)],
+    ["was ended by the host", true, (n, sub) => n.dispatch.expire(sub.runId)],
+  ])(
+    "C-04 C-19 what a subagent saw after a restart counts for its parent when it %s",
+    async (_, goesOn, end) => {
+      const { next, parent, sub, below } = await orphaned();
+      const wire = next.connect();
+      const again = await deliver(next, sub.runId, wire);
+      if (goesOn) await deliver(next, parent.runId, wire);
+      const seen = { mark: "local_only", untrusted: true };
+      // The approved call wrote to a local_only tool.
+      await use(again, below);
+      await end(next, again);
+      expect(next.dispatch.record(parent.runId)).toMatchObject(seen);
+      // It is stored with the end of the subagent, so no crash can come between the two.
+      const row = next.store.get("SELECT mark, untrusted FROM run WHERE id = ?", parent.runId);
+      expect(row).toMatchObject({ mark: "local_only", untrusted: 1 });
+    },
+  );
+
+  test("C-04 a paused parent ends when what its subagent saw cannot be stored", async () => {
+    const n = await boot();
+    const parent = await n.running();
+    const sub = await child(parent);
+    const id = await ask(sub);
+    n.approvals.decide(id, "approved");
+    await ask(parent);
+    await pause(parent);
+    await use(sub, id);
+    n.down.on = true;
+    n.dispatch.expire(sub.runId);
+    expect(n.dispatch.size).toBe(0);
+    expect(n.finals.map(({ mark }) => mark)).toEqual(["local_only", "local_only"]);
+  });
+
+  test("C-04 a subagent of a local run stays local after a restart, and is told so", async () => {
+    const { next, sub } = await orphaned("local");
+    expect(next.dispatch.record(sub.runId)?.tier).toBe("local");
+    expect((await deliver(next, sub.runId)).sent.tier).toBe("local");
+  });
+
   test.each(["paused", "refused again by agentd"])(
     "C-11 what an open call of a run costs is stored when it is %s",
     async (how) => {

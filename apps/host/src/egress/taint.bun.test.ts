@@ -343,6 +343,43 @@ describe("a hostile agentd", () => {
     expect(n.dispatch.record(runId)?.turns).toBe(1);
   });
 
+  test("C-04 the gateway refuses what context assembly has let through by mistake", async () => {
+    const n = await node();
+    const note = `${CANARY}note`;
+    n.memory.add(note, "local_only");
+    const { layers } = n.memory;
+    const start = async (isBroken: boolean) => {
+      n.memory.layers = (agent, limit) =>
+        layers.call(n.memory, agent, isBroken ? "local_only" : limit);
+      const { wire, runId, handle, params } = await n.running({ tools: ["*"] });
+      const known = new Set<string>(params.home?.entries);
+      return { d: agentd(wire), agent: { runId, handle, known, isPaused: false, isChild: false } };
+    };
+    try {
+      const good = await start(false);
+      expect([...good.agent.known]).toEqual([]);
+      const allowed = good.d.model(good.agent, "main_agent", "small");
+      expect(await good.d.answer(allowed.id)).toEqual(answered(200));
+
+      const { d, agent } = await start(true);
+      expect([...agent.known]).toEqual([note]);
+      for (const job of ["main_agent", "compaction", "reader_text"]) {
+        for (const tier of ["small", "large"]) {
+          const status = await d.answer(d.model(agent, job, tier).id);
+          expect([job, tier, status]).toEqual([job, tier, answered(403)]);
+        }
+      }
+      // On this node it may go on.
+      const local = d.model(agent, "reader_text", "local");
+      expect(await d.answer(local.id)).toEqual(answered(200));
+    } finally {
+      n.close();
+    }
+    expect(n.cloud).toHaveLength(1);
+    expect(n.cloud[0]?.body).not.toContain(CANARY);
+    expect(n.local.filter((body) => body.includes(note))).toHaveLength(1);
+  });
+
   test("C-10 calls that agentd stops at once still use up the turns", async () => {
     const n = await node();
     const { d, runId, agent } = await single(n, { maxTurns: 3 });

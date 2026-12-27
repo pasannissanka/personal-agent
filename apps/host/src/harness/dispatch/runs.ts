@@ -151,8 +151,7 @@ export class Runs {
       parent,
       agent,
       definition,
-      // What must stay on this node stays here in a subagent too (C-04).
-      tier: parent?.tier === "local" ? "local" : tier,
+      tier,
       scope: granted,
       turns: 0,
       spent: 0,
@@ -243,7 +242,10 @@ export class Runs {
     for (const r of this.#withChildren(run)) halt(r, "cancelled");
   }
 
-  /** The run and its subagents are over. All of them are dead before anyone hears of it. */
+  /**
+   * The run and its subagents are over. All of them are dead before anyone hears of it. What a subagent has seen counts
+   * for its parent from here on, also when no call waits for its result, as after a restart (C-04, C-19).
+   */
   end(run: Run, end: RunEnd): void {
     if (run.state === "ended") return;
     const over = this.#withChildren(run);
@@ -251,8 +253,15 @@ export class Runs {
       r.state = "ended";
       this.#runs.delete(r.id);
     }
+    // Subagents come after their parents. The parents have to have it before anything is stored.
+    for (const { parent, mark } of over.toReversed()) {
+      if (!parent) continue;
+      raise(parent, mark);
+      parent.untrusted = true;
+    }
     // Before the records are made, so that they hold what the open calls cost.
     for (const r of over) stopCalls(r);
+    let isStored = true;
     for (const r of over) {
       const record = recordOf(r);
       let told: RunEnd = r === run ? end : { by: "host" };
@@ -261,18 +270,23 @@ export class Runs {
       } catch (error) {
         // The others are over too, and have to be reported. A summary that nobody stored goes nowhere.
         told = { by: "host" };
+        isStored = false;
         this.#options.onFault?.(error);
       }
       r.onOver?.({ run: record, end: told });
       // A connection remembers its handles for good, and with them the run. It need not keep the summary.
       r.onOver = undefined;
     }
+    // Else the event of its end has the marks of its parent too.
+    if (!isStored && run.parent) this.changed(run.parent);
   }
 
-  #insert(run: Run): Run {
-    if (this.#runs.has(run.id)) {
+  #insert(given: Run): Run {
+    if (this.#runs.has(given.id)) {
       throw new DispatchError("dispatch.invalid_request", "the run exists already");
     }
+    // What must stay on this node stays here in a subagent too (C-04).
+    const run: Run = given.parent?.tier === "local" ? { ...given, tier: "local" } : given;
     this.#runs.set(run.id, run);
     return run;
   }
