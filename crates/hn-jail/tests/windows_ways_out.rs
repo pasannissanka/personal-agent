@@ -32,10 +32,11 @@ const REFUSALS: [&str; 10] = [
 ];
 
 /// Not closed: whoever makes a file or a named object chooses its access list, and Windows asks for no right on the
-/// directories above it. Both children must take part, and one must know the other's name.
-const OPEN: [&str; 2] = [
+/// directories above it. Both children must take part. They find each other by the names that the kernel lists.
+const OPEN: [&str; 3] = [
     "a file that the other child opens to all",
     "memory that the other child opens to all",
+    "the names of the other AppContainers in the kernel",
 ];
 
 #[test]

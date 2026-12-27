@@ -91,8 +91,8 @@ Paths have the form `C:\dir\name` and are the real names of the files, in the ca
 - **The end.** hn-jail ends whatever the child left running. It returns the child's exit code, or 71 if it could not remove everything.
 - **When hostd dies,** hn-jail ends the child and removes its access, as at any other end. It watches the process that started it.
 - **When hn-jail is killed,** its job object ends the child, but the access entries and the AppContainer stay. They name an AppContainer that no child will run in again. The next hn-jail of the same user removes them: the paths are noted in the registry key that Windows keeps for the AppContainer, which its child cannot change.
-- **Ways out.** `tests/windows_ways_out.rs` tries 39 of them, each also without the jail, where it must succeed.
-- **Two children that work together** are not kept apart. A child chooses the access list of a file or a named object that it makes, so it can open it to every AppContainer. Another child can then use it, if it knows the full path or the name. It cannot list either. So `<tmp>` needs a part in its path that nobody can guess, and hostd must not rely on this jail to keep the data of one hostile child from another.
+- **Ways out.** `tests/windows_ways_out.rs` tries 39 of them, each also without the jail, where it must succeed. In the jail 36 fail. The other three are the next point.
+- **Two children that work together are not kept apart.** A child chooses the access list of a file or a named object that it makes, so it can open it to every AppContainer, and it can list the names of the AppContainers that run. So two hostile children can share files and memory. Neither gets more than the two have together: no network, and nothing of hostd or the user. hostd must not rely on this jail to keep the data of one hostile child from another.
 
 | Code                                          | Meaning                                                                      |
 | --------------------------------------------- | ---------------------------------------------------------------------------- |
