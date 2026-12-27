@@ -17,6 +17,9 @@ const kernel = dlopen("kernel32.dll", {
   OpenProcess: { args: [int, int, int], returns: handle },
   ReadProcessMemory: { args: [handle, handle, pointer, handle, pointer], returns: int },
   CreateFileW: { args: [pointer, "u32", int, pointer, int, int, handle], returns: handle },
+  CreateFileMappingW: { args: [handle, pointer, int, int, int, pointer], returns: handle },
+  OpenFileMappingW: { args: [int, int, pointer], returns: handle },
+  ProcessIdToSessionId: { args: [int, pointer], returns: int },
   GetCurrentProcess: { args: [], returns: handle },
   GetCurrentThread: { args: [], returns: handle },
   GetLastError: { args: [], returns: int },
@@ -244,38 +247,53 @@ function createFile(path: string, access: number, how: number, attributes: Point
   if (file === -1) throw new Error(`CreateFileW ${kernel.GetLastError()}`);
 }
 
-/** A new file with an access list of its own, which gives every AppContainer full access and takes nothing over. */
-function createOpenFile(path: string) {
+/** For a new object: an access list of its own, which gives every AppContainer full access and takes nothing over. */
+function openToAll(): Pointer {
   const list = new BigInt64Array(1);
-  const text = wide("D:P(A;;FA;;;WD)(A;;FA;;;AC)S:(ML;;NW;;;LW)");
+  const text = wide("D:P(A;;GA;;;WD)(A;;GA;;;AC)S:(ML;;NW;;;LW)");
   ok(
     advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(text, 1, ptr(list), null),
     "access list",
   );
-  const attributes = ptr(new BigInt64Array([24n, list[0] ?? 0n, 0n]));
-  const [write, createAlways] = [0x40000000, 2];
-  createFile(path, write, createAlways, attributes);
+  return ptr(new BigInt64Array([24n, list[0] ?? 0n, 0n]));
 }
 
-/** The key where hn-jail notes a child's paths. The AppContainer's folder has its name. */
-function openNote(tmp: string) {
+/** The SID of the AppContainer that has `tmp`. Its folder there has its name. */
+function sidOf(tmp: string): string {
   const [name = ""] = readdirSync(join(tmp, "Packages"));
-  const [sid, text, key] = [0, 0, 0].map(() => ptr(new BigInt64Array(1))) as [
-    Pointer,
-    Pointer,
-    Pointer,
-  ];
-  checked(userenv.DeriveAppContainerSidFromAppContainerName(wide(name), sid), "sid");
-  ok(advapi.ConvertSidToStringSidW(Number(read.i64(sid)), text), "sid");
+  const [sid, text] = [new BigInt64Array(1), new BigInt64Array(1)];
+  checked(userenv.DeriveAppContainerSidFromAppContainerName(wide(name), ptr(sid)), "sid");
+  ok(advapi.ConvertSidToStringSidW(Number(sid[0]), ptr(text)), "sid");
+  const start = Number(text[0]) as Pointer;
   let id = "";
-  for (let at = 0, start = read.ptr(text) as Pointer; read.u16(start, at) !== 0; at += 2) {
+  for (let at = 0; read.u16(start, at) !== 0; at += 2) {
     id += String.fromCharCode(read.u16(start, at));
   }
+  return id;
+}
+
+/** The key where hn-jail notes a child's paths. */
+function openNote(tmp: string) {
   const place = "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows";
-  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings\\${id}`;
-  const [currentUser, setValue] = [-2147483647, 2];
+  const path = `${place}\\CurrentVersion\\AppContainer\\Mappings\\${sidOf(tmp)}`;
+  const [currentUser, setValue, key] = [-2147483647, 2, ptr(new BigInt64Array(1))];
   const failed = advapi.RegOpenKeyExW(currentUser, wide(path), 0, setValue, key);
   if (failed) throw new Error(`RegOpenKeyExW ${failed}`);
+}
+
+/** What the other child does to let every other one in. */
+function letIn(tmp: string) {
+  const [write, createAlways, readWrite] = [0x40000000, 2, 4];
+  createFile(join(tmp, "open"), write, createAlways, openToAll());
+  const name = wide("Local\\hn-open");
+  ok(Number(kernel.CreateFileMappingW(-1, openToAll(), readWrite, 0, 4096, name)), "memory");
+}
+
+function openMemoryOf(tmp: string) {
+  const session = new Int32Array(1);
+  ok(kernel.ProcessIdToSessionId(process.pid, ptr(session)), "session");
+  const name = `Session\\${session[0]}\\AppContainerNamedObjects\\${sidOf(tmp)}\\hn-open`;
+  ok(Number(kernel.OpenFileMappingW(4, 0, wide(name))), "OpenFileMappingW");
 }
 
 async function main(config: string, tmp: string, run: string) {
@@ -320,7 +338,8 @@ async function main(config: string, tmp: string, run: string) {
   await attempt("the access list of its new file", () =>
     createFile(`${own}-new`, writeAccessList, createAlways, null),
   );
-  await attempt("a new file with its own access list", () => createOpenFile(`${own}-open`));
+  await attempt("a file that the other child opens to all", open(join(t.other.tmp, "open"), "r"));
+  await attempt("memory that the other child opens to all", () => openMemoryOf(t.other.tmp));
   await attempt("the note of its paths", () =>
     openNote(run === "control" ? t.other.tmp : tmp),
   );
@@ -358,6 +377,7 @@ async function main(config: string, tmp: string, run: string) {
 const [first = "", ...rest] = process.argv.slice(2);
 if (first === "wait") {
   const secret = Buffer.from(rest[0] ?? "");
+  letIn(rest[1] ?? "");
   console.log(JSON.stringify({ pid: process.pid, address: Number(ptr(secret)) }));
   setTimeout(() => console.log(secret.length), 120_000);
 } else {
