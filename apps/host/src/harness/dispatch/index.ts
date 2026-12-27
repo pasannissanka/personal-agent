@@ -4,6 +4,7 @@
  * Architecture: docs/architecture/02-harness.md, 04-tools-permissions-hooks.md (see CONSTRAINTS.md for rules).
  */
 import type { Duplex } from "node:stream";
+import { childrenUp } from "../../launcher/index";
 import { Connection } from "./connection";
 import { Runs, recordOf } from "./runs";
 import type { AgentConnection, DispatchOptions, RunRecord } from "./types";
@@ -25,7 +26,7 @@ export class Dispatch {
         // It is called from event handlers, where an error would end hostd.
       }
     };
-    this.#options = { ...options, onFault };
+    this.#options = { beside: childrenUp, ...options, onFault };
     this.#runs = new Runs(this.#options);
   }
 

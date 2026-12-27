@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { childrenUp } from "./beside";
 import { emptied, killCgroup, removeCgroup } from "./cgroup";
 import { IS_WINDOWS } from "./windows";
 
@@ -153,13 +154,19 @@ function startOf(pid: number): string | null {
   }
 }
 
-/** Only a real directory of this user: anything else in its place is not what the launcher made. */
-function removeDirectory(path: string): boolean {
+/**
+ * Only a real directory of this user: anything else in its place is not what the launcher made. On Windows a second
+ * hostile child can put a link in place of a directory while this runs. `rmSync` does not follow one, whenever it
+ * comes (places.bun.test.ts); `openDirectories` would, so it runs only when no other child is up. What it would have
+ * opened stays until then, with the record.
+ */
+export function removeDirectory(path: string): boolean {
   try {
     const found = lstatSync(path, { throwIfNoEntry: false });
     if (found === undefined) return true;
     if (!found.isDirectory() || found.uid !== (process.getuid?.() ?? found.uid)) return false;
     if (remove(path)) return true;
+    if (childrenUp && childrenUp.size > 1) return false;
     openDirectories(path);
     return remove(path);
   } catch {
@@ -168,8 +175,8 @@ function removeDirectory(path: string): boolean {
 }
 
 /** Nothing can be deleted from a read-only directory, and on Windows no read-only file. A server's files or a child can
- * bring one. */
-function openDirectories(path: string): void {
+ * bring one. Goes by names, so nobody else may change them meanwhile. */
+export function openDirectories(path: string): void {
   chmodSync(path, 0o700);
   for (const entry of readdirSync(path, { withFileTypes: true })) {
     if (entry.isDirectory()) openDirectories(join(path, entry.name));

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { redact } from "@hn/log";
 import { localRouting, readFixtureJson, runProgram, serveModel } from "@hn/testkit";
 import { connectLocal } from "../transport/index";
-import { type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
+import { childrenUp, type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
 import { IS_WINDOWS } from "./windows";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
@@ -89,6 +89,7 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
       manifest: {
         kind: "mcp-stdio",
         sandbox: "os",
+        data_in: ["shareable"],
         fs: { read: ["$SELF"], write: ["$TMP"] },
         network: { allow: ["api.notes.example.test:443"] },
         secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],
@@ -175,6 +176,15 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     server.stdin.end();
     expect(await server.exited).toEqual({ removed: true });
   }, 60_000);
+
+  test("C-04 C-19 a server is beside every run while it is up, with what it may have", async () => {
+    expect(childrenUp?.size).toBe(0);
+    const { server } = await startServer("beside", { data_in: ["pseudonymizable"] });
+    expect(childrenUp?.marks).toEqual({ mark: "pseudonymizable", untrusted: true });
+    await server.stop();
+    expect(await server.exited).toEqual({ removed: true });
+    expect(childrenUp?.size).toBe(0);
+  });
 
   test("C-08 a manifest takes the server's files and its socket away", async () => {
     const narrow = { fs: { read: [], write: [] }, network: { allow: [] } };

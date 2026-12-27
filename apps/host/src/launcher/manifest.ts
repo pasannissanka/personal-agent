@@ -9,10 +9,13 @@ import type { Redacted } from "@hn/log";
 import type { CapabilityManifest } from "@hn/spec-schema";
 import { isWithin } from "./places";
 
+type StdioManifest = Extract<CapabilityManifest, { kind: "mcp-stdio" }>;
 export type ServerManifest = Pick<
-  Extract<CapabilityManifest, { kind: "mcp-stdio" }>,
+  StdioManifest,
   "kind" | "sandbox" | "fs" | "network" | "secrets" | "limits"
->;
+> &
+  // Without it the server counts as one with local_only data.
+  Partial<Pick<StdioManifest, "data_in">>;
 export type Secrets = Readonly<Record<string, Redacted<string>>>;
 
 const SELF = "$SELF";

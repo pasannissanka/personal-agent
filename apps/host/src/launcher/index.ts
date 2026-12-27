@@ -7,6 +7,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync, promises } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
+import { DataClass } from "@hn/spec-schema";
+import { childrenUp, type Marks } from "./beside";
 import { cpuTime, killCgroup, type Limits, makeCgroup, ownCgroup } from "./cgroup";
 import {
   carriedSecrets,
@@ -17,8 +19,17 @@ import {
   type Secrets,
   type ServerManifest,
 } from "./manifest";
-import { clear, clearLeftovers, KILL_MS, makeDirectories, newPlaces } from "./places";
+import {
+  clear,
+  clearLeftovers,
+  KILL_MS,
+  makeDirectories,
+  newPlaces,
+  openDirectories,
+} from "./places";
 import { IS_WINDOWS, limitItems, programPath, realName } from "./windows";
+
+export { Beside, childrenUp } from "./beside";
 
 export type ChildKind = "agentd" | "engined";
 
@@ -134,6 +145,8 @@ interface Plan extends CommonOptions {
   readonly items: readonly string[];
   readonly secrets: Readonly<Record<string, string>>;
   readonly stdio: "ignore" | "pipe";
+  /** What it has seen before hostd gives it anything. Nothing by default. */
+  readonly marks?: Marks;
   /** Fills the child's own directory, and says what to run. */
   prepare(own: string): Promise<{ readonly exe: string; readonly args: readonly string[] }>;
 }
@@ -200,10 +213,14 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
     items: [...items, ...manifest.secrets.map(({ env }) => `secret:${env}`)],
     secrets,
     stdio: "pipe",
+    // It is not hostd's, and has what its service gives it: as private as what it may receive, as in its answers.
+    marks: { mark: clearanceOf(manifest), untrusted: true },
     prepare: async (own) => {
       try {
         // Links stay as they are: in the jail, one that leads out of $SELF leads nowhere.
         await promises.cp(files, own, { recursive: true, verbatimSymlinks: true });
+        // While only hostd can reach them. See `removeDirectory`.
+        if (IS_WINDOWS) openDirectories(own);
         return { exe: resolveExe(exe, own), args: args.map((arg) => resolveSelf(arg, own)) };
       } catch {
         throw new LaunchError("launcher.unsafe_directory", unsafe);
@@ -217,6 +234,10 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
     call: (work) => limitedCall(running, manifest.limits, work),
   };
 }
+
+/** The most private class that the server may receive. */
+const clearanceOf = ({ data_in }: ServerManifest): DataClass =>
+  DataClass.options.find((dataClass) => data_in?.includes(dataClass)) ?? "local_only";
 
 /** Well above the slowest request, which took 13 seconds. engined's own limit counts steps, not time. */
 const ENGINE_MS = 60_000;
@@ -295,6 +316,7 @@ async function startChild(plan: Plan) {
     newPlaces(dataDir, parent),
   );
   let child: ChildProcess;
+  let leave: (() => void) | undefined;
   try {
     const { own, tmp } = attempt("launcher.unsafe_directory", NO_DIRECTORIES, () =>
       makeDirectories(places),
@@ -308,6 +330,7 @@ async function startChild(plan: Plan) {
     try {
       const items = [...(IS_WINDOWS ? limitItems(plan.limits) : []), ...plan.items];
       const request = [kind, realName(exe), own, tmp, places.home, ...items, "--", ...args];
+      leave = childrenUp?.enter(plan.marks);
       child = spawn(jail, ["run", ...request], {
         cwd: "/",
         // A process group of its own: until hn-jail has joined the cgroup, this is how to kill it. On Windows it
@@ -324,6 +347,7 @@ async function startChild(plan: Plan) {
     }
   } catch (error) {
     await clear(places);
+    leave?.();
     throw error;
   }
   const socket = plan.socket ? ((child.stdio[4] ?? null) as Duplex | null) : null;
@@ -350,7 +374,12 @@ async function startChild(plan: Plan) {
     child.on("exit", gone);
     child.on("error", gone);
   });
-  const cleared = exit.then(() => clear(places));
+  const cleared = exit.then(async () => {
+    const result = await clear(places);
+    // What it has left behind another child could still read.
+    if (result.removed) leave?.();
+    return result;
+  });
   const stop = async () => {
     if (!ended) kill();
     // Only the exit and an empty cgroup show that the kill worked.

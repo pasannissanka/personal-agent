@@ -168,6 +168,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     onResume: () => {},
     onReturn: () => {},
     onCount: () => {},
+    beside: undefined,
     onEnd: (run, end) => {
       finals.push(run);
       ended.push([run.id, end]);
