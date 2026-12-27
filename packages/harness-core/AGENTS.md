@@ -25,6 +25,7 @@ May import: spec-schema, validate, llm, log. Must not import: protocol, bun:sqli
 - A run pauses with our version around the SDK's own state; raise it with every change that an older state breaks (ADR-0034).
 - `runLoop` never rejects and gives error codes only, never a message (C-26).
 - `loop/compact.ts` changes only what a request holds, never the SDK's own history. A call stays with its result, and a summary is data (C-29).
+- `loop/args.ts` repairs only what the schema cannot allow as text, and before anyone else sees the call (C-13). It is no check: the host has that.
 - NEVER put a prompt here: the run's `instructions` bring it (C-27, ADR-0044).
 
 ## Commands
