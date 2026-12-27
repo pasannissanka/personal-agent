@@ -69,7 +69,9 @@ async function results(child: ChildProcess): Promise<Map<string, string>> {
     const open = /^port=(\d+)\r?$/m.exec(text)?.[1];
     if (open) checked ??= answers(Number(open)).then((r) => found.set("a port of the child", r));
   });
-  await once(child, "close");
+  const [code] = await once(child, "close");
+  // Rows are then missing below, and this says why.
+  if (code !== 0) console.error(`a program of the tries ended with ${code}`);
   await checked;
   for (const line of text.split(/\r?\n/)) {
     const [, key, value] = /^([^=]+)=(.*)$/.exec(line) ?? [];
