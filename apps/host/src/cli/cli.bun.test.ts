@@ -79,15 +79,7 @@ async function cli(args: string[], dir: string, port?: number, stop?: AbortSigna
   });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
-/**
- * Windows gives a child no socket as descriptor 4, so until its launcher comes (P2) agentd refuses there and no question
- * gets an answer. The tests that ask one then check that it is refused and that no model hears of it.
- */
 const WIN = process.platform === "win32";
-async function expectRefused(node: HostNode, llm: { requests: unknown[] }) {
-  await expect(node.ask(TEXT, { typed: true })).rejects.toMatchObject({ code: "dispatch.closed" });
-  expect(llm.requests).toEqual([]);
-}
 const events = ({ store }: HostNode): LogEvent[] =>
   store.all("SELECT body FROM event ORDER BY seq").map((r) => JSON.parse(String(r.body)));
 const textOf = (content: unknown): string =>
@@ -100,11 +92,6 @@ describe("ask", () => {
     fs.mkdirSync(dir);
     fs.writeFileSync(join(dir, "model-routing.json"), JSON.stringify(localRouting()));
     const { node } = await open(dir, llm.port);
-    if (WIN) {
-      await expectRefused(node, llm);
-      expect(node.memory.list()).toEqual([]);
-      return;
-    }
     expect(await node.ask(TEXT, { typed: true })).toEqual({ outcome: "completed", text: "Noted." });
     expect(node.memory.list()).toMatchObject([
       { owner: "coordinator", state: "active", text: TEXT, dataClass: "pseudonymizable" },
@@ -168,8 +155,7 @@ describe("the command line", () => {
     const llm = await model();
     const dir = dataDir();
     const { node } = await open(dir, llm.port);
-    if (WIN) await expectRefused(node, llm);
-    else await node.ask(TEXT, { typed: true });
+    await node.ask(TEXT, { typed: true });
     const live = node.log.stateHash();
     await node.close();
     expect(live).toMatch(/^[0-9a-f]{64}$/);
@@ -262,14 +248,6 @@ describe("openNode", () => {
     const answer = `${CANARY}.answer`;
     const llm = await model({ answer });
     const { node, lines } = await open(dataDir(), llm.port);
-    if (WIN) {
-      await expect(node.ask(question, { typed: true })).rejects.toMatchObject({
-        code: "dispatch.closed",
-      });
-      expect(lines).not.toEqual([]);
-      expect(JSON.stringify(lines)).not.toContain(CANARY);
-      return;
-    }
     expect(await node.ask(question, { typed: true })).toEqual({
       outcome: "completed",
       text: answer,
@@ -294,8 +272,7 @@ describe("openNode", () => {
       const faults = lines.filter((l) => l.event === "host.fault");
       expect(faults).toMatchObject([{ level: "error", error_code: "egress.bad_providers" }]);
       expect(JSON.stringify(lines)).not.toContain(CANARY);
-      if (WIN) await expectRefused(node, llm);
-      else expect(await node.ask(TEXT, { typed: true })).toMatchObject({ outcome: "completed" });
+      expect(await node.ask(TEXT, { typed: true })).toMatchObject({ outcome: "completed" });
     },
     30_000,
   );
@@ -315,12 +292,6 @@ describe("openNode", () => {
       store.all("SELECT host FROM egress_log").map((r) => r.host);
 
     const { node } = await open(dir);
-    if (WIN) {
-      await expect(node.ask(TEXT, { typed: true })).rejects.toMatchObject({
-        code: "dispatch.closed",
-      });
-      return;
-    }
     expect((await node.ask(TEXT, { typed: true })).outcome).toBe("failed");
     expect(hosts(node)).toEqual([]); // no key yet
     await node.close();
@@ -359,10 +330,6 @@ describe("openNode", () => {
     const llm = await model({ silent: true });
     const dir = dataDir();
     const { node } = await open(dir, llm.port);
-    if (WIN) {
-      await expectRefused(node, llm);
-      return;
-    }
     const pending = node.ask(TEXT, { typed: true });
     while (llm.requests.length === 0) await sleep(10);
     // What the disk holds while the run is running.
