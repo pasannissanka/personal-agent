@@ -24,6 +24,8 @@ export { ApprovalError, type ApprovalErrorCode, approvalProjector, callHash } fr
 export interface Call extends ToolCall {
   runId: string;
   args: Record<string, unknown>;
+  /** What a yes is bound to besides the arguments, such as the state of the records (ADR-0051). */
+  basis?: string;
 }
 
 export interface Approval extends Call {
@@ -35,7 +37,8 @@ export interface Approval extends Call {
 
 /** The codes are those of the IPC response. */
 export type Resolution =
-  | { outcome: "allow" }
+  /** With the `basis` of the approval that was used, if it has one. */
+  | { outcome: "allow"; basis?: string }
   | { outcome: "interrupted"; approvalId: string; callHash: string }
   | Extract<HookDecision, { outcome: "deny" }>
   | { outcome: "deny"; code: "approval_invalid" };
@@ -72,9 +75,9 @@ export class Approvals {
     const canRun = decision?.outcome === "allow" || decision?.outcome === "ask";
     if (!canRun || call.risk === "money") return { outcome: "deny", code: "rule_denied" };
     if (approvalId !== undefined) {
-      return this.#use(approvalId, call)
-        ? { outcome: "allow" }
-        : { outcome: "deny", code: "approval_invalid" };
+      if (!this.#use(approvalId, call)) return { outcome: "deny", code: "approval_invalid" };
+      const { basis } = this.get(approvalId) as Approval;
+      return { outcome: "allow", ...(basis !== undefined && { basis }) };
     }
     return decision.outcome === "allow" ? { outcome: "allow" } : this.#request(call);
   }
@@ -108,9 +111,16 @@ export class Approvals {
       .map((row) => this.#event(CLOSED, {}, String(row.id)));
   }
 
-  #request({ runId, tool, risk, args }: Call): Resolution {
+  #request({ runId, tool, risk, args, basis }: Call): Resolution {
     const hash = callHash(tool, args);
-    const payload = { run_id: runId, tool, risk, args, call_hash: hash };
+    const payload = {
+      run_id: runId,
+      tool,
+      risk,
+      args,
+      call_hash: hash,
+      ...(basis !== undefined && { basis }),
+    };
     return { outcome: "interrupted", approvalId: this.#append(REQUESTED, payload), callHash: hash };
   }
 

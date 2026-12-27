@@ -14,7 +14,14 @@ export type { StoreErrorCode } from "./errors";
 export { EventLog } from "./event-log";
 export type { Migration } from "./migrations";
 export { canonicalJson, type Projector, type StateTable } from "./projector";
-export { type Read, Records, type Refusal } from "./records";
+export {
+  type Found,
+  isVisibleField,
+  type Read,
+  Records,
+  type Refusal,
+  strictest,
+} from "./records";
 export type { Row, SqlValue, Store } from "./sqlite";
 export type { UpgradeStep } from "./upgrade";
 export { StoreError };

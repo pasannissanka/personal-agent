@@ -86,7 +86,8 @@ function partsOf(tools: DispatchOptions["tools"], name: string, tool: HostTool, 
   return tool.steps.map((step) => {
     const found = tools.get(step);
     // A risk that depends on the step's own arguments is not known yet.
-    if (!found || "steps" in found || typeof found.risk === "function") throw new Error("bad step");
+    if (!found || "steps" in found || typeof found.risk === "function" || found.check)
+      throw new Error("bad step");
     return part(step, { risk: found.risk, dataClass: found.dataClass });
   });
 }
@@ -151,14 +152,48 @@ export async function callTool(
   const call = { runId: run.id, tool: name, risk };
   decision = runHooks(decision, { name: "PreToolUse", ...call, args }, options.hooks);
 
+  // The call has run, so whatever is wrong with its result is a failure and never a denial: a model repeats those.
+  const withheld = (taint: DataClass): CallResult => ({
+    status: "failed",
+    code: "tool_error",
+    taint,
+  });
+  const see = (seen: DataClass, isTrusted: boolean) => {
+    const { mark, untrusted } = run;
+    raise(run, seen);
+    if (!isTrusted) run.untrusted = true;
+    if (run.mark !== mark || run.untrusted !== untrusted) onSeen();
+  };
+  const check = "steps" in tool ? undefined : tool.check;
+  // The strictest wins, so a rule can still deny it.
+  if (check && decision.outcome === "allow") decision = { outcome: "ask" };
+
   if (decision.outcome === "ask" && approvalId === undefined) {
     const open = approvals.pending().filter(({ runId }) => isKin(runId));
     if (open.length >= MAX_OPEN_APPROVALS) return denied("budget_exceeded");
   }
+  const limit = limitOf(run, options.egress.routing);
+  let basis: string | undefined;
+  if (check && decision.outcome === "ask" && approvalId === undefined) {
+    const checked = check(args, { run: recordOf(run), limit });
+    const { dataClass: taint } = checked;
+    // That the user is asked says something about the records too (C-04).
+    see(taint, true);
+    if (isMorePrivate(taint, run.scope.dataClearance)) return withheld(taint);
+    if (!("basis" in checked)) {
+      const { code, content } = checked;
+      return { status: "failed", code, ...(content !== undefined && { content }), taint };
+    }
+    basis = checked.basis;
+  }
   // Last, because it can use up an approval (ADR-0039).
   let resolution: Resolution;
   try {
-    resolution = approvals.resolve(decision, { ...call, args }, approvalId);
+    resolution = approvals.resolve(
+      decision,
+      { ...call, args, ...(basis !== undefined && { basis }) },
+      approvalId,
+    );
   } catch (e) {
     const isBadCall =
       (e instanceof ApprovalError && e.code === "approval.invalid_call") ||
@@ -180,17 +215,17 @@ export async function callTool(
     if (value) secrets.push(value);
     return value;
   };
-  // The call has run, so whatever is wrong with its result is a failure and never a denial: a model repeats those.
-  const withheld = (taint: DataClass): CallResult => ({
-    status: "failed",
-    code: "tool_error",
-    taint,
-  });
   let result: ToolResult;
   let text: string;
   try {
-    const limit = limitOf(run, options.egress.routing);
-    const context = { runId: run.id, run: recordOf(run), limit, secret, spawn };
+    const context = {
+      runId: run.id,
+      run: recordOf(run),
+      limit,
+      ...(resolution.basis !== undefined && { basis: resolution.basis }),
+      secret,
+      spawn,
+    };
     result = { ...(await tool.run(args, context)) };
     text = JSON.stringify(result.content ?? null, exact);
   } catch {
@@ -199,10 +234,7 @@ export async function callTool(
   }
   const taint = DataClass.safeParse(result.dataClass).data ?? "local_only";
   // Before the hooks, whatever they say (C-04).
-  const { mark, untrusted } = run;
-  raise(run, taint);
-  if (result.trusted !== true) run.untrusted = true;
-  if (run.mark !== mark || run.untrusted !== untrusted) onSeen();
+  see(taint, result.trusted === true);
   const verdict = runHooks(
     { outcome: "allow" },
     { name: "PostToolUse", ...call, dataClass: taint },

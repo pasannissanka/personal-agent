@@ -82,22 +82,37 @@ export class EventLog {
 
   /** Adds the events in order, all or none, and returns how many were new. An event already in the log is skipped. */
   append(events: readonly LogEvent[]): number {
-    return this.#store.transaction(() => {
-      let added = 0;
-      for (const input of events) {
-        const { event, body } = checked(throughJson(input));
-        const known = this.#store.get("SELECT body FROM event WHERE id = ?", event.id);
-        if (known) {
-          if (known.body === body) continue;
-          const detail = `event ${event.id} is in the log with other content`;
-          throw new StoreError("store.event_conflict", detail);
-        }
-        this.#store.run("INSERT INTO event (id, body) VALUES (?, ?)", event.id, body);
-        this.#project(event);
-        added++;
+    return this.#store.transaction(() => this.#add(events));
+  }
+
+  /** Throws what `append` would throw now, and changes nothing. */
+  tryOut(events: readonly LogEvent[]): void {
+    const undo = new Error("undo");
+    try {
+      this.#store.transaction(() => {
+        this.#add(events);
+        throw undo;
+      });
+    } catch (e) {
+      if (e !== undo) throw e;
+    }
+  }
+
+  #add(events: readonly LogEvent[]): number {
+    let added = 0;
+    for (const input of events) {
+      const { event, body } = checked(throughJson(input));
+      const known = this.#store.get("SELECT body FROM event WHERE id = ?", event.id);
+      if (known) {
+        if (known.body === body) continue;
+        const detail = `event ${event.id} is in the log with other content`;
+        throw new StoreError("store.event_conflict", detail);
       }
-      return added;
-    });
+      this.#store.run("INSERT INTO event (id, body) VALUES (?, ?)", event.id, body);
+      this.#project(event);
+      added++;
+    }
+    return added;
   }
 
   /** Rebuilds the state tables from the log alone and returns the state hash. */

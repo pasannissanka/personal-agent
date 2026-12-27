@@ -8,6 +8,7 @@ import { Egress, loadProviders } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
 import type { AgentConnection, RunEnd, RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
+import { Proposals } from "../harness/proposals/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
 import type { LaunchedChild } from "../launcher/index";
 import { nodeTools } from "../mcp/server/index";
@@ -228,6 +229,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   const registry = new Registry({ ...on, checks: coreChecks });
   installPack(registry);
   const memory = new Memory(on);
+  const proposals = new Proposals(on);
   const secret = (ref: string) => vault.get(ref);
   let providers: ReturnType<typeof loadProviders> = new Map();
   try {
@@ -286,21 +288,21 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       registry,
       approvals,
       tools: new Map(
-        [...nodeTools({ memory, store, agent: (id) => agentDefinition(registry, id) })].map(
-          ([name, tool]) => [
-            name,
-            {
-              ...tool,
-              run: (args, context) => {
-                tellStep(context.runId, {
-                  agent: context.run.agent,
-                  step: { kind: "tool", tool: name },
-                });
-                return tool.run(args, context);
-              },
+        [
+          ...nodeTools({ memory, store, proposals, agent: (id) => agentDefinition(registry, id) }),
+        ].map(([name, tool]) => [
+          name,
+          {
+            ...tool,
+            run: (args, context) => {
+              tellStep(context.runId, {
+                agent: context.run.agent,
+                step: { kind: "tool", tool: name },
+              });
+              return tool.run(args, context);
             },
-          ],
-        ),
+          },
+        ]),
       ),
       egress: {
         get routing() {
@@ -509,6 +511,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     log,
     registry,
     memory,
+    proposals,
     scheduler,
     sessions,
 

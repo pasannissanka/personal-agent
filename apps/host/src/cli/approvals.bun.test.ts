@@ -1,6 +1,7 @@
 // Approvals and memory through a running hostd: the local protocol and `hn`. Without a jail, with a scripted model.
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@hn/log";
@@ -101,14 +102,22 @@ function askForMemory({ store, log }: HostNode) {
 }
 
 /** A data directory and a model. `start` runs `hn` without arguments on it, as often as wanted. */
-async function machine({ script, rule = true }: { script?: ModelScript; rule?: boolean } = {}) {
+async function machine({
+  script,
+  rule = true,
+  serve,
+}: {
+  script?: ModelScript;
+  rule?: boolean;
+  serve?: () => Promise<Pick<Awaited<ReturnType<typeof serveModel>>, "port" | "stop">>;
+} = {}) {
   const dataDir = fs.mkdtempSync(join(tmpdir(), "hn-appr-"));
   cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
   const route = (routing: object) =>
     fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(routing));
   route(localRouting());
   if (rule) await prepare(dataDir, askForMemory);
-  const llm = await serveModel(script);
+  const llm = (await (serve?.() ?? serveModel(script))) as Awaited<ReturnType<typeof serveModel>>;
   cleanups.push(() => llm.stop());
   const said: string[] = [];
   const state = {
@@ -1035,4 +1044,126 @@ test.skipIf(WIN)(
     expect([node.pending(), node.sessions.waiting(), node.memory.list()]).toEqual([[], [], []]);
   },
   15_000,
+);
+
+// Proposals (ADR-0051).
+
+/** A model that makes these `propose` calls, one after the other, and then answers. */
+async function proposer(calls: object[]) {
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { messages } = JSON.parse(Buffer.concat(chunks).toString()) as {
+      messages: { role: string }[];
+    };
+    const n = messages.filter((m) => m.role === "tool").length;
+    const made = { name: "propose", arguments: JSON.stringify(calls[n]) };
+    const tool_calls = [{ id: `call_${n + 1}`, type: "function", function: made }];
+    const message = calls[n]
+      ? { role: "assistant", content: null, tool_calls }
+      : { role: "assistant", content: "Noted." };
+    const choices = [{ index: 0, message, finish_reason: calls[n] ? "tool_calls" : "stop" }];
+    const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+    res.writeHead(200, { "content-type": "application/json" });
+    const head = { id: "chatcmpl-1", object: "chat.completion", created: 0 };
+    res.end(JSON.stringify({ ...head, model: "local:example-text", choices, usage }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address() as { port: number };
+  const stop = async () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return { port, stop };
+}
+
+const TASK = "01JD0000000000000000000001";
+const oneChange = (change: object) => ({
+  summary: "Synthetic suggestion.",
+  changes: [{ ...change, reason: "You asked for it.", based_on: [] }],
+});
+const MONEY = oneChange({
+  op: "create",
+  type: "transaction",
+  fields: {
+    kind: "transaction",
+    merchant: CANARY,
+    amount: "-12.50",
+    currency: "EUR",
+    start: "2026-03-02T09:00:00+01:00",
+  },
+});
+const RENAME = oneChange({
+  op: "update",
+  type: "task",
+  id: TASK,
+  fields: { title: "Synthetic new title" },
+});
+
+test.skipIf(WIN)(
+  "C-13 hn approvals shows a Proposal in plain words, hn approve writes it, money never shows",
+  async () => {
+    const box = await machine({ rule: false, serve: () => proposer([MONEY, RENAME]) });
+    await prepare(box.dataDir, ({ store, log }) => {
+      log.append([
+        {
+          id: newId(),
+          clock: { physical: clock.now(), logical: 0, node: "node-test" },
+          source: "test",
+          kind: "task.created",
+          entity_ref: { type: "task", id: TASK },
+          payload: { kind: "task", title: "Synthetic old title", status: "todo" },
+          provenance: { source: "testkit" },
+          trust: "user",
+          data_class: "pseudonymizable",
+        },
+      ]);
+      // The shipped main agent does not list `propose` yet. installPack undoes a newer version, so the test edits
+      // the stored definition and leaves its hash, by which installPack knows it.
+      store.run(
+        "UPDATE registry_object SET object = json_set(object, '$.body.tools', json(?)) WHERE kind = 'agent' AND id = 'coordinator'",
+        JSON.stringify(["memory", "run_subagent", "propose"]),
+      );
+    });
+    const stop = await box.start();
+    const me = await client(box.dataDir);
+    const run = await me.start("Rename my synthetic task.");
+    const paused = await until(() =>
+      me.events.find((e) => e.method === "run.paused" || e.method === "run.ended"),
+    );
+    expect(paused.method).toBe("run.paused");
+
+    const { items } = await me.approvals();
+    expect(items).toMatchObject([
+      {
+        run_id: run,
+        tool: "propose",
+        risk: "reversible",
+        args: {
+          ...RENAME,
+          records: { [TASK]: { type: "task", old: { title: '"Synthetic old title"' } } },
+        },
+      },
+    ]);
+    const [code, out] = await hn(["approvals"], box.dataDir).all();
+    expect(code).toBe(0);
+    expect(out).toMatch(/was "Synthetic old title".*becomes "Synthetic new title"/);
+    expect(out).toContain('"You asked for it."');
+    expect(out).not.toContain('"changes"');
+    expect(out).not.toContain(CANARY);
+
+    // Also after a restart.
+    await stop();
+    const again = await box.start();
+    const approved = await hn(["approve", items[0]?.id as string], box.dataDir).all();
+    expect(approved.slice(0, 2)).toEqual([0, "Noted."]);
+    await again();
+    await prepare(box.dataDir, ({ store }) => {
+      const rows = store.all("SELECT body FROM entity WHERE body IS NOT NULL");
+      expect(rows.map((r) => JSON.parse(String(r.body)))).toMatchObject([
+        { id: TASK, title: "Synthetic new title" },
+      ]);
+    });
+  },
+  30_000,
 );
