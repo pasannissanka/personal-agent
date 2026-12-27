@@ -1,6 +1,7 @@
 # Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
+# run 2
 on:
   push:
     branches: [claude/windows-jail-trial-179834914030886]
@@ -11,22 +12,17 @@ permissions:
 jobs:
   trial:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: claude/ws03-p2-03-windows-appcontainer
           persist-credentials: false
       - uses: ./.github/actions/windows-unzip
       - uses: jdx/mise-action@v2
         with:
-          install_args: bun node
-      - name: Experiment
-        shell: pwsh
-        run: |
-          cargo build --manifest-path spike/exp/Cargo.toml
-          mkdir C:\exp | Out-Null
-          bun build --compile spike/exp/child.ts --outfile C:\exp\child.exe
-          icacls C:\exp /grant "*S-1-15-2-1:(OI)(CI)RX"
-          bun spike/exp/drive.ts spike/exp/target/debug/exp.exe C:\exp\child.exe
-          echo "######## node"
-          node spike/exp/drive.ts spike/exp/target/debug/exp.exe C:\exp\child.exe
+          install_args: node pnpm bun
+      - run: pnpm install --frozen-lockfile
+      - name: Jail tests
+        shell: bash
+        run: cargo test -p hn-jail --no-fail-fast -- --test-threads 2 2>&1
