@@ -13,10 +13,7 @@ const rendered = renderSpecs(specs);
 const dayPlanner = "specs/fixtures/packs/day-planner";
 const compiled = [
   ["apps/host/src/registry/core-pack.json", renderCorePack(readPack(`${root}packs/core`))],
-  [
-    `${dayPlanner}/day-planner.agent.json`,
-    renderAgentFile(readPack(`${root}${dayPlanner}`), "day-planner"),
-  ],
+  [`${dayPlanner}.agent.json`, renderAgentFile(readPack(`${root}${dayPlanner}`), "day-planner")],
 ] as const;
 const outdated = compiled.filter(
   ([file, text]) => !existsSync(root + file) || readFileSync(root + file, "utf8") !== text,

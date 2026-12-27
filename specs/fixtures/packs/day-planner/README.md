@@ -6,7 +6,7 @@
 - `pack.json` — manifest (`homenode.fixture: true`, `bundled: false`).
 - `agents/day-planner.md` — hand-written AgentDefinition (draft). It finds the records, lets `solve` place them and
   returns a `core.Proposal`. The main agent passes that to `propose`, and the user decides.
-- `day-planner.agent.json` — the same agent as the file that `hn agents add` takes. Generated: `pnpm specs:gen`.
+- `../day-planner.agent.json` — the same agent as the file that `hn agents add` takes. Generated: `pnpm specs:gen`.
 - `intent.md` — the golden intent and the expected shape the pack-architect must reproduce,
   validator-equivalent (v1 exit criterion, T18).
 

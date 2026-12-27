@@ -170,7 +170,7 @@ An id that an agent of someone else has is taken, and your agent cannot list `ru
 **9. A day planner.** The reference pack has an agent that plans around shifts. No build of Home Node brings it: you add it yourself.
 
 ```sh
-apps/host/dist/hn agents add specs/fixtures/packs/day-planner/day-planner.agent.json
+apps/host/dist/hn agents add specs/fixtures/packs/day-planner.agent.json
 apps/host/dist/hn ask "Add a shift on 2 March 2026 from 09:00 to 15:00, and two tasks: water the plants, 30 minutes, and sort the papers, 60 minutes. My offset is +01:00."
 apps/host/dist/hn approve <id>    # the records are written only now
 apps/host/dist/hn ask "Plan my open tasks on 2 March 2026 between 08:00 and 18:00, offset +01:00."

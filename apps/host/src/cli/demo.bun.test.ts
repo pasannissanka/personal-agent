@@ -263,7 +263,7 @@ describe.skipIf(!jail)("in the real jail", () => {
     try {
       await serving(async () => {
         say("A2, 1. the user adds the day planner of the reference pack");
-        const file = "specs/fixtures/packs/day-planner/day-planner.agent.json";
+        const file = "specs/fixtures/packs/day-planner.agent.json";
         const added = await yes("agents", "add", join(import.meta.dir, "../../../..", file));
         expect(added.code).toBe(0);
 
