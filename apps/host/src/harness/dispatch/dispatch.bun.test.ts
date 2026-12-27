@@ -457,6 +457,15 @@ describe("data class and tier of a run", () => {
         return wire.answer();
       },
     ],
+    [
+      "is cancelled",
+      async (_, wire, handle, runId) => {
+        const cancelled = wire.conn.cancel(runId, "user");
+        wire.ack((await wire.hostRequest()).id);
+        await cancelled;
+        await wire.finish(handle);
+      },
+    ],
     ["is ended by the host", (n, _wire, _handle, runId) => n.dispatch.expire(runId)],
   ])(
     "C-04 C-19 what a subagent has seen counts for its parent at once when it %s",

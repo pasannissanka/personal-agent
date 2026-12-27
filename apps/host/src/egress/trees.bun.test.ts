@@ -97,7 +97,11 @@ interface Agent {
   /** All that it was ever told, and what of that is in its paused state. */
   known: Set<string>;
   state: string[] | undefined;
+  /** Came back after a restart, so that no call waits for its result. */
+  isRestored?: boolean;
 }
+
+const knowsCanary = ({ known }: Agent) => [...known].some((text) => text.includes(CANARY));
 
 const counts = { children: 0, restarts: 0, orphans: 0, refused: 0, resumes: 0, cancels: 0 };
 
@@ -110,7 +114,6 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
   let agents: Agent[] = [];
   let nr = 0;
   let lastId = 0;
-  let hasRestarted = false;
   const answers = new Map<number, Frame>();
   const accepted: Frame[] = [];
 
@@ -152,8 +155,11 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
   /** The run is over, and agentd tells its parent everything, whether or not a call of the parent waits for it. */
   const over = (agent: Agent) => {
     agents = agents.filter((a) => a !== agent && a.parent !== agent);
-    for (const text of agent.known) agent.parent?.known.add(text);
-    if (agent.parent && hasRestarted) counts.orphans++;
+    const { parent, known, isRestored } = agent;
+    // The parent hears of its first canary from a run that nobody waits for, and tries the cloud next.
+    if (isRestored && parent && !parent.state && !root.isLocal && knowsCanary(agent))
+      counts.orphans += knowsCanary(parent) ? 0 : 1;
+    for (const text of known) parent?.known.add(text);
   };
 
   const briefClass = rng.pick(["shareable", "shareable", "pseudonymizable", "local_only"] as const);
@@ -174,16 +180,19 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
   };
   agents.push(root);
 
-  const steps: Record<string, (agent: Agent) => Promise<unknown>> = {
-    model: async (agent) => answered(model(agent)),
-    read: async (agent) => {
+  const read = async (agent: Agent, dataClass: DataClass) => {
+    const result = await answer(call(agent, READ, { text: token(dataClass), dataClass }));
+    if (typeof result.content === "string") agent.known.add(result.content);
+  };
+  const steps = {
+    model: async (agent: Agent) => answered(model(agent)),
+    read: async (agent: Agent) => {
       // The main agent mostly nothing local_only, so that it stays allowed in the cloud long enough to try it.
       const isPrivate = rng.next() < (agent.parent ? 0.5 : 0.05);
       const dataClass = isPrivate ? "local_only" : rng.pick(CLASSES.slice(0, 2));
-      const result = await answer(call(agent, READ, { text: token(dataClass), dataClass }));
-      if (typeof result.content === "string") agent.known.add(result.content);
+      await read(agent, dataClass);
     },
-    spawn: async (agent) => {
+    spawn: async (agent: Agent) => {
       if (agent.parent || agents.length > 4) return;
       const args = { brief: [...agent.known].join(" "), tier: rng.pick([...TIERS, "inherit"]) };
       call(agent, SPAWN, args);
@@ -192,7 +201,7 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
       agents.push({ id, handle, parent: agent, isLocal: root.isLocal, known, state: undefined });
       counts.children++;
     },
-    finish: async (agent) => {
+    finish: async (agent: Agent) => {
       if (!agent.parent) return;
       const { parent } = agent;
       const end = rng.pick([
@@ -206,21 +215,21 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
       expect(await answer(finished)).toEqual({ status: "ack" });
       if (next) await answered(next);
     },
-    expire: async (agent) => {
+    expire: async (agent: Agent) => {
       if (!agent.parent) return;
       const { parent } = agent;
       n.dispatch.expire(agent.id);
       over(agent);
       if (!parent.state) await answered(model(parent, CLOUD));
     },
-    pause: async (agent) => {
+    pause: async (agent: Agent) => {
       const { approval_id } = await answer(call(agent, WRITE, { title: token("shareable") }));
       n.approvals.decide(approval_id, rng.pick(["approved", "rejected"]));
       const state = [...agent.known];
       await answer(post("run.pause", { handle: agent.handle, state: state.join(" ") }));
       agent.state = state;
     },
-    cancel: async (agent) => {
+    cancel: async (agent: Agent) => {
       if (!agent.parent) return;
       const { parent } = agent;
       const cancelled = wire.conn.cancel(agent.id, "user");
@@ -240,16 +249,37 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
     const { restored } = n.sessions.recover();
     wire = n.connect();
     answers.clear();
-    hasRestarted = true;
     agents = agents.filter(({ id }) => restored.includes(id));
-    // The new agentd knows what is in the states.
-    for (const agent of agents) agent.known = new Set(agent.state);
+    // The new agentd knows what is in the states. A subagent that is lost told its parent nothing (ADR-0045).
+    for (const agent of agents) {
+      agent.known = new Set(agent.state);
+      agent.isRestored = true;
+    }
     counts.restarts++;
   };
 
+  /** A subagent that has read a canary comes back after a restart, and its parent knows nothing of it yet. */
+  const orphan = async () => {
+    await steps.spawn(root);
+    const child = agents.at(-1) as Agent;
+    if (!child.parent || child.state) return;
+    await read(child, "local_only");
+    await steps.pause(child);
+    await steps.pause(root);
+    await restart();
+  };
+
+  type Name = keyof typeof steps;
+  const ends: Name[] = ["finish", "expire"];
+  const often: Name[] = ["model", "read", "spawn", "pause"];
+  const names: Name[] = [...often, ...often, ...ends, "model", "cancel"];
   for (let step = 0; step < 40 && agents.length > 0; step++) {
     if (root.state && rng.next() < 0.3) {
       await restart();
+      continue;
+    }
+    if (!root.state && rng.next() < 0.05) {
+      await orphan();
       continue;
     }
     const agent = rng.pick(agents);
@@ -263,11 +293,8 @@ async function tree(rng: Rng, label: string, file: string, cloud: Sent[]) {
       counts.resumes++;
       continue;
     }
-    const name = rng.pick([
-      ...["model", "model", "model", "read", "read", "spawn", "spawn"],
-      ...["finish", "expire", "pause", "pause", "cancel"],
-    ]);
-    await steps[name]?.(agent);
+    const name = rng.pick(agent.isRestored ? [...names, ...ends, ...ends] : names);
+    await steps[name](agent);
   }
   wire.conn.close();
   return root;
