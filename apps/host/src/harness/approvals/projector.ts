@@ -58,8 +58,10 @@ function payloadOf(event: LogEvent, keys: readonly string[]): Record<string, unk
 }
 
 function request(store: Store, event: LogEvent): void {
-  const payload = payloadOf(event, ["run_id", "tool", "risk", "args", "call_hash"]);
-  const { run_id, tool, risk, args, call_hash } = payload;
+  // Only some tools bind a yes to more than the arguments (ADR-0051).
+  const hasBasis = Object.hasOwn(event.payload, "basis");
+  const keys = ["run_id", "tool", "risk", "args", "call_hash", ...(hasBasis ? ["basis"] : [])];
+  const { run_id, tool, risk, args, call_hash, basis } = payloadOf(event, keys);
   const valid =
     event.entity_ref.id === event.id &&
     Ulid.safeParse(run_id).success &&
@@ -71,6 +73,7 @@ function request(store: Store, event: LogEvent): void {
     typeof args === "object" &&
     args !== null &&
     !Array.isArray(args) &&
+    (!hasBasis || (typeof basis === "string" && /^sha256:[0-9a-f]{64}$/.test(basis))) &&
     call_hash === callHash(tool, args as Record<string, unknown>);
   if (!valid) throw invalidEvent("not a request that can be approved");
   store.run(
@@ -78,7 +81,7 @@ function request(store: Store, event: LogEvent): void {
     event.id,
     run_id as string,
     call_hash as string,
-    canonicalJson({ tool, risk, args }),
+    canonicalJson({ tool, risk, args, ...(hasBasis && { basis }) }),
   );
 }
 

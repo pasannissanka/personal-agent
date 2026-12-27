@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity` and `run_subagent` (`apps/host/src/mcp/server`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity`, `propose` and `run_subagent` (`apps/host/src/mcp/server`)
 
 # 04 — Tools, permissions and hooks
 
@@ -46,6 +46,13 @@ The `node` MCP server is the host's tool table behind Dispatch. A call reaches i
   - A page holds at most 64 KiB of records. A larger record is a page of its own; the store takes none over 256 KiB. Without `order_by`, the newest id comes first, and that also settles ties. A cursor is good for the same run and question, until the list of hits changes or hostd restarts. After that the answer is `bad_cursor`, and the query starts again.
   - hostd reads all records of the type and compares them itself, so nothing from the model becomes SQL. Indexes come when a type grows too large for that. Until then the time that a call takes also depends on how many hidden records there are and how large they are.
   - `provenance` is not in a record: it is the host's own bookkeeping.
+- `propose` changes records, and only after the user's yes ([ADR-0051](../adr/README.md#adr-0051)).
+  - hostd checks everything before it asks: the spec, every id in the Proposal, and what the event log would refuse. A hidden, a deleted and an unknown id all give `not_found`. The answer names the change that is wrong, counted from 0.
+  - It asks every time, also when a rule allows the call, because there is no undo yet. A rule can still deny it.
+  - hostd sets the risk: `irreversible` with a deletion, `reversible` without. A `transaction` or a `booking` is `money`, so it is denied ([C-13](../../CONSTRAINTS.md#c-13)). A new document is refused, because only hostd says where its text is.
+  - The yes holds for the exact Proposal and for the records that it names as they were. When one has changed since, the answer is `stale` and nothing changes. All changes are written in one transaction, or none.
+  - A new record is at least as private as what the run has seen ([C-04](../../CONSTRAINTS.md#c-04)). It is `untrusted` when the run may have read untrusted text ([C-19](../../CONSTRAINTS.md#c-19)). The yes changes neither.
+  - `hn approvals` shows each change with the old and the new value, and marks the words of the agent.
 - `run_subagent` waits until the subagent's run is over. The summary comes back with the last data-class mark of that run and is never trusted. An agent whose clearance is below what the caller has seen does not start, because the brief can carry it ([C-04](../../CONSTRAINTS.md#c-04)). A Proposal is not passed on until there is an `outputSchema` to check it. A run has at most 8 subagents at a time and shares its limit of 8 open approvals with them. When the caller is resumed under a new handle, or hostd restarts, a summary that it still waited for is lost.
 
 ## Generated capabilities
@@ -67,7 +74,7 @@ Every action has a risk class; approval rules attach to the class, not the pack,
 | ------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | read         | Fetch calendar, read roster, list posts         | Allowed within the pack's declared sources                                                                                  |
 | draft        | Reply draft, post draft, itinerary draft        | Allowed; shown in the pack screen                                                                                           |
-| reversible   | Move a plan block, add a calendar event         | Applied with 10-second undo, or approval for external systems                                                               |
+| reversible   | Move a plan block, add a calendar event         | Applied with 10-second undo, or approval for external systems. Until there is an undo, `propose` always asks                |
 | irreversible | Publish a post, send an email, accept a meeting | One-tap approval in the Approvals inbox, every time                                                                         |
 | money        | Payments, bookings, transfers                   | Never automated: prepared by the assistant, completed by the user in the provider's app ([C-13](../../CONSTRAINTS.md#c-13)) |
 

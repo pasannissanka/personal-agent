@@ -262,6 +262,43 @@ describe("resolve", () => {
   });
 });
 
+describe("basis", () => {
+  const basis = sha("synthetic records");
+
+  test("C-13 is kept with the approval, over a replay, and given back once it is used", async () => {
+    const n = await setup();
+    const old = ask(n);
+    const id = ask(n, { ...call(), basis } as Call);
+    expect(events(n.store).at(-1)?.payload.basis).toBe(basis);
+    expect(n.log.replay()).toBe(n.log.stateHash());
+    expect(n.approvals.get(id)).toMatchObject({ basis });
+    expect(n.approvals.get(old)).not.toHaveProperty("basis");
+    n.approvals.decide(id, "approved");
+    // The repeat of the call brings none: the check does not run again.
+    expect(n.approvals.resolve(ASK, call(), id)).toEqual({ ...ALLOW, basis } as never);
+    quiet(n, () => n.approvals.resolve(ASK, call(), id), INVALID);
+  });
+
+  test.each<[string, unknown]>([
+    ["a short hash", "sha256:00"],
+    ["capital digits", `sha256:${"A".repeat(64)}`],
+    ["text around it", `x${basis}`],
+    ["a number", 1],
+    ["null", null],
+  ])("a request with %s as basis is an invalid event", async (_name, bad) => {
+    const n = await setup();
+    ask(n, { ...call(), basis } as Call);
+    const [good] = events(n.store) as [LogEvent];
+    const make = (value: unknown): LogEvent => {
+      const at = stamp();
+      const entity_ref = { type: "approval", id: at.id };
+      return { ...good, ...at, entity_ref, payload: { ...good.payload, basis: value as string } };
+    };
+    expect(n.log.append([make(basis)])).toBe(1);
+    refused(n, () => n.log.append([make(bad)]), "approval.invalid_event");
+  });
+});
+
 describe("decide", () => {
   test.each<State | "unknown">(["unknown", "approved", "rejected", "used"])(
     "refuses an approval that is %s",

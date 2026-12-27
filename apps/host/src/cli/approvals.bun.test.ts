@@ -1036,3 +1036,99 @@ test.skipIf(WIN)(
   },
   15_000,
 );
+
+// Proposals (ADR-0051).
+
+const TASK = "01JD0000000000000000000001";
+const oneChange = (change: object) => ({
+  summary: "Synthetic suggestion.",
+  changes: [{ ...change, reason: "You asked for it.", based_on: [] }],
+});
+const MONEY = oneChange({
+  op: "create",
+  type: "transaction",
+  fields: {
+    kind: "transaction",
+    merchant: CANARY,
+    amount: "-12.50",
+    currency: "EUR",
+    start: "2026-03-02T09:00:00+01:00",
+  },
+});
+const RENAME = oneChange({
+  op: "update",
+  type: "task",
+  id: TASK,
+  fields: { title: "Synthetic new title" },
+});
+
+test.skipIf(WIN)(
+  "C-13 hn approvals shows a Proposal in plain words, hn approve writes it, money never shows",
+  async () => {
+    const box = await machine({
+      rule: false,
+      script: { tool: "propose", memory: [MONEY, RENAME] },
+    });
+    await prepare(box.dataDir, ({ store, log }) => {
+      log.append([
+        {
+          id: newId(),
+          clock: { physical: clock.now(), logical: 0, node: "node-test" },
+          source: "test",
+          kind: "task.created",
+          entity_ref: { type: "task", id: TASK },
+          payload: { kind: "task", title: "Synthetic old title", status: "todo" },
+          provenance: { source: "testkit" },
+          trust: "user",
+          data_class: "pseudonymizable",
+        },
+      ]);
+      // The shipped main agent does not list `propose` yet. installPack undoes a newer version, so the test edits
+      // the stored definition and leaves its hash, by which installPack knows it.
+      store.run(
+        "UPDATE registry_object SET object = json_set(object, '$.body.tools', json(?)) WHERE kind = 'agent' AND id = 'coordinator'",
+        JSON.stringify(["memory", "run_subagent", "propose"]),
+      );
+    });
+    const stop = await box.start();
+    const me = await client(box.dataDir);
+    const run = await me.start("Rename my synthetic task.");
+    const paused = await until(() =>
+      me.events.find((e) => e.method === "run.paused" || e.method === "run.ended"),
+    );
+    expect(paused.method).toBe("run.paused");
+
+    const { items } = await me.approvals();
+    expect(items).toMatchObject([
+      {
+        run_id: run,
+        tool: "propose",
+        risk: "reversible",
+        args: {
+          ...RENAME,
+          records: { [TASK]: { type: "task", old: { title: '"Synthetic old title"' } } },
+        },
+      },
+    ]);
+    const [code, out] = await hn(["approvals"], box.dataDir).all();
+    expect(code).toBe(0);
+    expect(out).toMatch(/was "Synthetic old title".*becomes "Synthetic new title"/);
+    expect(out).toContain('"You asked for it."');
+    expect(out).not.toContain('"changes"');
+    expect(out).not.toContain(CANARY);
+
+    // Also after a restart.
+    await stop();
+    const again = await box.start();
+    const approved = await hn(["approve", items[0]?.id as string], box.dataDir).all();
+    expect(approved.slice(0, 2)).toEqual([0, "Noted."]);
+    await again();
+    await prepare(box.dataDir, ({ store }) => {
+      const rows = store.all("SELECT body FROM entity WHERE body IS NOT NULL");
+      expect(rows.map((r) => JSON.parse(String(r.body)))).toMatchObject([
+        { id: TASK, title: "Synthetic new title" },
+      ]);
+    });
+  },
+  30_000,
+);

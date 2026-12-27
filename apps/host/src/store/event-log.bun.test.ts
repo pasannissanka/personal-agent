@@ -178,6 +178,31 @@ describe("append-only log", () => {
   );
 });
 
+describe("tryOut", () => {
+  test("throws what append would throw, and never changes anything", async () => {
+    const { store, log } = await setup();
+    const id = newId();
+    const first = ev("task.created", id, task({ status: "done" }));
+    log.append([first]);
+    const before = snapshot(store, log);
+    const tryOut = (events: LogEvent[]) =>
+      (log as unknown as { tryOut: (e: LogEvent[]) => unknown }).tryOut(events);
+    const good = [ev("task.created", newId(), task()), ev("task.deleted", id)];
+    tryOut(good);
+    expect(snapshot(store, log)).toEqual(before);
+    const bad: [LogEvent, string][] = [
+      [ev("task.updated", id, { status: "todo" }), "store.event_refused"],
+      [{ ...first, source: CANARY }, "store.event_conflict"],
+      [ev("widget.created", newId(), {}), "store.invalid_event"],
+    ];
+    for (const [event, code] of bad) {
+      refused(() => tryOut([...good, event]), code);
+      expect(snapshot(store, log)).toEqual(before);
+    }
+    expect(log.append(good)).toBe(2);
+  });
+});
+
 describe("entity events", () => {
   test("create, update and delete project the row", async () => {
     const { store, log } = await setup();

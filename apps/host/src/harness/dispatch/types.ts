@@ -72,6 +72,8 @@ export interface ToolContext {
    * what is above it (C-04).
    */
   readonly limit: DataClass;
+  /** What the user's yes is bound to besides the arguments. Only for a tool with a `check`. */
+  readonly basis?: string;
   /** A secret for this call. Dispatch withholds a result that contains one it handed out (C-01, C-21). */
   secret(ref: string): Redacted<string> | undefined;
   /**
@@ -87,6 +89,11 @@ export interface Over {
   readonly end: RunEnd;
 }
 
+/** Whether a call is worth asking the user about. `basis` stands for everything else that a yes depends on. */
+type Check = (
+  args: Record<string, unknown>,
+  context: Pick<ToolContext, "run" | "limit">,
+) => Extract<ToolResult, { status: "failed" }> | { basis: string; dataClass: DataClass };
 type RunTool = (args: Record<string, unknown>, context: ToolContext) => Promise<ToolResult>;
 
 /** An entry of the host's own tables or of a connector's manifest. Nothing in it comes from agentd. */
@@ -100,6 +107,11 @@ export type HostTool = {
       readonly risk: RiskClass | ((args: Record<string, unknown>) => RiskClass);
       /** The most private class that a call can read. */
       readonly dataClass: DataClass;
+      /**
+       * A tool that has this asks for approval every time, whatever the rules allow. It runs before the user is asked;
+       * what it refuses is the result of the call. `run` checks again, and that `basis` is still the same (ADR-0051).
+       */
+      readonly check?: Check;
       readonly run: RunTool;
     }
   /** A pack tool: as risky and as private as the worst of its steps, and never allowed when one of them is not. */
