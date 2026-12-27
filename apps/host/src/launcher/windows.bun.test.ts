@@ -9,6 +9,7 @@ import { redact } from "@hn/log";
 import { localRouting, readFixtureJson, runProgram, serveModel } from "@hn/testkit";
 import { connectLocal } from "../transport/index";
 import { childrenUp, type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
+import { removeDirectory } from "./places";
 import { IS_WINDOWS } from "./windows";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
@@ -63,10 +64,10 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     await child?.exited;
     child = undefined;
   });
-  // Windows can hold on to the files of a program that has just ended.
-  afterAll(() =>
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }),
-  );
+  // Windows can hold on to the files of a program that has just ended, and Bun does not retry by itself.
+  afterAll(async () => {
+    while (!removeDirectory(root)) await Bun.sleep(100);
+  }, 20_000);
 
   function dataDirOf(name: string) {
     const dataDir = join(root, name);
