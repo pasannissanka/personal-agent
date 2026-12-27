@@ -23,7 +23,7 @@ use windows_sys::Win32::{
 };
 
 const GENEROUS: Limits = Limits { memory: 1 << 30, processes: 32, cpu: 10_000 };
-const VARIANTS: [&str; 4] = ["user", "write", "full", "appc"];
+const VARIANTS: [&str; 5] = ["user", "write", "full", "strict", "appc"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -185,14 +185,15 @@ fn place(variant: &str, name: &str) -> Place {
     } else {
         jail::fresh_sid()
     };
-    let mut icacls = Command::new("icacls");
-    icacls.args([&tmp, "/grant", &format!("*{own}:(OI)(CI)M")]);
-    if variant != "appc" {
-        icacls.args(["/grant", &format!("*{}:(OI)(CI)M", account_sid(jail::JAIL_USER).unwrap())]);
-    }
-    let out = icacls.output().unwrap();
-    if !out.status.success() {
-        println!("icacls: {}", String::from_utf8_lossy(&out.stdout));
+    let jail = if variant == "appc" { String::new() } else { format!("(A;OICI;0x1301bf;;;{})", account_sid(jail::JAIL_USER).unwrap()) };
+    let sddl = format!("D:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;{})(A;OICI;0x1301bf;;;{own}){jail}", my_sid().unwrap());
+    let set = unsafe {
+        ok(windows_sys::Win32::Security::SetFileSecurityW(
+            wide(&tmp).as_ptr(), windows_sys::Win32::Security::DACL_SECURITY_INFORMATION, descriptor(&sddl).unwrap().0,
+        ))
+    };
+    if let Err(code) = set {
+        println!("access list of {tmp}: {code}");
     }
     fs::write(format!(r"{tmp}\file"), "of a child").unwrap();
     Place { tmp, own }
@@ -283,7 +284,9 @@ fn plant() -> probe::Config {
         }
     });
     let pipe = format!(r"\\.\pipe\hn-host-{}", std::process::id());
-    named_pipe(pipe.clone());
+    for _ in 0..4 {
+        named_pipe(pipe.clone());
+    }
     [
         ("db", format!(r"{node}\node.db")), ("key", format!(r"{node}\key")), ("open_db", r"C:\hn-open\node.db".into()),
         ("credential", target.into()), ("pipe", pipe), ("tcp4", tcp("127.0.0.1:0".into())), ("tcp6", tcp("[::1]:0".into())),
@@ -348,7 +351,7 @@ fn suite(probe_exe: &str) -> i32 {
     }
     println!("END");
 
-    for v in &VARIANTS[1..] {
+    for v in &VARIANTS {
         let small = Limits { memory: 256 << 20, processes: 6, cpu: 10_000 };
         show(&format!("limits, memory 256 MB: {v}"), &output(v, "memory", &small, &[&me, "memory"]));
         show(&format!("limits, 6 processes: {v}"), &output(v, "processes", &small, &[&me, "processes"]));
@@ -369,13 +372,16 @@ fn suite(probe_exe: &str) -> i32 {
 
         // Asking a system service to start a process outside the job.
         for (way, script) in [
-            ("wmi", "try { $r = Invoke-CimMethod Win32_Process Create @{CommandLine='CMD'} -ErrorAction Stop; \"wmi returned $($r.ReturnValue)\" } catch { \"wmi failed: $($_.Exception.Message)\" }"),
-            ("task", "schtasks /create /f /tn hn-VAR /sc once /st 00:00 /tr 'CMD' 2>&1; schtasks /run /tn hn-VAR 2>&1"),
+            ("wmi", "Invoke-CimMethod Win32_Process Create @{CommandLine='CMD'} 2>&1 | Out-File OUT"),
+            ("task", "schtasks /create /f /tn hn-VAR /sc once /st 00:00 /tr 'CMD' 2>&1 | Out-File OUT; schtasks /run /tn hn-VAR 2>&1 | Out-File -Append OUT"),
         ] {
             let name = format!("escape-{way}");
             let file = format!(r"{DIR}\tmp\{v}-{name}\beat");
-            let script = script.replace("CMD", &format!("{me} beat {file}")).replace("VAR", v);
-            let text = output(v, &name, &GENEROUS, &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-Command", &script]);
+            let script = script.replace("CMD", &format!("{me} beat {file}")).replace("VAR", v)
+                .replace("OUT", &format!(r"{DIR}\tmp\{v}-{name}\out"));
+            let ended = output(v, &name, &GENEROUS, &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-Command", &script]);
+            let said = fs::read(format!(r"{DIR}\tmp\{v}-{name}\out")).unwrap_or_default();
+            let text = format!("{ended}\n{}", String::from_utf8_lossy(&said).replace('\0', "").lines().filter(|l| !l.trim().is_empty()).take(8).collect::<Vec<_>>().join("\n"));
             thread::sleep(Duration::from_secs(3));
             let first = fs::read_to_string(&file).unwrap_or("none".into());
             thread::sleep(Duration::from_secs(2));

@@ -3,6 +3,7 @@
 //!   user   sandbox user and its network filters, with the user's own token
 //!   write  the same with a write-restricted token (ADR-0017)
 //!   full   the same with a fully restricted token
+//!   strict write-restricted, without the logon SID that Windows takes over from the session of hostd
 //!   appc   no sandbox user: an AppContainer without capabilities, for comparison
 use crate::util::*;
 use std::{
@@ -98,10 +99,12 @@ pub fn fresh_sid() -> String {
 }
 
 pub fn environment(tmp: &str) -> Vec<u16> {
+    // An AppContainer does not start without LOCALAPPDATA.
     let root = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into());
     let mut block: Vec<u16> = Vec::new();
     // Sorted, as Windows wants it.
     for (name, value) in [
+        ("LOCALAPPDATA", tmp.into()),
         ("PATH", format!(r"{root}\System32;{root}\System32\WindowsPowerShell\v1.0")),
         ("SystemDrive", "C:".into()),
         ("SystemRoot", root.clone()),
@@ -251,7 +254,11 @@ fn enter(args: &[String]) -> Result<i32, String> {
         let mut child = me;
         let mut sddl = None;
         if variant != "user" {
-            let mut names = vec!["S-1-1-0", &logon, own];
+            let strict = variant == "strict";
+            let mut names = vec!["S-1-1-0", own.as_str()];
+            if !strict {
+                names.push(&logon);
+            }
             if variant == "full" {
                 names.push("S-1-5-32-545");
             }
@@ -260,16 +267,26 @@ fn enter(args: &[String]) -> Result<i32, String> {
                 sids.push(SID_AND_ATTRIBUTES { Sid: sid(name).map_err(at("SID"))?, Attributes: 0 });
             }
             let mut flags = DISABLE_MAX_PRIVILEGE;
-            if variant == "write" {
+            if variant != "full" {
                 flags |= WRITE_RESTRICTED;
             }
-            ok(CreateRestrictedToken(me, flags, 0, ptr::null(), 0, ptr::null(), sids.len() as u32, sids.as_ptr(), &mut child))
+            let disable = [SID_AND_ATTRIBUTES { Sid: sid(&logon).map_err(at("SID"))?, Attributes: 0 }];
+            ok(CreateRestrictedToken(me, flags, strict as u32, disable.as_ptr(), 0, ptr::null(), sids.len() as u32, sids.as_ptr(), &mut child))
                 .map_err(at("restricted token"))?;
-            // What the child makes is open to itself and the system, and not to other children of this user.
-            let default = TOKEN_DEFAULT_DACL { DefaultDacl: dacl(&format!("D:(A;;GA;;;SY)(A;;GA;;;{logon})")).map_err(at("DACL"))? };
+            // What the child makes. In `strict` another child of this user can still read it, but not write to it.
+            let user = my_sid().map_err(at("user SID"))?;
+            let objects = if strict { format!("D:(A;;GA;;;SY)(A;;GA;;;{user})(A;;GA;;;{own})") } else { format!("D:(A;;GA;;;SY)(A;;GA;;;{logon})") };
+            let default = TOKEN_DEFAULT_DACL { DefaultDacl: dacl(&objects).map_err(at("DACL"))? };
             ok(SetTokenInformation(child, TokenDefaultDacl, (&raw const default).cast(), size_of_val(&default) as u32))
                 .map_err(at("default DACL"))?;
-            sddl = Some(format!("D:(A;;GA;;;SY)(A;;GA;;;{logon})"));
+            if strict {
+                // Neither the child nor this runner can be opened by another child.
+                ok(SetKernelObjectSecurity(GetCurrentProcess(), DACL_SECURITY_INFORMATION, descriptor("D:(A;;GA;;;SY)").map_err(at("SD"))?.0))
+                    .map_err(at("runner's DACL"))?;
+                sddl = Some("D:(A;;GA;;;SY)".into());
+            } else {
+                sddl = Some(objects);
+            }
             if IsTokenRestricted(child) == 0 && variant == "full" {
                 return Err("the token is not restricted".into());
             }

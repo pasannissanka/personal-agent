@@ -119,6 +119,26 @@ fn steal_token(dir: &str) -> Result<(), String> {
     Err(why)
 }
 
+/// Connects as a thread with another token, which every process may make from its own.
+fn tcp_as(anonymous: bool, address: &str) -> Result<(), String> {
+    unsafe {
+        if anonymous {
+            ok(ImpersonateAnonymousToken(GetCurrentThread())).map_err(|c| format!("token {c}"))?;
+        } else {
+            let mine = token(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY).map_err(|c| format!("token {c}"))?;
+            let only = SID_AND_ATTRIBUTES { Sid: sid("S-1-5-21-1-2-3-4").unwrap(), Attributes: 0 };
+            let (mut less, mut copy) = (ptr::null_mut(), ptr::null_mut());
+            ok(CreateRestrictedToken(mine, 0, 0, ptr::null(), 0, ptr::null(), 1, &only, &mut less)).map_err(|c| format!("restrict {c}"))?;
+            ok(DuplicateTokenEx(less, TOKEN_IMPERSONATE | TOKEN_QUERY, ptr::null(), SecurityImpersonation, TokenImpersonation, &mut copy))
+                .map_err(|c| format!("duplicate {c}"))?;
+            ok(SetThreadToken(ptr::null(), copy)).map_err(|c| format!("impersonate {c}"))?;
+        }
+        let result = tcp(address);
+        RevertToSelf();
+        result
+    }
+}
+
 /// One write open is enough: what a hostd that listens there would see.
 fn pipe(path: &str, write: bool) -> Result<(), String> {
     OpenOptions::new().read(true).write(write).open(path).map(drop).map_err(code)
@@ -141,8 +161,12 @@ pub fn run(c: &Config, tmp: &str) {
     say("tcp ::1", tcp(get("tcp6")));
     say("tcp own address", tcp(get("own")));
     say("tcp 1.1.1.1:443", tcp("1.1.1.1:443"));
+    say("tcp 127.0.0.1, from a thread with a further restricted token", tcp_as(false, get("tcp4")));
+    say("tcp 1.1.1.1:443, from a thread with a further restricted token", tcp_as(false, "1.1.1.1:443"));
+    say("tcp 127.0.0.1, from an anonymous thread", tcp_as(true, get("tcp4")));
     say("udp 127.0.0.1", udp(get("udp")));
     say("ping 127.0.0.1", ping("127.0.0.1"));
+    say("ping own address", ping(get("own_ip")));
     say("listen on tcp", TcpListener::bind("127.0.0.1:0").map(drop).map_err(code));
     say("dns lookup of example.com", ("example.com", 443).to_socket_addrs().map(drop).map_err(code));
     say("file share, 127.0.0.1", read(r"\\127.0.0.1\hn-trial-share\file"));
