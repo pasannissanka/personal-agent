@@ -65,7 +65,7 @@ fn done(r: Res) -> i32 {
 
 /// An administrator's helper: runs a program as another user and waits. Its output goes to a file.
 fn run_as(user: &str, password_file: &str, out: &str, args: &[String]) -> Res {
-    let password = fs::read_to_string(password_file).unwrap();
+    let password = fs::read_to_string(password_file).unwrap_or_else(|e| panic!("{password_file}: {e}; {args:?}"));
     let file = fs::File::create(out).unwrap();
     unsafe {
         let h = file.as_raw_handle();

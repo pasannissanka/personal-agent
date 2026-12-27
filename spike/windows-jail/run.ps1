@@ -33,6 +33,7 @@ New-SmbShare -Name hn-trial-share -Path "$dir\share" -ReadAccess (New-Object Sec
 $ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress
 Set-Content "$dir\own-ip" $ip
 Native "$dir\trial.exe" wfp-add
+Get-ChildItem -Recurse $dir | ForEach-Object { "$($_.FullName) $($_.Length)" } | Write-Host
 
 function AsHost($name) {
   Section $name
