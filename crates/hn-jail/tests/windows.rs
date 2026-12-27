@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
@@ -11,7 +12,11 @@ const PROBE: [&str; 4] = ["probe_child", "--exact", "--ignored", "--nocapture"];
 const LIMITS: [&str; 3] = ["memory:268435456", "processes:8", "cpu-rate:10000"];
 const STARTED: &str = "{\"status\":\"started\"}\n";
 
+/// Held by each test, so that no other test's AppContainer is there when one looks for what is left.
+static ALONE: Mutex<()> = Mutex::new(());
+
 struct Dirs {
+    _alone: MutexGuard<'static, ()>,
     base: PathBuf,
     exe: PathBuf,
     own: PathBuf,
@@ -19,6 +24,7 @@ struct Dirs {
 }
 
 fn dirs(test: &str) -> Dirs {
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
     let _ = fs::remove_dir_all(&base);
     let (own, tmp, bin) = (base.join("self"), base.join("tmp"), base.join("bin"));
@@ -31,6 +37,7 @@ fn dirs(test: &str) -> Dirs {
     let exe = bin.join("child.exe");
     fs::copy(env::current_exe().unwrap(), &exe).unwrap();
     Dirs {
+        _alone: alone,
         base,
         exe,
         own,
@@ -108,7 +115,7 @@ fn probe(d: &Dirs, profile: &str, items: &[&str]) -> Outcome {
     outcome
 }
 
-/// No access entry of any AppContainer on the child's files.
+/// No access entry of any AppContainer on the child's files, and no AppContainer of hn-jail.
 fn assert_nothing_left(d: &Dirs) {
     let out = Command::new("icacls")
         .arg(&d.base)
@@ -120,10 +127,15 @@ fn assert_nothing_left(d: &Dirs) {
         lists.contains("child.exe") && lists.contains("data"),
         "{lists}"
     );
-    assert!(
-        !lists.contains("S-1-15-2-") && !lists.contains("hn-jail"),
-        "{lists}"
-    );
+    assert!(!lists.contains("S-1-15-2-"), "{lists}");
+    let key = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer";
+    let out = Command::new("reg")
+        .args(["query", key, "/s"])
+        .output()
+        .unwrap();
+    let containers = String::from_utf8_lossy(&out.stdout);
+    assert!(containers.contains("Mappings"), "{out:?}");
+    assert!(!containers.contains("hn-jail-"), "{containers}");
 }
 
 /// Not a test: what the child tries. It finds the paths from its own.

@@ -214,9 +214,9 @@ impl System for Windows<'_> {
 /// The binary's entry point. Returns the exit code.
 pub fn main() -> i32 {
     let table = sys::inherited_descriptors();
-    let take = |n: usize| table.get(n).and_then(|&h| sys::take_inherited(h).ok());
+    let take = |n: usize| table.get(n).and_then(|&h| sys::take_pipe(h));
     let Some(status) = take(STATUS) else {
-        let _ = writeln!(io::stderr(), "hn-jail: no status channel on descriptor 3");
+        let _ = writeln!(io::stderr(), "hn-jail: no status pipe on descriptor 3");
         return REFUSED;
     };
     let mut status = File::from(status);
@@ -366,9 +366,8 @@ fn descriptors(
     }
     let mut all: Vec<_> = stdio.into_iter().map(Some).collect();
     if request.uses_host_socket() {
-        let host = host.map(AsRawHandle::as_raw_handle);
-        match host.filter(|&h| sys::is_pipe(h)) {
-            Some(host) => all.extend([None, Some(host)]),
+        match host {
+            Some(host) => all.extend([None, Some(host.as_raw_handle())]),
             None => return refuse("no-host-socket", "descriptor 4 is not a pipe"),
         }
     }

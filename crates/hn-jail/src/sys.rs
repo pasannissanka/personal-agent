@@ -184,15 +184,11 @@ mod windows {
         table
     }
 
-    /// Takes ownership of an inherited handle.
-    ///
-    /// The caller must take each handle of the table once at most.
-    pub fn take_inherited(handle: RawHandle) -> io::Result<OwnedHandle> {
-        let mut flags = 0;
-        // SAFETY: the call checks the handle, and only writes to `flags`.
-        check(unsafe { GetHandleInformation(handle, &mut flags) })?;
+    /// Takes ownership of an inherited pipe. `None` for anything else, such as the value -1 of a descriptor that is
+    /// not open, which Windows takes for this process itself. The caller takes each handle at most once.
+    pub fn take_pipe(handle: RawHandle) -> Option<OwnedHandle> {
         // SAFETY: the handle is open, was made by the parent for this process, and has no other owner.
-        Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+        is_pipe(handle).then(|| unsafe { OwnedHandle::from_raw_handle(handle) })
     }
 
     /// A pipe. False for a socket, which the system calls a pipe in other places.
