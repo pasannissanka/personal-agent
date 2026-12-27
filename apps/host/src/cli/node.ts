@@ -2,12 +2,20 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { LogCode, Logger } from "@hn/log";
 import type { LocalEvent, LogEvent } from "@hn/spec-schema";
 import { Egress, loadProviders } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
 import type { AgentConnection, RunEnd, RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
+import {
+  NOT_TYPED,
+  Questions,
+  questionProjector,
+  TYPED,
+  type Answer as UserAnswer,
+} from "../harness/questions/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
 import type { LaunchedChild } from "../launcher/index";
 import { nodeTools } from "../mcp/server/index";
@@ -23,6 +31,7 @@ const PROJECTORS = [
   entityProjector,
   registryProjector,
   approvalProjector,
+  questionProjector,
   runProjector,
   memoryProjector,
   scheduleProjector,
@@ -75,8 +84,8 @@ export type Answer =
   | { outcome: "failed"; code: string }
   /** By `cancel`. */
   | { outcome: "cancelled" }
-  /** It, or a subagent, waits for these approvals, or for an agentd that takes what the user decided about them. */
-  | { outcome: "paused"; approvals: string[] };
+  /** It, or a subagent, waits for these, or for an agentd that takes what the user decided or answered. */
+  | { outcome: "paused"; approvals: string[]; questions: string[] };
 
 /** Hears of a run and its subagents until the run has ended, also over a pause. */
 export interface Watcher {
@@ -135,7 +144,9 @@ function answerOf(end: RunEnd, isCancelled: boolean): Answer {
 /** The marks of a question. The main agent's job may see words of the user (model routing, C-04). */
 export const marksOf = (typed: boolean): Pick<RunRequest, "briefClass" | "briefTrusted"> =>
   // Only here, where the user typed the text. A trigger or a file must not say this (C-19).
-  typed ? { briefClass: "pseudonymizable", briefTrusted: true } : { briefClass: "local_only" };
+  typed
+    ? { briefClass: TYPED.dataClass, briefTrusted: TYPED.trusted }
+    : { briefClass: NOT_TYPED.dataClass };
 
 function ulid(time: number): string {
   let head = "";
@@ -273,19 +284,23 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       watcher.onStep?.(step);
     }
   };
-  const pausedAnswer = (root: string): Answer => ({
-    outcome: "paused",
-    approvals: [
-      ...approvals.pending().filter(({ runId }) => sessions.rootOf(runId) === root),
-      ...[approvals.get(sessions.decided(root) ?? "")].filter((kept) => kept !== undefined),
-    ].map(({ id }) => id),
-  });
+  /** `waiting` is the run whose answer may be kept: the root, or a subagent of it. */
+  const pausedAnswer = (root: string, waiting = root): Answer => {
+    const kept = sessions.decided(waiting) ?? "";
+    const idsIn = (waits: Pick<Approvals, "pending" | "get"> | Questions) => [
+      ...waits.pending().flatMap(({ id, runId }) => (sessions.rootOf(runId) === root ? [id] : [])),
+      ...(waits.get(kept) ? [kept] : []),
+    ];
+    return { outcome: "paused", approvals: idsIn(approvals), questions: idsIn(questions) };
+  };
   const approvals = new Approvals(on);
+  const questions = new Questions(on);
   const sessions = new Sessions({
     ...on,
     dispatch: {
       registry,
       approvals,
+      questions,
       tools: new Map(
         [...tools].map(([name, tool]) => [
           name,
@@ -364,11 +379,11 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     }
   }
 
-  /** Whether the user has decided something that the run has not heard. */
+  /** Whether the user has decided or answered something that the run has not heard. */
   const isDecided = (runId: string) =>
     sessions.dispatch.isPaused(runId) && sessions.decided(runId) !== undefined;
 
-  /** Offers a stored decision again when nobody took it. The last failure is thrown. */
+  /** Offers a stored decision or answer again when nobody took it. The last failure is thrown. */
   async function insist<T>(now: Work, runId: string, offer: () => Promise<T>): Promise<T> {
     for (let tries = 1; ; tries++) {
       try {
@@ -485,8 +500,8 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
           const isPaused = now.root !== undefined && sessions.dispatch.isPaused(now.root);
           if (now.root && !isPaused) {
             tell(now.root, { outcome: "failed", code: codeOf(error) ?? "host.internal" });
-          } else if (now.root && now.isAccepted) {
-            // The decision is kept, so the run has not failed: its call can still run.
+          } else if (now.root) {
+            // What the user said is kept, so the run has not failed: its call can still run.
             tell(now.root, pausedAnswer(now.root));
           }
           throw error;
@@ -502,6 +517,53 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     if (egress.routing?.status === "active") return;
     throw new CliError("cli.no_routing", "no active model-routing.json in the data directory");
   }
+
+  /**
+   * Stores the user's word on one call and lets its run go on: in a fresh agentd, or in the one that waits with a
+   * subagent. Resolves with the run of the question once an agentd has taken the word, or will when its pause arrives.
+   * A word that no agentd took is kept, and the same one again offers it again.
+   */
+  async function goOn(
+    { runId, isPending, isSame }: { runId: string; isPending: boolean; isSame: boolean },
+    keep: () => void,
+    watcher: Watcher,
+  ): Promise<string> {
+    const root = sessions.rootOf(runId);
+    const now = work?.root === root ? work : undefined;
+    const isKept = isSame && isDecided(runId);
+    const notPending = () => new CliError("cli.not_pending", "there is nothing to decide");
+    // Without its parent, nobody would hear what a subagent has done.
+    if ((!isPending && !isKept) || (!now && runId !== root)) throw notPending();
+    if (work && !now) throw new CliError("cli.busy", "one question at a time");
+    needRouting();
+    if (!isKept) keep();
+    const unwatch = now ? watch(root, watcher) : () => {};
+    const going = now ?? open(watcher, (it) => carryOn(it, root), root);
+    const { connection } = going;
+    try {
+      if (runId === root) await going.accepted.promise;
+      else if (connection && sessions.dispatch.isPaused(runId)) {
+        await insist(going, runId, () => sessions.resume(connection, runId));
+      }
+      return root;
+    } catch (error) {
+      unwatch();
+      // Not kept when the run has ended meanwhile.
+      if (isDecided(runId)) {
+        // For the root, `open` has told them.
+        if (runId !== root) tell(root, pausedAnswer(root, runId));
+        throw error;
+      }
+      throw isClosed ? new CliError("cli.stopping", "stopped before it was taken") : notPending();
+    }
+  }
+
+  /** What waits for the user and belongs to a run that is still there. */
+  const withRun = <T extends { runId: string }>(waits: readonly T[]) =>
+    waits.flatMap((wait) => {
+      const run = sessions.dispatch.record(wait.runId);
+      return run ? [{ ...wait, root: sessions.rootOf(run.id), run }] : [];
+    });
 
   return {
     store,
@@ -552,11 +614,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       return Promise.race([first.promise, done]);
     },
 
-    /**
-     * Stores what the user decided about one call and lets its run go on: in a fresh agentd, or in the one that waits
-     * with a subagent. Resolves with the run of the question once an agentd has taken the decision, or will when its
-     * pause arrives. A decision that no agentd took is kept, and the same one again offers it again.
-     */
+    /** Approves or rejects one call (C-13). See `goOn`. */
     async decide(
       id: string,
       decision: "approved" | "rejected",
@@ -565,35 +623,24 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       const approval = approvals.get(id);
       if (!approval) throw new CliError("cli.not_found", "there is no such approval");
       const { runId, state } = approval;
-      const root = sessions.rootOf(runId);
-      const now = work?.root === root ? work : undefined;
-      const isKept = state === decision && isDecided(runId);
-      const notPending = () => new CliError("cli.not_pending", "there is nothing to decide");
-      // Without its parent, nobody would hear what a subagent has done.
-      if ((state !== "pending" && !isKept) || (!now && runId !== root)) {
-        throw notPending();
-      }
-      if (work && !now) throw new CliError("cli.busy", "one question at a time");
-      needRouting();
-      if (!isKept) approvals.decide(id, decision);
-      const unwatch = now ? watch(root, watcher) : () => {};
-      const going = now ?? open(watcher, (it) => carryOn(it, root), root);
-      const { connection } = going;
-      try {
-        if (runId === root) await going.accepted.promise;
-        else if (connection && sessions.dispatch.isPaused(runId)) {
-          await insist(going, runId, () => sessions.resume(connection, runId));
-        }
-        return root;
-      } catch (error) {
-        unwatch();
-        // Not kept when the run has ended meanwhile.
-        if (isDecided(runId)) throw error;
-        throw isClosed ? new CliError("cli.stopping", "stopped before it was taken") : notPending();
-      }
+      const word = { runId, isPending: state === "pending", isSame: state === decision };
+      return goOn(word, () => approvals.decide(id, decision), watcher);
     },
 
-    /** Offers what the user decided before hostd stopped. Nobody hears the answers. Never rejects. */
+    /** Answers one question. It never approves anything: no approval has the id of a question (C-13). See `goOn`. */
+    async answer(id: string, answer: UserAnswer, watcher: Watcher = {}): Promise<string> {
+      const question = questions.get(id);
+      const isKnown =
+        question &&
+        (answer.kind === "text" || question.asked.choices?.[answer.index] !== undefined);
+      if (!isKnown) throw new CliError("cli.not_found", "there is no such question or choice");
+      const { runId, state } = question;
+      const isSame = state === "answered" && isDeepStrictEqual(question.answer, answer);
+      const word = { runId, isPending: state === "pending", isSame };
+      return goOn(word, () => questions.answer(id, answer), watcher);
+    },
+
+    /** Offers what the user decided or answered before hostd stopped. Nobody hears the answers. Never rejects. */
     async resumeDecided(): Promise<void> {
       for (const id of sessions.waiting()) {
         while (work && !isClosed) await work.done.catch(() => {});
@@ -603,13 +650,11 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       }
     },
 
-    /** What waits for the user, oldest first. */
-    pending() {
-      return approvals.pending().flatMap((approval) => {
-        const run = sessions.dispatch.record(approval.runId);
-        return run ? [{ ...approval, root: sessions.rootOf(run.id), run }] : [];
-      });
-    },
+    /** The calls that wait for the user's approval, oldest first. */
+    pending: () => withRun(approvals.pending()),
+
+    /** The questions that wait for the user's answer, oldest first. */
+    questions: () => withRun(questions.pending()),
 
     /** Stops the open question, if this is its run. `ask` then resolves. */
     cancel(runId: string): boolean {

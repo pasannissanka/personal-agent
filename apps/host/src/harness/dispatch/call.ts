@@ -4,6 +4,7 @@ import { StoreError } from "../../store/index";
 import { ApprovalError, callHash, type Resolution } from "../approvals/index";
 import { type HookDecision, runHooks } from "../hooks/index";
 import { type Decision, decide, OUTCOMES } from "../permissions/index";
+import { type Answer, QuestionError, TYPED } from "../questions/index";
 import { limitOf } from "./context";
 import { isMorePrivate, isOverspent, mostPrivate, type Run, raise, recordOf } from "./runs";
 import {
@@ -80,13 +81,17 @@ function partsOf(tools: DispatchOptions["tools"], name: string, tool: HostTool, 
   if (!("steps" in tool)) {
     const { risk, dataClass } = tool;
     const own = typeof risk === "function" ? risk(args as Record<string, unknown>) : risk;
+    // An answer lets the call run, and it approves nothing (C-13).
+    if (tool.asks && own !== "read") throw new Error("a question with a risk");
     return [part(name, { risk: own, dataClass })];
   }
   if (tool.steps.length === 0) throw new Error("no steps");
   return tool.steps.map((step) => {
     const found = tools.get(step);
     // A risk that depends on the step's own arguments is not known yet.
-    if (!found || "steps" in found || typeof found.risk === "function") throw new Error("bad step");
+    // A question stops the run, and no step of a pack tool can do that.
+    const isBad = !found || "steps" in found || found.asks || typeof found.risk === "function";
+    if (isBad) throw new Error("bad step");
     return part(step, { risk: found.risk, dataClass: found.dataClass });
   });
 }
@@ -113,7 +118,7 @@ export async function callTool(
   { tool: name, args: given, approval_id: approvalId }: CallParams,
   { onSeen, isKin, spawn }: Surroundings,
 ): Promise<CallResult> {
-  const { registry, approvals, tools } = options;
+  const { registry, approvals, questions, tools } = options;
   const tool = tools.get(name);
   if (!tool) return denied("scope_denied");
 
@@ -151,17 +156,35 @@ export async function callTool(
   const call = { runId: run.id, tool: name, risk };
   decision = runHooks(decision, { name: "PreToolUse", ...call, args }, options.hooks);
 
-  if (decision.outcome === "ask" && approvalId === undefined) {
-    const open = approvals.pending().filter(({ runId }) => isKin(runId));
-    if (open.length >= MAX_OPEN_APPROVALS) return denied("budget_exceeded");
+  const limit = limitOf(run, options.egress.routing);
+  const mayPass = decision.outcome === "allow" || decision.outcome === "ask";
+  /** Else the call goes the way of any other, which denies it. */
+  const isQuestion = mayPass && !("steps" in tool) && tool.asks === true;
+  // Nothing that the user types could reach the run, so nobody is asked for it (C-04).
+  if (isQuestion && isMorePrivate(TYPED.dataClass, limit)) return denied("scope_denied");
+  if ((decision.outcome === "ask" || isQuestion) && approvalId === undefined) {
+    const open = [...approvals.pending(), ...questions.pending()];
+    const own = open.filter(({ runId }) => isKin(runId));
+    if (own.length >= MAX_OPEN_APPROVALS) return denied("budget_exceeded");
   }
-  // Last, because it can use up an approval (ADR-0039).
+  // Last, because it can use up an approval or an answer (ADR-0039).
   let resolution: Resolution;
+  let answer: Answer | undefined;
   try {
-    resolution = approvals.resolve(decision, { ...call, args }, approvalId);
+    if (isQuestion) {
+      if (approvalId === undefined) {
+        const { id, callHash } = questions.ask({ ...call, args });
+        return { status: "interrupted", approval_id: id, call_hash: callHash };
+      }
+      answer = questions.use(approvalId, { ...call, args });
+      // An approval is no answer either: `Questions` does not know its id.
+      if (!answer) return denied("approval_invalid");
+      resolution = { outcome: "allow" };
+    } else resolution = approvals.resolve(decision, { ...call, args }, approvalId);
   } catch (e) {
     const isBadCall =
       (e instanceof ApprovalError && e.code === "approval.invalid_call") ||
+      (e instanceof QuestionError && e.code === "question.invalid_call") ||
       (e instanceof StoreError && e.code === "store.invalid_event");
     if (isBadCall) return BAD_ARGS;
     throw e;
@@ -189,8 +212,8 @@ export async function callTool(
   let result: ToolResult;
   let text: string;
   try {
-    const limit = limitOf(run, options.egress.routing);
-    const context = { runId: run.id, run: recordOf(run), limit, secret, spawn };
+    const about = { runId: run.id, run: recordOf(run), limit };
+    const context = { ...about, secret, spawn, ...(answer && { answer }) };
     result = { ...(await tool.run(args, context)) };
     text = JSON.stringify(result.content ?? null, exact);
   } catch {

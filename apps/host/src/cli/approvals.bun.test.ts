@@ -915,7 +915,7 @@ test.skipIf(WIN)(
     const onAnswer = (a: Answer) => void asker.push(a);
     node.ask("Remember my gym time.", { typed: true, onAnswer }).catch(() => {});
     await until(() => asker.length > 0);
-    const paused: Answer = { outcome: "paused", approvals: [approvalId] };
+    const paused: Answer = { outcome: "paused", approvals: [approvalId], questions: [] };
     expect([asker, decider]).toEqual([[paused], [paused]]);
     expect(box.state.launched).toBe(4);
     const run = await decision;

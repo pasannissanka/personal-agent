@@ -13,12 +13,14 @@ import { LaunchError, launch } from "../launcher/index";
 import { listenLocal } from "../transport/index";
 import { addAgent, agents, removeAgent } from "./agents";
 import {
+  answer,
   approvals,
   ask,
   changeMemory,
   decide,
   memory,
   printable,
+  questions,
   status,
   type Terminal,
 } from "./client";
@@ -46,6 +48,8 @@ const USAGE = `usage: hn ask <text>            ask the main agent of the running
        hn approvals             list the calls that wait for your approval
        hn approve <id>          allow one of them; its run goes on
        hn reject <id>           refuse one of them; its run goes on without it
+       hn questions             list the questions that agents ask you
+       hn answer <id> <text>    answer one of them, or give the number of a choice; its run goes on
        hn memory                list the notes of the agents
        hn memory promote <id>   let the agents use a candidate
        hn memory discard <id>   delete a note
@@ -131,6 +135,20 @@ async function confirm(io: Io, question: string): Promise<boolean> {
   }
 }
 
+/** Undefined when the lines come from a pipe: hostd is told that the user typed the answer (C-19). */
+async function readLine(io: Io, question: string): Promise<string | undefined> {
+  if (!(io.prompt?.isTerminal ?? process.stdin.isTTY) || io.stop.aborted) return undefined;
+  const prompt = promptOf(io);
+  const close = () => prompt.close();
+  io.stop.addEventListener("abort", close, { once: true });
+  try {
+    return await prompt.ask(question);
+  } finally {
+    io.stop.removeEventListener("abort", close);
+    prompt.close();
+  }
+}
+
 function runSetup(io: Io): Promise<number> {
   const { out, err, stop, dialRemote } = io;
   const { dataDir, log, keys, llamaServerPort } = optionsOf(io);
@@ -187,12 +205,22 @@ function onlyId(args: readonly string[]): string | undefined {
 
 /** A command that talks to the running hostd. Undefined when it is none, or its arguments are wrong. */
 function clientCommand([command, ...rest]: readonly string[], io: Io) {
-  const terminal: Terminal = { ...io, dataDir: dataDirOf(io) };
+  const terminal: Terminal = {
+    ...io,
+    dataDir: dataDirOf(io),
+    readLine: (question) => readLine(io, question),
+  };
   const text = rest.join(" ").trim();
   const id = onlyId(rest);
   if (command === "ask" && text !== "") return ask(text, terminal);
   if (command === "approve" && id) return decide(id, "approved", terminal);
   if (command === "reject" && id) return decide(id, "rejected", terminal);
+  if (command === "answer") {
+    const [question] = rest;
+    const id = question && onlyId([question]);
+    const words = rest.slice(1).join(" ").trim();
+    return id && words !== "" ? answer(id, words, terminal) : undefined;
+  }
   if (command === "memory" && (rest[0] === "promote" || rest[0] === "discard")) {
     const note = onlyId(rest.slice(1));
     return note && changeMemory(note, rest[0], terminal);
@@ -212,6 +240,7 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
   if (command === "agents") return agents(terminal);
   if (command === "rules") return rules(terminal);
   if (command === "approvals") return approvals(terminal);
+  if (command === "questions") return questions(terminal);
   if (command === "memory") return memory(terminal);
   return command === "status" ? status(terminal) : undefined;
 }

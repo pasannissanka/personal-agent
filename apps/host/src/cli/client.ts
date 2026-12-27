@@ -15,13 +15,19 @@ export interface Terminal {
   err: (line: string) => void;
   /** Aborted when the user stops `hn`. */
   stop: AbortSignal;
+  /** Asks the person at the terminal. Undefined when nobody types there, or they gave no answer. */
+  readLine?: (question: string) => Promise<string | undefined>;
 }
 
 type RunEnded = Extract<Notice, { method: "run.ended" }>;
-type Ended = RunEnded | Extract<Notice, { method: "run.paused" }>;
+/** With how many answers of the user hostd had taken when it came. */
+type Told = (RunEnded | Extract<Notice, { method: "run.paused" | "run.asked" }>) & {
+  after: number;
+};
 type Progress = Extract<Notice, { method: "run.progress" }>["params"];
 type Refusal = Extract<LocalResult, { status: "refused" }>;
 type Approval = Extract<LocalResult, { status: "approvals" }>["items"][number];
+type Question = Extract<LocalResult, { status: "questions" }>["items"][number];
 type Note = Extract<LocalResult, { status: "memory" }>["items"][number];
 
 /** What the contract has room for. hostd would close the connection without saying why. */
@@ -53,7 +59,7 @@ const isNotRunning = (error: unknown) =>
 function whyRefused({ code, detail }: Refusal): string {
   switch (code) {
     case "busy":
-      return "hostd works on another question. Try again when it is done; `hn approvals` shows whether it waits for you.";
+      return "hostd works on another question. Try again when it is done; `hn approvals` and `hn questions` show whether it waits for you.";
     case "no_routing":
       return "There is no active model-routing.json in the data directory.";
     case "agents_unavailable":
@@ -115,10 +121,34 @@ export async function withHost(
   }
 }
 
-/** Starts a run, or lets one go on, and shows what comes of it. */
+/** The events that `follow` acts on, in their order. */
+function inbox() {
+  const events: Told[] = [];
+  let wake = () => {};
+  const put = (event: Told) => {
+    events.push(event);
+    wake();
+  };
+  /** Undefined once `closed` has resolved and nothing is left. */
+  async function next(closed: Promise<void>): Promise<Told | undefined> {
+    if (events.length === 0) {
+      await Promise.race([
+        closed,
+        new Promise<void>((resolve) => {
+          wake = resolve;
+        }),
+      ]);
+    }
+    return events.shift();
+  }
+  return { put, next };
+}
+
+/** Starts a run, or lets one go on, and shows what comes of it. The user can answer its questions right here. */
 async function follow(
   terminal: Terminal,
   start: (connection: LocalConnection) => Promise<LocalResult>,
+  refuse = reject,
 ): Promise<number> {
   const { err, stop } = terminal;
   let last = "";
@@ -128,28 +158,39 @@ async function follow(
     last = line;
   };
   // This connection starts one thing, so every event is about its run.
-  const over = Promise.withResolvers<Ended>();
+  let answers = 0;
+  const { put, next } = inbox();
   const onEvent = (event: Notice) => {
     if (event.method === "run.progress") showStep(event.params);
-    // hostd sends no `run.asked` until WS02-P4-04 builds questions.
-    else if (event.method !== "run.asked") over.resolve(event);
+    else put({ ...event, after: answers });
   };
   return withHost(
     terminal,
     async (connection) => {
       const answer = await start(connection);
-      if (answer.status !== "started") return reject(answer, terminal);
+      if (answer.status !== "started") return refuse(answer, terminal);
       const { run_id } = answer;
       // A run goes on without its client. When it is over already, its end is on the way.
       const cancel = () => void connection.request("run.cancel", { run_id }).catch(() => {});
       stop.addEventListener("abort", cancel, { once: true });
       if (stop.aborted) cancel();
       try {
-        const event = await Promise.race([over.promise, connection.closed]);
-        if (event?.method === "run.paused") return await showPause(connection, event, terminal);
-        if (event?.method === "run.ended") return report(event, terminal);
-        err("hostd closed the connection before the run was over.");
-        return 1;
+        for (;;) {
+          const event = await next(connection.closed);
+          if (event?.method === "run.ended") return report(event, terminal);
+          if (event?.method === "run.paused") return await showPause(connection, event, terminal);
+          if (!event) {
+            err("hostd closed the connection before the run was over.");
+            return 1;
+          }
+          const { questions } = event.params;
+          const taken = await takeAnswers(connection, questions, terminal, () => answers++);
+          if (taken === "none" && event.after === answers) {
+            // No agentd took the answer, or somebody was faster.
+            err("The question is answered already. If the run did not go on, restart hostd.");
+          } else if (taken !== "stopped") continue;
+          return 1;
+        }
       } finally {
         stop.removeEventListener("abort", cancel);
       }
@@ -221,11 +262,135 @@ async function showPause(
     err(showApproval(item));
     err(`Decide with \`hn approve ${item.id}\` or \`hn reject ${item.id}\`.`);
   }
+  const questions = (await openQuestions(connection)).filter((q) => q.run_id === params.run_id);
+  for (const item of questions) {
+    err(showQuestion(item));
+    err(howToAnswer(item));
+  }
   // No agentd took the decision, or somebody was faster.
-  if (waiting.length === 0) {
+  if (waiting.length + questions.length === 0) {
     err("The call is decided already. If the run did not go on, decide again or restart hostd.");
   }
   return 1;
+}
+
+/** Those that wait for the user's answer. */
+const allQuestions = ({ request }: LocalConnection) =>
+  all<Question>((from) => request("question.list", from));
+
+/** The same as an extra to something else, so none when hostd is too old to have any. */
+async function openQuestions(connection: LocalConnection): Promise<Question[]> {
+  try {
+    const items = await allQuestions(connection);
+    return Array.isArray(items) ? items : [];
+  } catch (error) {
+    if (error instanceof TransportError && error.code === "transport.old_host") return [];
+    throw error;
+  }
+}
+
+/** A model wrote the question and the choices. Further lines are indented, so that none can look like one of ours. */
+const showQuestion = ({ id, agent, text, choices, untrusted }: Question) =>
+  visible(
+    [
+      id,
+      `  agent: ${agent}`,
+      `  question: ${text.replaceAll("\n", "\n      ")}`,
+      ...choices.map((choice, at) => `  ${at + 1}. ${choice.replaceAll("\n", "\n      ")}`),
+      ...(untrusted ? ["  note: The run has read text that you did not write."] : []),
+    ].join("\n"),
+  );
+
+/** Said before every answer (C-13). */
+const NO_APPROVAL = "Your answer approves nothing. Never give a password or a code.";
+const howToAnswer = ({ id, choices }: Question) =>
+  `${NO_APPROVAL} Answer with \`hn answer ${id} <${choices.length > 0 ? "number or text" : "text"}>\`.`;
+
+/** The number of a choice stands for it. Everything else is what the user typed: nothing else may come here (C-19). */
+const answerTo = (choices: readonly string[], typed: string) => {
+  const index = /^[1-9]$/.test(typed) ? Number(typed) - 1 : -1;
+  return choices[index] === undefined
+    ? ({ kind: "text", text: typed, typed: true } as const)
+    : ({ kind: "choice", index } as const);
+};
+
+const isTooLong = (text: string, { err }: Terminal) => {
+  if (text.length > MAX_TEXT) err(`The answer is too long: more than ${MAX_TEXT} characters.`);
+  return text.length > MAX_TEXT;
+};
+
+function refuseAnswer(answer: LocalResult, terminal: Terminal): 1 {
+  const { err } = terminal;
+  const code = answer.status === "refused" ? answer.code : undefined;
+  if (code === "not_found") err("There is no such question. `hn questions` lists what waits.");
+  else if (code === "not_pending") {
+    err("That question is answered already, or its run has ended.");
+  } else {
+    if (code === "agents_unavailable") {
+      err("Your answer is kept. Restart hostd, and the run goes on with it.");
+    }
+    reject(answer, terminal);
+  }
+  return 1;
+}
+
+/**
+ * Shows the questions that a run waits for and takes the answers. "none" when all of them are answered already,
+ * "stopped" when nobody types here or hostd did not take an answer.
+ */
+async function takeAnswers(
+  connection: LocalConnection,
+  ids: readonly string[],
+  terminal: Terminal,
+  onTaken: () => void,
+): Promise<"taken" | "none" | "stopped"> {
+  const { err, readLine } = terminal;
+  const items = (await openQuestions(connection)).filter(({ id }) => ids.includes(id));
+  for (const item of items) {
+    const { id, choices } = item;
+    err("The run waits for your answer:");
+    err(showQuestion(item));
+    const how = choices.length > 0 ? "The number of a choice, or your own words:" : "Your answer:";
+    const typed = (await readLine?.(`${NO_APPROVAL} ${how}`))?.trim();
+    if (!typed || isTooLong(typed, terminal)) {
+      err(howToAnswer(item));
+      return "stopped";
+    }
+    const answer = answerTo(choices, typed);
+    const reply = await connection.request("question.answer", { question_id: id, answer });
+    if (reply.status === "started") onTaken();
+    // When somebody was faster, the run goes on with that answer.
+    else if (reply.status !== "refused" || reply.code !== "not_pending") {
+      refuseAnswer(reply, terminal);
+      return "stopped";
+    }
+  }
+  return items.length > 0 ? "taken" : "none";
+}
+
+export const questions = (terminal: Terminal) =>
+  withHost(terminal, async (connection) => {
+    const items = await allQuestions(connection);
+    if (!Array.isArray(items)) return reject(items, terminal);
+    if (items.length === 0) terminal.out("No question waits for your answer.");
+    for (const item of items) terminal.out(showQuestion(item));
+    if (items.length > 0) {
+      terminal.err(`${NO_APPROVAL} Answer with \`hn answer <id> <number or text>\`.`);
+    }
+    return 0;
+  });
+
+/** Answers with the words that the user typed as arguments, or with the choice that they gave the number of. */
+export async function answer(id: string, typed: string, terminal: Terminal): Promise<number> {
+  if (isTooLong(typed, terminal)) return 1;
+  const give = async (connection: LocalConnection) => {
+    const items = await allQuestions(connection);
+    if (!Array.isArray(items)) return items;
+    const { choices = [] } = items.find((item) => item.id === id) ?? {};
+    const answer = answerTo(choices, typed);
+    return connection.request("question.answer", { question_id: id, answer });
+  };
+  return follow(terminal, give, refuseAnswer);
 }
 
 export const approvals = (terminal: Terminal) =>
@@ -285,12 +450,17 @@ export async function status(terminal: Terminal): Promise<number> {
       return reject(host, terminal);
     }
     const { agents, routing } = host;
+    const questions = await openQuestions(connection);
     out(`hostd: running, version ${host.host_version}`);
     out(
       agents.status === "ready"
         ? "agents: can start here"
         : `agents: cannot start here (${agents.code})`,
     );
+    if (questions.length > 0) {
+      out(`questions: ${questions.length} open; \`hn questions\` shows them`);
+      for (const { id, agent } of questions) out(visible(`  ${id}, from ${agent}`));
+    }
     if (!routing) {
       out("models: no usable model-routing.json");
       return 0;

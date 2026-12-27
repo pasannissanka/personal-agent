@@ -12,6 +12,7 @@ import type { Approvals } from "../approvals/index";
 import type { Hook } from "../hooks/index";
 import type { Memory } from "../memory/index";
 import type { RunScope } from "../permissions/index";
+import type { Answer, Questions } from "../questions/index";
 
 export type DispatchErrorCode =
   /** No such run, or it is not one that this operation accepts. */
@@ -79,6 +80,8 @@ export interface ToolContext {
    * agentd refused it. Rejects only when there was no run.
    */
   spawn(request: Omit<RunRequest, "parentId">): Promise<Over>;
+  /** What the user answered. Only for a tool with `asks`, and always there for one. */
+  readonly answer?: Answer;
 }
 
 /** What `onEnd` got. When it could not store that, the end is `by: "host"`. */
@@ -100,6 +103,12 @@ export type HostTool = {
       readonly risk: RiskClass | ((args: Record<string, unknown>) => RiskClass);
       /** The most private class that a call can read. */
       readonly dataClass: DataClass;
+      /**
+       * The arguments are a question to the user. The call stops the run, and the tool runs only once there is an
+       * answer. A permission rule or a hook that says `ask` adds nothing: the user is asked anyway. Only for a tool of
+       * risk `read`, because an answer is no approval (C-13). Dispatch denies any other.
+       */
+      readonly asks?: true;
       readonly run: RunTool;
     }
   /** A pack tool: as risky and as private as the worst of its steps, and never allowed when one of them is not. */
@@ -161,6 +170,7 @@ export interface DispatchOptions {
   /** The notes that go into every context. */
   memory: Pick<Memory, "layers">;
   approvals: Approvals;
+  questions: Questions;
   tools: ToolTable;
   /**
    * The way out for model calls. It decides where a call may go and what it costs (C-03, ADR-0045). Its routing goes to
@@ -207,7 +217,7 @@ export interface AgentConnection {
   close(): void;
 }
 
-/** The most open approvals that a run and all its subagents may have together. */
+/** The most open approvals and questions that a run and all its subagents may have together. */
 export const MAX_OPEN_APPROVALS = 8;
 /** The most subagents that one run may have at a time. */
 export const MAX_SUBAGENTS = 8;
