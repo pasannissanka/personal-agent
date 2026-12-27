@@ -64,6 +64,8 @@ On Linux the launcher makes one cgroup v2 group per child, sets its limits and h
 | `engined`        | 1 GiB, no swap                    | 64                     | one processor  |
 | Stdio MCP server | `mem_mb` of its manifest, no swap | `pids` of its manifest | one processor  |
 
+engined runs for one request and is then stopped. It has 60 seconds and may write 256 KiB; over either, the launcher kills it.
+
 A stdio MCP server also has limits per call. While a call runs, the launcher watches it from outside: over `call_timeout_s` of time or `cpu_s` of processor time, it kills the server. Processor time cannot be split between calls that overlap, so each call counts all that the server uses while it runs.
 
 ### Stdio MCP servers

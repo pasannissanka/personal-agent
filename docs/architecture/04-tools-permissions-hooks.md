@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity`, `propose` and `run_subagent` (`apps/host/src/mcp/server`)
+Status: target design (v1) · Implemented: permission rules and run scopes (`apps/host/src/harness/permissions`), the user's own rules (`apps/host/src/registry`, `hn rules`), running of built-in hooks (`apps/host/src/harness/hooks`), approvals (`apps/host/src/harness/approvals`), dispatch and run handles (`apps/host/src/harness/dispatch`), the core tools `memory`, `query`, `get_entity`, `propose`, `solve` and `run_subagent` (`apps/host/src/mcp/server`)
 
 # 04 — Tools, permissions and hooks
 
@@ -53,6 +53,12 @@ The `node` MCP server is the host's tool table behind Dispatch. A call reaches i
   - The yes holds for the exact Proposal and for the records that it names as they were. When one has changed since, the answer is `stale` and nothing changes. All changes are written in one transaction, or none.
   - A new record is at least as private as what the run has seen ([C-04](../../CONSTRAINTS.md#c-04)). It is `untrusted` when the run may have read untrusted text ([C-19](../../CONSTRAINTS.md#c-19)). The yes changes neither.
   - `hn approvals` shows each change with the old and the new value, and marks the words of the agent.
+- `solve` finds times and writes nothing: a plan reaches the calendar only through `propose` ([ADR-0021](../adr/README.md#adr-0021)).
+  - hostd builds the `solve-request` from the records that the call names. Dates become minutes, and ids are made up for the request, so engined gets nothing that the user wrote. Fixed records are rounded outward, the window and the spans of a task inward.
+  - A hidden, a deleted and an unknown id all give `not_found`. A record that repeats is refused with `repeats`, because hostd cannot tell its other times.
+  - engined runs in its jail for one request, one at a time, for at most 60 seconds and 256 KiB of answer. Four more calls can wait.
+  - engined is not trusted: hostd checks the whole plan and each reason against the request. A wrong, late or oversized answer is a failure and never a plan. That there is no plan is engined's word; hostd checks only that the conflict names records and rules of the request, with a required task among them.
+  - The result has the strictest class of the records that it came from, and is trusted while none of them is `untrusted`.
 - `run_subagent` waits until the subagent's run is over. The summary comes back with the last data-class mark of that run and is never trusted. An agent whose clearance is below what the caller has seen does not start, because the brief can carry it ([C-04](../../CONSTRAINTS.md#c-04)). A Proposal is not passed on until there is an `outputSchema` to check it. A run has at most 8 subagents at a time and shares its limit of 8 open approvals with them. When the caller is resumed under a new handle, or hostd restarts, a summary that it still waited for is lost.
 
 ## Generated capabilities

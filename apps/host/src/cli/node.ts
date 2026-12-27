@@ -10,6 +10,7 @@ import type { AgentConnection, RunEnd, RunRequest } from "../harness/dispatch/in
 import { Memory, memoryProjector } from "../harness/memory/index";
 import { Proposals } from "../harness/proposals/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
+import { Solver, type SolverOptions } from "../harness/solver/index";
 import type { LaunchedChild } from "../launcher/index";
 import { nodeTools } from "../mcp/server/index";
 import { agentDefinition, installPack, nodeChecks } from "../registry/core-pack";
@@ -69,6 +70,8 @@ export interface NodeOptions extends LogOptions {
   llamaServerPort?: number;
   /** Starts an agentd in its jail. */
   launch: () => Promise<Pick<LaunchedChild, "socket" | "stop"> & { exited: Promise<unknown> }>;
+  /** Has one engined in its jail answer a request. Without it no agent can use `solve`. */
+  solve?: SolverOptions["run"];
 }
 
 export type Answer =
@@ -228,10 +231,12 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
 
   const memory = new Memory(on);
   const proposals = new Proposals(on);
+  const solver = options.solve && new Solver({ store, run: options.solve, onFault });
   const tools = nodeTools({
     memory,
     store,
     proposals,
+    ...(solver && { solver }),
     agent: (id) => agentDefinition(registry, id),
   });
   const registry = new Registry({ ...on, checks: nodeChecks(() => new Set(tools.keys())) });
@@ -672,10 +677,12 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     /** Stops an open question first. */
     async close(): Promise<void> {
       isClosed = true;
+      const solved = solver?.close();
       try {
         await work?.child?.stop();
         await work?.done.catch(() => {});
         await trial;
+        await solved;
       } finally {
         base.close();
       }
