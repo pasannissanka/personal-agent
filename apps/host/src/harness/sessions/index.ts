@@ -15,7 +15,7 @@ import { Memory } from "../memory/index";
 import {
   getRun,
   lineageOf,
-  OPEN_APPROVALS,
+  OPEN_WAITS,
   type RunEventKind,
   SessionError,
   TRUST,
@@ -30,7 +30,7 @@ type StoreHooks = Pick<DispatchOptions, "onResume" | "onReturn" | "onCount">;
 
 export interface SessionsOptions {
   store: Store;
-  /** The log of `store`, with `runProjector` and `approvalProjector` among its projectors. */
+  /** The log of `store`, with the projectors of runs, approvals and questions among its projectors. */
   log: EventLog;
   /** A new id and time for each event. */
   stamp: () => Pick<LogEvent, "id" | "clock">;
@@ -116,7 +116,7 @@ export class Sessions {
       const canGoOn =
         rows.get(id)?.state === "paused" &&
         store.get("SELECT 1 FROM run_state WHERE run_id = ?", id) !== undefined &&
-        store.get(OPEN_APPROVALS, id) !== undefined &&
+        store.get(OPEN_WAITS, id) !== undefined &&
         (parentId === undefined || restored.includes(parentId));
       if (canGoOn) restored.push(id);
     }
@@ -140,6 +140,7 @@ export class Sessions {
         return [
           this.#event("run.ended", id, { usage, by: "restart" }),
           ...dispatch.approvals.closing(id),
+          ...dispatch.questions.closing(id),
         ];
       }),
     );
@@ -155,34 +156,36 @@ export class Sessions {
     return lineageOf(this.#options.store, runId).at(-1) ?? runId;
   }
 
-  /** The paused runs for which the user has decided something that agentd has not heard yet. */
+  /** The paused runs for which the user has decided or answered something that agentd has not heard yet. */
   waiting(): string[] {
     const rows = this.#options.store.all("SELECT id FROM run WHERE state = 'paused' ORDER BY id");
     return rows.map((row) => String(row.id)).filter((id) => this.decided(id) !== undefined);
   }
 
   /**
-   * Continues a paused run with a decision that it has not heard: the one for its oldest call. If hostd stops before
-   * agentd has answered, the run is lost. When agentd refuses the run, it waits again, or ends if it already used up
-   * the approval.
+   * Continues a paused run with a decision or an answer that it has not heard: the one for its oldest call. If hostd
+   * stops before agentd has answered, the run is lost. When agentd refuses the run, it waits again, or ends if it
+   * already used that up.
    */
   async resume(connection: AgentConnection, runId: string): Promise<void> {
     const { store, dispatch } = this.#options;
-    const approvalId = this.decided(runId);
-    const approval = approvalId && dispatch.approvals.get(approvalId);
+    const id = this.decided(runId);
+    const wait = id && (dispatch.approvals.get(id) ?? dispatch.questions.get(id));
     const saved = store.get("SELECT state FROM run_state WHERE run_id = ?", runId);
-    if (!this.dispatch.isPaused(runId) || !approval || !saved) throw notWaiting();
+    if (!this.dispatch.isPaused(runId) || !wait || !saved) throw notWaiting();
     await connection.resume(runId, {
-      approvalId: approval.id,
-      callHash: approval.callHash,
-      decision: approval.state === "rejected" ? "rejected" : "approved",
+      approvalId: wait.id,
+      callHash: wait.callHash,
+      // To agentd this only says that it may repeat the call. For a question the call then gives the answer, and
+      // nothing is approved by it: Approvals does not know the id (C-13).
+      decision: wait.state === "rejected" ? "rejected" : "approved",
       state: String(saved.state),
     });
   }
 
-  /** The approval with which `resume` would continue the run. */
+  /** The approval or the question with which `resume` would continue the run. */
   decided(runId: string): string | undefined {
-    const open = this.#options.store.all(OPEN_APPROVALS, runId);
+    const open = this.#options.store.all(OPEN_WAITS, runId);
     const decided = open.find((a) => a.state !== "pending");
     return decided && String(decided.id);
   }
@@ -211,6 +214,7 @@ export class Sessions {
       this.#append([
         this.#event("run.ended", run.id, { usage, by, ...more }),
         ...this.#options.dispatch.approvals.closing(run.id),
+        ...this.#options.dispatch.questions.closing(run.id),
       ]);
     try {
       if (end.by === "host") {

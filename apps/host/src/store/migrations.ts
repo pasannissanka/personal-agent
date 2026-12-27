@@ -95,6 +95,16 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX egress_log_at ON egress_log (at)",
     ],
   },
+  {
+    version: 10,
+    name: "questions of runs",
+    statements: [
+      // `asked` and `answer` are canonical JSON. Apart from approvals, so that an answer is never one (C-13, ADR-0050).
+      "CREATE TABLE question (id TEXT PRIMARY KEY NOT NULL, run_id TEXT NOT NULL, call_hash TEXT NOT NULL, state TEXT NOT NULL, asked TEXT NOT NULL, answer TEXT) STRICT",
+      "CREATE INDEX question_pending ON question (id) WHERE state = 'pending'",
+      "CREATE INDEX question_run ON question (run_id)",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

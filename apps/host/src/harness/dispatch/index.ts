@@ -9,6 +9,7 @@ import { Runs, recordOf } from "./runs";
 import type { AgentConnection, DispatchOptions, RunRecord } from "./types";
 
 export { forModel } from "./answer";
+export { isMorePrivate } from "./runs";
 export * from "./types";
 
 /** One per hostd. Holds every run, and gives each agentd its own connection. */

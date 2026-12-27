@@ -14,6 +14,7 @@ import { EventLog, entityProjector, openStore, type Projector, type Store } from
 import { Approvals, approvalProjector } from "../approvals/index";
 import { Memory, memoryProjector } from "../memory/index";
 import type { RunScope } from "../permissions/index";
+import { Questions, questionProjector } from "../questions/index";
 import {
   Dispatch,
   type DispatchOptions,
@@ -103,9 +104,11 @@ export interface Host {
 export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const store = host.store ?? (await tempStore());
   const own = host.projectors ?? [];
-  const base = [entityProjector, approvalProjector, registryProjector, memoryProjector];
+  const waits = [approvalProjector, questionProjector];
+  const base = [entityProjector, ...waits, registryProjector, memoryProjector];
   const log = new EventLog(store, [...base, ...own.filter((p) => !base.includes(p))]);
   const approvals = new Approvals({ store, log, stamp });
+  const questions = new Questions({ store, log, stamp });
   const memory = new Memory({ store, log, stamp });
   const checks = { permission: () => [], hook: () => [], agent: () => [], pack: () => [] };
   const registry = new Registry({ store, log, stamp, checks });
@@ -133,6 +136,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
   const llm = out?.llm;
   const all: DispatchOptions = {
     approvals,
+    questions,
     memory,
     registry: {
       active: (kind) => {
@@ -218,7 +222,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     if (!charge) throw new Error("the run may make no request");
     charge(usd);
   };
-  const node = { dispatch, approvals, registry, memory, activate, agent, pack, planner };
+  const node = { dispatch, approvals, questions, registry, memory, activate, agent, pack, planner };
   const seen = { ran, paused, started, ended, finals, flags };
   return { ...node, ...seen, connect, running, gate, model, options: all, store, log };
 }

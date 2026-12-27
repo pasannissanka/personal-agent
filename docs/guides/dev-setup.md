@@ -111,6 +111,16 @@ A character that a terminal would hide or act on is shown as its code, such as `
 call (C-13). When no agent can start after a decision, hostd keeps the decision: give it again, or restart hostd. No tool
 that is built yet asks by itself. Your own rules make one ask.
 
+An agent whose tools include `ask_user` can also ask you something. `hn ask` shows the question, with the number of each
+choice, and waits for your answer. The main agent does not use it yet. When nobody types there, the question stays open:
+
+```sh
+apps/host/dist/hn questions              # what agents ask you; hn status shows how many
+apps/host/dist/hn answer <id> <text>     # or the number of a choice; the run goes on and its answer is shown
+```
+
+An answer approves nothing: a call that needs your approval still asks for it. Never answer with a password or a code.
+
 **7. Rules.** A rule makes calls ask you first, or refuses them. From the next call on, an agent that wants to use its memory waits for you:
 
 ```sh
