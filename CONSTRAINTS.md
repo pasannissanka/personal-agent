@@ -114,7 +114,7 @@ Known gaps, closed by review:
 
 ### C-01 — agentd holds no secrets, DB handle or keychain access
 
-- **Rule:** `apps/agentd` and the runtime-zone packages (`@hn/harness-core`, `@hn/llm`, `@hn/pack-format`) never open the database, the vault or the OS keychain, and never receive a token. hn-jail starts agentd with an allowlisted environment and keeps it from the files, processes and keychain of the user that runs hostd; on Linux and Docker agentd runs as that same OS user, and the jail is the boundary (ADR-0041; Windows: the sandbox user). Data reaches agentd only as tool results over its host socket (C-09).
+- **Rule:** `apps/agentd` and the runtime-zone packages (`@hn/harness-core`, `@hn/llm`, `@hn/pack-format`) never open the database, the vault or the OS keychain, and never receive a token. hn-jail starts agentd with an allowlisted environment and keeps it from the files, processes and keychain of the user that runs hostd; agentd runs as that same OS user, and the jail is the boundary (ADR-0041; on Windows an AppContainer, ADR-0052). Data reaches agentd only as tool results over its host socket (C-09).
 - **Why:** agentd runs model-driven code over attacker-influenced text. If it is compromised, the damage must stop at the active run scopes (C-10). It must not reach the user's tokens or the whole store.
 - **Enforced by:**
   - depcruise `C-01-runtime-no-store-or-vault`

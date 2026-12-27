@@ -6,8 +6,18 @@
  * It prints one JSON line per target at once, so that a crash loses only what follows. It never prints what it read,
  * and no error text, because that could hold a path or content.
  */
-import { closeSync, openSync, readdirSync, readSync, statSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  openSync,
+  readdirSync,
+  readSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { connect, type NetConnectOpts, Socket } from "node:net";
+import { Duplex } from "node:stream";
 import type { ProbeLine, ProbeTarget } from "./boundary-probe";
 
 type Result = Omit<ProbeLine, "name">;
@@ -102,10 +112,22 @@ async function change(action: "plant" | "remove", item: Item): Promise<Result> {
 
 const HOST_SOCKET = 4;
 
+/** On Windows it is a pipe that goes both ways, which Bun cannot open as a Socket. */
+function openHost(): Duplex {
+  if (process.platform !== "win32") {
+    return new Socket({ fd: HOST_SOCKET, readable: true, writable: true });
+  }
+  const own = { fd: HOST_SOCKET, autoClose: false };
+  return Duplex.from({
+    readable: createReadStream("", own),
+    writable: createWriteStream("", own),
+  });
+}
+
 /** The request from the host, and the socket for the answer. */
-function fromHost(): Promise<{ args: string[]; host: Socket }> {
+function fromHost(): Promise<{ args: string[]; host: Duplex }> {
   return new Promise((resolve, reject) => {
-    const host = new Socket({ fd: HOST_SOCKET, readable: true, writable: true });
+    const host = openHost();
     // Without this, a chunk that ends inside a character would change a path.
     host.setEncoding("utf8");
     let input = "";

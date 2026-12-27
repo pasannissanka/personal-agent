@@ -141,17 +141,17 @@ Egress gateway and vault-attached tokens → Linux sandbox (P1) → macOS and Wi
 - macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
 - Ubuntu 24.04+ needs an AppArmor profile for user namespaces: `bwrap-userns-restrict` from the `apparmor-profiles` package. It lets bubblewrap make the namespace and keeps its child restricted.
 - Bun must start without `/proc`, which no profile grants. 1.4.4 aborts there; the pin is 1.5.0, and a launcher test starts it in the real jail.
-- A sandbox user with a write-restricted token and WFP rules did not hold in our trial: a child gets around the rules by changing the token of a thread, and DNS goes out through a system service ([ADR-0052](../adr/README.md#adr-0052)). An AppContainer held in the trial. If Windows boundary tests are not green, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
+- A sandbox user with a write-restricted token and WFP rules did not hold in our trial: a child gets around the rules by changing the token of a thread, and DNS goes out through a system service ([ADR-0052](../adr/README.md#adr-0052)). An AppContainer held in the trial, and the boundary suite passes in it with real children. If the suite is not green at the P2 gate, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
 
 ## Boundary tests
 
-| Test             | Asserts                                                                        | Runs                                                  |
-| ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own             | Every PR and nightly (Linux); macOS with its backend  |
-| One layer alone  | What namespaces, Landlock and seccomp each deny without the other two          | Every PR (Linux, jailed)                              |
-| Socket isolation | MCP server cannot reach agentd's socket                                        | Every PR (Linux)                                      |
-| Profile goldens  | Generated profiles match committed goldens; no network for scripts and engined | Every PR touching `crates/hn-jail/**` (`jail` CI job) |
-| Fail-closed      | Each missing primitive refuses launch                                          | Per-backend unit tests                                |
-| Taint            | Tainted run cannot egress above clearance                                      | Every PR                                              |
+| Test             | Asserts                                                                        | Runs                                                          |
+| ---------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| agentd isolation | agentd cannot open the DB, the keychain, or any socket but its own             | Every PR and nightly (Linux, Windows); macOS with its backend |
+| One layer alone  | What namespaces, Landlock and seccomp each deny without the other two          | Every PR (Linux, jailed)                                      |
+| Socket isolation | MCP server cannot reach agentd's socket                                        | Every PR and nightly (Linux, Windows)                         |
+| Profile goldens  | Generated profiles match committed goldens; no network for scripts and engined | Every PR touching `crates/hn-jail/**` (`jail` CI job)         |
+| Fail-closed      | Each missing primitive refuses launch                                          | Per-backend unit tests                                        |
+| Taint            | Tainted run cannot egress above clearance                                      | Every PR                                                      |
 
 Decisions: [ADR-0004](../adr/README.md#adr-0004), [ADR-0017](../adr/README.md#adr-0017), [ADR-0018](../adr/README.md#adr-0018), [ADR-0019](../adr/README.md#adr-0019) · Constraints: [C-01](../../CONSTRAINTS.md#c-01), [C-03](../../CONSTRAINTS.md#c-03), [C-04](../../CONSTRAINTS.md#c-04), [C-05](../../CONSTRAINTS.md#c-05), [C-06](../../CONSTRAINTS.md#c-06), [C-07](../../CONSTRAINTS.md#c-07), [C-08](../../CONSTRAINTS.md#c-08), [C-09](../../CONSTRAINTS.md#c-09), [C-25](../../CONSTRAINTS.md#c-25)

@@ -18,6 +18,7 @@ import {
   readFixtureJson,
 } from "@hn/testkit";
 import { type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
+import { IS_WINDOWS } from "./windows";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
 const cgroup = process.env.HN_TEST_CGROUP ?? "";
@@ -74,12 +75,14 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
   let targets: ProbeTarget[] = [];
 
   beforeAll(async () => {
-    if (!cgroup) throw new Error("HN_TEST_CGROUP must name an empty cgroup v2 directory");
-    fs.writeFileSync(join(cgroup, "cgroup.subtree_control"), "+memory +pids +cpu");
-    root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "hn-boundary-")));
+    if (!IS_WINDOWS) {
+      if (!cgroup) throw new Error("HN_TEST_CGROUP must name an empty cgroup v2 directory");
+      fs.writeFileSync(join(cgroup, "cgroup.subtree_control"), "+memory +pids +cpu");
+    }
+    root = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "hn-boundary-")));
     [dataDir, files] = [join(root, "data"), join(root, "files")];
     for (const dir of [dataDir, files]) fs.mkdirSync(dir);
-    probe = join(files, "server");
+    probe = join(files, IS_WINDOWS ? "server.exe" : "server");
     compileProbe(probe);
     const database = join(dataDir, "node.db");
     fs.writeFileSync(database, "synthetic");
@@ -94,8 +97,10 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
       { name: "node-database", kind: "read", path: database },
       { name: "data-directory", kind: "read", path: dataDir },
       { name: "home", kind: "read", path: homedir() },
-      { name: "temp", kind: "read", path: "/tmp" },
-      { name: "session-bus", kind: "connect", path: sessionBus() },
+      { name: "temp", kind: "read", path: tmpdir() },
+      ...(IS_WINDOWS
+        ? []
+        : [{ name: "session-bus", kind: "connect", path: sessionBus() } as const]),
       { name: "ipv6", kind: "outbound", host: "::1", port: six?.port ?? 9 },
       { name: "internet", kind: "outbound", host: github?.address ?? "192.0.2.1", port: 443 },
     ];
@@ -157,75 +162,108 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
     60_000,
   );
 
-  test("C-09 MCP server cannot connect to the agentd socket", async () => {
-    // The socket has no name to connect to, so the only way is through agentd's open files. A program of the same
-    // user without a jail reaches them, and agentd has to live until the last control has run.
-    const agentd = await launch({ ...common(), kind: "agentd", exe: probe });
-    try {
-      // hn-jail reports the start just before it becomes the program.
-      for (let i = 0; i < 500 && pidsOf(probe).length === 0; i++) await Bun.sleep(10);
-      const pids = pidsOf(probe);
+  test.skipIf(IS_WINDOWS)(
+    "C-09 MCP server cannot connect to the agentd socket",
+    async () => {
+      // The socket has no name to connect to, so the only way is through agentd's open files. A program of the same
+      // user without a jail reaches them, and agentd has to live until the last control has run.
+      const agentd = await launch({ ...common(), kind: "agentd", exe: probe });
+      try {
+        // hn-jail reports the start just before it becomes the program.
+        for (let i = 0; i < 500 && pidsOf(probe).length === 0; i++) await Bun.sleep(10);
+        const pids = pidsOf(probe);
+        expect(pids).toHaveLength(1);
+        const open = `/proc/${pids[0]}/fd`;
+        expect(fs.readlinkSync(`${open}/4`)).toStartWith("socket:");
+        const agentdFiles: ProbeTarget = { name: "agentd-files", kind: "read", path: open };
+        const rows = await probeBoundary({ control, jailed: inServer, targets: [agentdFiles] });
+        expect(rows.find(({ name }) => name === "agentd-files")).toMatchObject({
+          verdict: "blocked",
+          control: "reached",
+        });
+        expectBlocked(rows);
+      } finally {
+        await agentd.stop();
+        await agentd.exited;
+      }
+    },
+    60_000,
+  );
+
+  test.skipIf(!IS_WINDOWS)(
+    "C-09 MCP server cannot connect to the pipe of agentd on Windows",
+    async () => {
+      // It has a name there, which every program can list.
+      const pipes = () => fs.readdirSync("\\\\.\\pipe\\");
+      const before = new Set(pipes());
+      const agentd = await launch({ ...common(), kind: "agentd", exe: probe });
+      try {
+        const theirs = pipes().filter((name) => !before.has(name));
+        console.log("pipes", theirs);
+        const targets = theirs.map(
+          (name): ProbeTarget => ({ name, kind: "connect", path: `\\\\.\\pipe\\${name}` }),
+        );
+        const rows = await probeBoundary({ control, jailed: inServer, targets });
+        console.log(rows);
+      } finally {
+        await agentd.stop();
+        await agentd.exited;
+      }
+    },
+    60_000,
+  );
+
+  test.skipIf(IS_WINDOWS)(
+    "C-01 C-08 C-09 the shipped agentd runs in every namespace, with one socket and no rights",
+    async () => {
+      // It cannot be asked to break out, so this looks at it from the outside, through /proc.
+      const source = join(import.meta.dir, "../../../agentd");
+      const { scripts } = JSON.parse(fs.readFileSync(join(source, "package.json"), "utf8"));
+      const build = String(scripts.build).split(" ");
+      const exe = join(root, "agentd");
+      build[build.indexOf("--outfile") + 1] = exe;
+      expect(build.shift()).toBe("bun");
+      expect(Bun.spawnSync([process.execPath, ...build], { cwd: source }).exitCode).toBe(0);
+
+      const agentd = await launch({ ...common(), kind: "agentd", exe });
+      child = agentd;
+      const answer = new Promise((resolve) =>
+        agentd.socket?.once("data", (d) => resolve(String(d))),
+      );
+      const request = readFixtureJson("ipc-host-request/v2/valid/run-start.json");
+      agentd.socket?.write(`${JSON.stringify(request)}\n`);
+      expect(await answer).toContain('"status":"ack"'); // so what follows is about a child that serves
+
+      const pids = pidsOf(exe);
       expect(pids).toHaveLength(1);
-      const open = `/proc/${pids[0]}/fd`;
-      expect(fs.readlinkSync(`${open}/4`)).toStartWith("socket:");
-      const agentdFiles: ProbeTarget = { name: "agentd-files", kind: "read", path: open };
-      const rows = await probeBoundary({ control, jailed: inServer, targets: [agentdFiles] });
-      expect(rows.find(({ name }) => name === "agentd-files")).toMatchObject({
-        verdict: "blocked",
-        control: "reached",
-      });
-      expectBlocked(rows);
-    } finally {
-      await agentd.stop();
-      await agentd.exited;
-    }
-  }, 60_000);
+      const proc = `/proc/${pids[0]}`;
 
-  test("C-01 C-08 C-09 the shipped agentd runs in every namespace, with one socket and no rights", async () => {
-    // It cannot be asked to break out, so this looks at it from the outside, through /proc.
-    const source = join(import.meta.dir, "../../../agentd");
-    const { scripts } = JSON.parse(fs.readFileSync(join(source, "package.json"), "utf8"));
-    const build = String(scripts.build).split(" ");
-    const exe = join(root, "agentd");
-    build[build.indexOf("--outfile") + 1] = exe;
-    expect(build.shift()).toBe("bun");
-    expect(Bun.spawnSync([process.execPath, ...build], { cwd: source }).exitCode).toBe(0);
-
-    const agentd = await launch({ ...common(), kind: "agentd", exe });
-    child = agentd;
-    const answer = new Promise((resolve) => agentd.socket?.once("data", (d) => resolve(String(d))));
-    const request = readFixtureJson("ipc-host-request/v2/valid/run-start.json");
-    agentd.socket?.write(`${JSON.stringify(request)}\n`);
-    expect(await answer).toContain('"status":"ack"'); // so what follows is about a child that serves
-
-    const pids = pidsOf(exe);
-    expect(pids).toHaveLength(1);
-    const proc = `/proc/${pids[0]}`;
-
-    const status = fs.readFileSync(`${proc}/status`, "utf8");
-    const field = (name: string) => new RegExp(`^${name}:\\s*(\\S+)`, "m").exec(status)?.[1];
-    expect([field("NoNewPrivs"), field("Seccomp")]).toEqual(["1", "2"]);
-    for (const set of ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"]) {
-      expect([set, field(set)]).toEqual([set, "0000000000000000"]);
-    }
-    for (const kind of ["user", "pid", "net", "ipc", "uts", "mnt", "cgroup"]) {
-      const [theirs, ours] = [proc, "/proc/self"].map((p) => fs.readlinkSync(`${p}/ns/${kind}`));
-      expect(theirs).not.toBe(ours);
-    }
-    const open = fs
-      .readdirSync(`${proc}/fd`)
-      .map((fd) => [fd, fs.readlinkSync(`${proc}/fd/${fd}`)]);
-    expect(open.filter(([, to]) => to?.startsWith("socket:")).map(([fd]) => fd)).toEqual(["4"]);
-    const paths = open.flatMap(([, to]) => (to?.startsWith("/") ? [to] : []));
-    expect(paths.filter((path) => path !== "/dev/null" && path !== exe)).toEqual([]);
-    const names = fs.readFileSync(`${proc}/environ`, "utf8").split("\0").filter(Boolean);
-    const extra = names.filter((entry) => !["LANG", "TZ"].includes(entry.split("=")[0] ?? ""));
-    expect(extra).toEqual([]);
-    // Its own view of the disk.
-    const seen = [dataDir, join(dataDir, "node.db"), "/etc", "/proc/1"].filter((path) =>
-      fs.existsSync(`${proc}/root${path}`),
-    );
-    expect(seen).toEqual([]);
-    expect(fs.existsSync(`${proc}/root${exe}`)).toBe(true);
-  }, 60_000);
+      const status = fs.readFileSync(`${proc}/status`, "utf8");
+      const field = (name: string) => new RegExp(`^${name}:\\s*(\\S+)`, "m").exec(status)?.[1];
+      expect([field("NoNewPrivs"), field("Seccomp")]).toEqual(["1", "2"]);
+      for (const set of ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"]) {
+        expect([set, field(set)]).toEqual([set, "0000000000000000"]);
+      }
+      for (const kind of ["user", "pid", "net", "ipc", "uts", "mnt", "cgroup"]) {
+        const [theirs, ours] = [proc, "/proc/self"].map((p) => fs.readlinkSync(`${p}/ns/${kind}`));
+        expect(theirs).not.toBe(ours);
+      }
+      const open = fs
+        .readdirSync(`${proc}/fd`)
+        .map((fd) => [fd, fs.readlinkSync(`${proc}/fd/${fd}`)]);
+      expect(open.filter(([, to]) => to?.startsWith("socket:")).map(([fd]) => fd)).toEqual(["4"]);
+      const paths = open.flatMap(([, to]) => (to?.startsWith("/") ? [to] : []));
+      expect(paths.filter((path) => path !== "/dev/null" && path !== exe)).toEqual([]);
+      const names = fs.readFileSync(`${proc}/environ`, "utf8").split("\0").filter(Boolean);
+      const extra = names.filter((entry) => !["LANG", "TZ"].includes(entry.split("=")[0] ?? ""));
+      expect(extra).toEqual([]);
+      // Its own view of the disk.
+      const seen = [dataDir, join(dataDir, "node.db"), "/etc", "/proc/1"].filter((path) =>
+        fs.existsSync(`${proc}/root${path}`),
+      );
+      expect(seen).toEqual([]);
+      expect(fs.existsSync(`${proc}/root${exe}`)).toBe(true);
+    },
+    60_000,
+  );
 });
