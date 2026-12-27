@@ -441,13 +441,23 @@ async function limitedCall<T>(
   }
 }
 
-const cleanups = new Map<string, Promise<boolean>>();
+const cleanups = new Map<string, ReturnType<typeof clearLeftovers>>();
+
+const ANYTHING: Marks = { mark: "local_only", untrusted: true };
+/** The data directories where something of an earlier hostd could not be removed. */
+const stained = new Set<string>();
 
 /** Before the first child of each data directory, and again until nothing of an earlier hostd runs. */
 async function clearedLeftovers(dataDir: string): Promise<void> {
   const cleanup = cleanups.get(dataDir) ?? clearLeftovers(dataDir);
   cleanups.set(dataDir, cleanup);
-  if (await cleanup) return;
+  const { empty, removed } = await cleanup;
+  if (empty) {
+    // What stays can hold anything that an earlier child has seen, and a new one could still read it.
+    if (!removed && !stained.has(dataDir)) childrenUp?.enter(ANYTHING);
+    if (!removed) stained.add(dataDir);
+    return;
+  }
   cleanups.delete(dataDir);
   throw new LaunchError("launcher.kill_failed", "a child of an earlier hostd is still running");
 }

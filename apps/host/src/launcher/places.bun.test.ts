@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { childrenUp } from "./beside";
 import { removeDirectory } from "./places";
+import { IS_WINDOWS } from "./windows";
 
 /**
  * A second child that works together with one that has ended: it keeps putting a link to other files in place of the
@@ -82,6 +84,24 @@ describe("clean-up beside a child that still runs", () => {
       expect(await race(round, removeDirectory)).toBe(FILES.length);
     }
   }, 60_000);
+
+  test.skipIf(!IS_WINDOWS)(
+    "C-06 a directory that can only go by name waits until no other child is up",
+    () => {
+      const root = join(base, "read-only");
+      fill(root);
+      fs.chmodSync(join(root, "file-0"), 0o400);
+      const [leave, leaveOther] = [childrenUp?.enter(), childrenUp?.enter()];
+      const isRemoved = removeDirectory(root);
+      // Whether Windows lets a read-only file go is not up to hostd. If it does, nothing had to be opened.
+      expect(fs.existsSync(root)).toBe(!isRemoved);
+      if (!isRemoved) expect(fs.statSync(join(root, "file-0")).mode & 0o200).toBe(0);
+      console.log("read-only file removed by rmSync:", isRemoved);
+      leaveOther?.();
+      expect(removeDirectory(root)).toBe(true);
+      leave?.();
+    },
+  );
 
   test("the same swaps lead a clean-up that goes by name to other files", async () => {
     let left = FILES.length;

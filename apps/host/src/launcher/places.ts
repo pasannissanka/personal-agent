@@ -89,24 +89,24 @@ export async function clear({ record, root, group }: Places) {
   return { empty, removed: gone && remove(record) };
 }
 
-/** Removes what a hostd that is no longer running left behind. False if a child of it still runs. */
-export async function clearLeftovers(dataDir: string): Promise<boolean> {
+/** Removes what a hostd that is no longer running left behind. `empty` is false if a child of it still runs. */
+export async function clearLeftovers(dataDir: string) {
   const records = join(dataDir, "children");
   let names: string[];
   try {
     names = readdirSync(records).filter((name) => NAME.test(name));
   } catch {
-    return true; // The first child of this node, or a missing data directory, which newPlaces refuses.
+    return { empty: true, removed: true }; // The first child of this node, or a missing data directory, which newPlaces refuses.
   }
-  const empty = await Promise.all(
+  const all = await Promise.all(
     names.map(async (name) => {
       const record = join(records, name);
       const left = readRecord(record);
-      if (left === undefined || isRunning(left.owner)) return true;
-      return (await clear({ record, ...left })).empty;
+      if (left === undefined || isRunning(left.owner)) return { empty: true, removed: true };
+      return clear({ record, ...left });
     }),
   );
-  return empty.every(Boolean);
+  return { empty: all.every((it) => it.empty), removed: all.every((it) => it.removed) };
 }
 
 /** Undefined for a record that the launcher cannot have written. It is left alone. */
