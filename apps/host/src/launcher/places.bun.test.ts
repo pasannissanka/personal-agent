@@ -96,7 +96,6 @@ describe("clean-up beside a child that still runs", () => {
       // Whether Windows lets a read-only file go is not up to hostd. If it does, nothing had to be opened.
       expect(fs.existsSync(root)).toBe(!isRemoved);
       if (!isRemoved) expect(fs.statSync(join(root, "file-0")).mode & 0o200).toBe(0);
-      console.log("read-only file removed by rmSync:", isRemoved);
       leaveOther?.();
       expect(removeDirectory(root)).toBe(true);
       leave?.();
