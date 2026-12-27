@@ -1,7 +1,6 @@
 // Approvals and memory through a running hostd: the local protocol and `hn`. Without a jail, with a scripted model.
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@hn/log";
@@ -102,22 +101,14 @@ function askForMemory({ store, log }: HostNode) {
 }
 
 /** A data directory and a model. `start` runs `hn` without arguments on it, as often as wanted. */
-async function machine({
-  script,
-  rule = true,
-  serve,
-}: {
-  script?: ModelScript;
-  rule?: boolean;
-  serve?: () => Promise<Pick<Awaited<ReturnType<typeof serveModel>>, "port" | "stop">>;
-} = {}) {
+async function machine({ script, rule = true }: { script?: ModelScript; rule?: boolean } = {}) {
   const dataDir = fs.mkdtempSync(join(tmpdir(), "hn-appr-"));
   cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
   const route = (routing: object) =>
     fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(routing));
   route(localRouting());
   if (rule) await prepare(dataDir, askForMemory);
-  const llm = (await (serve?.() ?? serveModel(script))) as Awaited<ReturnType<typeof serveModel>>;
+  const llm = await serveModel(script);
   cleanups.push(() => llm.stop());
   const said: string[] = [];
   const state = {
@@ -1048,35 +1039,6 @@ test.skipIf(WIN)(
 
 // Proposals (ADR-0051).
 
-/** A model that makes these `propose` calls, one after the other, and then answers. */
-async function proposer(calls: object[]) {
-  const server = createServer(async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const { messages } = JSON.parse(Buffer.concat(chunks).toString()) as {
-      messages: { role: string }[];
-    };
-    const n = messages.filter((m) => m.role === "tool").length;
-    const made = { name: "propose", arguments: JSON.stringify(calls[n]) };
-    const tool_calls = [{ id: `call_${n + 1}`, type: "function", function: made }];
-    const message = calls[n]
-      ? { role: "assistant", content: null, tool_calls }
-      : { role: "assistant", content: "Noted." };
-    const choices = [{ index: 0, message, finish_reason: calls[n] ? "tool_calls" : "stop" }];
-    const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
-    res.writeHead(200, { "content-type": "application/json" });
-    const head = { id: "chatcmpl-1", object: "chat.completion", created: 0 };
-    res.end(JSON.stringify({ ...head, model: "local:example-text", choices, usage }));
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as { port: number };
-  const stop = async () => {
-    server.closeAllConnections();
-    server.close();
-  };
-  return { port, stop };
-}
-
 const TASK = "01JD0000000000000000000001";
 const oneChange = (change: object) => ({
   summary: "Synthetic suggestion.",
@@ -1103,7 +1065,10 @@ const RENAME = oneChange({
 test.skipIf(WIN)(
   "C-13 hn approvals shows a Proposal in plain words, hn approve writes it, money never shows",
   async () => {
-    const box = await machine({ rule: false, serve: () => proposer([MONEY, RENAME]) });
+    const box = await machine({
+      rule: false,
+      script: { tool: "propose", memory: [MONEY, RENAME] },
+    });
     await prepare(box.dataDir, ({ store, log }) => {
       log.append([
         {

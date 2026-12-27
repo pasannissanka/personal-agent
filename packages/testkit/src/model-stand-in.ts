@@ -18,6 +18,8 @@ export interface ModelScript {
   failure?: string;
   /** The arguments of the `memory` call. A list: one call after the other, each once the one before has its result. */
   memory?: Record<string, unknown> | readonly Record<string, unknown>[];
+  /** The tool that these arguments are for, when it is not `memory`. */
+  tool?: string;
   /** The main agent hands this brief to a `coordinator` subagent, which then makes the `memory` call. */
   delegate?: string;
 }
@@ -30,7 +32,8 @@ const NOTE = { action: "write", text: "gym is at 15:30 on weekdays" };
  * next call of a `memory` list. `stop` also drops the requests that are still open.
  */
 export async function serveModel(script: ModelScript = {}) {
-  const { answer = "Noted.", silent = false, memory = NOTE, delegate, failure } = script;
+  const { answer = "Noted.", silent = false, memory = NOTE, tool = "memory" } = script;
+  const { delegate, failure } = script;
   const requests: ChatRequest[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -52,7 +55,7 @@ export async function serveModel(script: ModelScript = {}) {
     const results = request.messages.filter((m) => m.role === "tool").length;
     const args = calls[results];
     const isDone = args === undefined;
-    const name = isMain ? "run_subagent" : "memory";
+    const name = isMain ? "run_subagent" : tool;
     const call = { name, arguments: JSON.stringify(args) };
     const message = isDone
       ? { role: "assistant", content: answer }
