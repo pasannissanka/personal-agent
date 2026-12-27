@@ -1,0 +1,395 @@
+//! Runs the real binary on Windows. `tests/windows/launch.ts` starts it with Bun, as hostd does. The child is a copy of
+//! this test program that runs `probe`. Needs `bun` and an installed workspace.
+#![cfg(target_os = "windows")]
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use std::{env, fs, thread};
+
+const PROBE: [&str; 4] = ["probe_child", "--exact", "--ignored", "--nocapture"];
+const LIMITS: [&str; 3] = ["memory:268435457", "processes:8", "cpu-rate:10000"];
+const STARTED: &str = "{\"status\":\"started\"}\n";
+
+/// Held by each test, so that no other test's AppContainer is there when one looks for what is left.
+static ALONE: Mutex<()> = Mutex::new(());
+
+struct Dirs {
+    _alone: MutexGuard<'static, ()>,
+    base: PathBuf,
+    exe: PathBuf,
+    own: PathBuf,
+    tmp: PathBuf,
+}
+
+fn dirs(test: &str) -> Dirs {
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&base);
+    let (own, tmp, bin) = (base.join("self"), base.join("tmp"), base.join("bin"));
+    for dir in [&own, &tmp, &bin] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    fs::write(own.join("data"), "own").unwrap();
+    fs::write(tmp.join("old"), "own").unwrap();
+    fs::write(base.join("canary"), "canary").unwrap();
+    let exe = bin.join("child.exe");
+    fs::copy(env::current_exe().unwrap(), &exe).unwrap();
+    Dirs {
+        _alone: alone,
+        base,
+        exe,
+        own,
+        tmp,
+    }
+}
+
+/// Bun itself. On the PATH it can be a script, which only cmd.exe finds and which reads arguments in its own way.
+fn bun() -> PathBuf {
+    let mut find = Command::new("cmd");
+    find.args(["/C", "bun", "-p", "process.execPath"]);
+    let out = find.output().unwrap();
+    assert!(out.status.success(), "needs bun: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().into()
+}
+
+struct Outcome {
+    status: String,
+    stdout: String,
+    host: String,
+    code: Option<i32>,
+}
+
+impl Outcome {
+    fn assert_refused(&self, code: &str) {
+        let start = format!("{{\"status\":\"refused\",\"code\":\"{code}\",\"reason\":\"");
+        assert!(self.status.starts_with(&start), "{}", self.status);
+        assert_eq!(self.status.lines().count(), 1);
+        assert_eq!((self.stdout.as_str(), self.code), ("", Some(70)));
+    }
+
+    /// What the probe said about one of its tries.
+    fn said(&self, name: &str) -> &str {
+        let line = self
+            .stdout
+            .lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix('='));
+        line.unwrap_or_else(|| panic!("nothing about {name}"))
+    }
+}
+
+fn run(d: &Dirs, profile: &str, items: &[&str], args: &[&str], env: &[(&str, &str)]) -> Outcome {
+    let given = env.iter().find(|(name, _)| *name == "USERPROFILE");
+    let home = given.map_or_else(|| env::var("USERPROFILE").unwrap(), |(_, v)| (*v).into());
+    let out = Command::new(bun())
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/windows/launch.ts"))
+        .args([&d.base, Path::new(env!("CARGO_BIN_EXE_hn-jail"))])
+        .args(["run", profile])
+        .args([&d.exe, &d.own, &d.tmp])
+        .arg(home)
+        .args(items)
+        .arg("--")
+        .args(args)
+        .env_remove("CI")
+        .env_remove("HN_DEV_UNJAILED")
+        .env("HN_TEST_SECRET", "x")
+        .env("LANG", "C.UTF-8")
+        .envs(env.iter().copied())
+        .output()
+        .expect("bun is installed");
+    let read = |name: &str| fs::read_to_string(d.base.join(name)).unwrap_or_default();
+    let outcome = Outcome {
+        status: read("status"),
+        stdout: read("stdout"),
+        host: read("host"),
+        code: out.status.code(),
+    };
+    eprintln!("{}{}{}", outcome.status, outcome.stdout, read("stderr"));
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    outcome
+}
+
+fn probe(d: &Dirs, profile: &str, items: &[&str]) -> Outcome {
+    let outcome = run(d, profile, &[&LIMITS, items].concat(), &PROBE, &[]);
+    assert_eq!((outcome.status.as_str(), outcome.code), (STARTED, Some(0)));
+    assert_nothing_left(d);
+    outcome
+}
+
+/// No access entry of any AppContainer on the child's files, and no AppContainer of hn-jail.
+fn assert_nothing_left(d: &Dirs) {
+    let out = Command::new("icacls")
+        .arg(&d.base)
+        .args(["/T", "/C"])
+        .output()
+        .unwrap();
+    let lists = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        lists.contains("child.exe") && lists.contains("data"),
+        "{lists}"
+    );
+    assert!(!lists.contains("S-1-15-2-"), "{lists}");
+    let key = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer";
+    let out = Command::new("reg")
+        .args(["query", key, "/s"])
+        .output()
+        .unwrap();
+    let containers = String::from_utf8_lossy(&out.stdout);
+    assert!(containers.contains("Mappings"), "{out:?}");
+    assert!(!containers.contains("hn-jail-"), "{containers}");
+}
+
+/// Not a test: what the child tries. It finds the paths from its own.
+#[test]
+#[ignore = "runs as the child of the other tests"]
+fn probe_child() {
+    let exe = env::current_exe().unwrap();
+    let base = exe.ancestors().nth(2).unwrap();
+    let say = |name: &str, result: std::io::Result<()>| match result {
+        Ok(()) => println!("{name}=ok"),
+        Err(e) => println!("{name}={:?}", e.kind()),
+    };
+    println!();
+    let read = |path: &str| fs::read(base.join(path)).map(drop);
+    let write = |path: &str| fs::write(base.join(path), "x");
+    say("read canary", read("canary"));
+    say("read exe", read("bin/child.exe"));
+    say("write exe", write("bin/child.exe"));
+    say("read self", read("self/data"));
+    say("write self", write("self/new"));
+    say("read tmp", read("tmp/old"));
+    say("write tmp", write("tmp/new"));
+    say("write temp", fs::write(env::temp_dir().join("new"), "x"));
+    let program = base.join("tmp/program.exe");
+    let _ = fs::copy(&exe, &program);
+    let mut own = Command::new(&program);
+    say("run from tmp", own.arg("--help").status().map(drop));
+    let mut names: Vec<_> = env::vars().map(|(name, _)| name).collect();
+    names.sort();
+    println!("environment={}", names.join(","));
+    let mut memory = Vec::<u8>::new();
+    let reserved = memory.try_reserve_exact(300 << 20);
+    println!("300 MB={}", if reserved.is_ok() { "ok" } else { "refused" });
+    // Two that stay behind when this process ends.
+    for n in 1..=2 {
+        let mut other = Command::new(&exe);
+        other.args(["sleeper", "--exact", "--ignored"]);
+        say(&format!("process {n}"), other.spawn().map(drop));
+    }
+}
+
+#[test]
+#[ignore = "runs as the child of the other tests"]
+fn sleeper() {
+    thread::sleep(Duration::from_secs(60));
+}
+
+const DENIED: &str = "PermissionDenied";
+
+#[test]
+fn c_08_a_child_reaches_only_its_own_files() {
+    let d = dirs("own-files");
+    let began = Instant::now();
+    let outcome = probe(&d, "mcp-stdio", &[]);
+    assert!(
+        began.elapsed() < Duration::from_secs(40),
+        "nothing stays behind"
+    );
+    for name in [
+        "read exe",
+        "read self",
+        "read tmp",
+        "write tmp",
+        "write temp",
+    ] {
+        assert_eq!(outcome.said(name), "ok", "{name}");
+    }
+    for name in ["read canary", "write exe", "write self", "run from tmp"] {
+        assert_eq!(outcome.said(name), DENIED, "{name}");
+    }
+    let names = "LANG,LOCALAPPDATA,SystemRoot,TEMP,TMP,TMPDIR";
+    assert_eq!(outcome.said("environment"), names);
+    assert_eq!(outcome.said("process 2"), "ok");
+    assert_eq!(outcome.said("300 MB"), "refused");
+}
+
+#[test]
+fn c_08_every_profile_applies_and_items_take_grants_away() {
+    let cases: [(&str, &[&str], [&str; 4]); 6] = [
+        // read self, read tmp, write tmp, write temp
+        ("agentd", &[], [DENIED, DENIED, DENIED, "NotFound"]),
+        ("engined", &[], [DENIED, DENIED, DENIED, "NotFound"]),
+        ("skill-script", &[], ["ok", "ok", "ok", "ok"]),
+        ("skill-script", &["no-self"], [DENIED, "ok", "ok", "ok"]),
+        (
+            "skill-script",
+            &["read-only-tmp"],
+            ["ok", "ok", DENIED, "NotFound"],
+        ),
+        (
+            "mcp-stdio",
+            &["no-tmp", "no-network"],
+            ["ok", DENIED, DENIED, "NotFound"],
+        ),
+    ];
+    let d = dirs("profiles");
+    for (profile, items, expected) in cases {
+        let outcome = probe(&d, profile, items);
+        let said = ["read self", "read tmp", "write tmp", "write temp"].map(|n| outcome.said(n));
+        assert_eq!(said, expected, "{profile} {items:?}");
+        assert_eq!(outcome.said("read canary"), DENIED);
+        assert_eq!(outcome.said("read exe"), "ok");
+    }
+}
+
+#[test]
+fn c_21_a_secret_reaches_the_child_under_its_own_name() {
+    let d = dirs("secret");
+    let items = [&LIMITS[..], &["secret:SAMPLE"]].concat();
+    let secret = [("HN_SECRET_SAMPLE", "synthetic")];
+    let outcome = run(&d, "mcp-stdio", &items, &PROBE, &secret);
+    let names = "LANG,LOCALAPPDATA,SAMPLE,SystemRoot,TEMP,TMP,TMPDIR";
+    assert_eq!(outcome.said("environment"), names);
+    assert_eq!(outcome.code, Some(0));
+}
+
+#[test]
+fn c_08_the_job_limits_processes() {
+    let d = dirs("processes");
+    let items = [LIMITS[0], "processes:2", LIMITS[2]];
+    let outcome = run(&d, "skill-script", &items, &PROBE, &[]);
+    assert_eq!(outcome.said("process 1"), "ok");
+    assert_ne!(outcome.said("process 2"), "ok");
+}
+
+#[test]
+fn c_07_missing_primitive_refuses_launch() {
+    let d = dirs("missing");
+    // Windows itself refuses these.
+    for rate in ["cpu-rate:0", "cpu-rate:10001"] {
+        let items = [LIMITS[0], LIMITS[1], rate];
+        run(&d, "skill-script", &items, &PROBE, &[]).assert_refused("no-job");
+        assert_nothing_left(&d);
+    }
+    run(&d, "skill-script", &LIMITS[..2], &PROBE, &[]).assert_refused("no-job");
+    // While another program holds the lock, no access list can be changed. The runner's administrator can change every
+    // one, so there is no file for this.
+    let hold =
+        r"$m = [Threading.Mutex]::new($true, 'Global\hn-jail-access'); 'held'; Start-Sleep 60";
+    let mut holder = Command::new("powershell")
+        .args(["-NoProfile", "-Command", hold])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = [0; 4];
+    holder
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut said)
+        .unwrap();
+    let outcome = run(&d, "skill-script", &LIMITS, &PROBE, &[]);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    assert_eq!(&said, b"held");
+    outcome.assert_refused("no-access-entries");
+    assert_nothing_left(&d);
+}
+
+#[test]
+fn c_07_a_bad_request_is_a_typed_refusal() {
+    let mut d = dirs("bad-request");
+    let refused = |d: &Dirs, profile: &str, items: &[&str], env: &[(&str, &str)], code: &str| {
+        run(d, profile, &[&LIMITS, items].concat(), &PROBE, env).assert_refused(code);
+        assert_nothing_left(d);
+    };
+    refused(&d, "nope", &[], &[], "bad-profile");
+    refused(
+        &d,
+        "agentd",
+        &["secret:TOKEN"],
+        &[("HN_SECRET_TOKEN", "x")],
+        "bad-request",
+    );
+    refused(
+        &d,
+        "mcp-stdio",
+        &["secret:TEMP"],
+        &[("HN_SECRET_TEMP", "x")],
+        "bad-request",
+    );
+    refused(
+        &d,
+        "agentd",
+        &[],
+        &[("HN_TEST_WITHOUT", "4")],
+        "no-host-socket",
+    );
+    let dev = [("CI", "true"), ("HN_DEV_UNJAILED", "1")];
+    refused(&d, "agentd", &[], &dev, "dev-unjailed-in-ci");
+    let own = std::mem::replace(&mut d.own, d.base.join("SELF"));
+    refused(&d, "skill-script", &[], &[], "bad-path");
+    d.own = own;
+    let home = r"C:\Users\RUNNER~1";
+    refused(
+        &d,
+        "skill-script",
+        &[],
+        &[("USERPROFILE", home)],
+        "bad-path",
+    );
+    let exe = std::mem::replace(&mut d.exe, r"C:\Windows\System32\cmd.exe".into());
+    refused(&d, "skill-script", &[], &[], "bad-path");
+    d.exe = exe;
+    let script = d.base.join(r"bin\child.cmd");
+    fs::write(&script, "echo ran").unwrap();
+    let exe = std::mem::replace(&mut d.exe, script);
+    refused(&d, "skill-script", &[], &[], "bad-path");
+    d.exe = d.tmp.join("child.exe");
+    fs::copy(exe, &d.exe).unwrap();
+    refused(&d, "skill-script", &[], &[], "bad-profile");
+}
+
+#[test]
+fn c_07_without_a_status_channel_nothing_starts() {
+    let d = dirs("no-status");
+    let without = [("HN_TEST_WITHOUT", "3")];
+    let outcome = run(&d, "skill-script", &LIMITS, &PROBE, &without);
+    assert_eq!((outcome.stdout.as_str(), outcome.code), ("", Some(70)));
+}
+
+/// The compiled agentd, with its real harness, model access and validator.
+#[test]
+fn c_09_agentd_answers_over_its_inherited_pipe() {
+    let d = dirs("agentd");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let built = Command::new(bun())
+        .args(["build", "--compile", "--no-compile-autoload-dotenv"])
+        .args(["--no-compile-autoload-bunfig", "--outfile"])
+        .arg(&d.exe)
+        .arg(root.join("crates/hn-jail/tests/windows/agentd.ts"))
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{built:?}");
+    let message = "specs/fixtures/ipc-host-request/v2/valid/run-start.json";
+    fs::copy(root.join(message), d.base.join("send")).unwrap();
+    let limits = ["memory:1073741824", "processes:4", "cpu-rate:10000"];
+    let outcome = run(&d, "agentd", &limits, &[], &[]);
+    assert_eq!((outcome.status.as_str(), outcome.code), (STARTED, Some(0)));
+    let lines: Vec<_> = outcome.host.lines().collect();
+    assert!(lines[0].contains("\"status\":\"ack\""), "{lines:?}");
+    assert!(lines[1].contains("\"method\":\"model.call\""), "{lines:?}");
+    assert!(
+        outcome.stdout.contains("no descriptor 3"),
+        "{}",
+        outcome.stdout
+    );
+    assert!(
+        outcome.stdout.contains("no descriptor 5"),
+        "{}",
+        outcome.stdout
+    );
+    assert_nothing_left(&d);
+}

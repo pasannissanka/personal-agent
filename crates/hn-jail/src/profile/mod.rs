@@ -311,7 +311,15 @@ fn checked(path: &Path) -> Result<&str, ProfileError> {
         })
         .collect();
     let normal = !names.is_empty() && format!("/{}", names.join("/")) == text;
-    if normal && is_plain(text) && !text.contains(['*', '$']) {
+    // `C:\a\b`. A second colon would name a stream of a file.
+    let drive = text
+        .get(..3)
+        .filter(|d| cfg!(windows) && d.ends_with(":\\"));
+    let on_drive = !names.is_empty()
+        && drive.is_some_and(|drive| format!("{drive}{}", names.join("\\")) == text)
+        && !names.iter().any(|name| name.contains(':'));
+    let plain = normal && is_plain(text) || on_drive && is_plain(&names.concat());
+    if plain && !text.contains(['*', '$']) {
         return Ok(text);
     }
     err(format!("not a usable absolute path: {path:?}"))

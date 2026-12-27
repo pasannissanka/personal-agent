@@ -229,19 +229,19 @@ Known gaps, closed by review:
 
 ### C-07 — sandbox fails closed (no silent unjailed fallback)
 
-- **Rule:** If a primitive that a child's profile needs is unavailable, the child does not start and Doctor reports why. Examples: Landlock ABI below 4, user namespaces blocked (Ubuntu 24.04+ AppArmor), a Seatbelt error, a missing WFP rule or sandbox user. There is no degraded mode. Unjailed agentd exists only behind `HN_DEV_UNJAILED=1` for `pnpm dev`, which shows a loud banner. It is refused when `CI=true` and compiled out of release builds.
+- **Rule:** If a primitive that a child's profile needs is unavailable, the child does not start and Doctor reports why. Examples: Landlock ABI below 4, user namespaces blocked (Ubuntu 24.04+ AppArmor), a Seatbelt error, an AppContainer or a job object that Windows does not make. There is no degraded mode. Unjailed agentd exists only behind `HN_DEV_UNJAILED=1` for `pnpm dev`, which shows a loud banner. It is refused when `CI=true` and compiled out of release builds.
 - **Why:** A silent fallback on a userns-restricted distro would hand agentd the host user's files. That is the critical risk in this design.
 - **Enforced by:**
   - ci `jail`
-  - test `C-07 missing primitive refuses launch` in crates/hn-jail, on Linux
-  - test `C-07 missing primitive refuses launch` for the macOS and Windows backends in crates/hn-jail (stub P2)
-  - test `C-07 missing primitive refuses launch` in crates/hn-jail `tests/no_backend.rs`: an OS without a backend starts no child, run by ci `jail` on macOS and Windows
+  - test `C-07 missing primitive refuses launch` in crates/hn-jail, on Linux and Windows
+  - test `C-07 missing primitive refuses launch` for the macOS backend in crates/hn-jail (stub P2)
+  - test `C-07 missing primitive refuses launch` in crates/hn-jail `tests/no_backend.rs`: an OS without a backend starts no child, run by ci `jail` on macOS
   - test `C-07 without a jail nothing is launched, and there is no answer` in apps/host
-  - test `C-07 HN_DEV_UNJAILED refused when CI=true` in apps/agentd, and in crates/hn-jail on Linux
+  - test `C-07 HN_DEV_UNJAILED refused when CI=true` in apps/agentd, and in crates/hn-jail on Linux and Windows
   - test `C-07 HN_DEV_UNJAILED is inert in release builds` via workflow `release.yml` (stub P2)
-- **Status:** `enforced` (Linux). The macOS and Windows backends and their tests are `stub (P2)`; until then hn-jail refuses every launch there.
+- **Status:** `enforced` (Linux, and hn-jail on Windows). The macOS backend and its tests are `stub (P2)`; until then hn-jail refuses every launch there. hostd starts no child on Windows before WS03-P2-04.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `apps/host/src/main.ts`, `apps/agentd/src/main.ts`
-- **ADR:** ADR-0017
+- **ADR:** ADR-0017, ADR-0052
 
 <a id="c-08"></a>
 

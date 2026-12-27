@@ -5,7 +5,10 @@
 //! host socket, if its profile has one; and 5, the `cgroup.procs` of the cgroup that limits the child. The child
 //! gets stdio and 4, and no other.
 
-use crate::profile::{self, ChildPaths, Network, Profile};
+use crate::profile::ChildPaths;
+use crate::request::{
+    REFUSED, Refusal, Request, STARTED, carried, check_dev_flag, refusal, refuse, status_line,
+};
 use crate::{seccomp, sys};
 use landlock::{
     ABI, Access, AccessFs, AccessNet, BitFlags, CompatLevel, Compatible, Ruleset, RulesetAttr,
@@ -35,167 +38,52 @@ const CGROUP_FD: RawFd = 5;
 /// network namespaces already do.
 const LANDLOCK: ABI = ABI::V4;
 const LANDLOCK_FLOOR: i64 = 4;
-/// Exit code when no child ran. For people only: a child may exit with it too, so hostd reads the status line.
-const REFUSED: i32 = 70;
 const JAILED: &str = "jailed";
 
-/// Why no child ran.
-#[derive(Debug, PartialEq, Eq)]
-struct Refusal {
-    code: String,
-    reason: String,
+/// A request that this backend can carry out in full.
+fn parse(raw: &[String]) -> Result<Request<'_>, Refusal> {
+    let request = Request::parse(raw)?;
+    if !request.limits.is_empty() {
+        return refuse("bad-request", "on Linux the cgroup sets the limits");
+    }
+    request.check_items("Linux")?;
+    if let Some(item) = request
+        .profile
+        .linux_read
+        .iter()
+        .find(|p| !p.ends_with("/**"))
+    {
+        return refuse("bad-profile", format!("not supported on Linux: {item}"));
+    }
+    // A second lock behind the launcher's choice: never a system directory, nor a top-level one such as /run,
+    // which holds other programs' sockets.
+    let ChildPaths { self_dir, tmp, .. } = request.paths;
+    let overlaps = |p: &str| tmp.starts_with(p) || Path::new(p).starts_with(tmp);
+    let top_level = |p: &Path| p.components().count() < 3;
+    if top_level(tmp) || system(&request).chain(["/dev"]).any(overlaps) {
+        return refuse("bad-path", "the temporary directory is a system directory");
+    }
+    if top_level(self_dir) {
+        return refuse("bad-path", "the child's own directory is a top-level one");
+    }
+    Ok(request)
 }
 
-fn refusal(code: &str, reason: impl Into<String>) -> Refusal {
-    Refusal {
-        code: code.to_owned(),
-        reason: reason.into(),
-    }
+/// The system directories, without the trailing `/**`.
+fn system<'a>(request: &'a Request) -> impl Iterator<Item = &'a str> {
+    let list = request.profile.linux_read.iter();
+    list.filter_map(|p| p.strip_suffix("/**"))
 }
 
-fn refuse<T>(code: &str, reason: impl Into<String>) -> Result<T, Refusal> {
-    Err(refusal(code, reason))
-}
-
-/// What the launcher asked for: `<profile> <exe> <self> <tmp> <home> [<item>...] -- <child arguments>`.
-struct Request<'a> {
-    /// Without the grants that the items take away.
-    profile: Profile,
-    paths: ChildPaths<'a>,
-    /// Names of the secrets the child gets in its environment.
-    secrets: Vec<&'a str>,
-    raw: &'a [String],
-    args: &'a [String],
-}
-
-impl<'a> Request<'a> {
-    fn parse(raw: &'a [String]) -> Result<Self, Refusal> {
-        let [name, exe, own, tmp, home, rest @ ..] = raw else {
-            return refuse("bad-request", "wrong number of arguments");
-        };
-        let Some(end) = rest.iter().position(|arg| arg == "--") else {
-            return refuse("bad-request", "no -- before the child's arguments");
-        };
-        let (items, args) = (&rest[..end], &rest[end + 1..]);
-        let [exe, self_dir, tmp, home] = [exe, own, tmp, home].map(Path::new);
-        let paths = ChildPaths {
-            exe,
-            self_dir,
-            tmp,
-            home,
-        };
-        let bad = |e: profile::ProfileError| refusal("bad-profile", e.to_string());
-        let mut profile = profile::load(name).map_err(bad)?;
-        profile::check_paths(&paths).map_err(bad)?;
-        let mut secrets = Vec::new();
-        for (i, item) in items.iter().enumerate() {
-            if items[..i].contains(item) {
-                return refuse("bad-request", format!("twice: {item:?}"));
-            }
-            match item.strip_prefix("secret:") {
-                Some(secret) => {
-                    check_secret(name, secret)?;
-                    secrets.push(secret);
-                }
-                None => profile
-                    .take_away(item)
-                    .map_err(|e| refusal("bad-request", e.to_string()))?,
-            }
-        }
-        for item in profile.read.iter().chain(&profile.write) {
-            if !["$EXE", "$SELF/**", "$TMP/**", "/dev/null"].contains(&item.as_str()) {
-                return refuse("bad-profile", format!("not supported on Linux: {item}"));
-            }
-        }
-        if let Some(item) = profile.linux_read.iter().find(|p| !p.ends_with("/**")) {
-            return refuse("bad-profile", format!("not supported on Linux: {item}"));
-        }
-        let request = Self {
-            profile,
-            paths,
-            secrets,
-            raw,
-            args,
-        };
-        // A second lock behind the launcher's choice: never a system directory, nor a top-level one such as /run,
-        // which holds other programs' sockets.
-        let overlaps = |p: &str| tmp.starts_with(p) || Path::new(p).starts_with(tmp);
-        let top_level = |p: &Path| p.components().count() < 3;
-        if top_level(tmp) || request.system().chain(["/dev"]).any(overlaps) {
-            return refuse("bad-path", "the temporary directory is a system directory");
-        }
-        if top_level(self_dir) {
-            return refuse("bad-path", "the child's own directory is a top-level one");
-        }
-        Ok(request)
-    }
-
-    fn reads(&self, item: &str) -> bool {
-        self.profile.read.iter().any(|p| p == item)
-    }
-
-    fn writes(&self, item: &str) -> bool {
-        self.profile.write.iter().any(|p| p == item)
-    }
-
-    /// The system directories, without the trailing `/**`.
-    fn system(&self) -> impl Iterator<Item = &str> {
-        let list = self.profile.linux_read.iter();
-        list.filter_map(|p| p.strip_suffix("/**"))
-    }
-
-    /// The child's whole environment.
-    fn environment(&self) -> Vec<(String, OsString)> {
-        let value = |name: &str| match name {
-            "TMPDIR" => Some(self.paths.tmp.into()),
-            _ => env::var_os(name),
-        };
-        let plain = self.profile.env.iter().map(|n| (n.clone(), value(n)));
-        let secrets = self.secrets.iter();
-        let secrets = secrets.map(|n| ((*n).to_owned(), value(&carried(n))));
-        plain
-            .chain(secrets)
-            .filter_map(|(name, value)| Some((name, value?)))
-            .collect()
-    }
-
-    /// What bubblewrap and the inner run get, so that the inner run can make the child's environment. It is not on
-    /// bubblewrap's command line, which every user can read. Under its own name a secret could change what
-    /// these programs do (`LD_PRELOAD`).
-    fn carried_environment(&self) -> Vec<(String, OsString)> {
-        let plain = self.profile.env.iter().cloned();
-        plain
-            .chain(self.secrets.iter().map(|n| carried(n)))
-            .filter_map(|name| env::var_os(&name).map(|value| (name, value)))
-            .collect()
-    }
-
-    fn uses_host_socket(&self) -> bool {
-        self.profile.network == Network::HostSocket
-    }
-}
-
-/// The variable that carries a secret up to the child's start.
-fn carried(name: &str) -> String {
-    format!("HN_SECRET_{name}")
-}
-
-fn check_secret(profile: &str, name: &str) -> Result<(), Refusal> {
-    let plain = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
-    let valid = name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().all(plain);
-    if profile != "mcp-stdio" {
-        return refuse("bad-request", "this kind of child gets no secrets"); // C-01
-    }
-    if !valid || profile::VARIABLES.contains(&name) {
-        return refuse(
-            "bad-request",
-            format!("not a usable name for a secret: {name:?}"),
-        );
-    }
-    if env::var_os(carried(name)).is_none() {
-        return refuse("bad-request", format!("no value for the secret {name}"));
-    }
-    Ok(())
+/// What bubblewrap and the inner run get, so that the inner run can make the child's environment. It is not on
+/// bubblewrap's command line, which every user can read. Under its own name a secret could change what
+/// these programs do (`LD_PRELOAD`).
+fn carried_environment(request: &Request) -> Vec<(String, OsString)> {
+    let plain = request.profile.env.iter().cloned();
+    plain
+        .chain(request.secrets.iter().map(|n| carried(n)))
+        .filter_map(|name| env::var_os(&name).map(|value| (name, value)))
+        .collect()
 }
 
 /// The child in its jail, and the threads that copy its output.
@@ -236,7 +124,7 @@ pub fn main() -> i32 {
     };
     match result {
         Ok(mut child) => {
-            let told = status.write_all(b"{\"status\":\"started\"}\n");
+            let told = status.write_all(STARTED);
             drop(status);
             if told.is_err() {
                 // The launcher is gone, so nothing owns this child.
@@ -273,22 +161,10 @@ fn bind_to_launcher(cgroup: Option<OwnedFd>) -> Result<(), Refusal> {
     sys::die_with_parent().map_err(|e| refusal("system-error", e.to_string()))
 }
 
-fn status_line(refusal: &Refusal) -> String {
-    let plain = |s: &str| s.replace(|c: char| c.is_control() || c == '"' || c == '\\', "'");
-    let (code, reason) = (plain(&refusal.code), plain(&refusal.reason));
-    format!("{{\"status\":\"refused\",\"code\":\"{code}\",\"reason\":\"{reason}\"}}\n")
-}
-
 /// Returns once the child is jailed and running.
 fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Jailed, Refusal> {
-    let set = |name| env::var(name).is_ok_and(|v| !v.is_empty());
-    if set("HN_DEV_UNJAILED") && env::var("CI").is_ok_and(|v| v == "true") {
-        return refuse(
-            "dev-unjailed-in-ci",
-            "HN_DEV_UNJAILED is not allowed when CI=true",
-        );
-    }
-    let request = Request::parse(raw)?;
+    check_dev_flag()?;
+    let request = parse(raw)?;
     let ChildPaths {
         exe, self_dir, tmp, ..
     } = request.paths;
@@ -317,7 +193,7 @@ fn start(raw: &[String], cgroup: Option<OwnedFd>) -> Result<Jailed, Refusal> {
     }
     let binary = env::current_exe().map_err(system)?;
     let args = bwrap_args(&request, &binary, inner_end.as_raw_fd());
-    let mut child = spawn(Path::new(BWRAP), &args, request.carried_environment())?;
+    let mut child = spawn(Path::new(BWRAP), &args, carried_environment(&request))?;
     // Only the child's side may hold these: the pipe ends when the child starts or fails.
     drop((inner_end, host));
 
@@ -374,7 +250,7 @@ fn bwrap_args(request: &Request, binary: &Path, report: RawFd) -> Vec<OsString> 
     }
     add(&[&"--die-with-parent", &"--new-session"]);
     add(&[&"--cap-drop", &"ALL"]);
-    for path in request.system() {
+    for path in system(request) {
         add(&[&"--ro-bind-try", &path, &path]);
     }
     // The program loader is found through these.
@@ -533,7 +409,7 @@ fn become_child(raw: &[String], report: &mut File) -> Result<(), Refusal> {
     if process::id() != 2 || !Path::new(INNER).exists() {
         return refuse("bad-request", "inner runs only inside bubblewrap");
     }
-    let request = Request::parse(raw)?;
+    let request = parse(raw)?;
     match restrict_files(&request) {
         Ok(status) => fully_enforced(status)?,
         Err(e) => return refuse("landlock-failed", e.to_string()),
@@ -573,10 +449,10 @@ fn restrict_files(request: &Request) -> Result<RulesetStatus, landlock::RulesetE
     } = request.paths;
 
     let mut rules = vec![(exe, run)];
-    rules.extend(request.system().map(|p| (Path::new(p), read)));
+    rules.extend(system(request).map(|p| (Path::new(p), read)));
     // The kernel executes the loader on behalf of the child's binary.
     let loader = fs::canonicalize(LOADER).unwrap_or_default();
-    if request.system().any(|p| loader.starts_with(p)) {
+    if system(request).any(|p| loader.starts_with(p)) {
         rules.push((&loader, run));
     }
     if request.reads("$SELF/**") {
@@ -664,7 +540,7 @@ mod tests {
     fn c_08_only_what_the_profile_names_is_mounted() {
         let mounts = |profile: &str| {
             let raw = request(profile);
-            let parsed = Request::parse(&raw).unwrap();
+            let parsed = parse(&raw).unwrap();
             let args = bwrap_args(&parsed, Path::new("/opt/hn-jail"), 9);
             let args: Vec<_> = args.iter().map(|a| a.to_str().unwrap()).collect();
             let binds = args
@@ -688,7 +564,7 @@ mod tests {
     #[test]
     fn c_08_every_namespace_is_new_and_required() {
         let raw = request("agentd");
-        let parsed = Request::parse(&raw).unwrap();
+        let parsed = parse(&raw).unwrap();
         let args = bwrap_args(&parsed, Path::new("/opt/hn-jail"), 9);
         let args: Vec<_> = args.iter().map(|a| a.to_str().unwrap()).collect();
         let expected = "--unshare-user --unshare-pid --unshare-net --unshare-ipc --unshare-uts \
@@ -701,11 +577,11 @@ mod tests {
         for tmp in ["/run", "/etc", "/usr", "/usr/lib/app", "/dev/shm"] {
             let mut raw = request("mcp-stdio");
             raw[3] = tmp.to_owned();
-            assert_eq!(code(Request::parse(&raw)), "bad-path", "{tmp}");
+            assert_eq!(code(parse(&raw)), "bad-path", "{tmp}");
         }
         let mut raw = request("mcp-stdio");
         raw[2] = "/run".to_owned();
-        assert_eq!(code(Request::parse(&raw)), "bad-path");
+        assert_eq!(code(parse(&raw)), "bad-path");
     }
 
     /// Runs the probe behind the layer that `child` puts around it, and without one before and after. The profile is
@@ -740,7 +616,7 @@ mod tests {
         control();
         // Landlock and seccomp stay on the thread that applied them, and on what it starts.
         let said = thread::scope(|scope| {
-            let jailed = scope.spawn(|| run(child(&Request::parse(&raw).unwrap())));
+            let jailed = scope.spawn(|| run(child(&parse(&raw).unwrap())));
             jailed.join().unwrap()
         });
         outside.assert(layer, &said, expected);
