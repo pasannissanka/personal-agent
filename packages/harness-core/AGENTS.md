@@ -20,7 +20,6 @@ May import: spec-schema, validate, llm, log. Must not import: protocol, bun:sqli
 - Subagents flat; maxSpawnDepth=1 (C-11).
 - Untrusted text enters context via fenceUntrusted only (C-29). So do the user's and the agent's notes (C-19).
 - The host filters the layers by clearance; what it sends goes in, in the order of `context/layers.ts` (C-04).
-
 - With an `output_schema` the loop hands in the answer itself and goes on when the host refuses it. The host checks and counts the tries (ADR-0049); never do it here.
 - A run pauses with our version around the SDK's own state; raise it with every change that an older state breaks (ADR-0034).
 - `runLoop` never rejects and gives error codes only, never a message (C-26).
