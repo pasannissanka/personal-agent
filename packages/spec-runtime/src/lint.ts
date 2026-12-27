@@ -1,5 +1,5 @@
 import { type Surface, type SurfaceComponent, UiFormat } from "@hn/spec-schema";
-import { partsOf } from "./values";
+import { ownValue, partsOf } from "./values";
 
 /** What `validateSurface` of @hn/validate gives. This package cannot import it (C-24), so the caller passes it in. */
 export type SurfaceCheck = (
@@ -64,19 +64,30 @@ export function lintSurface(
 ): LintResult {
   const checked = check(body);
   if (!checked.ok) {
-    const findings = checked.issues.slice(0, MAX_FINDINGS).map((issue) => ({
-      ...issue,
-      hint:
-        issue.path.at(-1) === "format"
-          ? oneOf(UiFormat.options)
-          : ((Object.hasOwn(HINTS, issue.code) ? HINTS[issue.code] : undefined) ?? OTHER_HINT),
-    }));
+    const findings = checked.issues.slice(0, MAX_FINDINGS).map((issue): Finding => {
+      // The schema only says that the whole value is wrong when its format is.
+      const path = issue.path.at(-1) === "format" ? issue.path.slice(0, -1) : issue.path;
+      if (hasUnknownFormat(at(body, path))) {
+        const hint = oneOf(UiFormat.options);
+        return { ...issue, code: "unknown_format", path: [...path, "format"], hint };
+      }
+      const hint = Object.hasOwn(HINTS, issue.code) ? HINTS[issue.code] : undefined;
+      return { ...issue, hint: hint ?? OTHER_HINT };
+    });
     return { ok: false, findings };
   }
   const findings = registry ? registryFindings(checked.value, registry) : [];
   return findings.length > 0
     ? { ok: false, findings: findings.slice(0, MAX_FINDINGS) }
     : { ok: true, value: checked.value };
+}
+
+const at = (body: unknown, path: SurfaceProblem["path"]) =>
+  path.reduce((value, key) => ownValue(value, String(key)), body);
+
+function hasUnknownFormat(value: unknown): boolean {
+  const format = ownValue(value, "format");
+  return format !== undefined && !UiFormat.safeParse(format).success;
 }
 
 /** Where a pointer leads, or the name in it that is wrong and the names that are right. */

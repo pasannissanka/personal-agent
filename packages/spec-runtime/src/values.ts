@@ -24,7 +24,7 @@ export type RowsReading = Reading<QueryResult[]> | { state: "empty"; staleSince?
 export const MISSING = { state: "missing" } as const;
 
 /** The own value under a key. Never an inherited one, never a getter, and of a list only its entries. */
-function own(value: unknown, key: string): unknown {
+export function ownValue(value: unknown, key: string): unknown {
   if (typeof value !== "object" || value === null) return undefined;
   if (Array.isArray(value) && !/^(?:0|[1-9][0-9]*)$/.test(key)) return undefined;
   return Object.getOwnPropertyDescriptor(value, key)?.value;
@@ -45,12 +45,12 @@ export function readParts(scope: Scope, parts: readonly string[]): Reading<unkno
   let rest = parts;
   if ("row" in scope) source = scope.row;
   else {
-    source = own(scope.queries, parts[0] ?? "") as QueryResult | undefined;
+    source = ownValue(scope.queries, parts[0] ?? "") as QueryResult | undefined;
     rest = parts.slice(1);
   }
   if (source === undefined) return MISSING;
   let value = source.data;
-  for (const part of rest) value = own(value, part);
+  for (const part of rest) value = ownValue(value, part);
   if (value === undefined || value === null) return MISSING;
   const { dataClass, staleSince } = source;
   return staleSince === undefined

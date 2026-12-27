@@ -352,6 +352,9 @@ importers:
       '@hn/config':
         specifier: workspace:*
         version: link:../config
+      '@hn/testkit':
+        specifier: workspace:*
+        version: link:../testkit
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

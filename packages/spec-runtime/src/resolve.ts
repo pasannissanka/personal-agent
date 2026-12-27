@@ -62,12 +62,13 @@ export interface ResolveOptions {
 }
 
 export type Resolved =
-  /** `dataClass`: the strictest class of what was read (C-04); shareable when nothing was. */
+  /** `dataClass`: the strictest class of the results that the surface binds to (C-04); shareable when there is none. */
   | { ok: true; title: string; root: Drawn; dataClass: DataClass }
   | { ok: false; findings: Finding[] };
 
 /** Together with the check, these hold whatever the results are. */
 const MAX_DRAWN = 2000;
+const MAX_DEPTH = 16;
 const MAX_ROWS = 50;
 const MAX_SORTED = 500;
 const MAX_TEXT = 2000;
@@ -85,9 +86,8 @@ export function resolveSurface(body: unknown, options: ResolveOptions): Resolved
   const surface = linted.value;
   const byId = new Map(surface.components.map((c) => [c.id, c]));
   let drawn = 0;
-  let dataClass: DataClass = "shareable";
 
-  /** Notes the class of what was read, and turns the reading into the state of a component. */
+  /** The state of a component that shows these. */
   const take = <T>(...readings: Reading<T>[]): { state: UiState; staleSince?: string } => {
     let staleSince: string | undefined;
     let missing = false;
@@ -96,8 +96,6 @@ export function resolveSurface(body: unknown, options: ResolveOptions): Resolved
         missing = true;
         continue;
       }
-      if (STRICTNESS.indexOf(read.dataClass) > STRICTNESS.indexOf(dataClass))
-        dataClass = read.dataClass;
       if (read.state === "stale" && (staleSince === undefined || read.staleSince < staleSince)) {
         staleSince = read.staleSince;
       }
@@ -115,13 +113,13 @@ export function resolveSurface(body: unknown, options: ResolveOptions): Resolved
     return { text: read.state === "missing" ? "" : cut(read.value), ...take(read) };
   };
 
-  const draw = (id: string, scope: Scope, prefix: string): Drawn[] => {
+  const draw = (id: string, scope: Scope, prefix: string, depth: number): Drawn[] => {
     const c = byId.get(id);
-    if (c === undefined || drawn >= MAX_DRAWN) return [];
+    if (c === undefined || depth > MAX_DEPTH || drawn >= MAX_DRAWN) return [];
     drawn++;
     const key = prefix + id;
     const childrenOf = (ids: readonly string[]) =>
-      ids.flatMap((child) => draw(child, scope, prefix));
+      ids.flatMap((child) => draw(child, scope, prefix, depth + 1));
     const node = (): Drawn => {
       switch (c.component) {
         case "Stack":
@@ -204,7 +202,6 @@ export function resolveSurface(body: unknown, options: ResolveOptions): Resolved
               continue;
             }
             const read = readValue(scope, arg.path);
-            take(read);
             const value = read.state === "missing" ? undefined : read.value;
             if (
               typeof value === "string" ||
@@ -234,7 +231,7 @@ export function resolveSurface(body: unknown, options: ResolveOptions): Resolved
           let rows = 0;
           for (const row of read.value.slice(0, c.max_rows ?? MAX_ROWS)) {
             if (drawn >= MAX_DRAWN) break;
-            children.push(...draw(c.item, { row }, `${key}/${rows}/`));
+            children.push(...draw(c.item, { row }, `${key}/${rows}/`, depth + 1));
             rows++;
           }
           return { ...base, ...take(read), children, more: read.value.length - rows };
@@ -255,12 +252,17 @@ export function resolveSurface(body: unknown, options: ResolveOptions): Resolved
     return [knows ? known(node(), knows, region) : node()];
   };
 
-  const [root] = draw(surface.root, { queries: results }, "");
+  const [root] = draw(surface.root, { queries: results }, "", 1);
   if (root === undefined) {
     // Only when `check` let a surface without its root pass.
     const hint = "Set `root` to the id of the component that holds all others.";
     return { ok: false, findings: [{ code: "missing_root", path: ["root"], hint }] };
   }
+  // Also of a result that is empty or lacks a value: that is something to know too.
+  const classes = Object.keys(surface.queries).flatMap((name) =>
+    Object.hasOwn(results, name) ? [results[name]?.dataClass] : [],
+  );
+  const dataClass = STRICTNESS.findLast((c) => classes.includes(c)) ?? "shareable";
   return { ok: true, title: surface.title, root, dataClass };
 }
 

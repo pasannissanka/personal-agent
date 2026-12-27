@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
+    "@hn/testkit": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
