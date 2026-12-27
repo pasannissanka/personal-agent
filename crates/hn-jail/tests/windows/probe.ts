@@ -2,13 +2,20 @@
  * What a child tries, one line each: `name=reached`, or why not. Compiled by `tests/windows_ways_out.rs`, which also runs it
  * without the jail: a try that fails there proves nothing. `probe.exe wait` is the other child.
  */
-import { CFunction, dlopen, ptr, read, type Pointer } from "bun:ffi";
+import { CFunction, dlopen, ptr as addressOf, read, type Pointer } from "bun:ffi";
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { closeSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { Targets } from "./outside";
+
+const kept: NodeJS.TypedArray[] = [];
+/** Keeps the bytes for as long as this program runs: an address alone does not stop Bun from freeing them. */
+const ptr = (bytes: NodeJS.TypedArray): Pointer => {
+  kept.push(bytes);
+  return addressOf(bytes);
+};
 
 const int = "i32" as const;
 const handle = "i64_fast" as const;
