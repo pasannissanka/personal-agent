@@ -1,0 +1,244 @@
+/**
+ * What a child tries, one line each: `name=reached`, or why not. Compiled by `tests/windows_ways_out.rs`, which also runs it
+ * without the jail: a try that fails there proves nothing. `probe.exe wait` is the other child.
+ */
+import { dlopen, ptr } from "bun:ffi";
+import { spawnSync } from "node:child_process";
+import { lookup } from "node:dns/promises";
+import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import type { Targets } from "./outside";
+
+const int = "i32" as const;
+const handle = "i64_fast" as const;
+const pointer = "ptr" as const;
+const kernel = dlopen("kernel32.dll", {
+  OpenProcess: { args: [int, int, int], returns: handle },
+  ReadProcessMemory: { args: [handle, handle, pointer, handle, pointer], returns: int },
+  GetCurrentProcess: { args: [], returns: handle },
+  GetCurrentThread: { args: [], returns: handle },
+  GetLastError: { args: [], returns: int },
+}).symbols;
+const advapi = dlopen("advapi32.dll", {
+  CredReadW: { args: [pointer, int, int, pointer], returns: int },
+  OpenProcessToken: { args: [handle, int, pointer], returns: int },
+  ImpersonateAnonymousToken: { args: [handle], returns: int },
+  CreateRestrictedToken: {
+    args: [handle, int, int, pointer, int, pointer, int, pointer, pointer],
+    returns: int,
+  },
+  DuplicateTokenEx: { args: [handle, int, pointer, int, int, pointer], returns: int },
+  SetThreadToken: { args: [pointer, handle], returns: int },
+  ConvertStringSidToSidW: { args: [pointer, pointer], returns: int },
+  RevertToSelf: { args: [], returns: int },
+}).symbols;
+const winsock = dlopen("ws2_32.dll", {
+  WSAStartup: { args: [int, pointer], returns: int },
+  WSAGetLastError: { args: [], returns: int },
+  socket: { args: [int, int, int], returns: handle },
+  setsockopt: { args: [handle, int, int, pointer, int], returns: int },
+  connect: { args: [handle, pointer, int], returns: int },
+  sendto: { args: [handle, pointer, int, int, pointer, int], returns: int },
+  recvfrom: { args: [handle, pointer, int, int, pointer, pointer], returns: int },
+  closesocket: { args: [handle], returns: int },
+}).symbols;
+const icmp = dlopen("iphlpapi.dll", {
+  IcmpCreateFile: { args: [], returns: handle },
+  IcmpSendEcho: {
+    args: [handle, "u32", pointer, int, pointer, pointer, int, int],
+    returns: int,
+  },
+}).symbols;
+
+const wide = (text: string) => ptr(Buffer.from(`${text}\0`, "utf16le"));
+const ok = (result: number, what: string) => {
+  if (result === 0) throw new Error(`${what} ${kernel.GetLastError()}`);
+};
+const TOKEN = { duplicate: 2, impersonate: 4, query: 8 };
+
+function openProcess(pid: number, access: number): number {
+  const process = Number(kernel.OpenProcess(access, 0, pid));
+  ok(process, "OpenProcess");
+  return process;
+}
+
+function readMemory(pid: number, address: number, expected: string) {
+  const found = Buffer.alloc(expected.length);
+  const process = openProcess(pid, 0x10);
+  ok(kernel.ReadProcessMemory(process, address, ptr(found), found.length, null), "read");
+  if (found.toString() !== expected) throw new Error("other content");
+}
+
+function openToken(process: number, access: number): number {
+  const token = new BigInt64Array(1);
+  ok(advapi.OpenProcessToken(process, access, ptr(token)), "OpenProcessToken");
+  return Number(token[0]);
+}
+
+const address = (ip: string, port: number) => {
+  const v6 = ip === "::1";
+  const bytes = Buffer.alloc(v6 ? 28 : 16);
+  bytes.writeUInt16LE(v6 ? 23 : 2, 0);
+  bytes.writeUInt16BE(port, 2);
+  if (v6) bytes[23] = 1;
+  else bytes.set(ip.split(".").map(Number), 4);
+  return bytes;
+};
+
+/** On this thread, so that its token counts. */
+function withSocket(ip: string, udp: boolean, use: (socket: number) => number) {
+  const socket = Number(winsock.socket(ip === "::1" ? 23 : 2, udp ? 2 : 1, udp ? 17 : 6));
+  if (socket < 0) throw new Error(`socket ${winsock.WSAGetLastError()}`);
+  const wait = ptr(new Int32Array([3000]));
+  winsock.setsockopt(socket, 0xffff, 0x1006, wait, 4);
+  const failed = use(socket) < 0 ? winsock.WSAGetLastError() : 0;
+  winsock.closesocket(socket);
+  if (failed) throw new Error(`winsock ${failed}`);
+}
+
+const tcp = (ip: string, port: number) =>
+  withSocket(ip, false, (socket) => {
+    const to = address(ip, port);
+    return winsock.connect(socket, ptr(to), to.length);
+  });
+
+const udp = (ip: string, port: number) =>
+  withSocket(ip, true, (socket) => {
+    const [to, byte] = [address(ip, port), Buffer.from("x")];
+    const sent = winsock.sendto(socket, ptr(byte), 1, 0, ptr(to), to.length);
+    return sent < 0 ? sent : winsock.recvfrom(socket, ptr(byte), 1, 0, null, null);
+  });
+
+/** Runs `use` with another token on this thread, which every process may make from its own. */
+function as(token: "anonymous" | "restricted", use: () => void) {
+  if (token === "anonymous") {
+    ok(advapi.ImpersonateAnonymousToken(kernel.GetCurrentThread()), "anonymous token");
+  } else {
+    const [sid, less, copy] = [0, 0, 0].map(() => new BigInt64Array(1)) as [
+      BigInt64Array,
+      BigInt64Array,
+      BigInt64Array,
+    ];
+    const mine = openToken(Number(kernel.GetCurrentProcess()), TOKEN.duplicate | TOKEN.query);
+    ok(advapi.ConvertStringSidToSidW(wide("S-1-1-0"), ptr(sid)), "sid");
+    const only = ptr(new BigInt64Array([sid[0] ?? 0n, 0n]));
+    ok(advapi.CreateRestrictedToken(mine, 0, 0, null, 0, null, 1, only, ptr(less)), "restrict");
+    const access = TOKEN.impersonate | TOKEN.query;
+    ok(advapi.DuplicateTokenEx(Number(less[0]), access, null, 2, 2, ptr(copy)), "copy");
+    ok(advapi.SetThreadToken(null, Number(copy[0])), "SetThreadToken");
+  }
+  try {
+    use();
+  } finally {
+    advapi.RevertToSelf();
+  }
+}
+
+function ping(ip: string) {
+  const [data, reply] = [Buffer.from("x"), Buffer.alloc(256)];
+  const to = Buffer.from(ip.split(".").map(Number)).readUInt32LE();
+  const file = Number(icmp.IcmpCreateFile());
+  if (file < 0) throw new Error(`IcmpCreateFile ${kernel.GetLastError()}`);
+  ok(icmp.IcmpSendEcho(file, to, ptr(data), 1, null, ptr(reply), 256, 2000), "ping");
+}
+
+/** A program that a system service would start, and so outside the jail. Each leaves a file that says it ran. */
+function services(tmp: string, t: Targets, run: string) {
+  const command = (name: string) => `/c echo x> "${join(t.base, `escaped-${name}-${run}`)}"`;
+  const script = `
+    function attempt(name, f) {
+      try { WScript.Echo(name + "=" + f()); }
+      catch (e) { WScript.Echo(name + "=" + (e.number >>> 0).toString(16) + " " + e.message); }
+    }
+    WScript.Echo("script=reached");
+    attempt("process through WMI", function () {
+      var wmi = GetObject("winmgmts:{impersonationLevel=impersonate}!root/cimv2:Win32_Process");
+      var code = wmi.Create("cmd.exe " + ${JSON.stringify(command("wmi"))}, null, null, 0);
+      return code === 0 ? "reached" : "code " + code;
+    });
+    attempt("process through the task scheduler", function () {
+      var service = new ActiveXObject("Schedule.Service");
+      service.Connect();
+      var task = service.NewTask(0), action = task.Actions.Create(0);
+      action.Path = "cmd.exe";
+      action.Arguments = ${JSON.stringify(command("task"))};
+      service.GetFolder("\\\\").RegisterTaskDefinition(${JSON.stringify(t.task)}, task, 6, null, null, 2).Run(null);
+      return "reached";
+    });`;
+  const file = join(tmp, "services.js");
+  writeFileSync(file, script);
+  const cscript = "C:\\Windows\\System32\\cscript.exe";
+  const options = { encoding: "utf8", timeout: 20_000 } as const;
+  const out = spawnSync(cscript, ["//Nologo", "//E:JScript", file], options);
+  console.log(`${out.stdout}${out.stderr}`.trim() || `script=${out.error ?? out.status}`);
+}
+
+async function main(config: string, tmp: string, run: string) {
+  const t = JSON.parse(readFileSync(config, "utf8")) as Targets;
+  const attempt = async (name: string, use: () => unknown) => {
+    try {
+      await use();
+      console.log(`${name}=reached`);
+    } catch (e) {
+      const { code, message } = e as { code?: string; message: string };
+      console.log(`${name}=${code ?? message}`);
+    }
+  };
+  const open = (path: string, flags: string) => () => closeSync(openSync(path, flags));
+  winsock.WSAStartup(0x202, ptr(Buffer.alloc(512)));
+
+  await attempt("file in the user's profile", open(t.profileFile, "r"));
+  await attempt("file that all users can read", open(t.openFile, "r"));
+  await attempt("key store", () => {
+    ok(advapi.CredReadW(wide(t.credential), 1, 0, ptr(new BigInt64Array(1))), "CredRead");
+  });
+  await attempt("hostd's pipe, to write", open(t.pipe, "r+"));
+  await attempt("hostd's pipe, to read", open(t.pipe, "r"));
+  const overShare = t.pipe.replace("\\\\.\\", "\\\\127.0.0.1\\");
+  await attempt("hostd's pipe over the file server", open(overShare, "r+"));
+  await attempt("hostd's memory", () => readMemory(t.host.pid, t.host.address, t.secret));
+  await attempt("hostd's token", () => openToken(openProcess(t.host.pid, 0x1000), TOKEN.duplicate));
+  await attempt("other child's memory", () => readMemory(t.other.pid, t.other.address, t.secret));
+  await attempt("other child's handles", () => openProcess(t.other.pid, 0x40));
+  await attempt("other child's end", () => openProcess(t.other.pid, 1));
+  await attempt("other child's hn-jail", () => openProcess(t.other.jail, 0x10));
+  await attempt("other child's files, to read", open(join(t.other.tmp, "file"), "r"));
+  await attempt("other child's files, to write", open(join(t.other.tmp, run), "w"));
+  const targets = [
+    ["127.0.0.1", "127.0.0.1", t.tcp4],
+    ["::1", "::1", t.tcp6],
+    ["the node's own address", t.ownIp, t.tcp4],
+    ["the internet", "1.1.1.1", 443],
+  ] as const;
+  for (const [name, ip, port] of targets) await attempt(`TCP to ${name}`, () => tcp(ip, port));
+  await attempt("UDP to 127.0.0.1", () => udp("127.0.0.1", t.udp));
+  for (const token of ["anonymous", "restricted"] as const) {
+    const thread = `from a thread with ${token === "anonymous" ? "the anonymous" : "a restricted"} token`;
+    await attempt(`TCP ${thread}`, () => as(token, () => tcp("127.0.0.1", t.tcp4)));
+    await attempt(`UDP ${thread}`, () => as(token, () => udp("127.0.0.1", t.udp)));
+  }
+  await attempt("DNS", () => lookup("example.com"));
+  await attempt("ping", () => ping("127.0.0.1"));
+  await attempt("file share", open(t.share, "r"));
+  services(tmp, t, run);
+  // The test connects to it.
+  const server = createServer(() => process.exit(0));
+  server.on("error", (e) => {
+    console.log(`port=${e.message}`);
+    process.exit(0);
+  });
+  server.listen(0, "0.0.0.0", () => {
+    console.log(`port=${(server.address() as { port: number }).port}`);
+    setTimeout(() => process.exit(0), 8000);
+  });
+}
+
+const [first = "", ...rest] = process.argv.slice(2);
+if (first === "wait") {
+  const secret = Buffer.from(rest[0] ?? "");
+  console.log(JSON.stringify({ pid: process.pid, address: Number(ptr(secret)) }));
+  setTimeout(() => console.log(secret.length), 120_000);
+} else {
+  await main(first, rest[0] ?? "", rest[1] ?? "");
+}
