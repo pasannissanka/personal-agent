@@ -25,10 +25,14 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 ## Current step: A3, tray, services and UI foundation
 
-Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. "Needs" names only cards of this step. The cards wait for the maintainer's review.
+Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. Lane 0, the Windows jail, goes first: no other security card starts before it is done. "Needs" names only cards of this step. The cards wait for the maintainer's review.
 
 | Lane | Task       | Title                                                        | Needs                  | Security | Status |
 | ---- | ---------- | ------------------------------------------------------------ | ---------------------- | -------- | ------ |
+| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | todo   |
+| 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo   |
+| 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo   |
+| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-04             | yes      | todo   |
 | 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | todo   |
 | 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo   |
 | 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo   |
@@ -51,10 +55,6 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each l
 | 3    | WS04-P4-04 | Agents know today's date                                     | —                      | no       | todo   |
 | 3    | WS01-P4-04 | Local contract 1.2: conversations                            | —                      | yes      | todo   |
 | 3    | WS02-P4-07 | A conversation over several questions                        | WS01-P4-04             | yes      | todo   |
-| Fill | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | todo   |
-| Fill | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo   |
-| Fill | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo   |
-| Fill | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-04             | yes      | todo   |
 | Fill | WS04-P4-05 | Repair tool arguments that small models send as text         | —                      | no       | todo   |
 
 ## Step A2, done 2026-12-27: agent harness

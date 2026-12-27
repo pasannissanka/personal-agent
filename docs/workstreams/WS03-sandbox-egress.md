@@ -295,7 +295,7 @@ tasks:
       - "Access entries exist only for the child's own files and are removed when it ends"
       - "One C-07 refusal test each: the AppContainer, its access entries, the job object or one of its limits cannot be made. hn-jail checks from outside that the started child is in both"
       - "unsafe stays in src/sys.rs (C-25); jail job green on the Windows runner"
-      - "agentd does not start on Windows yet: the launcher follows in WS03-P2-04"
+      - "The compiled agentd starts in it and answers over the handles that it inherits (test on the Windows runner). hostd does not launch it yet: that is WS03-P2-04"
     gate: P2-GATE-04
     size: M
     security: true
