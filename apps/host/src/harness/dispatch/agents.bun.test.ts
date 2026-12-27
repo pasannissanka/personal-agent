@@ -80,7 +80,7 @@ describe("the agents that a run may start", () => {
     ["says nothing of its clearance", (n) => add(n, "other", { dataClearance: "all" })],
     ["gives an answer that nobody can check", (n) => add(n, "other", { outputSchema: "core.X" })],
     [
-      "is the user's, so that a cloud model may not read about it",
+      "is the user's and says nothing of its class, so that a cloud model may not read about it",
       (n) => add(n, "other", {}, USERS),
     ],
   ])("do not include one that %s", async (_name, change) => {
@@ -110,6 +110,24 @@ describe("the agents that a run may start", () => {
     expect(n.dispatch.record(next.runId)?.mark).toBe("local_only");
     expect(n.started.at(-1)?.[0].mark).toBe("local_only");
   });
+
+  test.each<[string, DataClass, DataClass | undefined]>([
+    // who wrote it, the class it states, the mark of the run that reads it; without a mark it is not listed
+    ["user", "shareable", "shareable"],
+    ["user", "pseudonymizable", "pseudonymizable"],
+    ["user", "local_only", undefined],
+    ["pack-architect", "shareable", undefined],
+  ])(
+    "C-04 a cloud model may read a description by the %s that states %s: %s",
+    async (author, promptClass, mark) => {
+      const n = await setup();
+      add(n, "other", { promptClass }, { ...USERS, author });
+      const { runId, params } = await n.running(GRANTED);
+      const entry = { id: "other", description: describeAgent("other"), trusted: false };
+      expect(params.agents?.entries).toEqual(mark && [entry]);
+      expect(n.dispatch.record(runId)?.mark).toBe(mark ?? "shareable");
+    },
+  );
 
   test("C-19 a description that a model wrote marks the run, also on a resume", async () => {
     const stored: string[] = [];

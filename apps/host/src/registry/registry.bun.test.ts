@@ -380,9 +380,9 @@ describe("changeState", () => {
         let broken = false;
         const seen: unknown[] = [];
         const checks: Checks = {
-          skill: (body) => {
+          skill: (body, object, registry) => {
             seen.push(body);
-            return broken && check ? check(body) : [];
+            return broken && check ? check(body, object, registry) : [];
           },
         };
         const n = await setup(checks);

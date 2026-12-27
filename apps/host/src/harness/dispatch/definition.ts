@@ -1,5 +1,5 @@
 import { DataClass, type RegistryObject } from "@hn/spec-schema";
-import { VENDOR_PACK } from "../../registry/projector";
+import { promptClassOf, VENDOR_PACK } from "../../registry/projector";
 import { isOutputName, type OutputName } from "./answer";
 import type { DispatchOptions } from "./types";
 
@@ -8,10 +8,7 @@ export interface Definition {
   /** The content hash of the registry object. */
   readonly hash: string;
   readonly instructions: string;
-  /**
-   * The class of the prompt, which counts for the run's mark (C-04). Only a prompt that came with the product is known
-   * to hold nothing private: an agent's body has no spec yet that could say more.
-   */
+  /** The class of the prompt and of the description, which count for the mark of a run that reads them (C-04). */
   readonly dataClass: DataClass;
   /** What the main agent chooses by. Undefined when it is not fit for a list. */
   readonly description: string | undefined;
@@ -28,7 +25,8 @@ export interface Definition {
 /** The limit of a description in the specs, in characters. */
 const MAX_DESCRIPTION = 1024;
 
-function toDefinition({ author, body, content_hash }: RegistryObject): Definition | undefined {
+function toDefinition(object: RegistryObject): Definition | undefined {
+  const { author, body, content_hash } = object;
   const { prompt, description, dataClearance, outputSchema } = body;
   if (typeof prompt !== "string" || prompt === "") return undefined;
   const isVendors = author === "vendor";
@@ -38,7 +36,7 @@ function toDefinition({ author, body, content_hash }: RegistryObject): Definitio
   return {
     hash: content_hash,
     instructions: prompt,
-    dataClass: isVendors ? "shareable" : "local_only",
+    dataClass: promptClassOf(object),
     description: isFit ? description : undefined,
     isVendors,
     isTrusted: isVendors || author === "user",

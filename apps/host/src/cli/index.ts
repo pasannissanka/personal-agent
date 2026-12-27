@@ -11,6 +11,7 @@ import { Ulid } from "@hn/spec-schema";
 import type { Dial } from "../egress/index";
 import { LaunchError, launch } from "../launcher/index";
 import { listenLocal } from "../transport/index";
+import { addAgent, agents, removeAgent } from "./agents";
 import {
   approvals,
   ask,
@@ -52,6 +53,9 @@ const USAGE = `usage: hn ask <text>            ask the main agent of the running
        hn rules add <id> <ask|deny> [tool ...] [--risk <class,...>]
                                 make tools ask you first, or refuse them; replaces your rule <id>
        hn rules remove <id>     remove one of your rules
+       hn agents                list the agents
+       hn agents add <file>     add your own agent, or replace it, from a file of registry JSON
+       hn agents remove <id>    remove one of your agents
        hn status                show whether hostd runs, its models, and whether agents can start
        hn setup                 choose the models and store the key of a provider
        hn replay                rebuild the state from the event log and print its hash
@@ -193,14 +197,19 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
     const note = onlyId(rest.slice(1));
     return note && changeMemory(note, rest[0], terminal);
   }
+  const change = { ...terminal, confirm: (question: string) => confirm(io, question) };
+  if (command === "agents" && rest.length === 2 && rest[1]) {
+    if (rest[0] === "add") return addAgent(rest[1], change);
+    return rest[0] === "remove" ? removeAgent(rest[1], change) : undefined;
+  }
   if (command === "rules" && rest.length > 0) {
-    const change = { ...terminal, confirm: (question: string) => confirm(io, question) };
     const [action, name, ...more] = rest;
     if (action === "remove" && name && more.length === 0) return removeRule(name, change);
     const rule = action === "add" && name ? parseRule(name, more) : undefined;
     return rule && addRule(rule, change);
   }
   if (rest.length > 0) return undefined;
+  if (command === "agents") return agents(terminal);
   if (command === "rules") return rules(terminal);
   if (command === "approvals") return approvals(terminal);
   if (command === "memory") return memory(terminal);

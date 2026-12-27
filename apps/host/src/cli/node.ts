@@ -12,7 +12,7 @@ import { Proposals } from "../harness/proposals/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
 import type { LaunchedChild } from "../launcher/index";
 import { nodeTools } from "../mcp/server/index";
-import { agentDefinition, coreChecks, installPack } from "../registry/core-pack";
+import { agentDefinition, installPack, nodeChecks } from "../registry/core-pack";
 import { Registry, registryProjector } from "../registry/index";
 import { type Firing, Scheduler, scheduleProjector } from "../scheduler/index";
 import { EventLog, entityProjector, openStore, type Store, StoreError } from "../store/index";
@@ -226,10 +226,16 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   const onFault = (error: unknown) =>
     logger.error("host.fault", { error_code: codeOf(error) ?? "host.internal" });
 
-  const registry = new Registry({ ...on, checks: coreChecks });
-  installPack(registry);
   const memory = new Memory(on);
   const proposals = new Proposals(on);
+  const tools = nodeTools({
+    memory,
+    store,
+    proposals,
+    agent: (id) => agentDefinition(registry, id),
+  });
+  const registry = new Registry({ ...on, checks: nodeChecks(() => new Set(tools.keys())) });
+  installPack(registry);
   const secret = (ref: string) => vault.get(ref);
   let providers: ReturnType<typeof loadProviders> = new Map();
   try {
@@ -288,9 +294,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       registry,
       approvals,
       tools: new Map(
-        [
-          ...nodeTools({ memory, store, proposals, agent: (id) => agentDefinition(registry, id) }),
-        ].map(([name, tool]) => [
+        [...tools].map(([name, tool]) => [
           name,
           {
             ...tool,
