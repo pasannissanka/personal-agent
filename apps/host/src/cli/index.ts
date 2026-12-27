@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { Ulid } from "@hn/spec-schema";
 import type { Dial } from "../egress/index";
-import { LaunchError, launch } from "../launcher/index";
+import { LaunchError, launch, runEngined } from "../launcher/index";
 import { listenLocal } from "../transport/index";
 import { addAgent, agents, removeAgent } from "./agents";
 import {
@@ -74,31 +74,35 @@ function portOf(text: string | undefined): number | undefined {
 
 const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".homenode"));
 
-function optionsOf(io: Io): NodeOptions {
+/** Exported for tests. */
+export function optionsOf(io: Io): NodeOptions {
   const { env, err } = io;
   const dataDir = dataDirOf(io);
   const beside = (name: string) => join(dirname(process.execPath), name);
   const jail = env.HN_JAIL_BIN || beside("hn-jail");
   const exe = env.HN_AGENTD_BIN || beside("agentd");
+  const engined = env.HN_ENGINED_BIN || beside("engined");
   const cgroup = env.HN_CGROUP;
+  const place = { jail, dataDir, ...(cgroup && { cgroup }) };
   const llamaServerPort = portOf(env.HN_LLAMA_PORT);
-  const start =
-    io.launch ?? (() => launch({ kind: "agentd", jail, exe, dataDir, ...(cgroup && { cgroup }) }));
+  const start = io.launch ?? (() => launch({ kind: "agentd", exe, ...place }));
+  /** A client gets only the code. This names what is missing on the machine. */
+  const explained = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work;
+    } catch (error) {
+      if (error instanceof LaunchError && error.jailReason) err(printable(error.jailReason));
+      throw error;
+    }
+  };
   return {
     dataDir,
     log: createLogger({ sink: err, now: Date.now }),
     // Weaker than the keychain, so only on request (ADR-0037).
     ...(env.HN_NODE_KEY_PLACE === "file" && { keys: { newKey: "file" } }),
     ...(llamaServerPort !== undefined && { llamaServerPort }),
-    async launch() {
-      try {
-        return await start();
-      } catch (error) {
-        // A client gets only the code. This names what is missing on the machine.
-        if (error instanceof LaunchError && error.jailReason) err(printable(error.jailReason));
-        throw error;
-      }
-    },
+    launch: () => explained(start()),
+    solve: (request, signal) => explained(runEngined({ exe: engined, signal, ...place }, request)),
   };
 }
 

@@ -41,6 +41,9 @@
 # apps/host/src/harness/sessions/** (C-10)
 /apps/host/src/harness/sessions/** @OWNER
 
+# apps/host/src/harness/solver/** (C-04, C-08, C-19)
+/apps/host/src/harness/solver/** @OWNER
+
 # apps/host/src/registry/** (C-12, C-15, C-16, C-17, C-30)
 /apps/host/src/registry/** @OWNER
 

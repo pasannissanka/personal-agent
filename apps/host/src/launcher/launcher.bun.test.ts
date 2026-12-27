@@ -535,6 +535,110 @@ ${STARTS}`);
     },
   );
 
+  describe("engined, one request and one answer", () => {
+    const CANARY = "zz-synthetic-canary";
+    const READ_ALL = `data = b""
+while chunk := os.read(0, 65536): data += chunk`;
+    const run = (jail: string, request = "{}", over: object = {}) =>
+      launcher.runEngined({ jail, exe, dataDir, cgroup, timeoutMs: 5000, ...over }, request);
+    /** Without waiting: the call settles only when the child is gone. */
+    function goneNow(seen: Seen | undefined) {
+      expect(alive(seen?.pid ?? 0)).toBe(false);
+      expect(fs.readdirSync(temp)).toEqual([]);
+    }
+
+    test("C-08 it gets the whole request, then its end, and all of its answer comes back", async () => {
+      const { jail, seen } = fake(`report()
+${READ_ALL}
+os.write(2, b"synthetic stderr")
+os.write(1, str(len(data)).encode() + b":" + data[:5] + b"x" * 200000)
+${HANG.replace("600", "0.2")}`);
+      const out = await run(jail, "abcde".repeat(400_000));
+      expect(out).toBe(`2000000:abcde${"x".repeat(200_000)}`);
+      const [own, tmp] = dirsOf(seen());
+      const home = fs.realpathSync(homedir());
+      expect(seen()?.argv).toEqual(["run", "engined", exe, own, tmp, home, "--"]);
+      expect(Object.keys(seen()?.fds ?? {})).not.toContain("4");
+      expect(seen()?.fds["2"]?.devNull).toBe(true);
+      expect(seen()?.group?.files["pids.max"]).toBe("64");
+      goneNow(seen());
+    });
+
+    test.each([
+      ["says nothing", "report()", ""],
+      ["says a part", `report()\nos.write(1, b'{"status":')\nsys.exit(1)`, '{"status":'],
+    ])("C-07 an engined that dies and %s gives what it said", async (_name, body, out) => {
+      const { jail, seen } = fake(body);
+      expect(await run(jail)).toBe(out);
+      goneNow(seen());
+    });
+
+    test.each([
+      ["ends without reading", "report()\ntime.sleep(0.2)\nos.write(1, b'x')"],
+      ["closes its input early", "report()\nos.close(0)\ntime.sleep(0.2)\nos.write(1, b'x')"],
+    ])("C-06 an engined that %s does not take hostd down", async (_name, body) => {
+      const { jail, seen } = fake(body);
+      expect(await run(jail, "r".repeat(8 * 1024 * 1024))).toBe("x");
+      goneNow(seen());
+    });
+
+    test.each([
+      ["does not answer", `report()\n${READ_ALL}\n${HANG}`],
+      ["does not read", STARTS],
+      ["answers and stays", `report()\nos.write(1, b"{}")\n${HANG}`],
+    ])(
+      "C-08 an engined that %s is stopped after callMs",
+      async (_name, body) => {
+        const { jail, seen } = fake(body);
+        const request = CANARY.repeat(100_000);
+        const error = await failure(
+          run(jail, request, { limits: { callMs: 700 } }),
+          "launcher.call_timeout",
+        );
+        expect(error.message).not.toContain(CANARY);
+        expect(error.message).not.toContain(root);
+        goneNow(seen());
+      },
+      15_000,
+    );
+
+    test.each([
+      ["more than maxBytes", 1001, { maxBytes: 1000 }],
+      ["more than 256 KiB, the default", 256 * 1024 + 1, {}],
+    ])("C-08 C-26 %s is refused and the child stopped", async (_name, bytes, limits) => {
+      const { jail, seen } = fake(`report()\nos.write(1, b"z" * ${bytes})\n${HANG}`);
+      const error = await failure(run(jail, "{}", { limits }), "launcher.output_too_large");
+      expect(error.message).not.toContain("zzz");
+      expect(error.message).not.toContain(root);
+      goneNow(seen());
+    });
+
+    test("C-08 an answer of exactly maxBytes is taken", async () => {
+      const { jail } = fake(`report()\nos.write(1, b"z" * 1000)`);
+      expect(await run(jail, "{}", { limits: { maxBytes: 1000 } })).toBe("z".repeat(1000));
+    });
+
+    test("C-06 an abort stops the child, also one that came before", async () => {
+      const { jail, seen } = fake(STARTS);
+      const abort = new AbortController();
+      const running = failure(run(jail, "{}", { signal: abort.signal }), "launcher.aborted");
+      await until(() => seen() !== undefined);
+      abort.abort();
+      await running;
+      goneNow(seen());
+      const early = fake(STARTS, "early");
+      await failure(run(early.jail, "{}", { signal: abort.signal }), "launcher.aborted");
+      if (early.seen()) goneNow(early.seen());
+      expect(fs.readdirSync(temp)).toEqual([]);
+    });
+
+    test("C-07 an engined that hn-jail refuses is a failed call", async () => {
+      const line = `b'{"status":"refused","code":"userns-blocked","reason":"synthetic"}\\n'`;
+      await failure(run(fake(`report(${line})`).jail), "launcher.refused");
+      expect(fs.readdirSync(temp)).toEqual([]);
+    });
+  });
+
   describe("stdio MCP servers", () => {
     const TOKEN = "synthetic-notes-token";
     const MANIFEST: ServerOptions["manifest"] = {
