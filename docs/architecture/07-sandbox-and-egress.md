@@ -139,7 +139,7 @@ Egress gateway and vault-attached tokens → Linux sandbox (P1) → macOS and Wi
 ## Known caveats
 
 - macOS `sandbox-exec` is deprecated but still used by Codex, Claude Code and Chrome.
-- Ubuntu 24.04+ needs an AppArmor profile for user namespaces. Ours (`apps/desktop/service/linux/apparmor`) lets only the installed `hn-jail` start a bubblewrap that may make the namespace, and keeps its child restricted. Tests from a checkout use the wider `bwrap-userns-restrict` of the `apparmor-profiles` package.
+- Ubuntu 24.04+ needs an AppArmor profile for user namespaces. Ours (`apps/desktop/service/linux/apparmor`) lets the installed `hn-jail` start a bubblewrap that may make the namespace, and keeps its child restricted. It stops ordinary calls of bubblewrap, not a program that attacks `hn-jail` on purpose. Tests from a checkout use the wider `bwrap-userns-restrict` of the `apparmor-profiles` package.
 - Bun must start without `/proc`, which no profile grants. 1.4.4 aborts there; the pin is 1.5.0, and a launcher test starts it in the real jail.
 - A sandbox user with a write-restricted token and WFP rules did not hold in our trial: a child gets around the rules by changing the token of a thread, and DNS goes out through a system service ([ADR-0052](../adr/README.md#adr-0052)). An AppContainer held in the trial, and the boundary suite passes in it with real children. If the suite is not green at the P2 gate, Windows ships later; it never ships unsandboxed ([plan/roadmap.md](../plan/roadmap.md)).
 

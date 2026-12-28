@@ -7,9 +7,11 @@ Owner: WS10. hostd runs as the systemd user unit `homenode`, as your own user ([
 | `/usr/lib/homenode/versions/<version>/`  | A complete version, which never changes                                                   |
 | `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version. `hn` is a link to it                    |
 | `/usr/lib/systemd/user/homenode.service` | The unit. Your own changes go into `systemctl --user edit homenode`                       |
-| `/etc/apparmor.d/homenode`               | Lets only the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07) |
+| `/etc/apparmor.d/homenode`               | Lets the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07)      |
 
 All of them belong to root. Never make them writable for a user: the AppArmor profile trusts the path.
+
+The profile is narrower than Ubuntu's own `bwrap-userns-restrict`: an ordinary call of bubblewrap still gets no user namespace, and what the jail starts has no capabilities. It does not stop a program of yours that attacks `hn-jail` on purpose, for example with a debugger. Such a program could then make user namespaces, which Ubuntu otherwise blocks. It gets no way into the jail of an agent by this.
 
 ## Another data directory
 
@@ -41,4 +43,4 @@ All your user units then run without you. The keyring stays locked until you log
 | `vault.key_unavailable`                   | The keyring is locked or missing                                                                                                       |
 | `hn status`: `cannot start here (jail.…)` | hostd runs, but the jail refuses, so there is no agent (C-07). `jail.userns_blocked`: the AppArmor profile is not loaded               |
 
-Stopping the unit ends hostd in order, and systemd kills whatever is left in its cgroup.
+Stopping the unit ends hostd in order, and systemd kills whatever is left in its cgroup. `install.sh --remove` does not stop a running hostd: stop and disable the unit first.

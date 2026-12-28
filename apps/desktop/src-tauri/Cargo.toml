@@ -1,0 +1,48 @@
+[package]
+name = "hn-desktop"
+version = "0.0.0"
+description = "Home Node desktop app: a tray icon and a window, a client of the node"
+edition.workspace = true
+license.workspace = true
+publish = false
+autobins = false
+
+[features]
+default = []
+# The app itself. Off by default, so that `cargo check --workspace` needs no WebKitGTK (as engined's `cpsat`).
+app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance"]
+
+[[bin]]
+name = "hn-desktop"
+path = "src/main.rs"
+required-features = ["app"]
+
+[[test]]
+name = "app"
+required-features = ["app"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", default-features = false, optional = true }
+
+[dependencies]
+serde_json = "1"
+# Not the default features: `dynamic-acl` would let the app widen its own capabilities while it runs (C-15).
+# `linux-ksni` speaks to the tray over D-Bus and needs no libappindicator.
+tauri = { version = "2.13.1", default-features = false, features = [
+  "wry",
+  "x11",
+  "compression",
+  "common-controls-v6",
+  "custom-protocol",
+  "image-png",
+  "tray-icon",
+  "linux-ksni",
+], optional = true }
+tauri-plugin-single-instance = { version = "2.5.5", optional = true }
+
+# The test plays the desktop: it is the tray that the icon registers with, and clicks in its menu.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[lints]
+workspace = true

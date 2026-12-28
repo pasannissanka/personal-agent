@@ -60,7 +60,7 @@ systemctl --user daemon-reload
 ```
 
 The script puts the version under `/usr/lib/homenode`, the unit `homenode` for systemd, and the command `hn` into `/usr/local/bin`. It starts nothing.
-Where AppArmor is on, as on Ubuntu, it also loads a profile that lets only this `hn-jail` make the namespaces that the jail needs. All of it belongs to root,
+Where AppArmor is on, as on Ubuntu, it also loads a profile that lets this `hn-jail` make the namespaces that the jail needs, and no ordinary call of bubblewrap. All of it belongs to root,
 because the profile trusts the path. `install.sh --remove` takes it away again, but no data. After a change to the code, do step 2 again and restart the service.
 
 **3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) as hostd. Without an OS keychain, as in WSL, put `HN_NODE_KEY_PLACE=file` before it the first time:
