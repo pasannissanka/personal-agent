@@ -1,0 +1,5 @@
+# The app has no command. Tauri checks a command of the app against the capabilities only when the app has a
+# permission of its own, and otherwise lets its pages call it. This one allows nothing and is that permission (C-15).
+[[permission]]
+identifier = "no-command"
+description = "Allows no command."

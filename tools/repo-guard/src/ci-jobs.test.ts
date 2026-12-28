@@ -54,6 +54,7 @@ describe("changes", () => {
     "apps/host/src/launcher/index.ts",
     "apps/host/src/egress/index.ts",
     "docs/notes.md",
+    "apps/desktop/src-tauri/src/main.rs",
   ];
   const AS = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
 
@@ -108,7 +109,21 @@ describe("changes", () => {
 
   it("a change to the docs does not", () => {
     const out = changed((_, dir) => writeFileSync(join(dir, "docs/notes.md"), "changed\n"));
-    assert.deepEqual([out.ts, out.rust, out.jail], ["false", "false", "false"]);
+    assert.deepEqual(
+      [out.ts, out.rust, out.jail, out.desktop],
+      ["false", "false", "false", "false"],
+    );
+  });
+
+  it("only what the desktop app is built from calls for the desktop job", () => {
+    const app = changed((_, dir) =>
+      writeFileSync(join(dir, "apps/desktop/src-tauri/src/main.rs"), "changed\n"),
+    );
+    assert.equal(app.desktop, "true");
+    const other = changed((_, dir) =>
+      writeFileSync(join(dir, "crates/hn-jail/src/linux.rs"), "changed\n"),
+    );
+    assert.equal(other.desktop, "false");
   });
 });
 
@@ -139,21 +154,23 @@ describe("jail-matrix", () => {
 describe("ci-ok", () => {
   const job = (result: string, outputs: Record<string, string> = {}) => ({ result, outputs });
   const NEEDS = {
-    changes: job("success", { ts: "true", rust: "true", jail: "true" }),
+    changes: job("success", { ts: "true", rust: "true", jail: "true", desktop: "true" }),
     ts: job("success"),
     rust: job("success"),
     guard: job("success"),
     "jail-matrix": job("success", { run: "true" }),
     jail: job("success"),
+    desktop: job("success"),
     secrets: job("success"),
   };
-  /** Nothing to check for ts, rust and jail. */
+  /** Nothing to check for ts, rust, jail and desktop. */
   const IDLE = {
-    changes: job("success", { ts: "false", rust: "false", jail: "false" }),
+    changes: job("success", { ts: "false", rust: "false", jail: "false", desktop: "false" }),
     ts: job("skipped"),
     rust: job("skipped"),
     "jail-matrix": job("success", { run: "false" }),
     jail: job("skipped"),
+    desktop: job("skipped"),
   };
   const isOk = (over: object = {}) =>
     sh("ci-ok", { NEEDS: JSON.stringify({ ...NEEDS, ...over }) }).status === 0;

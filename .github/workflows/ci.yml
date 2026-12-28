@@ -30,6 +30,7 @@ jobs:
       ts: ${{ steps.f.outputs.ts }}
       rust: ${{ steps.f.outputs.rust }}
       jail: ${{ steps.f.outputs.jail }}
+      desktop: ${{ steps.f.outputs.desktop }}
       base: ${{ steps.f.outputs.base }}
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +46,7 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
             # no usable base (first push, force-push): treat everything as changed
             echo "ts=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; echo "jail=true" >> "$GITHUB_OUTPUT"
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
             echo "base=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -63,6 +65,8 @@ jobs:
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/bundle|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          # The desktop app: its own crate, and what every Rust build takes.
+          flag desktop '^apps/desktop/src-tauri/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -253,6 +257,34 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then run=(bash "$RUNNER_TEMP/in-cgroup.sh"); fi
           "${run[@]}" env HN_BUNDLE="dist/$version" pnpm --filter @hn/desktop test
 
+  desktop:
+    # Tauri comes with the feature `app`, which the `rust` job leaves out. cargo-deny looks at it there.
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: WebKitGTK, and a screen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev xvfb dbus
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p hn-desktop --all-targets --features app --locked -- -D warnings
+      - name: The app starts, with a tray, a menu and one instance
+        shell: bash
+        run: |
+          screen=()
+          if [ "$RUNNER_OS" = Linux ]; then screen=(dbus-run-session -- xvfb-run -a); fi
+          "${screen[@]}" cargo test -p hn-desktop --features app --locked
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -267,10 +299,10 @@ jobs:
         run: gitleaks git --redact --no-banner --verbose
 
   ci-ok:
-    # The single required check. Every job must pass. ts, rust and jail may be skipped, but only when `changes` says
-    # that nothing they check has changed.
+    # The single required check. Every job must pass. ts, rust, jail and desktop may be skipped, but only when `changes`
+    # says that nothing they check has changed.
     if: always()
-    needs: [changes, ts, rust, guard, jail-matrix, jail, secrets]
+    needs: [changes, ts, rust, guard, jail-matrix, jail, desktop, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -280,8 +312,8 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r '
             . as $n
-            | ($n.changes.outputs | {ts: (.ts == "false"), rust: (.rust == "false"), jail: (.jail == "false")}) as $idle
-            | {ts: $idle.ts, rust: $idle.rust, jail: ($idle.jail and $n["jail-matrix"].outputs.run == "false")} as $may_skip
+            | ($n.changes.outputs | {ts: (.ts == "false"), rust: (.rust == "false"), jail: (.jail == "false"), desktop: (.desktop == "false")}) as $idle
+            | {ts: $idle.ts, rust: $idle.rust, desktop: $idle.desktop, jail: ($idle.jail and $n["jail-matrix"].outputs.run == "false")} as $may_skip
             | to_entries
             | map(select(.value.result != "success" and (.value.result != "skipped" or $may_skip[.key] != true)))
             | map("ci-ok: \(.key) ended as \(.value.result)")
