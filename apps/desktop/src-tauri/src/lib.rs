@@ -1,5 +1,7 @@
 //! What the desktop app decides without a window or a tray, so that it can be tested anywhere.
 
+pub mod hostd;
+
 /// The entries of the tray menu, in this order. Every action of the app is here: on Linux a click on the icon
 /// itself sends no event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

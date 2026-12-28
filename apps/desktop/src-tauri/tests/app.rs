@@ -15,6 +15,11 @@ struct App {
 impl App {
     fn start() -> App {
         let mut child = Command::new(env!("CARGO_BIN_EXE_hn-desktop"))
+            // No hostd is there. That must not hold the app.
+            .env(
+                "HN_DATA_DIR",
+                std::env::temp_dir().join("hn-app-without-hostd"),
+            )
             .stderr(Stdio::piped())
             .spawn()
             .expect("the app starts");
@@ -86,6 +91,7 @@ fn one_instance_with_a_tray_and_a_menu() {
     let mut app = App::start();
     app.expect("tray.ready");
     app.expect("window.main.shown");
+    app.expect("node.not_running");
 
     // Starting it again opens the window of the first, also where a desktop shows no tray.
     let mut second = App::start();

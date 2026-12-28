@@ -65,8 +65,8 @@ jobs:
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/bundle|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
-          # The desktop app: its own crate, and what every Rust build takes.
-          flag desktop '^apps/desktop/src-tauri/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$|^\.github/(workflows|actions)/'
+          # The desktop app: its own crate, the contract and the endpoint of hostd, and what every Rust build takes.
+          flag desktop '^(apps/desktop/src-tauri|apps/host/src/transport|crates/hn-specs)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -269,6 +269,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
       - name: WebKitGTK, and a screen
         if: runner.os == 'Linux'
         run: |
@@ -284,6 +288,17 @@ jobs:
           screen=()
           if [ "$RUNNER_OS" = Linux ]; then screen=(dbus-run-session -- xvfb-run -a); fi
           "${screen[@]}" cargo test -p hn-desktop --features app --locked
+      - name: The app's client talks to the real hostd
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @hn/host build
+          name=hostd
+          if [ "$RUNNER_OS" = Windows ]; then name=hostd.exe; fi
+          export HN_HOSTD="$PWD/apps/host/dist/$name"
+          if [ "$RUNNER_OS" = Windows ]; then HN_HOSTD="$(cygpath -w "$HN_HOSTD")"; fi
+          # Without the program this fails. It is ignored elsewhere, because it needs a built hostd.
+          cargo test -p hn-desktop --features app --locked --test hostd -- --ignored
 
   secrets:
     runs-on: ubuntu-24.04
