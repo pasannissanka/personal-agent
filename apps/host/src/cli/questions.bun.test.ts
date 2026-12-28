@@ -185,7 +185,11 @@ test("the protocol: run.asked, one page of questions, and an answer that is no c
   expect(await give(question_id, 2)).toEqual(refused);
   expect(await give(UNKNOWN, 0)).toEqual(refused);
   expect(await me.list()).toHaveLength(1);
-  expect(await give(question_id, 0)).toEqual({ status: "started", run_id });
+  expect(await give(question_id, 0)).toEqual({
+    status: "started",
+    run_id,
+    conversation_id: run_id,
+  });
   while (me.events.at(-1)?.method !== "run.ended") await sleep(10);
   expect(seen().at(-1)).toContain("Monday");
   expect(await give(question_id, 0)).toEqual({ status: "refused", code: "not_pending" });
@@ -239,6 +243,7 @@ test("a client that is too old for questions hears that its run cannot go on wit
         onAnswer?.(paused);
         return paused;
       },
+      sessions: { conversationOf: () => run_id },
     } as unknown as HostNode;
     const sent: Notice[] = [];
     const peer: Parameters<LocalHandler>[1] = {

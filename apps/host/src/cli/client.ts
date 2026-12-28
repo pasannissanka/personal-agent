@@ -210,12 +210,30 @@ async function follow(
 }
 
 /** Asks for the words that the user typed as arguments. Nothing else may come here: hostd trusts them (C-19). */
-export async function ask(typed: string, terminal: Terminal): Promise<number> {
+export async function ask(
+  typed: string,
+  terminal: Terminal,
+  { goesOn = false } = {},
+): Promise<number> {
   if (typed.length > MAX_TEXT) {
     terminal.err(`The question is too long: more than ${MAX_TEXT} characters.`);
     return 1;
   }
-  return follow(terminal, ({ request }) => request("ask", { text: typed, typed: true }));
+  const question = { text: typed, typed: true };
+  if (!goesOn) return follow(terminal, ({ request }) => request("ask", question));
+  const start = async ({ request }: LocalConnection) => {
+    // The one with the latest question comes first.
+    const list = await request("conversation.list", {});
+    if (list.status !== "conversations") return list;
+    const [last] = list.items;
+    if (!last) return { status: "refused", code: "not_found" } as const;
+    return request("ask", { ...question, conversation_id: last.id });
+  };
+  return follow(terminal, start, (answer) => {
+    if (answer.status !== "refused" || answer.code !== "not_found") return reject(answer, terminal);
+    terminal.err("There is no conversation to go on with.");
+    return 1;
+  });
 }
 
 /** Decides one call. There is no way to decide more than one (C-13). */

@@ -111,6 +111,17 @@ export const MIGRATIONS: readonly Migration[] = [
     // Canonical JSON: the local time and its zone. NULL for a run from before, whose context then has no date.
     statements: ["ALTER TABLE run ADD COLUMN started TEXT"],
   },
+  {
+    version: 12,
+    name: "conversations",
+    statements: [
+      // The id of the first run of the conversation. NULL for a subagent and for a run from before.
+      "ALTER TABLE run ADD COLUMN conversation TEXT",
+      // One question each, removed with its conversation. `ending` is canonical JSON, NULL while the run has not ended.
+      "CREATE TABLE conversation_turn (seq INTEGER PRIMARY KEY, run_id TEXT NOT NULL UNIQUE, conversation TEXT NOT NULL, question TEXT NOT NULL, typed INTEGER NOT NULL, data_class TEXT NOT NULL, asked_at TEXT NOT NULL, ending TEXT) STRICT",
+      "CREATE INDEX conversation_turns ON conversation_turn (conversation, seq)",
+    ],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

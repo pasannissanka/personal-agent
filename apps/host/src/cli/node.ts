@@ -107,6 +107,8 @@ export interface AskOptions extends Watcher {
    * local_only, so that it reaches no cloud model (C-04).
    */
   typed: boolean;
+  /** The conversation to go on with. Without it a new one starts. */
+  conversation?: string | undefined;
   /** Called once agentd has accepted the run, before its end. */
   onStarted?: (runId: string) => void;
 }
@@ -124,6 +126,8 @@ type Go = (connection: AgentConnection) => Promise<void>;
 interface Work {
   /** Its run, once that is stored. */
   root: string | undefined;
+  /** The conversation that it goes on with. */
+  readonly conversation: string | undefined;
   readonly watcher: Watcher;
   unwatch: () => void;
   child?: Child | undefined;
@@ -487,10 +491,15 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   const carryOn = (now: Work, root: string) => settle(now, () => resumeRoot(now, root));
 
   /** Makes this the open question. Everyone who watches hears the answer, also when nobody waits for the promise. */
-  function open(watcher: Watcher, body: (now: Work) => Promise<Answer>, root?: string): Work {
+  function open(
+    watcher: Watcher,
+    body: (now: Work) => Promise<Answer>,
+    { root, conversation }: Partial<Pick<Work, "root" | "conversation">> = {},
+  ): Work {
     const unwatch = root === undefined ? () => {} : watch(root, watcher);
     const now: Work = {
       root,
+      conversation,
       watcher,
       unwatch,
       isAccepted: false,
@@ -538,6 +547,15 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     throw new CliError("cli.no_routing", "no active model-routing.json in the data directory");
   }
 
+  const noConversation = () => new CliError("cli.not_found", "there is no such conversation");
+  /** Refuses one that is gone, or whose last question still runs or waits. */
+  function needConversation(id: string): void {
+    if (sessions.conversations.turns(id).length === 0) throw noConversation();
+    if (sessions.conversations.openRun(id)) {
+      throw new CliError("cli.busy", "the last question of the conversation is still open");
+    }
+  }
+
   /**
    * Stores the user's word on one call and lets its run go on: in a fresh agentd, or in the one that waits with a
    * subagent. Resolves with the run of the question once an agentd has taken the word, or will when its pause arrives.
@@ -558,7 +576,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     needRouting();
     if (!isKept) keep();
     const unwatch = now ? watch(root, watcher) : () => {};
-    const going = now ?? open(watcher, (it) => carryOn(it, root), root);
+    const going = now ?? open(watcher, (it) => carryOn(it, root), { root });
     const { connection } = going;
     try {
       if (runId === root) await going.accepted.promise;
@@ -613,7 +631,11 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
      * Asks the main agent. Rejects when no run could start. Resolves at the first pause or at the end; what comes after
      * a pause goes to `onAnswer`.
      */
-    async ask(text: string, { typed, onStarted, ...watcher }: AskOptions): Promise<Answer> {
+    async ask(
+      text: string,
+      { typed, conversation, onStarted, ...watcher }: AskOptions,
+    ): Promise<Answer> {
+      if (conversation !== undefined) needConversation(conversation);
       if (work) throw new CliError("cli.busy", "one question at a time");
       const definition = agentDefinition(registry, MAIN_AGENT);
       if (!definition) throw new CliError("cli.no_agent", "the main agent is not in force");
@@ -624,15 +646,31 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
         watcher.onAnswer?.(answer);
       };
       const request = { agent: MAIN_AGENT, ...definition, brief: text, ...marksOf(typed) };
-      const { done } = open({ key: watcher, ...watcher, onAnswer }, (now) =>
-        settle(now, () =>
-          perform(now, async (connection) => {
-            const id = await connection.start(request);
-            onStarted?.(id);
-          }),
-        ),
+      const go: Go = async (connection) => {
+        const id = await connection.start({ ...request, conversation: conversation ?? null });
+        onStarted?.(id);
+      };
+      const { done } = open(
+        { key: watcher, ...watcher, onAnswer },
+        (now) => settle(now, () => perform(now, go)),
+        { conversation },
       );
       return Promise.race([first.promise, done]);
+    },
+
+    /**
+     * From now on nobody is shown the conversation and no model gets it. A run of it that waits for the user ends. It
+     * erases nothing: the texts stay in the event log, and approvals, questions and saved memory stay as they are.
+     */
+    deleteConversation(id: string): void {
+      const { conversations } = sessions;
+      const open = conversations.openRun(id);
+      // Also while agentd starts, when the run is not stored yet.
+      const isBusy = work && (work.conversation === id || (open && work.root === open));
+      if (conversations.turns(id).length === 0) throw noConversation();
+      if (isBusy) throw new CliError("cli.busy", "a run of the conversation goes on");
+      if (open) sessions.dispatch.expire(open);
+      conversations.delete(id);
     },
 
     /** Approves or rejects one call (C-13). See `goOn`. */
@@ -667,7 +705,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
         while (work && !isClosed) await work.done.catch(() => {});
         if (isClosed) return;
         if (!isDecided(id) || sessions.rootOf(id) !== id) continue;
-        await open({}, (now) => carryOn(now, id), id).done.catch(() => {});
+        await open({}, (now) => carryOn(now, id), { root: id }).done.catch(() => {});
       }
     },
 
