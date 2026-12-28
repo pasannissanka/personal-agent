@@ -1,14 +1,17 @@
 //! The Home Node desktop app: an icon in the tray with a menu, and a window with a local page. It is a client of
-//! the node, so the node goes on when the app ends (ADR-0020). It does not talk to hostd yet (WS10-P2-06).
+//! the node, so the node goes on when the app ends (ADR-0020). It looks at the state of hostd and logs it. No page can reach that connection.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::Write;
+use std::time::Duration;
 
-use hn_desktop::{Action, event_line, is_own_page};
+use hn_desktop::{Action, event_line, hostd, is_own_page};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+const WATCH_PAUSE: Duration = Duration::from_secs(5);
 
 /// Not `eprintln!`, which ends the app when nobody reads its output any more.
 fn log(event: &str) {
@@ -75,6 +78,25 @@ fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     tray.build(app).map(|_| ())
 }
 
+/// Follows the state of hostd beside the app, which waits for nothing here.
+fn watch_node() {
+    let Some(data_dir) = hostd::data_dir() else {
+        log("node.no_directory");
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        let mut before = "";
+        hostd::watch(&data_dir, WATCH_PAUSE, |state| {
+            let code = hostd::code_of(state);
+            if code != before {
+                log(code);
+                before = code;
+            }
+        })
+        .await;
+    });
+}
+
 fn main() {
     let app = tauri::Builder::default()
         // First, as its documentation asks: a second start ends here and opens the window of the first.
@@ -87,6 +109,7 @@ fn main() {
                 Err(_) => "tray.unavailable",
             });
             act(app.handle(), Action::Open);
+            watch_node();
             Ok(())
         })
         .on_window_event(|window, event| {

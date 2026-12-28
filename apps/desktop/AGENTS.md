@@ -1,6 +1,6 @@
 # @hn/desktop — Tauri desktop wrapper (client of the node, not the node)
 
-Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle; the app has a tray, a menu and a local page
+Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle; the app has a tray, a menu and a local page, and follows the state of hostd
 
 ## Purpose
 
@@ -12,12 +12,13 @@ Owns: Tauri shell (`src-tauri/`, crate `hn-desktop`) and packaging (`bundle/`). 
 
 ## May import / must not import
 
-May import: `@hn/testkit` in tests and the `@hn/config` presets. Must not import: any other workspace package (C-24). .dependency-cruiser.cjs is authoritative.
+May import: `@hn/testkit` in tests and the `@hn/config` presets. The crate `hn-desktop` uses `hn-specs`. Must not import: any other workspace package or crate (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Invariants
 
 - Tauri comes only with the feature `app`, so `cargo check --workspace` needs no WebKitGTK. CI job `desktop` builds with it.
 - Pages come from `src-tauri/page` only: no remote address, no script, no capability, no command (C-15). `tests/config.rs` checks it.
+- `src-tauri/src/hostd` is the only way to hostd. It reads the key first, sends only `hello` until hostd has shown it, and opens nothing but the socket or the pipe of the data directory (ADR-0046, C-03; `clippy.toml` refuses other sockets).
 - Every action of the app is a menu item of the tray. The log holds codes only (C-26).
 - `bundle/` is TypeScript without processes, apart from its tests (C-06): what starts a program is in `build.sh`.
 - A bundle folder is renamed to its version only when it is complete, and every shipped part has a licence text (ADR-0054).
@@ -32,8 +33,8 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. Must not import
 
 ## Tests
 
-`bun test bundle service`. `HN_BUNDLE` names a built bundle, and turns on the tests that start it. `HN_SERVICE_TEST=1` tests the installed systemd unit, as the `jail` CI job does. The app: `dbus-run-session -- xvfb-run cargo test -p hn-desktop --features app`.
+`bun test bundle service`. `HN_BUNDLE` names a built bundle, and turns on the tests that start it. `HN_SERVICE_TEST=1` tests the installed systemd unit, as the `jail` CI job does. The app: `dbus-run-session -- xvfb-run cargo test -p hn-desktop --features app`. The client with the real hostd: `HN_HOSTD=<path> cargo test -p hn-desktop --test hostd -- --ignored`.
 
 ## Read first
 
-docs/architecture/13-deployment.md; ADR-0054, ADR-0011, ADR-0024
+docs/architecture/13-deployment.md; ADR-0046, ADR-0054, ADR-0011, ADR-0024
