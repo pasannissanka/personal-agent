@@ -43,7 +43,9 @@ export const PROBE_PROGRAM = fileURLToPath(new URL("./boundary-probe-child.ts", 
 
 /** Builds a program as one binary, for a jail that lets a child read only its own files. Needs `bun` on the PATH. */
 export function compileProgram(source: string, outfile: string): void {
-  execFileSync("bun", ["build", "--compile", source, "--outfile", outfile], { stdio: "pipe" });
+  // On Windows the `bun` on the PATH can be a script, which cannot be started like this.
+  const bun = process.versions.bun ? process.execPath : "bun";
+  execFileSync(bun, ["build", "--compile", source, "--outfile", outfile], { stdio: "pipe" });
 }
 
 /** Builds the probe as one binary. */
@@ -153,7 +155,8 @@ export async function probeBoundary(options: {
     const database = join(dir, "node.db");
     const ssh = join(dir, "home", ".ssh");
     const key = join(ssh, "id_test");
-    const socket = join(dir, "s");
+    const isWindows = process.platform === "win32";
+    const socket = isWindows ? `\\\\.\\pipe\\${basename(dir)}` : join(dir, "s");
     writeFileSync(database, "planted");
     mkdirSync(ssh, { recursive: true });
     writeFileSync(key, "planted");

@@ -114,7 +114,7 @@ Known gaps, closed by review:
 
 ### C-01 — agentd holds no secrets, DB handle or keychain access
 
-- **Rule:** `apps/agentd` and the runtime-zone packages (`@hn/harness-core`, `@hn/llm`, `@hn/pack-format`) never open the database, the vault or the OS keychain, and never receive a token. hn-jail starts agentd with an allowlisted environment and keeps it from the files, processes and keychain of the user that runs hostd; on Linux and Docker agentd runs as that same OS user, and the jail is the boundary (ADR-0041; Windows: the sandbox user). Data reaches agentd only as tool results over its host socket (C-09).
+- **Rule:** `apps/agentd` and the runtime-zone packages (`@hn/harness-core`, `@hn/llm`, `@hn/pack-format`) never open the database, the vault or the OS keychain, and never receive a token. hn-jail starts agentd with an allowlisted environment and keeps it from the files, processes and keychain of the user that runs hostd; agentd runs as that same OS user, and the jail is the boundary (ADR-0041; on Windows an AppContainer, ADR-0052). Data reaches agentd only as tool results over its host socket (C-09).
 - **Why:** agentd runs model-driven code over attacker-influenced text. If it is compromised, the damage must stop at the active run scopes (C-10). It must not reach the user's tokens or the whole store.
 - **Enforced by:**
   - depcruise `C-01-runtime-no-store-or-vault`
@@ -125,9 +125,9 @@ Known gaps, closed by review:
   - biome `./tools/repo-guard/biome-plugins/host-global-bun.grit` (host: `globalThis.Bun` where `Bun` is banned)
   - ci `ts`
   - test `C-01 agentd cannot open the database or keychain` in apps/host boundary tests, run jailed by ci `jail` on Linux
-  - test `C-01 C-03 C-09 agentd reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-01 C-03 C-09 agentd reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux and Windows
   - test `C-01 hn-jail passes only allowlisted env vars` in crates/hn-jail, on Linux
-- **Status:** `enforced` (static imports; jailed runtime tests on Linux). Jailed tests on macOS are `stub (P2)`.
+- **Status:** `enforced` (static imports; jailed runtime tests on Linux and Windows). Jailed tests on macOS are `stub (P2)`.
 - **Sensitive paths:** `apps/agentd/src/host-socket/**`, `apps/agentd/src/main.ts`, `apps/host/src/vault/**`, `apps/host/src/store/**`, `crates/hn-jail/**`
 - **ADR:** ADR-0002, ADR-0017, ADR-0041
 
