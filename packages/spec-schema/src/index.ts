@@ -712,6 +712,34 @@ export const RunStarted = z
   .strict();
 export type RunStarted = z.infer<typeof RunStarted>;
 
+/**
+ * What was said before in the conversation of this run. It is data, the user's words too: it enters the context only
+ * through fenceUntrusted (C-19, C-29). hostd has dropped what is above the run's clearance (C-04) and cut long texts.
+ */
+const earlierTurns = z
+  .object({
+    // The oldest first.
+    turns: classed(
+      z
+        .array(
+          z
+            .object({
+              asked_at: classed(Timestamp, P),
+              question: text(L, 4096),
+              // A model wrote it. Missing when there was none, or when this run may not see it.
+              answer: text(L, 4096).optional(),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(50),
+      L,
+    ),
+    // Older turns left out because of their size. Never counts those left out for their class.
+    left_out: classed(z.int().min(0), S),
+  })
+  .strict();
+
 /** What the loop needs for a run; run.start and run.resume both carry it, so a fresh agentd can resume. */
 const runFields = {
   run_id: classed(Ulid, S),
@@ -728,6 +756,8 @@ const runFields = {
   agents: classed(agentList, L).optional(),
   // Missing only on the resume of a run from before it was stored.
   started: classed(RunStarted, S).optional(),
+  // Only for a run that goes on with a conversation. A subagent never gets it.
+  earlier: classed(earlierTurns, L).optional(),
   // The JSON Schema of the last answer, for the model. With it hostd checks the `proposal` of run.finish (ADR-0049); a
   // TurnResult may still come as text in `summary`. Without it the answer is plain text.
   output_schema: opaque().optional(),

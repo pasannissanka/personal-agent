@@ -12,7 +12,9 @@ import {
   type RunRecord,
 } from "../dispatch/index";
 import { Memory } from "../memory/index";
+import { Conversations, earlierTurns } from "./conversations";
 import {
+  CONVERSATION,
   getRun,
   lineageOf,
   OPEN_WAITS,
@@ -24,9 +26,10 @@ import {
   type Usage,
 } from "./projector";
 
+export { answerIn, type Conversation, cut, type Turn } from "./conversations";
 export { runProjector, SessionError, type SessionErrorCode } from "./projector";
 
-type StoreHooks = Pick<DispatchOptions, "onResume" | "onReturn" | "onCount">;
+type StoreHooks = Pick<DispatchOptions, "onResume" | "onReturn" | "onCount" | "earlier">;
 
 export interface SessionsOptions {
   store: Store;
@@ -52,17 +55,26 @@ const notWaiting = () =>
 /** One per hostd. Owns the Dispatch, so that no run escapes the store. */
 export class Sessions {
   readonly dispatch: Dispatch;
+  readonly conversations: Conversations;
   readonly #options: SessionsOptions;
 
   constructor(options: SessionsOptions) {
     this.#options = options;
     const { onStart, onPause, onEnd } = options.dispatch;
+    this.conversations = new Conversations(options.store, (id) =>
+      this.#append([this.#event("conversation.deleted", id, {})]),
+    );
     this.dispatch = new Dispatch({
       ...options.dispatch,
       memory: new Memory(options),
-      onStart: (run, brief) => {
-        this.#append([this.#event("run.started", run.id, { record: run, brief })]);
-        onStart?.(run, brief);
+      earlier: (conversation, runId, limit) =>
+        earlierTurns(options.store, conversation, runId, limit),
+      onStart: (run, brief, about) => {
+        const { briefClass: data_class, briefTrusted } = about;
+        const turn = { typed: briefTrusted === true, data_class };
+        const payload = { record: run, brief, ...(run.conversation !== undefined && { turn }) };
+        this.#append([this.#event("run.started", run.id, payload)]);
+        onStart?.(run, brief, about);
       },
       onPause: (runId, state) => {
         this.#pause(runId, state);
@@ -149,6 +161,12 @@ export class Sessions {
     );
     for (const id of restored) this.dispatch.restore(records.get(id) as RunRecord);
     return { restored, lost };
+  }
+
+  /** The conversation that a run belongs to, whether or not the run has ended. */
+  conversationOf(runId: string): string | undefined {
+    const id = getRun(this.#options.store, runId)?.conversation;
+    return typeof id === "string" ? id : undefined;
   }
 
   /** The run of the question that `runId` works for: itself, or its outermost ancestor. */
@@ -246,12 +264,12 @@ export class Sessions {
     this.#options.store.run("DELETE FROM run_state WHERE run_id = ?", runId);
   }
 
-  #event(kind: RunEventKind, runId: string, payload: LogEvent["payload"]): LogEvent {
+  #event(kind: RunEventKind, id: string, payload: LogEvent["payload"]): LogEvent {
     return {
       ...this.#options.stamp(),
       source: "sessions",
       kind,
-      entity_ref: { type: TYPE, id: runId },
+      entity_ref: { type: kind === "conversation.deleted" ? CONVERSATION : TYPE, id },
       payload,
       provenance: { source: "sessions" },
       trust: TRUST[kind],

@@ -23,6 +23,8 @@ export interface Context {
   readonly notes?: ContextLayer;
   /** The agents that the run may start, also part of L2. */
   readonly agents?: AgentList;
+  /** What was said before in the conversation of the run. */
+  readonly earlier?: StartParams["earlier"];
   /** How to keep the session, L4, below the window of the model. */
   readonly compaction?: StartParams["compaction"];
 }
@@ -115,13 +117,23 @@ function agentsFor(run: Run, registry: DispatchOptions["registry"], limit: DataC
  */
 export function contextFor(
   run: Run,
-  { registry, memory, egress }: Pick<DispatchOptions, "registry" | "memory" | "egress">,
+  {
+    registry,
+    memory,
+    egress,
+    earlier,
+  }: Pick<DispatchOptions, "registry" | "memory" | "egress" | "earlier">,
 ): Context {
   const harness = systemPromptOf(registry, "harness");
   if (!harness) throw new DispatchError("dispatch.no_harness_prompt", "no core pack is in force");
   const limit = limitOf(run, egress.routing);
   const { dataClass, ...layers } = memory.layers(run.agent, limit);
   raise(run, dataClass);
+  const before = run.conversation && earlier?.(run.conversation, run.id, limit);
+  if (before) {
+    raise(run, before.dataClass);
+    run.untrusted ||= before.untrusted;
+  }
   const known = agentsFor(run, registry, limit);
   if (known) raise(run, known.dataClass);
   if (known && !known.isTrusted) run.untrusted = true;
@@ -129,6 +141,7 @@ export function contextFor(
   return {
     harness,
     ...layers,
+    ...(before && { earlier: before.earlier }),
     ...(known && { agents: known.agents }),
     ...(compaction && { compaction }),
   };

@@ -26,6 +26,7 @@ export interface Run {
   mark: DataClass;
   untrusted: boolean;
   readonly started: RunStarted | undefined;
+  readonly conversation: string | undefined;
   /** Calls are allowed only while it is running. */
   state: "running" | "paused" | "cancelled" | "ended";
   /** The connection that holds the run, and the one handle that is good there. */
@@ -70,9 +71,11 @@ export function recordOf(run: Run): RunRecord {
   const { id, parent, agent, definition, tier, scope, turns, spent, mark, untrusted } = run;
   const parentId = parent && { parentId: parent.id };
   const started = run.started && { started: run.started };
+  const conversation = run.conversation !== undefined && { conversation: run.conversation };
   return {
     ...{ id, ...parentId, agent, definition, tier, scope, turns, spent, mark, untrusted },
     ...started,
+    ...conversation,
   };
 }
 
@@ -138,7 +141,7 @@ export class Runs {
     owner: object,
     onOver?: Run["onOver"],
   ): Run {
-    const { parentId, agent, tier, scope, briefClass, briefTrusted } = request;
+    const { parentId, agent, tier, scope, briefClass, briefTrusted, conversation } = request;
     const parent = parentId === undefined ? undefined : this.get(parentId);
     if (parent && (parent.state !== "running" || parent.owner !== owner)) throw unknownRun();
     const siblings = [...this.#runs.values()].filter((r) => parent && r.parent === parent);
@@ -156,8 +159,9 @@ export class Runs {
     }
     const started = startedAt((this.#options.clock ?? machineClock)());
     if (parent) this.spend(parent, 1, 0);
+    const id = this.#options.newId();
     return this.#insert({
-      id: this.#options.newId(),
+      id,
       parent,
       agent,
       definition,
@@ -168,6 +172,7 @@ export class Runs {
       mark,
       untrusted: parent?.untrusted === true || briefTrusted !== true,
       started,
+      conversation: parent || conversation === undefined ? undefined : (conversation ?? id),
       state: "running",
       owner,
       handle: undefined,
@@ -178,7 +183,9 @@ export class Runs {
     });
   }
 
-  restore({ parentId, scope, turns, spent, mark, untrusted, started, ...rest }: RunRecord): void {
+  restore(record: RunRecord): void {
+    const { parentId, scope, turns, spent, mark, untrusted, started, conversation, ...rest } =
+      record;
     const valid =
       Number.isSafeInteger(turns) &&
       turns >= 0 &&
@@ -196,6 +203,7 @@ export class Runs {
       mark,
       untrusted,
       started,
+      conversation,
       state: "paused",
       owner: undefined,
       handle: undefined,

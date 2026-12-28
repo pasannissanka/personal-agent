@@ -55,6 +55,7 @@ const SETTING_CODES: ReadonlySet<string | undefined> = new Set([
   "transport.path_too_long",
 ]);
 const USAGE = `usage: hn ask <text>            ask the main agent of the running hostd
+       hn ask --continue <text> go on with the last conversation; without it each question starts fresh
        hn approvals             list the calls that wait for your approval
        hn approve <id>          allow one of them; its run goes on
        hn reject <id>           refuse one of them; its run goes on without it
@@ -238,6 +239,10 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
   };
   const text = rest.join(" ").trim();
   const id = onlyId(rest);
+  if (command === "ask" && rest[0] === "--continue") {
+    const question = rest.slice(1).join(" ").trim();
+    return question === "" ? undefined : ask(question, terminal, { goesOn: true });
+  }
   if (command === "ask" && text !== "") return ask(text, terminal);
   if (command === "approve" && id) return decide(id, "approved", terminal);
   if (command === "reject" && id) return decide(id, "rejected", terminal);

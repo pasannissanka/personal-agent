@@ -133,7 +133,7 @@ export class Connection implements AgentConnection {
   async #launch(
     run: Run,
     definition: Definition,
-    { brief, briefTrusted }: RunRequest,
+    { brief, briefClass, briefTrusted }: RunRequest,
   ): Promise<void> {
     // A run that has read nothing untrusted writes a clean brief for its subagent (C-29, ADR-0044).
     const brief_trusted = run.parent ? !run.parent.untrusted : briefTrusted === true;
@@ -143,7 +143,10 @@ export class Connection implements AgentConnection {
       this.#runs.share(run);
       context = contextFor(run, this.#options);
       this.#runs.share(run);
-      this.#options.onStart(recordOf(run), brief);
+      this.#options.onStart(recordOf(run), brief, {
+        briefClass,
+        ...(briefTrusted && { briefTrusted }),
+      });
     } catch (e) {
       this.#runs.end(run, { by: "host" });
       throw e;

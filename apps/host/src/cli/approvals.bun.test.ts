@@ -249,7 +249,11 @@ test("C-13 an approved run goes on in a fresh agentd, and its one approval is us
   const { run, id } = await node.me.pause();
   const before = node.state.launched;
   const before_events = node.me.events.length;
-  expect(await node.me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await node.me.decide(id)).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+  });
   expect(await node.me.endOf(run)).toEqual(completed);
   await sleep(100);
   // It asked and it decided, and hears each event once.
@@ -265,7 +269,7 @@ test("the connection that asked and the one that decided both hear the rest of t
   const { run, id } = await node.me.pause();
   const other = await client(node.dataDir);
   const before = node.me.events.length;
-  expect(await other.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await other.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
   await node.me.endOf(run);
   await other.endOf(run);
   await sleep(100);
@@ -277,7 +281,11 @@ test("the connection that asked and the one that decided both hear the rest of t
 test("C-13 a rejected call does not run, the run still completes, and the approval is not pending", async () => {
   const node = await running();
   const { run, id } = await node.me.pause();
-  expect(await node.me.decide(id, "rejected")).toEqual({ status: "started", run_id: run });
+  expect(await node.me.decide(id, "rejected")).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+  });
   expect(await node.me.endOf(run)).toEqual(completed);
   expect((await node.me.notes()).items).toEqual([]);
   expect((await node.me.approvals()).items).toEqual([]);
@@ -305,7 +313,7 @@ test("a decision while another question is open is busy, and nothing is decided"
     const result = await node.me.decide(id);
     return result.status === "refused" ? undefined : result;
   });
-  expect(answer).toEqual({ status: "started", run_id: run });
+  expect(answer).toEqual({ status: "started", run_id: run, conversation_id: run });
   expect(await node.me.endOf(run)).toEqual(completed);
 }, 30_000);
 
@@ -335,7 +343,11 @@ test("a kept decision is tried 3 times; the same one tries again, the opposite o
   expect(await node.me.decide(id, "rejected")).toEqual(refused("not_pending"));
   expect(await node.me.decide(id)).toEqual(unavailable);
   node.state.isBroken = false;
-  expect(await node.me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await node.me.decide(id)).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+  });
   expect(await node.me.endOf(run)).toEqual(completed);
   expect((await node.me.notes()).items).toHaveLength(1);
 }, 30_000);
@@ -367,7 +379,7 @@ test("an approval survives a restart of hostd, and the answer arrives after it",
   await node.start();
   const me = await client(node.dataDir);
   expect((await me.approvals()).items).toMatchObject([{ id, run_id: run, args: ARGS }]);
-  expect(await me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await me.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
   expect(await me.endOf(run)).toEqual(completed);
   expect((await me.notes()).items).toMatchObject([{ text: NOTE }]);
 }, 30_000);
@@ -381,7 +393,7 @@ test("a subagent that waits keeps the question open, and goes on in the same age
   expect(await node.me.ask("me too")).toEqual(refused("busy"));
   const before = node.state.launched;
   const other = await client(node.dataDir);
-  expect(await other.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await other.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
   expect(await node.me.endOf(run)).toEqual(completed);
   expect(await other.endOf(run)).toEqual(completed);
   await sleep(100);
@@ -728,6 +740,23 @@ test("C-07 node.ask rejects with dispatch.closed when agentd dies as soon as it 
   expect(got).toEqual({ rejected: "dispatch.closed" });
 }, 15_000);
 
+test("a conversation is not deleted while agentd starts for its next question", async () => {
+  const node = await running({ script: { next: () => "Noted." } });
+  const ask = { text: "synthetic question", typed: true };
+  const first = await node.me.request("ask", ask);
+  if (first.status !== "started") throw new Error(JSON.stringify(first));
+  const conversation_id = first.run_id;
+  await node.me.endOf(conversation_id);
+  const before = node.state.launched;
+  const release = node.hold();
+  const next = node.me.request("ask", { ...ask, conversation_id });
+  await until(() => node.state.launched > before);
+  const other = await client(node.dataDir);
+  expect(await other.request("conversation.delete", { conversation_id })).toEqual(refused("busy"));
+  release();
+  expect(await next).toMatchObject({ status: "started", conversation_id });
+}, 30_000);
+
 /** A decision whose launch is held, and the same one again from a second connection. */
 async function decidedTwice() {
   const node = await running();
@@ -755,7 +784,7 @@ test("C-13 the same decision again during a held launch is refused too when ever
 test("C-13 the same decision again during a held launch: both are started and hear the end", async () => {
   const { node, run, other, before, release, answers } = await decidedTwice();
   release();
-  const started = { status: "started", run_id: run } as const;
+  const started = { status: "started", run_id: run, conversation_id: run } as const;
   expect(await answers).toEqual([started, started]);
   expect(await node.me.endOf(run)).toEqual(completed);
   expect(await other.endOf(run)).toEqual(completed);
@@ -832,7 +861,7 @@ test("C-19 the reason of a call of a run that has read untrusted text says so", 
   const { run, id } = await me.pause();
   const [before] = (await me.approvals()).items;
   expect(before?.reason).not.toContain(sentence);
-  expect(await me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await me.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
   const after = await until(async () => (await me.approvals()).items.at(0));
   expect(after.args).toEqual(ARGS);
   expect(after.reason).toContain(sentence);

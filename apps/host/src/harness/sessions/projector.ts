@@ -4,6 +4,14 @@ import { DataClass, type LogEvent, ModelTier, RunStarted, Ulid } from "@hn/spec-
 import { canonicalJson, type Projector, type Row, type Store } from "../../store/index";
 import type { RunRecord } from "../dispatch/index";
 import { childScope, parseScope, type RunScope } from "../permissions/scope";
+import {
+  addTurn,
+  dropTurns,
+  endTurn,
+  hasConversation,
+  openRunOf,
+  TURN_TABLE,
+} from "./conversations";
 
 export type SessionErrorCode =
   /** An event that does not fit the stored run. */
@@ -25,6 +33,7 @@ export class SessionError extends Error {
 }
 
 export const TYPE = "run";
+export const CONVERSATION = "conversation";
 /** Who may cause each event. A brief and a summary can come from a model. */
 export const TRUST = {
   "run.started": "untrusted",
@@ -33,6 +42,7 @@ export const TRUST = {
   "run.returned": "system",
   "run.counted": "system",
   "run.ended": "untrusted",
+  "conversation.deleted": "user",
 } as const;
 export type RunEventKind = keyof typeof TRUST;
 
@@ -61,6 +71,7 @@ export function toRecord(row: Row): RunRecord {
     mark: row.mark as DataClass,
     untrusted: Number(row.untrusted) !== 0,
     ...(row.started !== null && { started: JSON.parse(String(row.started)) }),
+    ...(row.conversation !== null && { conversation: String(row.conversation) }),
   };
 }
 
@@ -103,12 +114,47 @@ function isNarrower(scope: RunScope, parent: RunScope): boolean {
   return isDeepStrictEqual(sorted(childScope(parent, scope)), sorted(scope));
 }
 
+/** Whether the question may be the next one of its conversation. It opens a new one when it has the id of its own run. */
+function isNextTurn(store: Store, record: RunRecord, turn: { typed: boolean }): boolean {
+  const { id, conversation = "" } = record;
+  const fits =
+    conversation === id ||
+    (hasConversation(store, conversation) && !openRunOf(store, conversation));
+  // What the user did not type marks its run (C-19).
+  return fits && record.parentId === undefined && (turn.typed || record.untrusted);
+}
+
+/** Stores the question of a run that belongs to a conversation. */
+function startTurn(store: Store, record: RunRecord, { turn, brief }: LogEvent["payload"]): void {
+  if (record.conversation === undefined && turn === undefined) return;
+  requireKeys(turn, ["typed", "data_class"]);
+  const { typed, data_class } = turn as { typed: boolean; data_class: DataClass };
+  const isTurn =
+    typeof typed === "boolean" &&
+    DataClass.safeParse(data_class).success &&
+    !isMorePrivate(data_class, record.mark) &&
+    record.started !== undefined &&
+    isNextTurn(store, record, { typed });
+  if (!isTurn) throw invalidEvent("not the next question of a conversation");
+  const { conversation, started } = record as Required<RunRecord>;
+  const question = String(brief);
+  addTurn(store, record.id, conversation, { question, typed, data_class, askedAt: started.at });
+}
+
+function deleteConversation(store: Store, id: string, payload: LogEvent["payload"]): void {
+  requireKeys(payload, []);
+  if (!hasConversation(store, id) || openRunOf(store, id)) {
+    throw invalidEvent("there is no such conversation, or a run of it goes on");
+  }
+  dropTurns(store, id);
+}
+
 function start(store: Store, id: string, payload: LogEvent["payload"]): void {
-  requireKeys(payload, ["record", "brief"]);
+  requireKeys(payload, ["record", "brief"], ["turn"]);
   const record = payload.record as RunRecord;
   const keys = ["id", "agent", "tier", "scope", "turns", "spent", "mark", "untrusted"];
   // A log from before ADR-0044 has no definition, one from before WS04-P4-04 no start. Both must stay readable.
-  requireKeys(record, keys, ["parentId", "definition", "started"]);
+  requireKeys(record, keys, ["parentId", "definition", "started", "conversation"]);
   const { parentId, agent, definition, tier, turns, spent, mark, untrusted, started } = record;
   const scope = parseScope(record.scope);
   const isNew = record.id === id && isUsage(record) && getRun(store, id) === undefined;
@@ -129,7 +175,7 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
     if (!isWithin) throw invalidEvent("the parent cannot have this subagent");
   }
   store.run(
-    "INSERT INTO run (id, parent_id, agent, definition, tier, scope, turns, spent, mark, untrusted, started, state, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '[]')",
+    "INSERT INTO run (id, parent_id, agent, definition, tier, scope, turns, spent, mark, untrusted, started, conversation, state, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '[]')",
     id,
     parentId ?? null,
     agent,
@@ -141,7 +187,9 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
     mark,
     untrusted ? 1 : 0,
     started ? canonicalJson(started) : null,
+    record.conversation ?? null,
   );
+  startTurn(store, record, payload);
 }
 
 function count(store: Store, id: string, usage: unknown): void {
@@ -216,6 +264,7 @@ function change(store: Store, id: string, kind: RunEventKind, payload: LogEvent[
     if (!["agent", "host", "restart"].includes(String(payload.by))) throw invalidEvent("ended by?");
     count(store, id, payload.usage);
     set("ended");
+    endTurn(store, id, payload);
   }
 }
 
@@ -235,20 +284,24 @@ export const runProjector: Projector = {
         "mark",
         "untrusted",
         "started",
+        "conversation",
         "state",
         "delivered",
       ],
       key: ["id"],
     },
+    TURN_TABLE,
   ],
   handles: (kind) => Object.hasOwn(TRUST, kind),
   apply(store, event) {
     const kind = event.kind as RunEventKind;
     const { type, id } = event.entity_ref;
-    if (type !== TYPE) throw invalidEvent("the reference has another type");
+    if (type !== (kind === "conversation.deleted" ? CONVERSATION : TYPE))
+      throw invalidEvent("the reference has another type");
     if (event.trust !== TRUST[kind]) throw invalidEvent("this source may not cause the event");
     if (event.data_class !== "local_only") throw invalidEvent("a run is local_only");
     if (kind === "run.started") start(store, id, event.payload);
+    else if (kind === "conversation.deleted") deleteConversation(store, id, event.payload);
     else change(store, id, kind, event.payload);
   },
 };

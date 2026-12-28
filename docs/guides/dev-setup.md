@@ -106,7 +106,7 @@ apps/host/dist/hn status          # does it run, with which models, can agents s
 apps/host/dist/hn ask "gym is at 15:30 on weekdays"
 ```
 
-`hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn replay` needs hostd stopped.
+`hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn ask --continue <text>` goes on with the last conversation; without it each question starts fresh. `hn replay` needs hostd stopped.
 For paid models, `hn status` shows what is spent and left of the 8-hour window and of the week, and when each resets, in your time zone.
 A window opens with the first paid call. Without a budget for both, it says that paid calls are off.
 
