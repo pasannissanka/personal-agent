@@ -37,6 +37,12 @@ fn show(app: &AppHandle, name: &str, page: &str, title: &str, size: (f64, f64)) 
     });
 }
 
+/// Does it on another thread: on Windows a window made in the handler of an event blocks the app.
+fn act_soon(app: &AppHandle, action: Action) {
+    let app = app.clone();
+    std::thread::spawn(move || act(&app, action));
+}
+
 fn act(app: &AppHandle, action: Action) {
     match action {
         Action::Open => show(app, "main", "index.html", "Home Node", (960.0, 640.0)),
@@ -60,7 +66,7 @@ fn add_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu.build()?)
         .on_menu_event(|app, event| {
             if let Some(action) = Action::from_id(event.id().as_ref()) {
-                act(app, action);
+                act_soon(app, action);
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -73,7 +79,7 @@ fn main() {
     let app = tauri::Builder::default()
         // First, as its documentation asks: a second start ends here and opens the window of the first.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            act(app, Action::Open);
+            act_soon(app, Action::Open);
         }))
         .setup(|app| {
             log(match add_tray(app.handle()) {

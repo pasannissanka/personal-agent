@@ -16,6 +16,8 @@ fn c_15_no_page_may_call_the_app() {
     let config = config();
     assert_eq!(config["app"]["security"]["capabilities"], json!([]));
     assert_eq!(config["app"]["withGlobalTauri"], json!(false));
+    // An empty list stands for every file in this folder.
+    assert!(!root().join("capabilities").exists());
     // A plugin brings commands. This list grows only with a capability that names each of them.
     assert_eq!(config.get("plugins"), None);
 }
