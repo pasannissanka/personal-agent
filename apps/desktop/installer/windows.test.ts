@@ -10,22 +10,41 @@ import { testUsers } from "../test/windows";
 
 const folder = process.env.HN_INSTALLERS;
 
-/** 1 is the button Next, Install or Finish of a page, and OK of a message. */
-const clickNext = `
+/** What to do every second until the program `$run` ends. */
+const untilItEnds = (action: string) => `
   Add-Type -Namespace Win -Name Api -MemberDefinition @'
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, IntPtr title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 '@
-  $end = (Get-Date).AddMinutes(4)
+  $end = (Get-Date).AddMinutes(2)
   while (-not $run.WaitForExit(1000)) {
     if ((Get-Date) -gt $end) { $run.Kill(); throw 'the installer does not end' }
+    ${action}
+  }`;
+
+/** 1 is the button Next, Install or Finish of a page. */
+const clickNext = untilItEnds(`
     $run.Refresh()
     $button = [Win.Api]::GetDlgItem($run.MainWindowHandle, 1)
     if ($button -ne 0 -and [Win.Api]::IsWindowEnabled($button)) {
       $null = [Win.Api]::PostMessage($run.MainWindowHandle, 0x111, 1, 0)
-    }
-  }`;
+    }`);
+
+/** Closes each dialog that can be seen. A message belongs to the hidden window of the installer, so it is no main window. */
+const closeDialogs = untilItEnds(`
+    $window = [IntPtr]::Zero
+    while (($window = [Win.Api]::FindWindowEx(0, $window, '#32770', 0)) -ne 0) {
+      $owner = [uint32]0
+      $null = [Win.Api]::GetWindowThreadProcessId($window, [ref]$owner)
+      if ($owner -eq $run.Id -and [Win.Api]::IsWindowVisible($window)) {
+        $null = [Win.Api]::PostMessage($window, 0x10, 0, 0)
+      }
+    }`);
 
 describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => {
   const shared = "C:\\hn-installer";
@@ -136,8 +155,8 @@ describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => 
     const old = await hostd();
     expect(await install(older)).not.toBe(0);
     // Its window says so before the first page, where it could still remove the app.
-    const message = `$run.WaitForInputIdle() | Out-Null; $run.WaitForExit(5000) | Out-Null; $run.Refresh(); $run.CloseMainWindow() | Out-Null; $run.WaitForExit()`;
-    expect(await run(join(shared, `${older}.exe`), "", message)).toBe(2);
+    // Closing the first page would end with 1.
+    expect(await run(join(shared, `${older}.exe`), "", closeDialogs)).toBe(2);
     expect(fs.existsSync(join(app, "uninstall.exe"))).toBe(true);
     expect([versions(), (await hostd())?.id]).toEqual([[older, newer], old?.id]);
     expect((await entry()).out.trim()).toBe(newer);
