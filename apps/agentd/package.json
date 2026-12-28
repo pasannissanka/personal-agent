@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main.ts --outfile dist/agentd",
+    "build": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main.ts --metafile=dist/agentd.meta.json --outfile dist/agentd",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run && bun test .bun.test.ts",
     "lint": "biome check ."

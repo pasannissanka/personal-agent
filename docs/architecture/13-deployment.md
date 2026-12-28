@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: — (stub)
+Status: target design (v1) · Implemented: the node bundle, unsigned
 
 # 13 — Deployment
 
@@ -14,7 +14,7 @@ The node ships as **one signed, atomic bundle** that runs as an **OS service**. 
 | `engined`      | `crates/engined` | Cargo with feature `cpsat`                     |
 | `llama-server` | llama.cpp        | Prebuilt                                       |
 
-All five are versioned and replaced together. Targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` (tier 2), `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` ([ADR-0003](../adr/README.md#adr-0003)).
+All five are versioned and replaced together. `pnpm --filter @hn/desktop bundle` builds the first four and `hn` for its own machine, unsigned, with licence texts and a manifest of hashes; `llama-server` is not in it yet. CP-SAT is in the Linux bundle only, elsewhere engined is the skeleton. Targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` (tier 2), `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` ([ADR-0003](../adr/README.md#adr-0003)).
 
 ## Install shapes
 
