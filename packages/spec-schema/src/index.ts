@@ -2451,8 +2451,7 @@ export const AgentDefinition = z
 export type AgentDefinition = z.infer<typeof AgentDefinition>;
 
 // ==== UI catalog homenode.core@1 (docs/architecture/09-generated-ui.md, ADR-0010) ================
-// A surface/1 spec is a flat list of these components. What a surface adds arrives with surface/1 in P3: the root,
-// queries, formatters, arguments of commands, and the lint that every id in `children` and `item` exists.
+// A surface/1 spec (`Surface`, below) is a flat list of these components.
 
 /** Intents only: a client turns each into a colour, size or distance of its own theme. */
 export const UiTone = z.enum(["neutral", "accent", "success", "warning", "danger"]);
@@ -2462,26 +2461,43 @@ export type UiGap = z.infer<typeof UiGap>;
 export const UiTextVariant = z.enum(["caption", "label", "body", "heading", "title"]);
 export type UiTextVariant = z.infer<typeof UiTextVariant>;
 
-const uiId = classed(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), P);
+const uiName = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
+const uiId = classed(uiName, P);
 const children = classed(z.array(uiId).min(1).max(32), P);
 /** Words of the surface's author. */
 const words = () => text(P, 200);
-/** A JSON Pointer (RFC 6901) into a query result; inside a List `item`, into its row. The value itself is never in the spec. */
-const bound = classed(
-  z
-    .object({
-      path: classed(
-        z
-          .string()
-          .max(256)
-          .regex(/^(?:\/(?:[^~/]|~[01])*)+$/),
-        P,
-      ),
-    })
-    .strict(),
+
+/**
+ * How a client writes a value; it knows the locale and the time zone. `duration` takes minutes. `money` takes the
+ * decimal text of an amount, and its currency from the field `currency` beside it.
+ */
+export const UiFormat = z.enum(["date", "time", "duration", "number", "money"]);
+export type UiFormat = z.infer<typeof UiFormat>;
+
+const pointer = {
+  path: classed(
+    z
+      .string()
+      .max(256)
+      .regex(/^(?:\/(?:[^~/]|~[01])*)+$/),
+    P,
+  ),
+};
+/**
+ * A JSON Pointer (RFC 6901). Its first part names a query of the surface, and the rest leads into the result; inside a
+ * List `item` it leads into the row. The value itself is never in the spec.
+ */
+const bound = classed(z.object(pointer).strict(), P);
+/** A bound value that is shown as text. */
+const shown = classed(
+  z.object({ ...pointer, format: classed(UiFormat, S).optional() }).strict(),
   P,
 );
-const wordsOrBound = classed(z.union([words(), bound]), P);
+const wordsOrShown = classed(z.union([words(), shown]), P);
+
+/** A value that the author of a surface wrote into it. Never one from a record. */
+const literal = z.union([z.string().max(512), z.number(), z.boolean()]);
+const argName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 const tone = classed(UiTone, S).optional();
 const maxRows = classed(z.int().min(1).max(50), S).optional();
 
@@ -2491,12 +2507,12 @@ const component = <N extends string, T extends z.ZodRawShape>(name: N, props: T)
 const UI_COMPONENTS = [
   component("Stack", { children, gap: classed(UiGap, S).optional() }),
   component("Section", { title: words(), children }),
-  component("Card", { title: wordsOrBound.optional(), tone, children }),
+  component("Card", { title: wordsOrShown.optional(), tone, children }),
   // Draws `item` once for each row.
   component("List", { rows: bound, item: uiId, max_rows: maxRows, empty: words() }),
-  component("Text", { text: wordsOrBound, variant: classed(UiTextVariant, S).optional(), tone }),
-  component("Badge", { text: wordsOrBound, tone }),
-  component("Stat", { label: words(), value: bound, unit: text(P, 32).optional(), tone }),
+  component("Text", { text: wordsOrShown, variant: classed(UiTextVariant, S).optional(), tone }),
+  component("Badge", { text: wordsOrShown, tone }),
+  component("Stat", { label: words(), value: shown, unit: text(P, 32).optional(), tone }),
   component("Progress", {
     label: words(),
     value: bound,
@@ -2509,6 +2525,7 @@ const UI_COMPONENTS = [
   component("Button", {
     label: words(),
     command: classed(z.string().regex(TOOL_ID).max(64), S),
+    args: classed(z.record(argName, z.union([literal, bound])), P).optional(),
     emphasis: classed(z.enum(["primary", "secondary", "quiet"]), S).optional(),
   }),
 ] as const;
@@ -2519,22 +2536,47 @@ export type SurfaceComponent = z.infer<typeof SurfaceComponent>;
 export type UiComponentName = SurfaceComponent["component"];
 
 /**
+ * The body of a `surface` object, surface/1 (ADR-0010). It names what to draw and where the data comes from, and holds
+ * no data, no style and no code (C-15): its words are drawn as they are, and nothing in them is evaluated. This checks
+ * shape only: `validateSurface` in @hn/validate also checks that the components form one tree.
+ */
+export const Surface = z
+  .object({
+    catalog: classed(z.literal("homenode.core@1"), S),
+    title: words(),
+    root: uiId,
+    components: classed(z.array(SurfaceComponent).min(1).max(256), P),
+    /** By the name that pointers use. `query` is the id of a registered query, which decides what is read. */
+    queries: classed(
+      z.record(
+        uiName,
+        z
+          .object({ query: objectId(), args: classed(z.record(argName, literal), P).optional() })
+          .strict(),
+      ),
+      P,
+    ),
+  })
+  .strict();
+export type Surface = z.infer<typeof Surface>;
+
+/**
  * What a client can have to draw. `stale`: the data is from an earlier time, which is shown. `missing`: the bound value
  * is not there. `empty`: the query has no rows. `busy`, `failed`, `disabled`: the command runs, did not run, cannot run.
  */
 export const UiState = z.enum(["ready", "stale", "missing", "empty", "busy", "failed", "disabled"]);
 export type UiState = z.infer<typeof UiState>;
 
-const uiName = z.string().regex(/^[A-Z][A-Za-z]{0,31}$/);
+const componentName = z.string().regex(/^[A-Z][A-Za-z]{0,31}$/);
 
 /** What the host's linter and every client know about a component besides its props. Data only (C-15). */
 export const UiCatalogEntry = z
   .object({
-    component: classed(uiName, S),
+    component: classed(componentName, S),
     group: classed(z.enum(["layout", "input", "display", "chart", "action", "media"]), S),
     states: classed(z.array(UiState).min(1).max(7), S),
     // The simpler component for a client that does not know this one. Null: every client knows it.
-    fallback: classed(uiName.nullable(), S),
+    fallback: classed(componentName.nullable(), S),
     // The widget template that can show it.
     widget: classed(
       z.enum(["w.stat", "w.progress", "w.agenda3", "w.list5", "w.action"]),
@@ -2614,6 +2656,7 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "agent-definition": AgentDefinition,
   proposal: Proposal,
   "turn-result": TurnResult,
+  surface: Surface,
   "surface-component": SurfaceComponent,
   "ui-catalog-entry": UiCatalogEntry,
   "model-routing": ModelRouting,

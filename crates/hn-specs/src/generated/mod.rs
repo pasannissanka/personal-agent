@@ -34,6 +34,7 @@ pub mod risk_class;
 pub mod run_handle;
 pub mod solve_request;
 pub mod solve_result;
+pub mod surface;
 pub mod surface_component;
 pub mod tool_args_ask_user;
 pub mod tool_args_get_entity;
@@ -88,6 +89,7 @@ pub const SPEC_IDS: &[&str] = &[
     "run-handle",
     "solve-request",
     "solve-result",
+    "surface",
     "surface-component",
     "tool-args-ask-user",
     "tool-args-get-entity",
@@ -153,6 +155,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "run-handle" => ::serde_json::from_str::<run_handle::RunHandle>(json).map(drop).map_err(ParseError::Json),
         "solve-request" => ::serde_json::from_str::<solve_request::SolveRequest>(json).map(drop).map_err(ParseError::Json),
         "solve-result" => ::serde_json::from_str::<solve_result::SolveResult>(json).map(drop).map_err(ParseError::Json),
+        "surface" => ::serde_json::from_str::<surface::Surface>(json).map(drop).map_err(ParseError::Json),
         "surface-component" => ::serde_json::from_str::<surface_component::SurfaceComponent>(json).map(drop).map_err(ParseError::Json),
         "tool-args-ask-user" => ::serde_json::from_str::<tool_args_ask_user::ToolArgsAskUser>(json).map(drop).map_err(ParseError::Json),
         "tool-args-get-entity" => ::serde_json::from_str::<tool_args_get_entity::ToolArgsGetEntity>(json).map(drop).map_err(ParseError::Json),

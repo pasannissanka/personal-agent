@@ -2,7 +2,7 @@
 // Do not edit by hand. Regenerate with `pnpm specs:gen`; `pnpm specs:check` diffs it.
 
 ///`SurfaceComponent`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "component", deny_unknown_fields)]
 pub enum SurfaceComponent {
     ///SurfaceComponentStack
@@ -125,6 +125,11 @@ pub enum SurfaceComponent {
     },
     ///SurfaceComponentButton
     Button {
+        #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+        args: ::std::collections::HashMap<
+            SurfaceComponentButtonArgsKey,
+            SurfaceComponentButtonArgsValue,
+        >,
         command: SurfaceComponentButtonCommand,
         #[serde(
             default,
@@ -419,12 +424,88 @@ impl<'de> ::serde::Deserialize<'de> for SurfaceComponentBadgeId {
 #[serde(untagged, deny_unknown_fields)]
 pub enum SurfaceComponentBadgeText {
     String(SurfaceComponentBadgeTextString),
-    Object { path: SurfaceComponentBadgeTextObjectPath },
+    Object {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        format: ::std::option::Option<SurfaceComponentBadgeTextObjectFormat>,
+        path: SurfaceComponentBadgeTextObjectPath,
+    },
 }
 impl ::std::convert::From<SurfaceComponentBadgeTextString>
 for SurfaceComponentBadgeText {
     fn from(value: SurfaceComponentBadgeTextString) -> Self {
         Self::String(value)
+    }
+}
+///`SurfaceComponentBadgeTextObjectFormat`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SurfaceComponentBadgeTextObjectFormat {
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "time")]
+    Time,
+    #[serde(rename = "duration")]
+    Duration,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentBadgeTextObjectFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SurfaceComponentBadgeTextObjectFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentBadgeTextObjectFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Date => f.write_str("date"),
+            Self::Time => f.write_str("time"),
+            Self::Duration => f.write_str("duration"),
+            Self::Number => f.write_str("number"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentBadgeTextObjectFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "date" => Ok(Self::Date),
+            "time" => Ok(Self::Time),
+            "duration" => Ok(Self::Duration),
+            "number" => Ok(Self::Number),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
     }
 }
 ///`SurfaceComponentBadgeTextObjectPath`
@@ -622,6 +703,276 @@ impl ::std::str::FromStr for SurfaceComponentBadgeTone {
             "danger" => Ok(Self::Danger),
             _ => Err("invalid value".into()),
         }
+    }
+}
+///`SurfaceComponentButtonArgsKey`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SurfaceComponentButtonArgsKey(::std::string::String);
+impl ::std::ops::Deref for SurfaceComponentButtonArgsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<SurfaceComponentButtonArgsKey> for ::std::string::String {
+    fn from(value: SurfaceComponentButtonArgsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentButtonArgsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z][a-z0-9_]{0,63}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SurfaceComponentButtonArgsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentButtonArgsKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentButtonArgsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SurfaceComponentButtonArgsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`SurfaceComponentButtonArgsValue`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum SurfaceComponentButtonArgsValue {
+    Variant0(SurfaceComponentButtonArgsValueVariant0),
+    Variant1 { path: SurfaceComponentButtonArgsValueVariant1Path },
+}
+impl ::std::convert::From<SurfaceComponentButtonArgsValueVariant0>
+for SurfaceComponentButtonArgsValue {
+    fn from(value: SurfaceComponentButtonArgsValueVariant0) -> Self {
+        Self::Variant0(value)
+    }
+}
+///`SurfaceComponentButtonArgsValueVariant0`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(untagged)]
+pub enum SurfaceComponentButtonArgsValueVariant0 {
+    String(SurfaceComponentButtonArgsValueVariant0String),
+    Number(f64),
+    Boolean(bool),
+}
+impl ::std::convert::From<SurfaceComponentButtonArgsValueVariant0String>
+for SurfaceComponentButtonArgsValueVariant0 {
+    fn from(value: SurfaceComponentButtonArgsValueVariant0String) -> Self {
+        Self::String(value)
+    }
+}
+impl ::std::convert::From<f64> for SurfaceComponentButtonArgsValueVariant0 {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+impl ::std::convert::From<bool> for SurfaceComponentButtonArgsValueVariant0 {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentButtonArgsValueVariant0 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SurfaceComponentButtonArgsValueVariant0 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentButtonArgsValueVariant0 {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match self {
+            Self::String(x) => x.fmt(f),
+            Self::Number(x) => x.fmt(f),
+            Self::Boolean(x) => x.fmt(f),
+        }
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentButtonArgsValueVariant0 {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if let Ok(v) = value.parse() {
+            Ok(Self::String(v))
+        } else if let Ok(v) = value.parse() {
+            Ok(Self::Number(v))
+        } else if let Ok(v) = value.parse() {
+            Ok(Self::Boolean(v))
+        } else {
+            Err("string conversion failed for all variants".into())
+        }
+    }
+}
+///`SurfaceComponentButtonArgsValueVariant0String`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SurfaceComponentButtonArgsValueVariant0String(::std::string::String);
+impl ::std::ops::Deref for SurfaceComponentButtonArgsValueVariant0String {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<SurfaceComponentButtonArgsValueVariant0String>
+for ::std::string::String {
+    fn from(value: SurfaceComponentButtonArgsValueVariant0String) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentButtonArgsValueVariant0String {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SurfaceComponentButtonArgsValueVariant0String {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentButtonArgsValueVariant0String {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentButtonArgsValueVariant0String {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SurfaceComponentButtonArgsValueVariant0String {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`SurfaceComponentButtonArgsValueVariant1Path`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SurfaceComponentButtonArgsValueVariant1Path(::std::string::String);
+impl ::std::ops::Deref for SurfaceComponentButtonArgsValueVariant1Path {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<SurfaceComponentButtonArgsValueVariant1Path>
+for ::std::string::String {
+    fn from(value: SurfaceComponentButtonArgsValueVariant1Path) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentButtonArgsValueVariant1Path {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^(?:\\/(?:[^~/]|~[01])*)+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^(?:\\/(?:[^~/]|~[01])*)+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SurfaceComponentButtonArgsValueVariant1Path {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentButtonArgsValueVariant1Path {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentButtonArgsValueVariant1Path {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SurfaceComponentButtonArgsValueVariant1Path {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 ///`SurfaceComponentButtonCommand`
@@ -1018,12 +1369,88 @@ impl<'de> ::serde::Deserialize<'de> for SurfaceComponentCardId {
 #[serde(untagged, deny_unknown_fields)]
 pub enum SurfaceComponentCardTitle {
     String(SurfaceComponentCardTitleString),
-    Object { path: SurfaceComponentCardTitleObjectPath },
+    Object {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        format: ::std::option::Option<SurfaceComponentCardTitleObjectFormat>,
+        path: SurfaceComponentCardTitleObjectPath,
+    },
 }
 impl ::std::convert::From<SurfaceComponentCardTitleString>
 for SurfaceComponentCardTitle {
     fn from(value: SurfaceComponentCardTitleString) -> Self {
         Self::String(value)
+    }
+}
+///`SurfaceComponentCardTitleObjectFormat`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SurfaceComponentCardTitleObjectFormat {
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "time")]
+    Time,
+    #[serde(rename = "duration")]
+    Duration,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentCardTitleObjectFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SurfaceComponentCardTitleObjectFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentCardTitleObjectFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Date => f.write_str("date"),
+            Self::Time => f.write_str("time"),
+            Self::Duration => f.write_str("duration"),
+            Self::Number => f.write_str("number"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentCardTitleObjectFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "date" => Ok(Self::Date),
+            "time" => Ok(Self::Time),
+            "duration" => Ok(Self::Duration),
+            "number" => Ok(Self::Number),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
     }
 }
 ///`SurfaceComponentCardTitleObjectPath`
@@ -2498,7 +2925,80 @@ impl<'de> ::serde::Deserialize<'de> for SurfaceComponentStatUnit {
 )]
 #[serde(deny_unknown_fields)]
 pub struct SurfaceComponentStatValue {
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub format: ::std::option::Option<SurfaceComponentStatValueFormat>,
     pub path: SurfaceComponentStatValuePath,
+}
+///`SurfaceComponentStatValueFormat`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SurfaceComponentStatValueFormat {
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "time")]
+    Time,
+    #[serde(rename = "duration")]
+    Duration,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentStatValueFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SurfaceComponentStatValueFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentStatValueFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Date => f.write_str("date"),
+            Self::Time => f.write_str("time"),
+            Self::Duration => f.write_str("duration"),
+            Self::Number => f.write_str("number"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentStatValueFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "date" => Ok(Self::Date),
+            "time" => Ok(Self::Time),
+            "duration" => Ok(Self::Duration),
+            "number" => Ok(Self::Number),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
 }
 ///`SurfaceComponentStatValuePath`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -2642,11 +3142,87 @@ impl<'de> ::serde::Deserialize<'de> for SurfaceComponentTextId {
 #[serde(untagged, deny_unknown_fields)]
 pub enum SurfaceComponentTextText {
     String(SurfaceComponentTextTextString),
-    Object { path: SurfaceComponentTextTextObjectPath },
+    Object {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        format: ::std::option::Option<SurfaceComponentTextTextObjectFormat>,
+        path: SurfaceComponentTextTextObjectPath,
+    },
 }
 impl ::std::convert::From<SurfaceComponentTextTextString> for SurfaceComponentTextText {
     fn from(value: SurfaceComponentTextTextString) -> Self {
         Self::String(value)
+    }
+}
+///`SurfaceComponentTextTextObjectFormat`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SurfaceComponentTextTextObjectFormat {
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "time")]
+    Time,
+    #[serde(rename = "duration")]
+    Duration,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for SurfaceComponentTextTextObjectFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SurfaceComponentTextTextObjectFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for SurfaceComponentTextTextObjectFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Date => f.write_str("date"),
+            Self::Time => f.write_str("time"),
+            Self::Duration => f.write_str("duration"),
+            Self::Number => f.write_str("number"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for SurfaceComponentTextTextObjectFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "date" => Ok(Self::Date),
+            "time" => Ok(Self::Time),
+            "duration" => Ok(Self::Duration),
+            "number" => Ok(Self::Number),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
     }
 }
 ///`SurfaceComponentTextTextObjectPath`

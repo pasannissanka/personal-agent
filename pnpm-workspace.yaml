@@ -27,7 +27,16 @@ catalog:
   openai: ^7.79.0
   # Pack frontmatter (ADR-0016). Only @hn/pack-format uses it; the host never parses packs (C-30).
   yaml: ^2.9.1
-  # react / react-native / expo are NOT cataloged: Expo's SDK decides (P3, `expo install --check`).
+  # UI (C-24: client packages only). Exact, because Expo's SDK decides: these are the versions of SDK 58
+  # (`bundledNativeModules.json` of expo 58.1.5). Change them only together with the SDK.
+  react: 19.3.0
+  react-dom: 19.3.0
+  react-native: 0.88.2
+  react-native-web: 0.21.4
+  "@types/react": ^19.3.0
+  "@types/react-dom": ^19.3.0
+  # The DOM of the component tests.
+  happy-dom: ^21.0.0
 
 catalogMode: strict
 
@@ -40,3 +49,9 @@ minimumReleaseAge: 1440
 
 strictPeerDependencies: true
 engineStrict: true
+
+# `ws` is an optional peer of the model SDK, and happy-dom brings one in. Without this the lockfile makes it a
+# dependency of agentd. It only keeps it out of that graph; what keeps agentd off the network is the jail (C-03).
+overrides:
+  "openai>ws": "-"
+  "@openai/agents-core>ws": "-"

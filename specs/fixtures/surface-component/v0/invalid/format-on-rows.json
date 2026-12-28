@@ -1,0 +1,9 @@
+{
+  "component": "Agenda",
+  "id": "a",
+  "rows": {
+    "path": "/day/blocks",
+    "format": "date"
+  },
+  "empty": "Nothing."
+}

@@ -1,0 +1,65 @@
+{
+  "catalog": "homenode.core@1",
+  "title": "Suggested plan",
+  "root": "plan",
+  "components": [
+    {
+      "component": "Card",
+      "id": "plan",
+      "title": {
+        "path": "/next/title"
+      },
+      "tone": "accent",
+      "children": ["starts", "cost", "accept", "refuse"]
+    },
+    {
+      "component": "Text",
+      "id": "starts",
+      "text": {
+        "path": "/next/start",
+        "format": "time"
+      },
+      "variant": "heading"
+    },
+    {
+      "component": "Stat",
+      "id": "cost",
+      "label": "Cost",
+      "value": {
+        "path": "/next/amount",
+        "format": "money"
+      }
+    },
+    {
+      "component": "Button",
+      "id": "accept",
+      "label": "Accept",
+      "command": "accept-plan",
+      "args": {
+        "plan": {
+          "path": "/next/id"
+        },
+        "notify": true
+      },
+      "emphasis": "primary"
+    },
+    {
+      "component": "Button",
+      "id": "refuse",
+      "label": "Refuse",
+      "command": "refuse-plan",
+      "args": {
+        "plan": {
+          "path": "/next/id"
+        },
+        "reason": "not now"
+      },
+      "emphasis": "secondary"
+    }
+  ],
+  "queries": {
+    "next": {
+      "query": "next-plan"
+    }
+  }
+}

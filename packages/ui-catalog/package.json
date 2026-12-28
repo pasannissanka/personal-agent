@@ -12,10 +12,19 @@
     "test": "vitest run",
     "lint": "biome check ."
   },
-  "devDependencies": {
-    "@hn/config": "workspace:*",
+  "dependencies": {
     "@hn/spec-schema": "workspace:*",
     "@hn/tokens": "workspace:*",
+    "react": "catalog:",
+    "react-native": "catalog:"
+  },
+  "devDependencies": {
+    "@hn/config": "workspace:*",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "happy-dom": "catalog:",
+    "react-dom": "catalog:",
+    "react-native-web": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
