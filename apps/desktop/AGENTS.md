@@ -21,6 +21,7 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. Must not import
 - Every action of the app is a menu item of the tray. The log holds codes only (C-26).
 - `bundle/` is TypeScript without processes, apart from its tests (C-06): what starts a program is in `build.sh`.
 - A bundle folder is renamed to its version only when it is complete, and every shipped part has a licence text (ADR-0054).
+- `service/linux/` starts hostd with systemd. Everything it installs belongs to root, because the AppArmor profile trusts the path (C-07).
 - A new native library, or a new version of one, changes `bundle/licences/native.json`.
 - Updater MUST require signed versions, tauri-plugin-updater >= 2.12.0 (C-22).
 
@@ -31,7 +32,7 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. Must not import
 
 ## Tests
 
-`bun test bundle`. `HN_BUNDLE` names a built bundle, and turns on the tests that start it. The app: `dbus-run-session -- xvfb-run cargo test -p hn-desktop --features app`.
+`bun test bundle service`. `HN_BUNDLE` names a built bundle, and turns on the tests that start it. `HN_SERVICE_TEST=1` tests the installed systemd unit, as the `jail` CI job does. The app: `dbus-run-session -- xvfb-run cargo test -p hn-desktop --features app`.
 
 ## Read first
 
