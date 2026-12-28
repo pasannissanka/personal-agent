@@ -2,18 +2,19 @@
 
 id: ADR-0027
 title: Use Vitest by default, bun test for Bun-only code
-status: Proposed
+status: Accepted
 date: 2026-12-17
 deciders: [maintainer]
 source: council round 1 (Craftsman, test strategy)
 supersedes: []
 constraints: []
 tags: [testing, tooling]
+decision: Vitest by default, also for React Native packages with react-native-web; bun test for Bun-only code; no jest-expo.
 ---
 
 # ADR-0027: Use Vitest by default, bun test for Bun-only code
 
-> **Proposed.** Vitest is in use from phase 0; the Bun part is in use since P1. The maintainer decided on Vitest for the Expo client too (OQ-16), and the first React Native components use it (`WS07-P3-02`).
+> Vitest is in use from phase 0; the Bun part is in use since P1. The maintainer decided on Vitest for the Expo client too (OQ-16), and the first React Native components use it (`WS07-P3-02`). Accepted on 2026-12-28.
 
 ## Context
 
