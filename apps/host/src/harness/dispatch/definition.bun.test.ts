@@ -50,6 +50,7 @@ describe("the definition in run.start", () => {
       agent: "day_planner",
       harness: RUN.harness,
       instructions: RUN.instructions,
+      started: { at: "2026-01-01T00:00:00+00:00", time_zone: "Etc/UTC" },
       job: "main_agent",
       tier: "small",
       max_turns: 10,

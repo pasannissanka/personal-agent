@@ -1,6 +1,6 @@
 /** Projects the events of a run into the `run` table and refuses the ones that do not fit it (ADR-0043). */
 import { isDeepStrictEqual } from "node:util";
-import { DataClass, type LogEvent, ModelTier, Ulid } from "@hn/spec-schema";
+import { DataClass, type LogEvent, ModelTier, RunStarted, Ulid } from "@hn/spec-schema";
 import { canonicalJson, type Projector, type Row, type Store } from "../../store/index";
 import type { RunRecord } from "../dispatch/index";
 import { childScope, parseScope, type RunScope } from "../permissions/scope";
@@ -60,6 +60,7 @@ export function toRecord(row: Row): RunRecord {
     spent: Number(row.spent),
     mark: row.mark as DataClass,
     untrusted: Number(row.untrusted) !== 0,
+    ...(row.started !== null && { started: JSON.parse(String(row.started)) }),
   };
 }
 
@@ -106,15 +107,16 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
   requireKeys(payload, ["record", "brief"]);
   const record = payload.record as RunRecord;
   const keys = ["id", "agent", "tier", "scope", "turns", "spent", "mark", "untrusted"];
-  // A log from before ADR-0044 has no definition, and must stay readable.
-  requireKeys(record, keys, ["parentId", "definition"]);
-  const { parentId, agent, definition, tier, turns, spent, mark, untrusted } = record;
+  // A log from before ADR-0044 has no definition, one from before WS04-P4-04 no start. Both must stay readable.
+  requireKeys(record, keys, ["parentId", "definition", "started"]);
+  const { parentId, agent, definition, tier, turns, spent, mark, untrusted, started } = record;
   const scope = parseScope(record.scope);
   const isNew = record.id === id && isUsage(record) && getRun(store, id) === undefined;
   const isNamed =
     typeof agent === "string" &&
     (typeof definition === "string" || !Object.hasOwn(record, "definition")) &&
-    ModelTier.safeParse(tier).success;
+    ModelTier.safeParse(tier).success &&
+    (RunStarted.safeParse(started).success || !Object.hasOwn(record, "started"));
   if (!isNew || !isNamed || typeof payload.brief !== "string") throw invalidEvent("not a new run");
   if (parentId !== undefined) {
     const row = getRun(store, String(parentId));
@@ -127,7 +129,7 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
     if (!isWithin) throw invalidEvent("the parent cannot have this subagent");
   }
   store.run(
-    "INSERT INTO run (id, parent_id, agent, definition, tier, scope, turns, spent, mark, untrusted, state, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '[]')",
+    "INSERT INTO run (id, parent_id, agent, definition, tier, scope, turns, spent, mark, untrusted, started, state, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '[]')",
     id,
     parentId ?? null,
     agent,
@@ -138,6 +140,7 @@ function start(store: Store, id: string, payload: LogEvent["payload"]): void {
     spent,
     mark,
     untrusted ? 1 : 0,
+    started ? canonicalJson(started) : null,
   );
 }
 
@@ -231,6 +234,7 @@ export const runProjector: Projector = {
         "spent",
         "mark",
         "untrusted",
+        "started",
         "state",
         "delivered",
       ],

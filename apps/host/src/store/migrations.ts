@@ -105,6 +105,12 @@ export const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX question_run ON question (run_id)",
     ],
   },
+  {
+    version: 11,
+    name: "start of a run",
+    // Canonical JSON: the local time and its zone. NULL for a run from before, whose context then has no date.
+    statements: ["ALTER TABLE run ADD COLUMN started TEXT"],
+  },
 ];
 
 /** Expand-only: nothing existing is dropped, renamed or tightened (C-17). */

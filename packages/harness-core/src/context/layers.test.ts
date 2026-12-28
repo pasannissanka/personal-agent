@@ -4,6 +4,7 @@ import { refusedText, systemTextOf } from "./layers";
 
 const texts = { harness: "Synthetic harness text.", instructions: "Synthetic agent prompt." };
 const home = { entries: ["Synthetic profile."], left_out: 0 };
+const started = { at: "2026-12-27T21:39:05+05:30", time_zone: "Asia/Colombo" };
 const notes = { entries: ["Synthetic note."], left_out: 3 };
 
 describe("systemTextOf", () => {
@@ -58,8 +59,29 @@ describe("systemTextOf", () => {
     ).toBe(true);
   });
 
+  it.each([
+    [
+      "2026-12-27T21:39:05+05:30",
+      "Asia/Colombo",
+      "Today is Sunday, 2026-12-27. This run started at 21:39 (Asia/Colombo, UTC+05:30).",
+    ],
+    [
+      "2026-02-28T23:30:00-05:00",
+      "America/New_York",
+      "Today is Saturday, 2026-02-28. This run started at 23:30 (America/New_York, UTC-05:00).",
+    ],
+    [
+      "2026-01-01T00:00:00Z",
+      "Etc/UTC",
+      "Today is Thursday, 2026-01-01. This run started at 00:00 (Etc/UTC, UTC+00:00).",
+    ],
+  ])("says the date of %s in one line after the notes", (at, time_zone, line) => {
+    const text = systemTextOf({ ...texts, notes, started: { at, time_zone } });
+    expect(text).toBe(`${systemTextOf({ ...texts, notes })}\n\n${line}`);
+  });
+
   it("puts the form of the answer last", () => {
-    const text = systemTextOf({ ...texts, notes, output_schema: { type: "object" } });
+    const text = systemTextOf({ ...texts, notes, started, output_schema: { type: "object" } });
     expect(text.endsWith('no code fence:\n\n{"type":"object"}')).toBe(true);
   });
 
