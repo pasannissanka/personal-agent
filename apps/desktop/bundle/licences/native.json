@@ -1,0 +1,163 @@
+[
+  {
+    "name": "Bun",
+    "version": "1.5.0",
+    "licence": "MIT, and others for the libraries inside it",
+    "text": "bun.txt",
+    "source": "https://github.com/oven-sh/bun/tree/bun-v1.5.0",
+    "pin": { "file": "mise.toml", "text": "bun = \"1.5.0\"" }
+  },
+  {
+    "name": "SQLite3 Multiple Ciphers, with SQLite (public domain)",
+    "version": "2.8.0",
+    "licence": "MIT",
+    "text": "sqlite3mc.txt",
+    "source": "https://github.com/utelle/SQLite3MultipleCiphers/tree/v2.8.0",
+    "pin": { "file": "apps/host/src/store/native/build.sh", "text": "/v2.8.0/" }
+  },
+  {
+    "name": "sqlite-vec",
+    "version": "0.1.9",
+    "licence": "MIT OR Apache-2.0",
+    "text": "sqlite-vec.txt",
+    "source": "https://github.com/asg017/sqlite-vec/tree/v0.1.9",
+    "pin": { "file": "apps/host/src/store/native/build.sh", "text": "/v0.1.9/" }
+  },
+  {
+    "name": "Rust standard library",
+    "version": "1.97.0",
+    "licence": "MIT OR Apache-2.0",
+    "text": "rust.txt",
+    "source": "https://github.com/rust-lang/rust/tree/1.97.0",
+    "pin": { "file": "rust-toolchain.toml", "text": "1.97.0" }
+  },
+  {
+    "name": "OR-Tools",
+    "version": "9.15.6755",
+    "licence": "Apache-2.0",
+    "text": "scip.txt",
+    "source": "https://github.com/google/or-tools/tree/v9.15",
+    "pin": { "file": "crates/engined/install-ortools.sh", "text": "version=9.15.6755" },
+    "libraries": "^libortools\\."
+  },
+  {
+    "name": "Abseil",
+    "version": "20250814.1",
+    "licence": "Apache-2.0",
+    "text": "abseil.txt",
+    "source": "https://github.com/abseil/abseil-cpp/tree/20250814.1",
+    "libraries": "^libabsl_"
+  },
+  {
+    "name": "Protocol Buffers, with utf8_range (MIT)",
+    "version": "33.1",
+    "licence": "BSD-3-Clause",
+    "text": "protobuf.txt",
+    "source": "https://github.com/protocolbuffers/protobuf/tree/v33.1",
+    "libraries": "^lib(protobuf|utf8_validity)\\."
+  },
+  {
+    "name": "RE2",
+    "version": "2025-08-12",
+    "licence": "BSD-3-Clause",
+    "text": "re2.txt",
+    "source": "https://github.com/google/re2/tree/2025-08-12",
+    "libraries": "^libre2\\."
+  },
+  {
+    "name": "HiGHS",
+    "version": "1.12.0",
+    "licence": "MIT",
+    "text": "highs.txt",
+    "source": "https://github.com/ERGO-Code/HiGHS/tree/v1.12.0",
+    "libraries": "^libhighs\\."
+  },
+  {
+    "name": "SCIP",
+    "version": "10.0.0",
+    "licence": "Apache-2.0",
+    "text": "scip.txt",
+    "source": "https://github.com/scipopt/scip/tree/v10.0.0",
+    "libraries": "^libscip\\."
+  },
+  {
+    "name": "SoPlex, inside SCIP",
+    "version": "8.0.0",
+    "licence": "Apache-2.0",
+    "text": "soplex.txt",
+    "source": "https://github.com/scipopt/soplex/tree/v8.0.0",
+    "libraries": "^libscip\\."
+  },
+  {
+    "name": "Boost, inside SCIP",
+    "version": "1.87.0",
+    "licence": "BSL-1.0",
+    "text": "boost.txt",
+    "source": "https://github.com/boostorg/boost/tree/boost-1.87.0",
+    "libraries": "^libscip\\."
+  },
+  {
+    "name": "Eigen, inside OR-Tools",
+    "version": "3.4.0",
+    "licence": "MPL-2.0",
+    "text": "eigen.txt",
+    "source": "https://gitlab.com/libeigen/eigen/-/tree/3.4.0",
+    "libraries": "^libortools\\."
+  },
+  {
+    "name": "COIN-OR CoinUtils",
+    "version": "2.11.12",
+    "licence": "EPL-2.0",
+    "text": "epl-2.0.txt",
+    "source": "https://github.com/Mizux/CoinUtils/tree/cmake/2.11.12",
+    "libraries": "^libCoinUtils\\."
+  },
+  {
+    "name": "COIN-OR Osi",
+    "version": "0.108.11",
+    "licence": "EPL-2.0",
+    "text": "epl-2.0.txt",
+    "source": "https://github.com/Mizux/Osi/tree/cmake/0.108.11",
+    "libraries": "^libOsi\\."
+  },
+  {
+    "name": "COIN-OR Clp",
+    "version": "1.17.10",
+    "licence": "EPL-2.0",
+    "text": "epl-2.0.txt",
+    "source": "https://github.com/Mizux/Clp/tree/cmake/1.17.10",
+    "libraries": "^lib(Clp|ClpSolver|OsiClp)\\."
+  },
+  {
+    "name": "COIN-OR Cgl",
+    "version": "0.60.9",
+    "licence": "EPL-2.0",
+    "text": "epl-2.0.txt",
+    "source": "https://github.com/Mizux/Cgl/tree/cmake/0.60.9",
+    "libraries": "^libCgl\\."
+  },
+  {
+    "name": "COIN-OR Cbc",
+    "version": "2.10.12",
+    "licence": "EPL-2.0",
+    "text": "epl-2.0.txt",
+    "source": "https://github.com/Mizux/Cbc/tree/cmake/2.10.12",
+    "libraries": "^lib(Cbc|CbcSolver|OsiCbc)\\."
+  },
+  {
+    "name": "zlib",
+    "version": "1.3.1",
+    "licence": "Zlib",
+    "text": "zlib.txt",
+    "source": "https://github.com/madler/zlib/tree/v1.3.1",
+    "libraries": "^libz\\."
+  },
+  {
+    "name": "bzip2",
+    "version": "1.0.8",
+    "licence": "bzip2-1.0.6",
+    "text": "bzip2.txt",
+    "source": "https://gitlab.com/bzip2/bzip2/-/tree/bzip2-1.0.8",
+    "libraries": "^libbz2\\."
+  }
+]
