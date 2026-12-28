@@ -110,8 +110,22 @@ secrets: {"hn-node-key": {"file": ${JSON.stringify(join(dir, "hn-node-key"))}}}\
     const mounts = ["-v", `${process.execPath}:/bun:ro`, "-v", `${repo}:/repo:ro`];
     const user = ["--user", `${process.getuid?.()}`, "--entrypoint", "/bun"];
     const model = `${project}-model`;
-    const file = "/repo/apps/desktop/docker/model.ts";
-    await done("run", "-d", "--name", model, ...mounts, ...user, image, file);
+    // hostd then shares the network of this container. The port is all that it says.
+    const serve = `import { serveModel } from "@hn/testkit";
+      console.log((await serveModel({ answer: "The gym is at 15:30." })).port);`;
+    await done(
+      "run",
+      "-d",
+      "--name",
+      model,
+      ...mounts,
+      ...user,
+      "-w",
+      "/repo/apps/desktop",
+      image,
+      "-e",
+      serve,
+    );
     try {
       let port = "";
       for (let i = 0; port === "" && i < 40; i++) {
@@ -185,7 +199,11 @@ secrets: {"hn-node-key": {"file": ${JSON.stringify(join(dir, "hn-node-key"))}}}\
     ["umount2", () => without("umount2"), /jail\./],
     ["our AppArmor profile", () => less("apparmor="), /jail\./],
     // Not a right, and the reason why compose.yaml leaves it out: AppArmor could then not change to the profile of the jail.
-    ["AppArmor changing profiles", () => [...rights, "no-new-privileges:true"], /jail\./],
+    [
+      "AppArmor changing profiles",
+      () => [...rights, "no-new-privileges:true"],
+      /launcher\.no_status/,
+    ],
   ])(
     "C-07 without %s hostd runs, starts no agent and says why",
     async (name, options, code) => {
