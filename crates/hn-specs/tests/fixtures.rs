@@ -233,6 +233,9 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-host-request/run-start-agents-empty-entries", // minItems
     "ipc-host-request/run-start-context-empty-entries", // minItems
     "ipc-host-request/run-start-context-negative-left-out", // integer minimum 0 (emitted as i64)
+    "ipc-host-request/run-start-earlier-empty-turns", // minItems
+    "ipc-host-request/run-start-earlier-too-many-turns", // maxItems
+    "ipc-host-request/run-start-earlier-negative-left-out", // integer minimum 0 (emitted as i64)
     "ipc-host-request/run-start-negative-max-turns", // integer minimum 0 (emitted as i64)
     "ipc-host-request/run-start-routing-above-clearance", // x-hn-refine c04-routing-clearance
     "ipc-host-request/run-start-routing-active-with-todo", // x-hn-refine c27-active-routing-complete

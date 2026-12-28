@@ -54,7 +54,7 @@ One repository: pnpm workspaces with Turborepo for TypeScript, a small Cargo wor
 
 Every package may additionally use `@hn/testkit` in tests and `@hn/config` in tool config files.
 
-**Cargo workspace members:** `crates/hn-specs` (committed typify output), `crates/hn-jail` (sandbox launcher), `crates/engined` (`cp_sat` behind feature `cpsat`, off by default so `cargo check` needs no OR-Tools), `tools/codegen/rust` (`hn-specs-gen`, zone dev: the typify generator `pnpm specs:gen` runs; build-time only, never a dependency of another crate; covered by `tools/codegen/AGENTS.md`). `apps/desktop/src-tauri` (`hn-desktop`, the Tauri app behind feature `app`, off by default so `cargo check` needs no WebKitGTK), `apps/desktop/service/windows` (`hn-starter`, which starts hostd on Windows, ADR-0054).
+**Cargo workspace members:** `crates/hn-specs` (committed typify output), `crates/hn-jail` (sandbox launcher), `crates/engined` (`cp_sat` behind feature `cpsat`, off by default so `cargo check` needs no OR-Tools), `tools/codegen/rust` (`hn-specs-gen`, zone dev: the typify generator `pnpm specs:gen` runs; build-time only, never a dependency of another crate; covered by `tools/codegen/AGENTS.md`). `apps/desktop/src-tauri` (`hn-desktop`, the Tauri app behind feature `app`, off by default so `cargo check` needs no WebKitGTK; uses `hn-specs`), `apps/desktop/service/windows` (`hn-starter`, which starts hostd on Windows, ADR-0054).
 
 ## apps/host layout
 

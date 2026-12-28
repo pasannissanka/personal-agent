@@ -15,6 +15,7 @@ import type { Hook } from "../hooks/index";
 import type { Memory } from "../memory/index";
 import type { RunScope } from "../permissions/index";
 import type { Answer, Questions } from "../questions/index";
+import type { EarlierTurns } from "../sessions/conversations";
 import type { Clock } from "./started";
 
 export type DispatchErrorCode =
@@ -150,6 +151,8 @@ export interface RunRecord {
   readonly untrusted: boolean;
   /** For the date in its context. Missing for a run from before WS04-P4-04. */
   readonly started?: RunStarted;
+  /** The id of its conversation, which is that of the first run in it. Only for a question of the user. */
+  readonly conversation?: string;
 }
 
 export interface RunRequest {
@@ -164,6 +167,8 @@ export interface RunRequest {
   briefClass: DataClass;
   /** Only when the user or the host alone wrote the brief. A subagent of a marked run is marked anyway (C-19). */
   briefTrusted?: true;
+  /** The brief is a question of this conversation, or of a new one when it is null. Not for a subagent. */
+  conversation?: string | null;
 }
 
 export interface Resume {
@@ -199,7 +204,13 @@ export interface DispatchOptions {
   /** Read once for each new run. Without it, the clock and the time zone of this machine. */
   clock?: () => Clock;
   /** Stores a new run before agentd hears of it. When it throws, the run does not start. */
-  onStart: (run: RunRecord, brief: string) => void;
+  onStart: (
+    run: RunRecord,
+    brief: string,
+    about: Pick<RunRequest, "briefClass" | "briefTrusted">,
+  ) => void;
+  /** What was said in a conversation before this run, as far as the limit allows. */
+  earlier?: (conversation: string, runId: string, limit: DataClass) => EarlierTurns | undefined;
   /** Stores the state of a paused run. When it throws, the pause is refused. */
   onPause: (runId: string, state: string) => void;
   /** Stores that a paused run runs again, before agentd hears of it. When it throws, the run stays paused. */

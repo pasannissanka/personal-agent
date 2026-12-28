@@ -3,11 +3,11 @@ import { fenceUntrusted } from "./fence";
 
 type Layers = Pick<
   RunParams,
-  "harness" | "home" | "instructions" | "agents" | "notes" | "started" | "output_schema"
+  "harness" | "home" | "instructions" | "agents" | "notes" | "started" | "earlier" | "output_schema"
 >;
 
-/** Notes are data under a title, never instructions (C-19, C-29). */
-const notes = (title: string, source: string, layer: Layers["home"]) =>
+/** Notes and what was said before are data under a title, never instructions (C-19, C-29). */
+const notes = (title: string, source: string, layer: Layers["home"] | Layers["earlier"]) =>
   layer && `# ${title}\n\n${fenceUntrusted(source, layer)}`;
 
 /** The agents that the run may start. Only what the vendor wrote about one stands outside the fence (C-29). */
@@ -46,8 +46,8 @@ export const refusedText = (errors: unknown): string =>
 
 /**
  * What stands before the brief, always in this order: L0 the harness prompt, L1 HOME.md, L2 the agent's prompt, the
- * agents it may start and its MEMORY.md, the date, and the form of its last answer. The brief (L3) and the session (L4) follow as
- * messages. The host has left out what the run may not see (C-04).
+ * agents it may start and its MEMORY.md, the date, the earlier turns of the conversation, and the form of its last
+ * answer. The brief (L3) and the session (L4) follow as messages. The host has left out what the run may not see (C-04).
  */
 export const systemTextOf = (run: Layers): string =>
   [
@@ -58,6 +58,7 @@ export const systemTextOf = (run: Layers): string =>
     notes("MEMORY.md", "memory", run.notes),
     // After all that stays the same from run to run, which a provider can then cache.
     run.started && dateText(run.started),
+    notes("Earlier in this conversation", "conversation", run.earlier),
     run.output_schema && answerText(run.output_schema),
   ]
     .filter((part) => part !== undefined)

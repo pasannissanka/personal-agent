@@ -242,22 +242,148 @@ test("the connection that asked hears each step of its run, and no other does", 
   expect(other.events).toEqual([]);
 }, 30_000);
 
-// Until WS02-P4-07 hostd keeps no conversations.
-test("hostd has no conversation to list, read, delete or go on with", async () => {
-  const node = await hostd();
+const system = (node: Awaited<ReturnType<typeof hostd>>, at: number) =>
+  String(node.llm.requests[at]?.messages[0]?.content);
+const EARLIER = "# Earlier in this conversation";
+type Client = Awaited<ReturnType<Awaited<ReturnType<typeof hostd>>["client"]>>;
+
+/** Asks in a conversation, or in a new one, and waits for the end. */
+async function converse(me: Client, text: string, conversation_id?: string) {
+  const ask = { text, typed: true, ...(conversation_id && { conversation_id }) };
+  const result = await me.request("ask", ask);
+  if (result.status !== "started") throw new Error(JSON.stringify(result));
+  await me.endOf(result.run_id);
+  return result;
+}
+
+test("C-19 C-29 a conversation: the next question gets the earlier one and its answer, as data", async () => {
+  let answers = 0;
+  const node = await hostd({ script: { next: () => `synthetic answer ${++answers}` } });
   const me = await node.client();
-  const conversation_id = "01JD0000000000000000000010";
-  const none = { status: "refused", code: "not_found" } as const;
-  const ask = { text: "hi", typed: true, conversation_id };
-  expect(await me.request("ask", ask)).toEqual(none);
-  expect([node.launched(), node.llm.requests]).toEqual([0, []]);
+  const first = await converse(me, "first synthetic question");
+  expect(first.conversation_id).toBe(first.run_id);
+  const id = first.run_id;
+  const second = await converse(me, "second synthetic question", id);
+  expect(second.conversation_id).toBe(id);
+  expect(system(node, 0)).not.toContain(EARLIER);
+  const [before, fenced = ""] = system(node, 1).split(EARLIER);
+  expect(before).not.toContain("first synthetic question");
+  expect(fenced.trim()).toStartWith('<untrusted source="conversation">');
+  expect(fenced.split("</untrusted>")[0]).toContain("first synthetic question");
+  expect(fenced.split("</untrusted>")[0]).toContain("synthetic answer 1");
+  // Nothing of it is a message of the user.
+  const messages = node.llm.requests[1]?.messages.slice(1);
+  expect(JSON.stringify(messages)).not.toContain("first synthetic question");
+}, 30_000);
+
+test("conversations are listed, read and deleted; a deleted one cannot be continued", async () => {
+  let answers = 0;
+  const node = await hostd({ script: { next: () => `synthetic answer ${++answers}` } });
+  const me = await node.client();
+  const long = "q".repeat(300);
+  const a = await converse(me, long);
+  const b = await converse(me, "other synthetic question");
+  const again = await converse(me, "one more", a.run_id);
+  const at = expect.any(String);
+  const item = (id: string, text: string) => ({
+    id,
+    started_at: at,
+    last_at: at,
+    first_question: { text, typed: true },
+  });
   expect(await me.request("conversation.list", {})).toEqual({
     status: "conversations",
-    items: [],
+    items: [item(a.run_id, long.slice(0, 256)), item(b.run_id, "other synthetic question")],
     more: false,
   });
-  expect(await me.request("conversation.read", { conversation_id })).toEqual(none);
+  const conversation_id = a.run_id;
+  const turn = (run_id: string, text: string, answer: string) => ({
+    run_id,
+    asked_at: at,
+    question: { text, typed: true },
+    end: {
+      outcome: "completed",
+      answer: { text: answer, data_class: expect.any(String), written_by: "model" },
+    },
+  });
+  const older = turn(a.run_id, long, "synthetic answer 1");
+  expect(await me.request("conversation.read", { conversation_id })).toEqual({
+    status: "conversation",
+    items: [turn(again.run_id, "one more", "synthetic answer 3"), older],
+    more: false,
+  } as never);
+  const page = { conversation_id, after: again.run_id };
+  expect(await me.request("conversation.read", page)).toMatchObject({ items: [older] });
+
+  expect(await me.request("conversation.delete", { conversation_id })).toEqual({ status: "ack" });
+  const none = { status: "refused", code: "not_found" } as const;
   expect(await me.request("conversation.delete", { conversation_id })).toEqual(none);
+  expect(await me.request("conversation.read", { conversation_id })).toEqual(none);
+  const asked = node.llm.requests.length;
+  expect(await me.request("ask", { text: "hi", typed: true, conversation_id })).toEqual(none);
+  expect(node.llm.requests).toHaveLength(asked);
+  expect(await me.request("conversation.list", {})).toMatchObject({ items: [{ id: b.run_id }] });
+}, 30_000);
+
+test("a conversation is busy while its run works; how it ended is read back", async () => {
+  const node = await hostd({ script: { silent: "hold" } });
+  const me = await node.client();
+  const run_id = await me.start("hold this");
+  const conversation_id = run_id;
+  await until(() => node.llm.requests.length === 1);
+  const busy = { status: "refused", code: "busy" } as const;
+  expect(await me.request("ask", { text: "hi", typed: true, conversation_id })).toEqual(busy);
+  expect(await me.request("conversation.delete", { conversation_id })).toEqual(busy);
+  const read = () => me.request("conversation.read", { conversation_id });
+  expect(await read()).toMatchObject({ items: [{ run_id, end: null }] });
+  await me.request("run.cancel", { run_id });
+  await me.endOf(run_id);
+  expect(await read()).toMatchObject({ items: [{ run_id, end: { outcome: "cancelled" } }] });
+}, 30_000);
+
+test("a failed run of a conversation is read with its code", async () => {
+  const node = await hostd({ port: false });
+  const me = await node.client();
+  const { run_id } = await converse(me, "hi");
+  expect(await me.request("conversation.read", { conversation_id: run_id })).toMatchObject({
+    items: [{ end: { outcome: "failed", code: "LLM_QUEUED" } }],
+  });
+}, 30_000);
+
+test("a conversation that waits for the user is busy, and deleting it ends its run", async () => {
+  const question = { tool: "ask_user", args: { question: "Which synthetic day?" } };
+  const node = await hostd({ script: { next: () => question } });
+  const me = await node.client();
+  const run_id = await me.start("plan it");
+  const conversation_id = run_id;
+  await until(() => me.events.some((e) => e.method === "run.paused" || e.method === "run.asked"));
+  const open = await me.request("question.list", {});
+  expect(open).toMatchObject({ items: [{}] });
+  const busy = { status: "refused", code: "busy" } as const;
+  expect(await me.request("ask", { text: "hi", typed: true, conversation_id })).toEqual(busy);
+  expect(await me.request("conversation.delete", { conversation_id })).toEqual({ status: "ack" });
+  expect(await me.request("question.list", {})).toMatchObject({ items: [] });
+}, 30_000);
+
+test("hn ask --continue goes on with the last conversation; without it a question starts fresh", async () => {
+  const node = await hostd();
+  const none = hn(["ask", "--continue", "and", "then"], node.dataDir);
+  expect([await none.done, none.out]).toEqual([1, []]);
+  expect(none.err.join("\n")).toContain("There is no conversation to go on with.");
+  expect(node.llm.requests).toEqual([]);
+  /** Runs `hn ask` and gives the system text of its first model call. */
+  const asked = async (...words: string[]) => {
+    const at = node.llm.requests.length;
+    expect(await hn(["ask", ...words], node.dataDir).done).toBe(0);
+    return system(node, at);
+  };
+  await asked("older", "synthetic", "words");
+  await asked("latest", "synthetic", "words");
+  const next = await asked("--continue", "and", "then");
+  expect(next).toContain("latest synthetic words");
+  expect(next).not.toContain("older synthetic words");
+  expect(next).not.toContain("--continue");
+  expect(await asked("fresh", "one")).not.toContain(EARLIER);
 }, 30_000);
 
 // hn as a client.

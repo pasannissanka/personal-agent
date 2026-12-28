@@ -397,7 +397,7 @@ tasks:
     title: "A conversation over several questions"
     phase: P4
     depends_on: [WS01-P4-04, WS04-P4-02]
-    paths: ["apps/host/src/harness/**", "apps/host/src/cli/**", "apps/host/src/store/**"]
+    paths: ["apps/host/src/harness/**", "apps/host/src/cli/**", "apps/host/src/store/**", "packages/spec-schema/src/index.ts", "specs/fixtures/ipc-host-request/**", "packages/harness-core/src/context/**", "packs/core/**"]
     acceptance:
       - "A question of a conversation reaches the main agent with the earlier questions and answers, within a limit on size. The oldest go first"
       - "Taint goes along: what an earlier run of the conversation had seen counts for the next one, so no earlier answer reaches a cloud model that could not read it (C-04, canary test)"

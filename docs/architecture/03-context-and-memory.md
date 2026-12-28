@@ -22,18 +22,20 @@ Mapping to Claude Code: L1 ≈ user-level `CLAUDE.md`; L2 ≈ a subagent's promp
 
 hostd sends these with every `run.start` and `run.resume`, and agentd puts them together in this order (`packages/harness-core/src/context/layers.ts`):
 
-| Layer        | Contents                                                                             | Form                                             | Limit, in characters                          |
-| ------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------ | --------------------------------------------- |
-| L0           | `system/harness.md` of the vendor's core pack                                        | Text. Without it no run starts                   | 65,536, never cut                             |
-| L1 `HOME.md` | The active global memory entries                                                     | Fenced data                                      | 5,000, about 1,200 tokens                     |
-| L2           | The agent's prompt, then its active notes as `MEMORY.md`                             | The prompt is text, the notes are fenced data    | 65,536 for the prompt, never cut; 8,000 notes |
-| L3           | The brief. A main agent names the record ids in it                                   | Fenced data, unless the user typed it (ADR-0044) | 65,536, never cut                             |
-| L4           | The calls and answers of this run so far. A paused run brings them back in its state | Messages; tool results are fenced data           | 4,194,304 for the state of a paused run       |
+| Layer        | Contents                                                                             | Form                                             | Limit, in characters                            |
+| ------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------- |
+| L0           | `system/harness.md` of the vendor's core pack                                        | Text. Without it no run starts                   | 65,536, never cut                               |
+| L1 `HOME.md` | The active global memory entries                                                     | Fenced data                                      | 5,000, about 1,200 tokens                       |
+| L2           | The agent's prompt, then its active notes as `MEMORY.md`                             | The prompt is text, the notes are fenced data    | 65,536 for the prompt, never cut; 8,000 notes   |
+| Conversation | The earlier questions and answers of the conversation, for the main agent only       | Fenced data, after the date                      | 8,000 for all, 2,000 for one question or answer |
+| L3           | The brief. A main agent names the record ids in it                                   | Fenced data, unless the user typed it (ADR-0044) | 65,536, never cut                               |
+| L4           | The calls and answers of this run so far. A paused run brings them back in its state | Messages; tool results are fenced data           | 4,194,304 for the state of a paused run         |
 
 - **Clearance.** An entry goes in only when the run's clearance allows its class, and also the job and the tier of its model. Without the second check, one `local_only` note would stop every model call of a run. hostd filters, so agentd never has what is left out. The classes of what goes in count for the run's mark. A run does not start when its prompt or its brief is above its clearance ([C-04](../../CONSTRAINTS.md#c-04)).
 - **Size.** hostd keeps the newest notes that fit and says in `left_out` how many older ones it left out. `memory` with `view` still shows them. It never says that it left something out for its class. A run whose L0, prompt or brief is too long does not start.
 - **Resume.** The notes are those of the moment, so a note that the user removed is gone. L0 is the current one too.
 - **Date.** After the notes comes one line with the weekday, the date, the time and the time zone. hostd reads its clock and the machine's zone once, when the run starts, and stores them with the run: a resume and a replay use the stored ones, never the clock. So a run that waited for days still counts "tomorrow" from the day it was asked. A subagent has its own start, so the brief names dates and not "tomorrow". The zone is that of the machine, or UTC when it has none. Cloud models see it, and with it roughly where the user lives; it counts as `shareable`. A run from before this was stored has no line.
+- **Conversation.** `hn ask --continue`, or a client that names a conversation, gives the main agent the earlier questions and answers, the oldest first. hostd keeps the newest turns that fit, cuts long texts and says in `left_out` how many older turns it left out. An answer is as private as the most private thing that its run had seen. When the new run or its model may not see that, the answer stays out, and hostd does not say so. What goes in counts for the marks of the new run ([C-04](../../CONSTRAINTS.md#c-04), [C-19](../../CONSTRAINTS.md#c-19)). A subagent gets nothing of it. After `conversation.delete` no run gets it and no client sees it, but nothing is erased: the text stays in the event log, what its runs asked the user stays with the approvals and questions, and what they saved in memory stays there and still reaches the agent.
 - **Candidates** are in no layer ([C-19](../../CONSTRAINTS.md#c-19)).
 - **Not built yet:** the computed brief, the data-model digest, `PACK.md` and the skills index. The `HOME.md` of the core pack is a template with placeholders, so it is not sent.
 
@@ -90,7 +92,7 @@ Rules that must always apply stay small and always loaded; most personal data is
   - The state of a paused run holds the summary and also the turns that it replaces.
   - The window is `contextTokens` of the tier in the model routing. Without it hostd takes 8,192 tokens for the local tier and 128,000 for a cloud one. The smallest window of all tiers that the job can use counts.
   - Without a summary, because the call failed, the run goes on with all its turns.
-  - Not there yet: the `PreCompact` event, and a conversation over several questions.
+  - Not there yet: the `PreCompact` event.
 - When a session ends, its summary is embedded for later `search`.
 
 Decisions: [ADR-0001](../adr/README.md#adr-0001), [ADR-0013](../adr/README.md#adr-0013), [ADR-0018](../adr/README.md#adr-0018) · Constraints: [C-04](../../CONSTRAINTS.md#c-04), [C-19](../../CONSTRAINTS.md#c-19), [C-27](../../CONSTRAINTS.md#c-27), [C-29](../../CONSTRAINTS.md#c-29)

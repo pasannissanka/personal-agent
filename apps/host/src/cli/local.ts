@@ -1,6 +1,7 @@
 /** What a local client can ask of a running hostd (ADR-0046). */
 import pkg from "../../package.json";
 import { parseProposal } from "../harness/proposals/index";
+import { answerIn, cut, type Turn } from "../harness/sessions/index";
 import {
   applyChange,
   type ObjectChange,
@@ -41,7 +42,11 @@ const PAGE_ITEMS = 50;
 const PAGE_BYTES = 1024 * 1024;
 
 function page<T>(all: readonly T[], after: string | undefined, keyOf: (item: T) => string) {
-  const rest = after === undefined ? all : all.filter((item) => keyOf(item) > after);
+  return firstOf(after === undefined ? all : all.filter((item) => keyOf(item) > after));
+}
+
+/** As much of `rest` as one page holds. */
+function firstOf<T>(rest: readonly T[]) {
   const items: T[] = [];
   let bytes = 0;
   for (const item of rest.slice(0, PAGE_ITEMS)) {
@@ -80,7 +85,7 @@ const noticesOf = (peer: LocalPeer, run_id: string, answer: Answer): Notice[] =>
 };
 
 /** Passes on what happens to a run, but only once the client knows the run. */
-function follow(peer: LocalPeer) {
+function follow(node: HostNode, peer: LocalPeer) {
   type Tell = (run_id: string) => Notice[];
   const early: Tell[] = [];
   let show = (tell: Tell): void => {
@@ -91,15 +96,18 @@ function follow(peer: LocalPeer) {
     onStep: (step) => show((run_id) => [{ method: "run.progress", params: { run_id, ...step } }]),
     onAnswer: (answer) => show((run_id) => noticesOf(peer, run_id, answer)),
   };
-  const started = (run_id: string): Reply => ({
-    result: { status: "started", run_id },
-    after: () => {
-      show = (tell) => {
-        for (const notice of tell(run_id)) peer.send(notice);
-      };
-      for (const tell of early) show(tell);
-    },
-  });
+  const started = (run_id: string): Reply => {
+    const conversation_id = node.sessions.conversationOf(run_id);
+    return {
+      result: { status: "started", run_id, ...(conversation_id && { conversation_id }) },
+      after: () => {
+        show = (tell) => {
+          for (const notice of tell(run_id)) peer.send(notice);
+        };
+        for (const tell of early) show(tell);
+      },
+    };
+  };
   return { watcher, started };
 }
 
@@ -111,11 +119,17 @@ function refusalOf(error: unknown): Reply {
   return known ? refused(known) : refused("agents_unavailable", launchCodeOf(error));
 }
 
-async function ask(node: HostNode, peer: LocalPeer, text: string, typed: boolean): Promise<Reply> {
+type Ask = Extract<LocalCall, { method: "ask" }>["params"];
+
+async function ask(
+  node: HostNode,
+  peer: LocalPeer,
+  { text, typed, conversation_id: conversation }: Ask,
+): Promise<Reply> {
   const accepted = Promise.withResolvers<string>();
-  const { watcher, started } = follow(peer);
+  const { watcher, started } = follow(node, peer);
   try {
-    const over = node.ask(text, { typed, onStarted: accepted.resolve, ...watcher });
+    const over = node.ask(text, { typed, conversation, onStarted: accepted.resolve, ...watcher });
     const runId = await Promise.race([accepted.promise, over.then(() => undefined)]);
     // Undefined when hostd stopped while agentd started. The run goes on without the client.
     return runId === undefined ? refused("stopping") : started(runId);
@@ -125,8 +139,12 @@ async function ask(node: HostNode, peer: LocalPeer, text: string, typed: boolean
 }
 
 /** Gives the node the user's word on a call or a question. Its run goes on, and the client hears of it. */
-async function goOn(peer: LocalPeer, give: (watcher: Watcher) => Promise<string>): Promise<Reply> {
-  const { watcher, started } = follow(peer);
+async function goOn(
+  node: HostNode,
+  peer: LocalPeer,
+  give: (watcher: Watcher) => Promise<string>,
+): Promise<Reply> {
+  const { watcher, started } = follow(node, peer);
   try {
     return started(await give(watcher));
   } catch (error) {
@@ -194,6 +212,60 @@ function listMemory({ memory }: HostNode, after: string | undefined): Reply {
     data_class,
   }));
   return { result: { status: "memory", ...page(all, after, ({ id }) => id) } };
+}
+
+/** The contract has room for this much of a question in the list. */
+const MAX_FIRST_QUESTION = 256;
+
+/** The latest first, so `after` is a place in the list and not a lower bound. */
+function listConversations({ sessions }: HostNode, after: string | undefined): Reply {
+  const all = sessions.conversations.list();
+  const at = after === undefined ? -1 : all.findIndex(({ id }) => id === after);
+  // Deleted since the last page. The client has to start again.
+  if (after !== undefined && at < 0) return refused("not_found");
+  const rest = all.slice(at + 1).map(({ id, startedAt, lastAt, firstQuestion }) => ({
+    id,
+    started_at: startedAt,
+    last_at: lastAt,
+    first_question: { ...firstQuestion, text: cut(firstQuestion.text, MAX_FIRST_QUESTION) },
+  }));
+  return { result: { status: "conversations", ...firstOf(rest) } };
+}
+
+function endOf({ end, mark }: Turn) {
+  if (!end) return null;
+  if (end.outcome === "completed") {
+    const text = answerIn(end);
+    const answer = text !== undefined && { text, data_class: mark, written_by: "model" as const };
+    return { outcome: end.outcome, ...(answer && { answer }) };
+  }
+  if (end.error_code === "CANCELLED") return { outcome: "cancelled" as const };
+  return { outcome: "failed" as const, code: short(end.error_code ?? "run.stopped") };
+}
+
+function readConversation(
+  { sessions }: HostNode,
+  { conversation_id, after }: Extract<LocalCall, { method: "conversation.read" }>["params"],
+): Reply {
+  const all = sessions.conversations.turns(conversation_id);
+  const at = after === undefined ? -1 : all.findIndex(({ runId }) => runId === after);
+  if (all.length === 0 || (after !== undefined && at < 0)) return refused("not_found");
+  const rest = all.slice(at + 1).map((turn) => ({
+    run_id: turn.runId,
+    asked_at: turn.askedAt,
+    question: turn.question,
+    end: endOf(turn),
+  }));
+  return { result: { status: "conversation", ...firstOf(rest) } };
+}
+
+function deleteConversation(node: HostNode, id: string): Reply {
+  try {
+    node.deleteConversation(id);
+    return { result: { status: "ack" } };
+  } catch (error) {
+    return refusalOf(error);
+  }
 }
 
 /** The user is authenticated by the endpoint: whoever can open it is the user (ADR-0046). */
@@ -289,18 +361,17 @@ export function localHandler(
     if (stopping.aborted) return refused("stopping");
     switch (call.method) {
       case "ask":
-        // None is kept yet (WS02-P4-07), and a fresh start must not look like going on.
-        if (call.params.conversation_id !== undefined) return refused("not_found");
-        return ask(node, peer, call.params.text, call.params.typed);
+        return ask(node, peer, call.params);
       case "run.cancel":
         return node.cancel(call.params.run_id)
           ? { result: { status: "ack" } }
           : refused("not_found");
       case "conversation.list":
-        return { result: { status: "conversations", items: [], more: false } };
+        return listConversations(node, call.params.after);
       case "conversation.read":
+        return readConversation(node, call.params);
       case "conversation.delete":
-        return refused("not_found");
+        return deleteConversation(node, call.params.conversation_id);
       case "status":
         return status(node);
       case "stop":
@@ -308,7 +379,7 @@ export function localHandler(
       case "approval.list":
         return listApprovals(node, call.params.after);
       case "approval.decide":
-        return goOn(peer, (watcher) =>
+        return goOn(node, peer, (watcher) =>
           node.decide(call.params.approval_id, call.params.decision, watcher),
         );
       case "memory.list":
@@ -327,7 +398,7 @@ export function localHandler(
         return listQuestions(node, call.params.after);
       case "question.answer":
         // The user is authenticated by the endpoint, and nothing from agentd gets here (C-09).
-        return goOn(peer, (watcher) =>
+        return goOn(node, peer, (watcher) =>
           node.answer(call.params.question_id, call.params.answer, watcher),
         );
     }
