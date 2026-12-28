@@ -3,9 +3,9 @@
  * The one way in and out of agentd: newline-delimited JSON-RPC frames on the socket that the launcher made.
  * Architecture: docs/architecture/02-harness.md.
  */
-import { fstatSync } from "node:fs";
+import { createReadStream, createWriteStream, fstatSync } from "node:fs";
 import { Socket } from "node:net";
-import type { Duplex } from "node:stream";
+import { Duplex } from "node:stream";
 import {
   HOST_TO_AGENT_METHODS,
   type IpcAgentEvent,
@@ -203,10 +203,20 @@ export class HostConnection {
   }
 }
 
-/** The launcher's socket: always descriptor 4 (crates/hn-jail/README.md). Throws `host.closed` if it is not a socket. */
+/**
+ * The launcher's socket: always descriptor 4 (crates/hn-jail/README.md). On Windows it is a pipe that goes both ways.
+ * Throws `host.closed` if it is neither.
+ */
 export function openHostSocket(): Duplex {
   try {
-    if (fstatSync(4).isSocket()) return new Socket({ fd: 4, readable: true, writable: true });
+    const found = fstatSync(4);
+    if (process.platform === "win32" && found.isFIFO()) {
+      // Bun cannot open it as a Socket.
+      const readable = createReadStream("", { fd: 4, autoClose: false });
+      const writable = createWriteStream("", { fd: 4, autoClose: false });
+      return Duplex.from({ readable, writable });
+    }
+    if (found.isSocket()) return new Socket({ fd: 4, readable: true, writable: true });
   } catch {
     // Not open. Handled below.
   }

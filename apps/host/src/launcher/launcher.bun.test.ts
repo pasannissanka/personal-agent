@@ -644,6 +644,7 @@ ${HANG.replace("600", "0.2")}`);
     const MANIFEST: ServerOptions["manifest"] = {
       kind: "mcp-stdio",
       sandbox: "os",
+      data_in: ["shareable"],
       fs: { read: ["$SELF", "$TMP"], write: ["$TMP"] },
       network: { allow: ["api.notes.example.test:443"] },
       secrets: [],
