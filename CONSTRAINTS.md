@@ -163,18 +163,19 @@ Known gaps, closed by review:
   - ci `ts`
   - ci `jail`
   - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail, on Linux
-  - test `C-01 C-03 C-09 a stdio MCP server reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-08 every way out is closed that is open without the jail` in crates/hn-jail, on Windows; it names three that two children working together keep open
+  - test `C-01 C-03 C-09 a stdio MCP server reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux and Windows
   - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
-- **Status:** `enforced` (static; gateway tests; jail tests on Linux). Jail tests on macOS are `stub (P2)`.
+- **Status:** `enforced` (static; gateway tests; jail tests on Linux and Windows). Jail tests on macOS are `stub (P2)`.
 - **Sensitive paths:** `apps/host/src/egress/**`, `apps/host/src/transport/**`, `apps/agentd/src/host-socket/**`, `tools/egress-audit/**`, `crates/hn-jail/**`
-- **ADR:** ADR-0018, ADR-0042, ADR-0046
+- **ADR:** ADR-0018, ADR-0042, ADR-0046, ADR-0052
 
 <a id="c-04"></a>
 
 ### C-04 — local_only data never leaves the node (per-run taint)
 
-- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models.
+- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory ([threat model](docs/security/threat-model.md)). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out, and every later one until no child is left. What hostd asks engined counts for the others once engined has answered.
 - **Why:** This is the product's core privacy promise (overview data classes: Gmail and full-Drive content, DMs, bank data, booking references, tokens).
 - **Enforced by:**
   - test `C-04 every spec field declares a data class` in tools/spec-lint
@@ -182,12 +183,17 @@ Known gaps, closed by review:
   - test `C-04 whatever it asks for, no canary leaves and every request is counted` (property) in apps/host
   - test `C-04 a result above the clearance is withheld and still marks the run` in apps/host
   - test `C-04 C-19 view gives own and global entries up to the clearance` in apps/host
+  - test `C-04 C-19 the marks of children that are up together only rise, and end with the last one` in apps/host
+  - test `C-04 C-19 the others have the marks before the data goes to the child` in apps/host
+  - test `C-04 C-19 a run that starts or resumes takes part from then on` in apps/host
+  - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host, run by ci `jail` on Windows
+  - test `C-04 C-19 a server is beside every run while it is up, with what it may have` in apps/host, run by ci `jail` on Windows
   - test `C-04 context assembly drops local_only canaries` in packages/harness-core (stub P4, with the context layers of WS04-P4; until then an agent's context holds only what the host sent it)
   - test `C-04 retrieval clearance leakage is zero` in evals retrieval suite (stub P4)
   - test `C-04 egress-audit finds no local_only canary` in tools/egress-audit (stub P5)
 - **Status:** `enforced` (egress, tool results and memory). Context layers and retrieval are `stub (P4)`, the egress-audit corpus is `stub (P5)`.
 - **Sensitive paths:** `apps/host/src/egress/**`, `apps/host/src/store/**`, `apps/host/config/model-routing.default.json`, `packages/harness-core/src/context/**`
-- **ADR:** ADR-0018, ADR-0025
+- **ADR:** ADR-0018, ADR-0025, ADR-0052
 
 <a id="c-05"></a>
 
@@ -259,6 +265,10 @@ Known gaps, closed by review:
   - test `C-03 C-08 namespaces and mounts alone hide the host` in crates/hn-jail, on Linux
   - test `C-03 C-08 landlock alone denies files programs and tcp` in crates/hn-jail, on Linux
   - test `C-03 C-09 seccomp alone denies every socket but unix ones` in crates/hn-jail, on Linux
+  - test `C-08 a child reaches only its own files` in crates/hn-jail, on Windows
+  - test `C-08 every profile applies and items take grants away` in crates/hn-jail, on Windows
+  - test `C-08 the job limits processes` in crates/hn-jail, on Windows
+  - test `C-08 every way out is closed that is open without the jail` in crates/hn-jail, on Windows; it names three that two children working together keep open
   - test `C-08 a fork bomb in the child stops at pids.max` in apps/host, run by ci `jail` on Linux
   - test `C-08 a child that takes more memory than its limit is killed whole` in apps/host, run by ci `jail` on Linux
   - test `C-08 a manifest narrows the profile` in apps/host
@@ -266,15 +276,15 @@ Known gaps, closed by review:
   - test `C-08 each item takes only its grant away` in crates/hn-jail, on Linux
   - test `C-08 a call over a limit ends the server` in apps/host
   - review `sandbox-reviewer` on every profile diff
-- **Status:** `enforced` (Linux). macOS is `stub (P2)`.
+- **Status:** `enforced` (Linux and Windows). On Windows two hostile children that are up together can still share files and memory (C-04). macOS is `stub (P2)`.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `crates/engined/Cargo.toml`
-- **ADR:** ADR-0017, ADR-0029, ADR-0041
+- **ADR:** ADR-0017, ADR-0029, ADR-0041, ADR-0052
 
 <a id="c-09"></a>
 
 ### C-09 — one socket per child; identity = socket
 
-- **Rule:** The host creates a separate IPC endpoint for each child: a Unix socket with mode 0600 owned by the host user, or the platform equivalent that WS03 fixes for Windows. Peer credentials are checked where the OS provides them. A caller's identity is the socket the call arrived on, never a field in the message. A child cannot reach another child's socket, nor the endpoint for local clients, where whoever connects counts as the user (ADR-0046).
+- **Rule:** The host creates a separate IPC endpoint for each child: a Unix socket with mode 0600 owned by the host user, or a pipe that the child inherits on Windows. Peer credentials are checked where the OS provides them. A caller's identity is the socket the call arrived on, never a field in the message. A child cannot reach another child's socket, nor the endpoint for local clients, where whoever connects counts as the user (ADR-0046).
 - **Why:** If identity came from message content, a compromised child could claim to be agentd or another server.
 - **Enforced by:**
   - ci `jail`
@@ -282,12 +292,14 @@ Known gaps, closed by review:
   - test `C-09 MCP server cannot connect to the agentd socket` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-09 agentd cannot reach the endpoint for local clients in the real home` in apps/host boundary suite, run by ci `jail` on Linux
   - test `C-09 a stdio MCP server cannot reach the endpoint for local clients in the real home` in apps/host boundary suite, run by ci `jail` on Linux
+  - test `C-09 agentd answers over its inherited pipe` in crates/hn-jail, on Windows
+  - test `C-09 no child can connect to a pipe of hostd on Windows, whose name every program can list` in apps/host boundary suite, run by ci `jail` on Windows
   - test `C-09 another OS user cannot connect; the same probe reaches an open socket` in apps/host
   - test `C-09 identity ignores message fields` in apps/host
   - test `C-09 the socket has no path and nothing is created for it on disk` in apps/host
-- **Status:** `enforced` (jail tests on Linux). Jail tests on macOS are `stub (P2)`. Peer credentials are not checked: the socket is an unnamed pair that only the child inherits, so nobody else can connect.
+- **Status:** `enforced` (jail tests on Linux and Windows). Jail tests on macOS are `stub (P2)`. Peer credentials are not checked: the socket is an unnamed pair that only the child inherits, so nobody else can connect. On Windows it is a pipe with room for one connection, which the child has.
 - **Sensitive paths:** `apps/host/src/launcher/**`, `apps/host/src/egress/**`, `apps/host/src/transport/**`, `apps/host/src/mcp/server/**`, `apps/agentd/src/host-socket/**`
-- **ADR:** ADR-0019, ADR-0046
+- **ADR:** ADR-0019, ADR-0046, ADR-0052
 
 <a id="c-10"></a>
 
@@ -423,15 +435,19 @@ Known gaps, closed by review:
 
 ### C-19 — tainted runs write candidate memory only; memory rendered as data
 
-- **Rule:** A run that has read untrusted content (connector results, imported skills, web content) can write memory only as candidate entries. Until the user promotes them, candidates reach a model only through `memory view`, as fenced data. `MEMORY.md` (200 lines at most) and candidates are always rendered as fenced data, never as instructions.
+- **Rule:** A run that has read untrusted content (connector results, imported skills, web content) can write memory only as candidate entries. Until the user promotes them, candidates reach a model only through `memory view`, as fenced data. `MEMORY.md` (200 lines at most) and candidates are always rendered as fenced data, never as instructions. On Windows a run also counts as one that has read untrusted content when a run or a stdio MCP server that is up beside it has, or was since the last time no child was up (C-04).
 - **Why:** Without this, a prompt injection could persist itself into standing memory and act in every later run.
 - **Enforced by:**
   - test `C-19 tainted run memory write becomes candidate` in apps/host
+  - test `C-04 C-19 the marks of children that are up together only rise, and end with the last one` in apps/host
+  - test `C-04 C-19 the others have the marks before the data goes to the child` in apps/host
+  - test `C-04 C-19 a run that starts or resumes takes part from then on` in apps/host
+  - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host, run by ci `jail` on Windows
   - test `C-19 memory renders fenced` in packages/harness-core
   - test `C-19 MEMORY.md renders fenced` in packages/harness-core (stub P4, with the context layers of WS04-P4)
 - **Status:** `enforced` (candidate writes, and what the `memory` tool shows). Nothing puts `MEMORY.md` in a context yet; its test is `stub (P4)`.
 - **Sensitive paths:** `apps/host/src/harness/memory/**`, `packages/harness-core/src/context/**`
-- **ADR:** ADR-0013
+- **ADR:** ADR-0013, ADR-0052
 
 <a id="c-20"></a>
 
