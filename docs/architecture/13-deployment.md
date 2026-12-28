@@ -18,19 +18,19 @@ All five are versioned and replaced together. Targets: `aarch64-apple-darwin`, `
 
 ## Install shapes
 
-| Shape                     | Service manager            | Notes                                                                                                                                                                                                         |
-| ------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS                     | launchd (per-user service) | Signed with Apple Developer ID, notarised                                                                                                                                                                     |
-| Windows                   | Task at the user's logon   | For the current user, without an administrator ([ADR-0054](../adr/README.md#adr-0054), proposed; replaces the Windows Service). Microsoft Store MSIX, plus an OV or cloud-HSM certificate for direct download |
-| Linux                     | systemd (user unit)        | `.deb`, files owned by root; unit with `Delegate=`; children run as hostd's user (ADR-0041)                                                                                                                   |
-| Docker (NAS, home server) | Container                  | Non-root `homenode` user; no local model on a Raspberry Pi                                                                                                                                                    |
-| Desktop app               | —                          | Tauri 2 tray: autostart, starts and supervises the service, keychain bridge, socket bridge, pairing QR, connector install cards                                                                               |
+| Shape                     | Service manager            | Notes                                                                                                                                                                                               |
+| ------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS                     | launchd (per-user service) | Signed with Apple Developer ID, notarised                                                                                                                                                           |
+| Windows                   | Task at the user's logon   | For the current user, without an administrator ([ADR-0054](../adr/README.md#adr-0054); replaces the Windows Service). Microsoft Store MSIX, plus an OV or cloud-HSM certificate for direct download |
+| Linux                     | systemd (user unit)        | `.deb`, files owned by root; unit with `Delegate=`; children run as hostd's user (ADR-0041)                                                                                                         |
+| Docker (NAS, home server) | Container                  | Non-root `homenode` user; no local model on a Raspberry Pi                                                                                                                                          |
+| Desktop app               | —                          | Tauri 2 tray: autostart, starts and supervises the service, keychain bridge, socket bridge, pairing QR, connector install cards                                                                     |
 
 Hardware: 8 GB RAM minimum, 16 GB recommended for local models. Nodes without local models (Pi, NAS) get no Gmail connector and rules-only triage, or an opt-in redacted cloud fallback.
 
 ## Versions and the starter
 
-Target of [ADR-0054](../adr/README.md#adr-0054) (proposed), built by the WS10-P2 cards. Each version is a complete folder that never changes, and the installer only adds one. The starter, a small program outside these folders, runs the newest version that has not failed. It goes back once when a new version cannot start or ends with `store.rolled_back`. systemd or the Windows task starts the starter, so this works without the tray.
+Target of [ADR-0054](../adr/README.md#adr-0054), built by the WS10-P2 cards. Each version is a complete folder that never changes, and the installer only adds one. The starter, a small program outside these folders, runs the newest version that has not failed. It goes back once when a new version cannot start or ends with `store.rolled_back`. systemd or the Windows task starts the starter, so this works without the tray.
 
 Without a login, a node runs on Linux only with lingering and a node key from outside the keyring, on Windows not at all, and in Docker always.
 

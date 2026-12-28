@@ -1,7 +1,7 @@
 ---
 id: ADR-0054
 title: Keep versions side by side and let a small starter choose the one that runs
-status: Proposed
+status: Accepted
 date: 2026-12-27
 deciders: [maintainer]
 source: WS10-P2-01
