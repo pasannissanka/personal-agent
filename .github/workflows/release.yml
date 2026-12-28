@@ -1,7 +1,8 @@
-# Release STUB (ADR-0024). Builds unsigned artifacts with provenance and a DRAFT release.
-# Signing and notarization jobs are disabled (`if: false`) until certificates exist (P2). See docs/ops/release.md.
-# Secrets (documented, intentionally unset): APPLE_*, WINDOWS_SIGN_*, TAURI_SIGNING_PRIVATE_KEY, CLOUDFLARE_API_TOKEN, EXPO_TOKEN.
-# TODO(bootstrap): pin every `uses:` by commit SHA.
+# Builds the unsigned node bundle (ADR-0024, ADR-0054) and states where it was built. Nothing is published: signing and
+# the draft release are off (`if: false`) until there are certificates. See docs/ops/release.md.
+# Needs no repository secret. Later, in the environment `release`: APPLE_*, WINDOWS_SIGN_*, TAURI_SIGNING_PRIVATE_KEY,
+# CLOUDFLARE_API_TOKEN, EXPO_TOKEN.
+# Every action is pinned by commit (C-25). No caches: another workflow could have written them.
 name: release
 
 on:
@@ -17,52 +18,103 @@ on:
 permissions:
   contents: read
 
+env:
+  CI: "true"
+
 jobs:
   build:
+    # The targets that have a bundle. macOS follows with its jail; Windows on Arm is not in v1 (OQ-09).
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, target: aarch64-apple-darwin }
-          - { os: macos-15-intel, target: x86_64-apple-darwin }
-          - { os: windows-2025, target: x86_64-pc-windows-msvc }
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: node pnpm bun
+          cache: false
       - name: Toolchain (from rust-toolchain.toml)
-        shell: bash
         run: rustup show
       - name: Install
-        shell: bash
         run: pnpm install --frozen-lockfile
-      - name: Build (stub)
-        shell: bash
+      - name: OR-Tools, pinned by hash
+        if: runner.os == 'Linux'
+        run: sudo crates/engined/install-ortools.sh
+      - name: Build the bundle and pack it
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
-          mkdir -p dist-release
-          bun build --compile apps/host/src/main.ts --outfile "dist-release/hostd-${{ matrix.target }}"
-          cargo build --release -p hn-jail --target ${{ matrix.target }}
-      - uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: dist-release/*
-      - uses: actions/upload-artifact@v4
+          version="$(node -p 'require("./apps/host/package.json").version')"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "the tag $GITHUB_REF_NAME does not name version $version" >&2
+            exit 1
+          fi
+          # The target only names the file, so it must be what this machine builds.
+          [ "$(rustc -vV | sed -n 's/^host: //p')" = "$TARGET" ]
+          pnpm --filter @hn/desktop bundle
+          mkdir dist-release
+          # An archive keeps the links and the rights to run, which an artifact loses. It names no user of this machine.
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
+            -C apps/desktop/dist -cf - "$version" | gzip -n > "dist-release/homenode-$version-$TARGET-unsigned.tar.gz"
+          ls -l dist-release
+      - name: The bundle from the archive starts
+        run: |
+          mkdir unpacked
+          tar -xzf dist-release/*.tar.gz -C unpacked
+          HN_BUNDLE="$(echo "$PWD"/unpacked/*)"
+          if [ "$RUNNER_OS" = Windows ]; then HN_BUNDLE="$(cygpath -w "$HN_BUNDLE")"; fi
+          export HN_BUNDLE
+          pnpm --filter @hn/desktop test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-${{ matrix.target }}
           path: dist-release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  attest:
+    # Apart from the build, so that nothing the build runs can ask for a statement in our name. It is public and cannot
+    # be taken back, so only merged code and tags get one: a run on another branch ends after the build.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unsigned-*
+          path: bundles
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: bundles/*.tar.gz
+      - name: Check each bundle as anyone can
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in bundles/*.tar.gz; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
 
   sign-macos:
     if: false # phase 2: Developer ID codesign + notarytool (needs APPLE_* secrets). Gate: ADR-0003 spike (d).
-    needs: build
+    needs: attest
     runs-on: macos-15
     environment: release
     steps:
@@ -70,21 +122,23 @@ jobs:
 
   sign-windows:
     if: false # phase 2: SignPath Foundation or cloud-HSM certificate (needs WINDOWS_SIGN_* secrets).
-    needs: build
+    needs: attest
     runs-on: windows-2025
     environment: release
     steps:
       - run: echo "sign hostd and installer; verify with signtool"
 
   publish:
-    if: false # enable with the signing jobs; creates a DRAFT release only. Publishing is a manual click.
-    needs: [build, sign-macos, sign-windows]
+    # With the signing jobs this becomes `github.event_name == 'push' || !inputs.dry_run`. It creates a DRAFT release only.
+    # Publishing is a manual click.
+    if: false
+    needs: [attest, sign-macos, sign-windows]
     runs-on: ubuntu-24.04
     environment: release # requires owner approval; gates every signing secret
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
