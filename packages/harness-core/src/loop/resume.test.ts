@@ -160,7 +160,9 @@ describe("runLoop resume", () => {
 
     expect(after.end).toEqual(completed);
     expect(after.sent).toHaveLength(1);
-    expect(resultTexts(after.model)).toContain("failed: invalid_args");
+    expect(resultTexts(after.model)).toContainEqual(
+      expect.stringMatching(/^failed: invalid_args\n/),
+    );
   });
 
   it("C-13 fails when the host asks again for a call that it has approved", async () => {
