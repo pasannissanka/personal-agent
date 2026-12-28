@@ -227,6 +227,18 @@ describe.skipIf(!isOn)("the installed task", () => {
     }
   });
 
+  it("C-25 a damaged bundle is refused, and the installed version stays", async () => {
+    const [version = ""] = fs.readdirSync(join(root, "versions"));
+    fs.appendFileSync(join(shared, version, "agentd.exe"), "x");
+    const { code, out } = await as(
+      OWNER,
+      `& '${shared}\\install.ps1' '${shared}\\${version}' -Programs '${shared}'`,
+    );
+    expect(code).not.toBe(0);
+    expect(out.replaceAll(/\s+/g, " ")).toContain("the bundle is damaged: agentd.exe");
+    expect(fs.existsSync(join(root, "versions", version, "hostd.exe"))).toBe(true);
+  });
+
   it("a wrong setting does not restart it", async () => {
     fs.writeFileSync(join(data, "settings.json"), JSON.stringify({ colour: 1 }));
     const before = countOf(logged(), "starter: starts ");

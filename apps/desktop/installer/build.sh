@@ -21,6 +21,18 @@ if [ "${HN_APP_BUILT:-}" != 1 ]; then
   cargo build --release --locked -p hn-desktop --features app >&2
   cargo build --release --locked -p hn-starter >&2
 fi
+programs=(target/release/hn-desktop)
+case "$(uname -s)" in
+  Linux) kind=deb ;;
+  *)
+    kind=nsis
+    programs=(target/release/{hn-desktop,hn-starter,hn}.exe)
+    ;;
+esac
+if grep -aqF -e "${CARGO_HOME:-$HOME/.cargo}" -e "$(native "${CARGO_HOME:-$HOME/.cargo}")" "${programs[@]}"; then
+  echo "a program holds a path of this machine: build it without HN_APP_BUILT=1 (C-21)" >&2
+  exit 1
+fi
 built="$(mktemp -d)"
 trap 'rm -rf "$built"' EXIT
 cargo metadata --format-version 1 --locked > "$built/cargo.json"
@@ -28,10 +40,6 @@ cargo tree --locked -p hn-desktop -p hn-starter --features hn-desktop/app -e nor
   --prefix none -f '{p}' > "$built/tree.txt"
 bun "$here/installer/stage.ts" "$(native "$bundle")" "$(native "$built")" "$(native "$work")" "$(native "$PWD/target/release")"
 
-case "$(uname -s)" in
-  Linux) kind=deb ;;
-  *) kind=nsis ;;
-esac
 packed="$PWD/target/release/bundle/$kind"
 rm -rf "$packed"
 cd "$here/src-tauri"
@@ -40,7 +48,12 @@ pnpm exec tauri bundle --ci --no-sign --bundles "$kind" --config "$(native "$wor
 mkdir -p "$out"
 if [ "$kind" = deb ]; then
   name="home-node_${version}_$(dpkg --print-architecture)_unsigned-test-build.deb"
-  mv "$packed"/*.deb "$out/$name"
+  # Tauri adds a library for GStreamer to every package. Our app never loads it, and it would be the only file here
+  # without a licence text or a pinned version (C-25).
+  dpkg-deb -R "$packed"/*.deb "$built/deb"
+  rm -r "$built/deb/usr/lib/Home Node"
+  sed -i '\|usr/lib/Home Node/|d' "$built/deb/DEBIAN/md5sums"
+  dpkg-deb --root-owner-group -Zzstd -b "$built/deb" "$out/$name" >&2
 else
   name="home-node_${version}_x64_unsigned-test-build_setup.exe"
   mv "$packed"/*.exe "$out/$name"

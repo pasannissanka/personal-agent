@@ -81,6 +81,8 @@ function linux(out: string, version: string, manifest: Manifest) {
     linux: {
       deb: {
         section: "utils",
+        // build.sh packs it once more.
+        compression: { type: "none" },
         // hn-jail runs bubblewrap, systemd starts hostd, and the node key is in the keyring behind libsecret.
         depends: ["bubblewrap", "systemd", "dbus-user-session", "libsecret-1-0"],
         files: {

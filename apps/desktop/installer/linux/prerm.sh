@@ -5,6 +5,6 @@ set -eu
 
 [ "$1" = remove ] || exit 0
 for each in $(sessions); do
-  # A user who never had it has no such unit.
-  systemctl_of "$each" disable --now homenode 2>/dev/null || true
+  systemctl_of "$each" disable --now homenode ||
+    echo "hostd of $(id -nu "$each") could not be stopped. It ends when they log out."
 done

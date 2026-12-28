@@ -10,7 +10,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 unit=/usr/lib/systemd/user/homenode.service
 command=/usr/local/bin/hn
 
-if dpkg -s home-node >/dev/null 2>&1; then
+if [ "$(dpkg-query -W -f '${db:Status-Status}' home-node 2>/dev/null)" = installed ]; then
   echo "the package home-node is installed; remove it first" >&2
   exit 1
 fi

@@ -27,7 +27,10 @@ if ($Remove) {
     # In order first. A hostd that hangs, or has another data directory than this shell, ends with its task.
     if (Test-Running 0) {
       $hn = Join-Path $root 'hn.exe'
-      if (Test-Path $hn) { Start-Process $hn stop -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue }
+      if (Test-Path $hn) {
+        $stop = Start-Process $hn stop -WindowStyle Hidden -PassThru
+        if (-not $stop.WaitForExit(30000)) { $stop.Kill() }
+      }
       if (Test-Running 5) { Stop-ScheduledTask $task }
       if (Test-Running 20) { throw 'hostd does not stop' }
     }
@@ -74,8 +77,9 @@ foreach ($pair in @('hn-starter.exe', 'starter.exe'), @('hn.exe', 'hn.exe')) {
   $from = Join-Path $Programs $pair[0]
   $to = Join-Path $root $pair[1]
   Get-ChildItem $root -Filter "$($pair[1]).*.old" | Remove-Item -Force -ErrorAction SilentlyContinue
+  Copy-Item $from "$to.new" -Force
   if (Test-Path $to) { Rename-Item $to "$($pair[1]).$([guid]::NewGuid()).old" }
-  Copy-Item $from $to
+  Rename-Item "$to.new" $pair[1]
   Get-ChildItem $root -Filter "$($pair[1]).*.old" | Remove-Item -Force -ErrorAction SilentlyContinue
 }
 

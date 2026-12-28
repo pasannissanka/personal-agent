@@ -10,6 +10,23 @@ import { testUsers } from "../test/windows";
 
 const folder = process.env.HN_INSTALLERS;
 
+/** 1 is the button Next, Install or Finish of a page, and OK of a message. */
+const clickNext = `
+  Add-Type -Namespace Win -Name Api -MemberDefinition @'
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
+  $end = (Get-Date).AddMinutes(4)
+  while (-not $run.WaitForExit(1000)) {
+    if ((Get-Date) -gt $end) { $run.Kill(); throw 'the installer does not end' }
+    $run.Refresh()
+    $button = [Win.Api]::GetDlgItem($run.MainWindowHandle, 1)
+    if ($button -ne 0 -and [Win.Api]::IsWindowEnabled($button)) {
+      $null = [Win.Api]::PostMessage($run.MainWindowHandle, 0x111, 1, 0)
+    }
+  }`;
+
 describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => {
   const shared = "C:\\hn-installer";
   const users = testUsers(shared);
@@ -20,15 +37,19 @@ describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => 
   let llm: Awaited<ReturnType<typeof serveModel>>;
 
   /** Runs a program as the user, with these arguments as they are, and gives its exit code. */
-  async function run(file: string, args: string) {
+  async function run(file: string, args: string, meanwhile = "$run.WaitForExit()") {
     const { code, out } = await as(
       OWNER,
-      `$run = Start-Process '${file}' '${args}' -PassThru; $null = $run.Handle; $run.WaitForExit(); exit $run.ExitCode`,
+      `$run = Start-Process '${file}' ${args && `'${args}'`} -PassThru; $null = $run.Handle
+       ${meanwhile}
+       exit $run.ExitCode`,
     );
     if (out.trim()) console.log(out);
     return code;
   }
   const install = (version: string) => run(join(shared, `${version}.exe`), "/S");
+  /** Clicks the first button of each page until the installer ends, as soon as it can be clicked. */
+  const clickThrough = (version: string) => run(join(shared, `${version}.exe`), "", clickNext);
   const hn = (...args: string[]) => as(OWNER, `& '${root}\\hn.exe' ${args.join(" ")}`);
   const agentsCanStart = () =>
     until(
@@ -97,10 +118,8 @@ describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => 
       OWNER,
       `$task = Get-ScheduledTask '${TASK}'; $task.Triggers[0].Enabled = $false; $task | Set-ScheduledTask | Out-Null`,
     );
-    // What the installer does in its window before an update: it removes the old app, in place.
-    expect(await run(join(app, "uninstall.exe"), `/S _?=${app}`)).toBe(0);
-    expect([versions(), (await hostd())?.id]).toEqual([[older], old?.id]);
-    expect(await install(newer)).toBe(0);
+    // In its window, always with the choice that is already there.
+    expect(await clickThrough(newer)).toBe(0);
     expect([versions(), (await hostd())?.id]).toEqual([[older, newer], old?.id]);
     expect((await entry()).out.trim()).toBe(newer);
     expect(await admin(`(Get-ScheduledTask '${TASK}').Triggers[0].Enabled`)).toBe("False");
@@ -116,6 +135,10 @@ describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => 
   it("an older version is refused, and the newer one goes on", async () => {
     const old = await hostd();
     expect(await install(older)).not.toBe(0);
+    // Its window says so before the first page, where it could still remove the app.
+    const message = `$run.WaitForInputIdle() | Out-Null; $run.WaitForExit(5000) | Out-Null; $run.Refresh(); $run.CloseMainWindow() | Out-Null; $run.WaitForExit()`;
+    expect(await run(join(shared, `${older}.exe`), "", message)).toBe(2);
+    expect(fs.existsSync(join(app, "uninstall.exe"))).toBe(true);
     expect([versions(), (await hostd())?.id]).toEqual([[older, newer], old?.id]);
     expect((await entry()).out.trim()).toBe(newer);
     await agentsCanStart();

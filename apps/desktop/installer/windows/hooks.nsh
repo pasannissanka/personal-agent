@@ -20,8 +20,8 @@ Var NodeResult
   Pop $NodeResult
 !macroend
 
-; An older version could not open the database of a newer one. So nothing changes when a newer one is there.
-!macro NSIS_HOOK_PREINSTALL
+; An older version could not open the database of a newer one, so the installer ends before it changes anything.
+!macro RefuseOlderVersion
   FindFirst $NodeFind $NodeName "${NODE_ROOT}\versions\*.*"
   ${DoWhile} $NodeName != ""
     StrCpy $NodeOrder $NodeName "" -4
@@ -32,15 +32,36 @@ Var NodeResult
       Pop $NodeOrder
       ${If} $NodeOrder = -1
         FindClose $NodeFind
-        DetailPrint "Home Node $NodeName is installed, which is newer than ${VERSION}."
-        MessageBox MB_ICONSTOP "Home Node $NodeName is installed, which is newer than ${VERSION}. Remove it first to go back. Your data stays." /SD IDOK
+        MessageBox MB_ICONSTOP "Home Node $NodeName is installed, which is newer than ${VERSION}. To go back, remove it first. Your data stays." /SD IDOK
         SetErrorLevel 2
-        Abort
+        Quit
       ${EndIf}
     ${EndIf}
     FindNext $NodeFind $NodeName
   ${Loop}
   FindClose $NodeFind
+!macroend
+
+; Before the first page, because Tauri's page for an app that is there already offers to remove it. For an update that is
+; not needed and would take the older version away, so the page starts with the other choice.
+!define MUI_CUSTOMFUNCTION_GUIINIT NodeGuiInit
+!macro NSIS_HOOK_PREFINISHPAGE
+  Function NodeGuiInit
+    !insertmacro RefuseOlderVersion
+    ReadRegStr $NodeName SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ${If} $NodeName != ""
+      nsis_tauri_utils::SemverCompare "${VERSION}" "$NodeName"
+      Pop $NodeOrder
+      ${If} $NodeOrder = 1
+        StrCpy $ReinstallPageCheck 2
+      ${EndIf}
+    ${EndIf}
+  FunctionEnd
+!macroend
+
+; A silent installation has no window.
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro RefuseOlderVersion
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -53,11 +74,9 @@ Var NodeResult
   ${EndIf}
 !macroend
 
-; Tauri's installer offers to remove the old app before an update, and then runs this in place. The node must stay then:
-; it holds the version to go back to.
+; Whoever removes the app removes the node too. Else hostd would go on, with nothing left to remove it.
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
-  ${AndIf} $EXEDIR != $INSTDIR
     DetailPrint "Stopping and removing the node ..."
     !insertmacro RunNodeScript "$INSTDIR\node\install.ps1" "-Remove"
     ${If} $NodeResult != 0
@@ -70,7 +89,6 @@ Var NodeResult
 
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
-  ${AndIf} $EXEDIR != $INSTDIR
     ReadEnvStr $NodeName HN_DATA_DIR
     ${If} $NodeName == ""
       StrCpy $NodeName "$PROFILE\.homenode"

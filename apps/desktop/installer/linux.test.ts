@@ -93,6 +93,15 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     expect(wrong).toBe("");
   });
 
+  test("C-25 brings nothing but what we put into it", async () => {
+    const files = (await must("dpkg", "-L", "home-node")).split("\n").filter((path) => {
+      return !fs.lstatSync(path).isDirectory();
+    });
+    const ours =
+      /^\/usr\/(lib\/homenode\/|bin\/hn-desktop$|lib\/systemd\/user\/homenode\.service$|share\/(doc\/home-node\/licences|icons\/hicolor)\/|share\/applications\/Home Node\.desktop$)/;
+    expect(files.filter((path) => !ours.test(path))).toEqual([]);
+  });
+
   test("a newer version goes beside the old one, and hostd goes on until its next start", async () => {
     const [pid, before] = [await show("MainPID"), key()];
     const { code, said } = await apt("install", newer.path);
@@ -126,6 +135,16 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     expect(await show("MainPID")).toBe(pid);
     await agentsCanStart();
   }, 300_000);
+
+  test("C-07 C-25 a damaged package is refused, and the version that runs stays", async () => {
+    const file = `${root}/package/${newer.version}/agentd`;
+    await must("sudo", "cp", "--remove-destination", "/bin/true", file);
+    const script = "/var/lib/dpkg/info/home-node.postinst";
+    const { code, said } = await run("sudo", script, "configure");
+    expect([code, said]).toEqual([1, expect.stringContaining("the package is damaged")]);
+    expect(versions()).toEqual([older.version, newer.version]);
+    expect((await run("cmp", "-s", file, `${root}/versions/${newer.version}/agentd`)).code).toBe(1);
+  });
 
   test("removing it stops hostd, takes the programs away and keeps the data", async () => {
     const [pid, before] = [await show("MainPID"), key()];

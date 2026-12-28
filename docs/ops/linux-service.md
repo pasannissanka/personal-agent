@@ -12,7 +12,7 @@ hn setup            # choose the models
 hn status
 ```
 
-- With `sudo` or a graphical installer, hostd starts at once and at each login of yours. Every other account has the programs too, and starts its own hostd from the tray or with `systemctl --user enable --now homenode`.
+- With `sudo` or `pkexec`, hostd starts at once and at each login of yours. A software centre does not say who you are, so there you start it yourself, from the tray or with `systemctl --user enable --now homenode`. Every other account has the programs too, and starts its own hostd in the same way.
 - A newer package adds its version beside the old one, and `systemctl --user restart homenode` switches to it. All versions stay until the package is removed.
 - An older version than the newest one is refused, because it could not open the database. To go back, remove the package first.
 - `sudo apt remove home-node` stops hostd for everybody who is logged in, and takes the programs, the unit and the AppArmor profile away. The data stays in `~/.homenode`, or where `HN_DATA_DIR` says, also with `--purge`. Delete it yourself if you want to.
