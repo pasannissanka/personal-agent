@@ -1,0 +1,16 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "typecheck": { "inputs": ["$TURBO_EXTENDS$", "bundle/**"] },
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "bundle/**",
+        "$TURBO_ROOT$/rust-toolchain.toml",
+        "$TURBO_ROOT$/crates/engined/install-ortools.sh",
+        "$TURBO_ROOT$/apps/host/src/store/native/build.sh"
+      ]
+    },
+    "lint": { "inputs": ["$TURBO_EXTENDS$", "bundle/**"] }
+  }
+}
