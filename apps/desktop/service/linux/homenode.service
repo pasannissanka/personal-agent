@@ -1,0 +1,25 @@
+# hostd for the user who logs in (ADR-0041, ADR-0054). Change it with `systemctl --user edit homenode`.
+[Unit]
+Description=Home Node
+StartLimitIntervalSec=5min
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/homenode/start
+# hostd divides this cgroup for its children. It must be the only process in it, so the starter becomes hostd.
+Delegate=cpu memory pids
+# A child that needs too much memory is killed alone.
+OOMPolicy=continue
+Restart=on-failure
+RestartSec=5
+# A wrong setting (78) or command line (2) stays wrong.
+RestartPreventExitStatus=2 78
+# hostd ends its children itself. What is left after it is killed.
+KillMode=mixed
+TimeoutStopSec=30
+UMask=0077
+# No NoNewPrivileges and no other sandbox here: hn-jail could then not get its AppArmor profile or its namespaces.
+
+[Install]
+WantedBy=default.target

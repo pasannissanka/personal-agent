@@ -57,6 +57,15 @@ export const visible = (text: string) =>
 const isNotRunning = (error: unknown) =>
   error instanceof TransportError && error.code === "transport.not_running";
 
+/** What the user can do about the usual causes. */
+const NO_AGENTS: Readonly<Record<string, string>> = {
+  "jail.userns_blocked":
+    "This system lets no jail make a user namespace. On Ubuntu that takes the AppArmor profile of Home Node.",
+  "jail.bwrap_missing": "The jail needs bubblewrap. Install the package bubblewrap.",
+  "jail.landlock_too_old": "The jail needs Linux 6.7 or later.",
+  "launcher.no_limits": "hostd has no cgroup of its own. Start it as the service homenode.",
+};
+
 function whyRefused({ code, detail }: Refusal): string {
   switch (code) {
     case "busy":
@@ -64,7 +73,7 @@ function whyRefused({ code, detail }: Refusal): string {
     case "no_routing":
       return "There is no active model-routing.json in the data directory.";
     case "agents_unavailable":
-      return `No agent can start here: ${detail ?? code}. The output of hostd can say more.`;
+      return `No agent can start here: ${detail ?? code}. ${NO_AGENTS[detail ?? ""] ?? "The output of hostd can say more."}`;
     case "not_found":
       return "There is no such approval. `hn approvals` lists what waits.";
     case "not_pending":
@@ -478,6 +487,8 @@ export async function status(terminal: Terminal): Promise<number> {
         ? "agents: can start here"
         : `agents: cannot start here (${agents.code})`,
     );
+    const why = agents.status === "ready" ? undefined : NO_AGENTS[agents.code];
+    if (why) out(`  ${why}`);
     if (questions.length > 0) {
       out(`questions: ${questions.length} open; \`hn questions\` shows them`);
       for (const { id, agent } of questions) out(visible(`  ${id}, from ${agent}`));

@@ -7,7 +7,7 @@
   "scripts": {
     "bundle": "bash bundle/build.sh",
     "typecheck": "tsc --noEmit -p bundle/tsconfig.json",
-    "test": "bun test bundle",
+    "test": "bun test bundle service",
     "lint": "biome check ."
   },
   "devDependencies": {

@@ -47,29 +47,26 @@ Without one of them hostd still runs, but starts no agent (C-07). macOS and Wind
 | systemd with a user session         | `systemctl --user is-system-running` prints `running` or `degraded`                                                           | WSL: `systemd=true` under `[boot]` in `/etc/wsl.conf`, then `wsl --shutdown`                                          |
 | cgroup v2, delegated to the user    | `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` names `cpu`, `memory` and `pids` | a newer systemd, or `Delegate=cpu memory pids` in a drop-in for `user@.service`                                       |
 | bubblewrap                          | `/usr/bin/bwrap --version`                                                                                                    | `sudo apt install bubblewrap`                                                                                         |
-| User namespaces for bubblewrap      | `bwrap --unshare-user --ro-bind / / true`                                                                                     | Ubuntu 24.04 and later: the AppArmor profile below                                                                    |
-
-```sh
-# Only where AppArmor blocks user namespaces. The profile keeps what bubblewrap starts restricted.
-sudo apt install apparmor-profiles
-sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
-sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
-```
 
 In WSL, keep the repository and `HN_DATA_DIR` on the Linux disk. hostd does not serve from `/mnt/c`, where files have no owner that it can trust.
 
-**2. Build**
+**2. Build and install**
 
 ```sh
-pnpm --filter @hn/host build      # apps/host/dist/hostd, and hn as another name for it
-pnpm --filter @hn/agentd build
-cargo build --release -p hn-jail -p engined
+sudo crates/engined/install-ortools.sh   # once; curl and unzip
+pnpm --filter @hn/desktop bundle         # prints the folder of the version
+sudo apps/desktop/service/linux/install.sh apps/desktop/dist/0.0.0
+systemctl --user daemon-reload
 ```
+
+The script puts the version under `/usr/lib/homenode`, the unit `homenode` for systemd, and the command `hn` into `/usr/local/bin`. It starts nothing.
+Where AppArmor is on, as on Ubuntu, it also loads a profile that lets this `hn-jail` make the namespaces that the jail needs, and no ordinary call of bubblewrap. All of it belongs to root,
+because the profile trusts the path. `install.sh --remove` takes it away again, but no data. After a change to the code, do step 2 again and restart the service.
 
 **3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) as hostd. Without an OS keychain, as in WSL, put `HN_NODE_KEY_PLACE=file` before it the first time:
 
 ```sh
-apps/host/dist/hn setup
+hn setup
 ```
 
 It asks for a model server on this machine, such as `llama-server`, or for a cloud provider with its address, models, prices, budgets for 8 hours
@@ -77,15 +74,17 @@ and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both bu
 `model-providers.json`, asks before it replaces one, writes `settings.json`, and makes one small call. The key is not shown and goes to the vault, never into a file or an argument (C-21).
 In a script, give the answers as lines on stdin, in the order of the questions. A wrong answer then ends it.
 
-**4. Start hostd in a cgroup of its own**, in one terminal:
+**4. Start hostd**, now and at each login:
 
 ```sh
-systemd-run --user --scope -p Delegate=yes \
-  env HN_JAIL_BIN="$PWD/target/release/hn-jail" HN_AGENTD_BIN="$PWD/apps/agentd/dist/agentd" \
-  HN_ENGINED_BIN="$PWD/target/release/engined" apps/host/dist/hostd
+systemctl --user enable --now homenode
+systemctl --user restart homenode          # or stop
+journalctl --user -u homenode -f           # what hostd says
 ```
 
-hostd must be the only process in that scope, so do not start it through a script or `pnpm`.
+It ends at the logout. In WSL it ends when WSL stops, some time after the last terminal is closed. For another data directory, for running without a login
+and for what a failure means, see [the service on Linux](../ops/linux-service.md).
+
 Without `hn setup` it starts too, but answers no question; `hn status` says so.
 
 `settings.json` in the data directory has two settings, both optional. The variables win over it. hostd refuses the file when it has any
@@ -96,14 +95,14 @@ other setting or a wrong value, so it cannot name another `hn-jail`, `agentd` or
 | `llamaServerPort` | `HN_LLAMA_PORT`     | port of the model server on this machine                                         |
 | `nodeKeyPlace`    | `HN_NODE_KEY_PLACE` | `keychain` (default) or `file`: where a new node key goes; an existing one stays |
 
-SIGTERM and Ctrl+C end hostd in order. Its exit codes: 0 stopped, 78 a wrong setting or a data directory that it cannot use, where
-starting again does not help, 2 a wrong command line, and anything else a failure or a crash.
+`hn` without arguments runs hostd in the terminal, but without a cgroup it starts no agent. SIGTERM and Ctrl+C end hostd in order.
+Its exit codes: 0 stopped, 78 a wrong setting or a data directory that it cannot use, where starting again does not help, 2 a wrong command line, and anything else a failure or a crash.
 
 **5. Use it** from another terminal, with the same `HN_DATA_DIR`:
 
 ```sh
-apps/host/dist/hn status          # does it run, with which models, can agents start, what is left of the budget?
-apps/host/dist/hn ask "gym is at 15:30 on weekdays"
+hn status          # does it run, with which models, can agents start, what is left of the budget?
+hn ask "gym is at 15:30 on weekdays"
 ```
 
 `hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn ask --continue <text>` goes on with the last conversation; without it each question starts fresh. `hn replay` needs hostd stopped.
@@ -113,10 +112,10 @@ A window opens with the first paid call. Without a budget for both, it says that
 **6. Approvals and memory.** A call that needs your approval pauses its run, also over a restart of hostd:
 
 ```sh
-apps/host/dist/hn approvals            # what waits: tool, agent, risk, reason and arguments
-apps/host/dist/hn approve <id>         # or reject <id>; the run goes on and its answer is shown
-apps/host/dist/hn memory               # the notes of the agents, with their owner and data class
-apps/host/dist/hn memory promote <id>  # let the agents use a candidate; discard <id> deletes a note
+hn approvals            # what waits: tool, agent, risk, reason and arguments
+hn approve <id>         # or reject <id>; the run goes on and its answer is shown
+hn memory               # the notes of the agents, with their owner and data class
+hn memory promote <id>  # let the agents use a candidate; discard <id> deletes a note
 ```
 
 A character that a terminal would hide or act on is shown as its code, such as `\u202e`. Nothing approves more than one
@@ -127,8 +126,8 @@ An agent whose tools include `ask_user` can also ask you something. `hn ask` sho
 choice, and waits for your answer. The main agent does this when a detail is missing. When nobody types there, the question stays open:
 
 ```sh
-apps/host/dist/hn questions              # what agents ask you; hn status shows how many
-apps/host/dist/hn answer <id> <text>     # or the number of a choice; the run goes on and its answer is shown
+hn questions              # what agents ask you; hn status shows how many
+hn answer <id> <text>     # or the number of a choice; the run goes on and its answer is shown
 ```
 
 An answer approves nothing: a call that needs your approval still asks for it. Never answer with a password or a code.
@@ -136,11 +135,11 @@ An answer approves nothing: a call that needs your approval still asks for it. N
 **7. Rules.** A rule makes calls ask you first, or refuses them. From the next call on, an agent that wants to use its memory waits for you:
 
 ```sh
-apps/host/dist/hn rules add ask-memory ask memory       # then `hn ask` stops at the first note, and step 6 goes on
-apps/host/dist/hn rules add no-web deny 'mcp__web__*'   # quote a name with a star, else the shell reads it
-apps/host/dist/hn rules add careful ask --risk draft,reversible   # by risk class, for every tool
-apps/host/dist/hn rules                                 # all rules in force
-apps/host/dist/hn rules remove ask-memory
+hn rules add ask-memory ask memory       # then `hn ask` stops at the first note, and step 6 goes on
+hn rules add no-web deny 'mcp__web__*'   # quote a name with a star, else the shell reads it
+hn rules add careful ask --risk draft,reversible   # by risk class, for every tool
+hn rules                                 # all rules in force
+hn rules remove ask-memory
 ```
 
 `hn` shows which calls get a stricter or a looser answer. Before it replaces or removes a rule it asks, and anything but `y` or `yes` changes nothing.
@@ -170,9 +169,9 @@ The strictest rule wins, and no rule loosens a default (C-12). So `hn rules` has
 ```
 
 ```sh
-apps/host/dist/hn agents add shorten.json    # shows the prompt and what the agent may do, then asks
-apps/host/dist/hn agents                     # all agents in force
-apps/host/dist/hn agents remove shorten
+hn agents add shorten.json    # shows the prompt and what the agent may do, then asks
+hn agents                     # all agents in force
+hn agents remove shorten
 ```
 
 To change an agent, give the file a new `version` and add it again: `hn` shows what differs. The spec of `body` is `specs/dist/agent-definition.schema.json`.
@@ -182,12 +181,12 @@ An id that an agent of someone else has is taken, and your agent cannot list `ru
 **9. A day planner.** The reference pack has an agent that plans around shifts. No build of Home Node brings it: you add it yourself.
 
 ```sh
-apps/host/dist/hn agents add specs/fixtures/packs/day-planner.agent.json
-apps/host/dist/hn ask "Add a shift on 2 March 2026 from 09:00 to 15:00, and two tasks: water the plants, 30 minutes, and sort the papers, 60 minutes. My offset is +01:00."
-apps/host/dist/hn approve <id>    # the records are written only now
-apps/host/dist/hn ask "Plan my open tasks on 2 March 2026 between 08:00 and 18:00, offset +01:00."
-apps/host/dist/hn approve <id>    # the times come from engined, not from the model
-apps/host/dist/hn ask "What is planned for 2 March 2026?"
+hn agents add specs/fixtures/packs/day-planner.agent.json
+hn ask "Add a shift on 2 March 2026 from 09:00 to 15:00, and two tasks: water the plants, 30 minutes, and sort the papers, 60 minutes. My offset is +01:00."
+hn approve <id>    # the records are written only now
+hn ask "Plan my open tasks on 2 March 2026 between 08:00 and 18:00, offset +01:00."
+hn approve <id>    # the times come from engined, not from the model
+hn ask "What is planned for 2 March 2026?"
 ```
 
 Give the date and the offset: no agent is told what day it is yet. `llama-server` needs a context of at least 16,384 tokens
@@ -196,7 +195,16 @@ for this (`-c 16384`), because the tools alone take about 6,000. `pnpm specs:gen
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |
 | `launcher.no_limits`            | hostd has no cgroup of its own: start it as in step 4 |
-| `launcher.refused`              | the jail lacks something; hostd's own output names it |
+| `jail.userns_blocked`           | the AppArmor profile is missing: do step 2 again      |
+| another `jail.` code            | the jail lacks something; the output of hostd says it |
+
+The tests in the real jail use the `hn-jail` of the checkout, which our profile does not cover. On Ubuntu they need the wider profile that comes with AppArmor:
+
+```sh
+sudo apt install apparmor-profiles
+sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
 
 ## engined with CP-SAT (Linux)
 

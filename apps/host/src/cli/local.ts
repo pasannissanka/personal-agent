@@ -16,7 +16,7 @@ import type {
   Notice,
   Reply,
 } from "../transport/index";
-import { type Answer, codeOf, type HostNode, type Watcher } from "./node";
+import { type Answer, codeOf, type HostNode, launchCodeOf, type Watcher } from "./node";
 
 export const HOST_VERSION = pkg.version;
 
@@ -116,7 +116,7 @@ function refusalOf(error: unknown): Reply {
   const code = codeOf(error);
   if (code === undefined) throw error;
   const known = REFUSALS[code];
-  return known ? refused(known) : refused("agents_unavailable", code);
+  return known ? refused(known) : refused("agents_unavailable", launchCodeOf(error));
 }
 
 type Ask = Extract<LocalCall, { method: "ask" }>["params"];
