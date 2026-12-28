@@ -34,14 +34,17 @@ The workflow builds the **unsigned** node bundle with build provenance and never
 
 ```sh
 gh attestation verify homenode-<version>-<target>-unsigned.tar.gz --repo pasannissanka/personal-agent \
-  --signer-workflow pasannissanka/personal-agent/.github/workflows/release.yml
+  --signer-workflow pasannissanka/personal-agent/.github/workflows/release.yml \
+  --source-ref refs/tags/v<version>
 ```
 
-This says that the file came out of `release.yml` in this repository, and from which commit. It does not say that the file is signed, tested or meant for users. The updater verifies the minisign signature itself (C-22, `requireSignedVersion`, Tauri updater >= 2.12.0).
+For a dry run the last line is `--source-ref refs/heads/main`. Never leave it out: whoever can push a branch can change the workflow there and have any file attested. Only the maintainer can create a `v*` tag (ruleset `release-tags`), and `main` takes only merged pull requests.
+
+This says that the file came out of `release.yml` in this repository, from that tag or branch. It does not say that the file is signed, tested or meant for users. The updater verifies the minisign signature itself (C-22, `requireSignedVersion`, Tauri updater >= 2.12.0).
 
 ## Dry run
 
-In GitHub: Actions, `release`, "Run workflow". Or `gh workflow run release.yml --ref main`. It needs no repository secret and takes about 15 minutes. Run it after any change to build tooling, `bun` or Rust pins, and at the end of a phase.
+In GitHub: Actions, `release`, "Run workflow". Or `gh workflow run release.yml --ref main`. It needs no repository secret and takes about 6 minutes. Run it after any change to build tooling, `bun` or Rust pins, and at the end of a phase. Actions, Rust, Bun, pnpm, OR-Tools and all libraries are pinned; Node (24.x), mise and the images of the runners are not, so a second build of a commit may differ.
 
 - **On `main`** it builds, starts each bundle from its archive, attests it and verifies the attestation. An attestation goes into the public log of Sigstore, with the repository and the commit, and cannot be taken back.
 - **On another branch** it only builds and starts the bundles. Use this to try a change to the build before it is merged.

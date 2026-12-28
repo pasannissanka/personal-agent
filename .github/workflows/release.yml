@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Build only; do not create a release"
+        description: "Create no release. On main the provenance still goes into a public log"
         type: boolean
         default: true
 
@@ -86,7 +86,8 @@ jobs:
 
   attest:
     # Apart from the build, so that nothing the build runs can ask for a statement in our name. It is public and cannot
-    # be taken back, so only merged code and tags get one: a run on another branch ends after the build.
+    # be taken back, so a run on another branch ends after the build. That only prevents accidents: a branch can change
+    # this file. What protects a reader is `--source-ref` below and in docs/ops/release.md (C-22).
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
@@ -129,8 +130,8 @@ jobs:
       - run: echo "sign hostd and installer; verify with signtool"
 
   publish:
-    # With the signing jobs this becomes `github.event_name == 'push' || !inputs.dry_run`. It creates a DRAFT release only.
-    # Publishing is a manual click.
+    # Before this is turned on: only for a tag `v*`, only with signed files, and with GH_REPO set. It creates a DRAFT
+    # release only. Publishing is a manual click.
     if: false
     needs: [attest, sign-macos, sign-windows]
     runs-on: ubuntu-24.04
