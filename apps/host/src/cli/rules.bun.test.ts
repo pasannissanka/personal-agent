@@ -8,8 +8,6 @@ import { parseRule } from "./rules";
 import { cleanUp, cleanups, running } from "./running.bun.test";
 
 afterEach(cleanUp);
-/** No run can start on Windows yet, as in local.bun.test.ts. */
-const WIN = process.platform === "win32";
 
 async function setup() {
   const n = await running();
@@ -99,7 +97,7 @@ test("hostd pages the objects by their reference and lists agents too", async ()
   expect((await hn(["rules", "remove", "coordinator"], "y")).code).toBe(1);
 }, 60_000);
 
-test.skipIf(WIN).each([
+test.each([
   ["approve", 1],
   ["reject", 0],
 ])(

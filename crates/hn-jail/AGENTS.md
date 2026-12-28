@@ -1,5 +1,5 @@
 # hn-jail — OS sandbox launcher
-Zone: trusted-host · Workstream: WS03 · Active from: P1 · Status: Linux backend active; Windows backend not used by hostd yet; macOS refuses
+Zone: trusted-host · Workstream: WS03 · Active from: P1 · Status: Linux backend active; Windows backend active; macOS refuses
 
 ## Purpose
 Binary the host launcher spawns to jail children (agentd, MCP stdio servers, skill scripts, engined). Per-OS backends behind cfg(target_os).

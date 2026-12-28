@@ -18,13 +18,13 @@ All five are versioned and replaced together. Targets: `aarch64-apple-darwin`, `
 
 ## Install shapes
 
-| Shape                     | Service manager            | Notes                                                                                                                           |
-| ------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| macOS                     | launchd (per-user service) | Signed with Apple Developer ID, notarised                                                                                       |
-| Windows                   | Windows Service            | Microsoft Store MSIX, plus an OV or cloud-HSM certificate for direct download; sandbox user created at install                  |
-| Linux                     | systemd                    | Unit with `Delegate=yes`; children run as hostd's user (ADR-0041)                                                               |
-| Docker (NAS, home server) | Container                  | Non-root `homenode` user; no local model on a Raspberry Pi                                                                      |
-| Desktop app               | —                          | Tauri 2 tray: autostart, starts and supervises the service, keychain bridge, socket bridge, pairing QR, connector install cards |
+| Shape                     | Service manager            | Notes                                                                                                                                           |
+| ------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS                     | launchd (per-user service) | Signed with Apple Developer ID, notarised                                                                                                       |
+| Windows                   | Windows Service            | Microsoft Store MSIX, plus an OV or cloud-HSM certificate for direct download; children run as hostd's user, each in an AppContainer (ADR-0052) |
+| Linux                     | systemd                    | Unit with `Delegate=yes`; children run as hostd's user (ADR-0041)                                                                               |
+| Docker (NAS, home server) | Container                  | Non-root `homenode` user; no local model on a Raspberry Pi                                                                                      |
+| Desktop app               | —                          | Tauri 2 tray: autostart, starts and supervises the service, keychain bridge, socket bridge, pairing QR, connector install cards                 |
 
 Hardware: 8 GB RAM minimum, 16 GB recommended for local models. Nodes without local models (Pi, NAS) get no Gmail connector and rules-only triage, or an opt-in redacted cloud fallback.
 
@@ -69,7 +69,7 @@ A pack that fails validation at boot is disabled, never crashes the node.
 ## CI and release pipeline
 
 - Pull requests: Linux, affected packages only (Turbo `--affected`, Cargo alongside). CI jobs: `changes`, `ts`, `rust`, `guard`, `jail`, `secrets`, and the aggregator `ci-ok` (the only required check).
-- The `jail` job runs on Linux, macOS and Windows, on PRs touching `crates/hn-jail/**`, `apps/host/src/{launcher,egress}/**` or anything else the jail tests use (the `jail` filter in `ci.yml`), or labelled `ci:full`; the six-target matrix runs nightly. Tests that need the real jail run only where `hn-jail` has a backend: Linux now, macOS from WS03-P1-03, Windows from P2. Elsewhere `hn-jail` refuses to start a child, and on Windows the launcher's own tests skip as well.
+- The `jail` job runs on Linux, macOS and Windows, on PRs touching `crates/hn-jail/**`, `apps/host/src/{launcher,egress,transport}/**` or anything else the jail tests use (the `jail` filter in `ci.yml`), or labelled `ci:full`; the six-target matrix runs nightly. Tests that need the real jail run only where `hn-jail` has a backend: Linux and Windows now, macOS from WS03-P1-03. There `hn-jail` refuses to start a child until then.
 - `ci-ok` accepts a skipped `ts`, `rust` or `jail` job only when `changes` says that nothing the job checks has changed. Every other job must pass.
 - Release (tags): signed and notarised installers for macOS (arm64, x64), Windows and Linux; Docker image; EAS builds; web export and relay Worker deploy from the same pipeline. Signing jobs are gated by a protected `release` environment.
 
