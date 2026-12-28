@@ -4,7 +4,8 @@
  *
  * bun launch.ts <out> <hn-jail> <arguments of hn-jail>
  *
- * <out>/send, if it is there, is a JSON message for the child. HN_TEST_WITHOUT names a descriptor to leave out.
+ * <out>/send, if it is there, is a JSON message for the child. HN_TEST_WITHOUT names a descriptor to leave out. With
+ * HN_TEST_DETACHED, hn-jail is not in Bun's own job object, which would end it together with Bun.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,12 +13,13 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 
 const [out = "", jail = "", ...args] = process.argv.slice(2);
-const { HN_TEST_WITHOUT: without, ...env } = process.env;
+const { HN_TEST_WITHOUT: without, HN_TEST_DETACHED: detached, ...env } = process.env;
 const kind = (n: number) => (without === String(n) ? "ignore" : "pipe");
 // The canary is open here and in hn-jail. The child must not have it.
 const canary = kind(5) === "pipe" ? "pipe" : "ignore";
 const child = spawn(jail, args, {
   env,
+  detached: detached !== undefined,
   stdio: ["ignore", "pipe", "pipe", kind(3), kind(4) === "pipe" ? "overlapped" : "ignore", canary],
 });
 const names = ["", "stdout", "stderr", "status", "host"];

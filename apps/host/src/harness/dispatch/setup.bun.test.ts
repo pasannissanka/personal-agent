@@ -149,6 +149,8 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     },
     secret: () => undefined,
     newId,
+    // The start that the cassettes have.
+    clock: () => ({ now: Date.parse("2026-01-01T00:00:00Z"), timeZone: "Etc/UTC" }),
     egress: {
       llm: llm
         ? (req, child) => llm.call(out, req, child)
@@ -168,6 +170,7 @@ export async function setup(options: SetupOptions = {}, host: Host = {}) {
     onResume: () => {},
     onReturn: () => {},
     onCount: () => {},
+    beside: undefined,
     onEnd: (run, end) => {
       finals.push(run);
       ended.push([run.id, end]);

@@ -20,7 +20,6 @@ import { marksOf, openLog } from "./node";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
 const CANARY = "zzcanaryqqqqqqqq";
-/** Windows gives a child no socket as descriptor 4, so no run can start there until its launcher comes (P2). */
 const WIN = process.platform === "win32";
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -117,7 +116,7 @@ async function hostd({ script, routing = true, launch, jail, port = true }: Setu
 }
 
 test("status says what is in force; stop is acknowledged and ends hostd", async () => {
-  const node = await hostd({ ...(WIN && { launch: async () => fakeChild }) });
+  const node = await hostd();
   const me = await node.client();
   expect(await me.request("status", {})).toEqual({
     status: "host",
@@ -167,172 +166,132 @@ test("hostd does not run where it cannot serve", async () => {
   expect(err.at(-1)).toStartWith("transport.unsafe_directory: ");
 });
 
-test.skipIf(WIN)(
-  "C-26 two questions, one after another; the log has neither text nor answer",
-  async () => {
-    const node = await hostd({ script: { answer: `${CANARY}.answer` } });
-    const me = await node.client();
-    for (let i = 0; i < 2; i++) {
-      const id = await me.start(`${CANARY}.question`);
-      expect(await me.endOf(id)).toEqual({ outcome: "completed", text: `${CANARY}.answer` });
-    }
-    expect(node.said.join("\n")).not.toContain(CANARY);
-  },
-  30_000,
-);
+test("C-26 two questions, one after another; the log has neither text nor answer", async () => {
+  const node = await hostd({ script: { answer: `${CANARY}.answer` } });
+  const me = await node.client();
+  for (let i = 0; i < 2; i++) {
+    const id = await me.start(`${CANARY}.question`);
+    expect(await me.endOf(id)).toEqual({ outcome: "completed", text: `${CANARY}.answer` });
+  }
+  expect(node.said.join("\n")).not.toContain(CANARY);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-04 C-19 text that the user did not type is local_only: the main agent may not see it",
-  async () => {
-    const node = await hostd();
-    const me = await node.client();
-    const detail = "dispatch.above_clearance";
-    const refused = { status: "refused", code: "agents_unavailable", detail };
-    // Untrusted, because nothing says that it is trusted.
-    expect(marksOf(false)).toEqual({ briefClass: "local_only" });
-    expect(await me.ask("from a file", false)).toEqual(refused as never);
-    expect(node.llm.requests).toEqual([]);
-  },
-  30_000,
-);
+test("C-04 C-19 text that the user did not type is local_only: the main agent may not see it", async () => {
+  const node = await hostd();
+  const me = await node.client();
+  const detail = "dispatch.above_clearance";
+  const refused = { status: "refused", code: "agents_unavailable", detail };
+  // Untrusted, because nothing says that it is trusted.
+  expect(marksOf(false)).toEqual({ briefClass: "local_only" });
+  expect(await me.ask("from a file", false)).toEqual(refused as never);
+  expect(node.llm.requests).toEqual([]);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a run outlives the client that asked, and another client can cancel it",
-  async () => {
-    const node = await hostd({ script: { silent: true } });
-    const [first, second] = [await node.client(), await node.client()];
-    const id = await first.start("hi");
-    await until(() => node.llm.requests.length === 1);
-    first.close();
-    await first.closed;
-    expect(await second.ask("me too")).toEqual({ status: "refused", code: "busy" });
-    const other = id.replace(/.$/, (c) => (c === "0" ? "1" : "0"));
-    expect(await second.request("run.cancel", { run_id: other })).toMatchObject({
-      code: "not_found",
-    });
-    expect(await second.request("run.cancel", { run_id: id })).toEqual({ status: "ack" });
-    // Free again once the run is over.
-    let next = await second.ask("again");
-    for (let i = 0; next.status === "refused" && i < 500; i++) {
-      await sleep(10);
-      next = await second.ask("again");
-    }
-    if (next.status !== "started") throw new Error(JSON.stringify(next));
-    await second.request("run.cancel", { run_id: next.run_id });
-    expect(await second.endOf(next.run_id)).toEqual({ outcome: "cancelled" });
-    // It asked for one run only, and heard of no other.
-    expect(second.events.filter((e) => e.method !== "run.progress")).toHaveLength(1);
-    expect(new Set(second.events.map((e) => e.params.run_id))).toEqual(new Set([next.run_id]));
-  },
-  30_000,
-);
+test("a run outlives the client that asked, and another client can cancel it", async () => {
+  const node = await hostd({ script: { silent: true } });
+  const [first, second] = [await node.client(), await node.client()];
+  const id = await first.start("hi");
+  await until(() => node.llm.requests.length === 1);
+  first.close();
+  await first.closed;
+  expect(await second.ask("me too")).toEqual({ status: "refused", code: "busy" });
+  const other = id.replace(/.$/, (c) => (c === "0" ? "1" : "0"));
+  expect(await second.request("run.cancel", { run_id: other })).toMatchObject({
+    code: "not_found",
+  });
+  expect(await second.request("run.cancel", { run_id: id })).toEqual({ status: "ack" });
+  // Free again once the run is over.
+  let next = await second.ask("again");
+  for (let i = 0; next.status === "refused" && i < 500; i++) {
+    await sleep(10);
+    next = await second.ask("again");
+  }
+  if (next.status !== "started") throw new Error(JSON.stringify(next));
+  await second.request("run.cancel", { run_id: next.run_id });
+  expect(await second.endOf(next.run_id)).toEqual({ outcome: "cancelled" });
+  // It asked for one run only, and heard of no other.
+  expect(second.events.filter((e) => e.method !== "run.progress")).toHaveLength(1);
+  expect(new Set(second.events.map((e) => e.params.run_id))).toEqual(new Set([next.run_id]));
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a client hears that hostd stopped its run",
-  async () => {
-    const node = await hostd({ script: { silent: true } });
-    const me = await node.client();
-    const id = await me.start("hi");
-    await me.request("stop", {});
-    expect(await me.endOf(id)).toEqual({ outcome: "failed", code: "run.stopped" });
-    expect(await node.code).toBe(0);
-  },
-  30_000,
-);
+test("a client hears that hostd stopped its run", async () => {
+  const node = await hostd({ script: { silent: true } });
+  const me = await node.client();
+  const id = await me.start("hi");
+  await me.request("stop", {});
+  expect(await me.endOf(id)).toEqual({ outcome: "failed", code: "run.stopped" });
+  expect(await node.code).toBe(0);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "the connection that asked hears each step of its run, and no other does",
-  async () => {
-    const node = await hostd();
-    const [me, other] = [await node.client(), await node.client()];
-    const run_id = await me.start("hi");
-    await me.endOf(run_id);
-    const step = (step: object) => ({
-      method: "run.progress",
-      params: { run_id, agent: "coordinator", step },
-    });
-    const model = step({ kind: "model" });
-    expect(me.events.slice(0, -1)).toEqual([
-      model,
-      step({ kind: "tool", tool: "memory" }),
-      model,
-    ] as never);
-    expect(me.events.at(-1)?.method).toBe("run.ended");
-    expect(other.events).toEqual([]);
-  },
-  30_000,
-);
+test("the connection that asked hears each step of its run, and no other does", async () => {
+  const node = await hostd();
+  const [me, other] = [await node.client(), await node.client()];
+  const run_id = await me.start("hi");
+  await me.endOf(run_id);
+  const step = (step: object) => ({
+    method: "run.progress",
+    params: { run_id, agent: "coordinator", step },
+  });
+  const model = step({ kind: "model" });
+  expect(me.events.slice(0, -1)).toEqual([
+    model,
+    step({ kind: "tool", tool: "memory" }),
+    model,
+  ] as never);
+  expect(me.events.at(-1)?.method).toBe("run.ended");
+  expect(other.events).toEqual([]);
+}, 30_000);
 
 // hn as a client.
 
 const STEPS = ["coordinator: thinking", "coordinator: uses memory", "coordinator: thinking"];
 
-test.skipIf(WIN)(
-  "hn ask prints the progress to err and the answer to out, twice without a restart",
-  async () => {
-    const node = await hostd();
-    for (let i = 0; i < 2; i++) {
-      const run = hn(["ask", "gym", "is", "at", "15:30"], node.dataDir);
-      expect([await run.done, run.out, run.err]).toEqual([0, ["Noted."], STEPS]);
-    }
-  },
-  30_000,
-);
+test("hn ask prints the progress to err and the answer to out, twice without a restart", async () => {
+  const node = await hostd();
+  for (let i = 0; i < 2; i++) {
+    const run = hn(["ask", "gym", "is", "at", "15:30"], node.dataDir);
+    expect([await run.done, run.out, run.err]).toEqual([0, ["Noted."], STEPS]);
+  }
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask prints the answer without control characters",
-  async () => {
-    const node = await hostd({ script: { answer: "hi\u001b[31m \u202ethere\u0007\n\tx" } });
-    const run = hn(["ask", "gym", "at", "15:30"], node.dataDir);
-    expect([await run.done, run.out]).toEqual([0, ["hi[31m there\n\tx"]]);
-    const sent = node.llm.requests[0]?.messages[1]?.content;
-    expect(JSON.stringify(sent)).toContain("gym at 15:30");
-  },
-  30_000,
-);
+test("hn ask prints the answer without control characters", async () => {
+  const node = await hostd({ script: { answer: "hi\u001b[31m \u202ethere\u0007\n\tx" } });
+  const run = hn(["ask", "gym", "at", "15:30"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([0, ["hi[31m there\n\tx"]]);
+  const sent = node.llm.requests[0]?.messages[1]?.content;
+  expect(JSON.stringify(sent)).toContain("gym at 15:30");
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-19 hn ask marks the words as typed, so the run is trusted",
-  async () => {
-    const node = await hostd();
-    expect(await hn(["ask", "hi"], node.dataDir).done).toBe(0);
-    await (await node.client()).request("stop", {});
-    expect(await node.code).toBe(0);
-    const log = createLogger({ sink: () => {}, now: () => 0 });
-    const keys = { newKey: "file" as const, credentials: [] };
-    const base = await openLog({ dataDir: node.dataDir, log, keys });
-    const events = base.store
-      .all("SELECT body FROM event ORDER BY seq")
-      .map((r): LogEvent => JSON.parse(String(r.body)));
-    base.close();
-    const started = events.find((e) => e.kind === "run.started");
-    expect(started?.payload.record).toMatchObject({ untrusted: false });
-  },
-  30_000,
-);
+test("C-19 hn ask marks the words as typed, so the run is trusted", async () => {
+  const node = await hostd();
+  expect(await hn(["ask", "hi"], node.dataDir).done).toBe(0);
+  await (await node.client()).request("stop", {});
+  expect(await node.code).toBe(0);
+  const log = createLogger({ sink: () => {}, now: () => 0 });
+  const keys = { newKey: "file" as const, credentials: [] };
+  const base = await openLog({ dataDir: node.dataDir, log, keys });
+  const events = base.store
+    .all("SELECT body FROM event ORDER BY seq")
+    .map((r): LogEvent => JSON.parse(String(r.body)));
+  base.close();
+  const started = events.find((e) => e.kind === "run.started");
+  expect(started?.payload.record).toMatchObject({ untrusted: false });
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-26 hn ask leaves neither question nor answer in the log of hostd",
-  async () => {
-    const node = await hostd({ script: { answer: `${CANARY}.answer` } });
-    const run = hn(["ask", `${CANARY}.question`], node.dataDir);
-    expect([await run.done, run.out]).toEqual([0, [`${CANARY}.answer`]]);
-    expect(run.err.join("\n")).not.toContain(CANARY);
-    expect(node.said.join("\n")).not.toContain(CANARY);
-  },
-  30_000,
-);
+test("C-26 hn ask leaves neither question nor answer in the log of hostd", async () => {
+  const node = await hostd({ script: { answer: `${CANARY}.answer` } });
+  const run = hn(["ask", `${CANARY}.question`], node.dataDir);
+  expect([await run.done, run.out]).toEqual([0, [`${CANARY}.answer`]]);
+  expect(run.err.join("\n")).not.toContain(CANARY);
+  expect(node.said.join("\n")).not.toContain(CANARY);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a failed run makes hn ask exit with 1 and its code",
-  async () => {
-    const node = await hostd({ port: false }); // so the model call fails
-    const run = hn(["ask", "hi"], node.dataDir);
-    expect([await run.done, run.out]).toEqual([1, []]);
-    expect(run.err.join("\n")).toContain("LLM_QUEUED");
-  },
-  30_000,
-);
+test("a failed run makes hn ask exit with 1 and its code", async () => {
+  const node = await hostd({ port: false }); // so the model call fails
+  const run = hn(["ask", "hi"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toContain("LLM_QUEUED");
+}, 30_000);
 
 test("hn ask without a routing names the file, and nothing is launched", async () => {
   const node = await hostd({ routing: false });
@@ -342,17 +301,13 @@ test("hn ask without a routing names the file, and nothing is launched", async (
   expect(node.launched()).toBe(0);
 }, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask says that another question is open",
-  async () => {
-    const node = await hostd({ script: { silent: true } });
-    await (await node.client()).start("hi");
-    const run = hn(["ask", "me", "too"], node.dataDir);
-    expect([await run.done, run.out]).toEqual([1, []]);
-    expect(run.err.join("\n")).toContain("another question");
-  },
-  30_000,
-);
+test("hn ask says that another question is open", async () => {
+  const node = await hostd({ script: { silent: true } });
+  await (await node.client()).start("hi");
+  const run = hn(["ask", "me", "too"], node.dataDir);
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toContain("another question");
+}, 30_000);
 
 test("hn ask gives the code when agents cannot start; hostd prints the jail's reason", async () => {
   const launch = async () => {
@@ -383,36 +338,28 @@ test("hn ask refuses a text that is too long, and hostd does not see it", async 
   expect(node.launched()).toBe(0);
 }, 30_000);
 
-test.skipIf(WIN)(
-  "stopping hn ask cancels its run and waits for the end",
-  async () => {
-    const node = await hostd({ script: { silent: true } });
-    const stop = new AbortController();
-    const run = hn(["ask", "hi"], node.dataDir, stop.signal);
-    await Promise.race([until(() => node.llm.requests.length === 1), run.done]);
-    expect(node.llm.requests).toHaveLength(1);
-    stop.abort();
-    expect([await run.done, run.out]).toEqual([1, []]);
-    expect(run.err.at(-1)).toBe("The run was cancelled.");
-    // At once: the run is over.
-    expect(await (await node.client()).ask("again")).toMatchObject({ status: "started" });
-  },
-  30_000,
-);
+test("stopping hn ask cancels its run and waits for the end", async () => {
+  const node = await hostd({ script: { silent: true } });
+  const stop = new AbortController();
+  const run = hn(["ask", "hi"], node.dataDir, stop.signal);
+  await Promise.race([until(() => node.llm.requests.length === 1), run.done]);
+  expect(node.llm.requests).toHaveLength(1);
+  stop.abort();
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.at(-1)).toBe("The run was cancelled.");
+  // At once: the run is over.
+  expect(await (await node.client()).ask("again")).toMatchObject({ status: "started" });
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask ends when hostd stops",
-  async () => {
-    const node = await hostd({ script: { silent: true } });
-    const run = hn(["ask", "hi"], node.dataDir);
-    await Promise.race([until(() => node.llm.requests.length === 1), run.done]);
-    expect(node.llm.requests).toHaveLength(1);
-    await (await node.client()).request("stop", {});
-    expect([await run.done, run.out]).toEqual([1, []]);
-    expect(run.err.join("\n")).toMatch(/run\.stopped|transport\.closed/);
-  },
-  30_000,
-);
+test("hn ask ends when hostd stops", async () => {
+  const node = await hostd({ script: { silent: true } });
+  const run = hn(["ask", "hi"], node.dataDir);
+  await Promise.race([until(() => node.llm.requests.length === 1), run.done]);
+  expect(node.llm.requests).toHaveLength(1);
+  await (await node.client()).request("stop", {});
+  expect([await run.done, run.out]).toEqual([1, []]);
+  expect(run.err.join("\n")).toMatch(/run\.stopped|transport\.closed/);
+}, 30_000);
 
 const RUN = "01JD0000000000000000000001";
 /** The real endpoint with a script behind it, for what a real run cannot be made to do. */

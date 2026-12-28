@@ -77,7 +77,7 @@ Code-level zones (`trusted-host`, `runtime`, `client`, `shared`, `edge`, `dev`, 
 ## OS identities
 
 - Linux and Docker: children run as the OS user of hostd, in a jail and a cgroup of their own ([ADR-0041](../adr/README.md#adr-0041)).
-- Windows: a dedicated sandbox user with a write-restricted token.
+- Windows: children run as the OS user of hostd, each in an AppContainer of its own without capabilities, and in a job object ([ADR-0052](../adr/README.md#adr-0052)). Two hostile children that are up together are not kept apart, so hostd counts them as one ([threat model](../security/threat-model.md#residual-risks)).
 - macOS: per-child Seatbelt profile.
 
 Details per OS in [07](07-sandbox-and-egress.md).

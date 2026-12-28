@@ -692,6 +692,26 @@ const compactionRules = z
   })
   .strict();
 
+/**
+ * When a run started, as the clock of the user's zone showed it. hostd reads the clock once and stores this with the
+ * run, so a resume and a replay carry the same.
+ */
+export const RunStarted = z
+  .object({
+    // The local time with its offset, so agentd needs no time zone data to say the date.
+    at: classed(Timestamp, S),
+    // An IANA name. The offset can be another one on a later day.
+    time_zone: classed(
+      z
+        .string()
+        .max(64)
+        .regex(/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/),
+      S,
+    ),
+  })
+  .strict();
+export type RunStarted = z.infer<typeof RunStarted>;
+
 /** What the loop needs for a run; run.start and run.resume both carry it, so a fresh agentd can resume. */
 const runFields = {
   run_id: classed(Ulid, S),
@@ -706,6 +726,8 @@ const runFields = {
   instructions: text(L, 65536),
   // L2: the agents that `run_subagent` can start.
   agents: classed(agentList, L).optional(),
+  // Missing only on the resume of a run from before it was stored.
+  started: classed(RunStarted, S).optional(),
   // The JSON Schema of the last answer, for the model. With it hostd checks the `proposal` of run.finish (ADR-0049); a
   // TurnResult may still come as text in `summary`. Without it the answer is plain text.
   output_schema: opaque().optional(),

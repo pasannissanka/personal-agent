@@ -2,7 +2,7 @@
 
 Binary the host launcher spawns to jail children (agentd, MCP stdio servers, skill scripts, engined). Per-OS backends behind cfg(target_os).
 
-Status: the Linux backend works (WS03-P1-02), and the Windows backend starts and confines a child (WS03-P2-03), but hostd's launcher does not use it before WS03-P2-04. On macOS the binary refuses to start a child. See AGENTS.md.
+Status: the Linux backend works (WS03-P1-02), and the Windows backend starts and confines a child (WS03-P2-03). hostd's launcher uses both. On macOS the binary refuses to start a child. See AGENTS.md.
 
 ## How the launcher calls it (Linux)
 
@@ -88,7 +88,11 @@ Paths have the form `C:\dir\name` and are the real names of the files, in the ca
 - **What every AppContainer can read** stays readable: Windows' own files, and others that are open to "all application packages". It stands in for `linux_read`.
 - **What the child can still write to:** a registry key of its AppContainer, which goes when it ends. The folder that belongs to it is deleted before the child starts. `NUL` is open to every child.
 - **Environment.** Windows needs `SystemRoot` and `LOCALAPPDATA`, and sets `TEMP` and `TMP` itself. They point into `<tmp>`, or to a place that does not exist when the child has none. No secret can have these names.
-- **The end.** hn-jail ends whatever the child left running. It returns the child's exit code, or 71 if it could not remove everything. If hn-jail is killed, the child dies with it, but its entries and its AppContainer stay until WS03-P2-05.
+- **The end.** hn-jail ends whatever the child left running. It returns the child's exit code, or 71 if it could not remove everything.
+- **When hostd dies,** hn-jail ends the child and removes its access, as at any other end. It watches the process that started it.
+- **When hn-jail is killed,** its job object ends the child, but the access entries and the AppContainer stay. They name an AppContainer that no child will run in again. The next hn-jail of the same user removes them: the paths are noted in the registry key that Windows keeps for the AppContainer, which its child cannot change.
+- **Ways out.** `tests/windows_ways_out.rs` tries 39 of them, each also without the jail, where it must succeed. In the jail 36 fail. The other three are the next point.
+- **Two children that work together are not kept apart.** A child chooses the access list of a file or a named object that it makes, so it can open it to every AppContainer, and it can list the names of the AppContainers that run. So two hostile children can share files and memory. Neither gets more than the two have together: no network, and nothing of hostd or the user. hostd must not rely on this jail to keep the data of one hostile child from another.
 
 | Code                                          | Meaning                                                                      |
 | --------------------------------------------- | ---------------------------------------------------------------------------- |

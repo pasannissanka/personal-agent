@@ -9,10 +9,13 @@ import type { Redacted } from "@hn/log";
 import type { CapabilityManifest } from "@hn/spec-schema";
 import { isWithin } from "./places";
 
+type StdioManifest = Extract<CapabilityManifest, { kind: "mcp-stdio" }>;
 export type ServerManifest = Pick<
-  Extract<CapabilityManifest, { kind: "mcp-stdio" }>,
+  StdioManifest,
   "kind" | "sandbox" | "fs" | "network" | "secrets" | "limits"
->;
+> &
+  // Without it the server counts as one with local_only data.
+  Partial<Pick<StdioManifest, "data_in">>;
 export type Secrets = Readonly<Record<string, Redacted<string>>>;
 
 const SELF = "$SELF";
@@ -45,8 +48,8 @@ export function carriedSecrets(manifest: ServerManifest, secrets: Secrets): Reco
 /** The real path of a server's files. The copy must not take the node's data, a whole home or other children's files. */
 export function checkedFiles(files: string, dataDir: string): string {
   if (!isAbsolute(files)) throw new Error("relative");
-  const real = realpathSync(files);
-  if ([dataDir, homedir(), tmpdir()].some((dir) => isWithin(real, realpathSync(dir)))) {
+  const real = realpathSync.native(files);
+  if ([dataDir, homedir(), tmpdir()].some((dir) => isWithin(real, realpathSync.native(dir)))) {
     throw new Error("it holds more than a server's files");
   }
   return real;
@@ -63,7 +66,7 @@ export function resolveSelf(value: string, own: string): string {
  */
 export function resolveExe(exe: string, own: string): string {
   const path = resolveSelf(exe, own);
-  if (path !== exe && !isWithin(realpathSync(own), realpathSync(path))) {
+  if (path !== exe && !isWithin(realpathSync.native(own), realpathSync.native(path))) {
     throw new Error("the binary is not among the server's files");
   }
   return path;

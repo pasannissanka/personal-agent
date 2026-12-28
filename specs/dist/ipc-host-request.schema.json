@@ -158,6 +158,29 @@
               "additionalProperties": false,
               "x-hn-data-class": "local_only"
             },
+            "started": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "x-hn-data-class": "shareable"
+                },
+                "time_zone": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(?:\\/[A-Za-z0-9_+-]+){0,2}$",
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "at",
+                "time_zone"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
             "output_schema": {
               "type": "object",
               "propertyNames": {
@@ -984,6 +1007,29 @@
               ],
               "additionalProperties": false,
               "x-hn-data-class": "local_only"
+            },
+            "started": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "x-hn-data-class": "shareable"
+                },
+                "time_zone": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(?:\\/[A-Za-z0-9_+-]+){0,2}$",
+                  "x-hn-data-class": "shareable"
+                }
+              },
+              "required": [
+                "at",
+                "time_zone"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
             },
             "output_schema": {
               "type": "object",

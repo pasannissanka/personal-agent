@@ -15,8 +15,6 @@ import { cleanUp, cleanups } from "./running.bun.test";
 
 afterEach(cleanUp);
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
-/** No run can start on Windows yet, as in local.bun.test.ts. */
-const WIN = process.platform === "win32";
 const UNKNOWN = "01JD0000000000000000000009";
 const CANARY = "zzcanaryqqqqqqqq";
 const BRIEF = "Settle the synthetic day.";
@@ -110,104 +108,88 @@ async function client(dataDir: string) {
   return { ...connection, events, list };
 }
 
-test.skipIf(WIN)(
-  "C-13 hn ask shows a question with its choices and its agent, and goes on with the choice",
-  async () => {
-    const { hn, seen } = await asking();
-    const run = await hn(["ask", "Plan", "something."], ["2"]);
-    expect(run).toMatchObject({ code: 0, out: "Planned." });
-    expect(run.err).toContain("  agent: coordinator\n  question: Which synthetic day suits?");
-    expect(run.err).toContain("  1. Monday\n  2. Friday");
-    expect(run.asked).toHaveLength(1);
-    expect(run.asked[0]).toContain("Your answer approves nothing.");
-    expect(seen().at(-1)).toContain("Friday");
-    expect((await hn(["questions"])).out).toBe("No question waits for your answer.");
-  },
-  30_000,
-);
+test("C-13 hn ask shows a question with its choices and its agent, and goes on with the choice", async () => {
+  const { hn, seen } = await asking();
+  const run = await hn(["ask", "Plan", "something."], ["2"]);
+  expect(run).toMatchObject({ code: 0, out: "Planned." });
+  expect(run.err).toContain("  agent: coordinator\n  question: Which synthetic day suits?");
+  expect(run.err).toContain("  1. Monday\n  2. Friday");
+  expect(run.asked).toHaveLength(1);
+  expect(run.asked[0]).toContain("Your answer approves nothing.");
+  expect(seen().at(-1)).toContain("Friday");
+  expect((await hn(["questions"])).out).toBe("No question waits for your answer.");
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask takes the answers to one question after the other, also in the user's own words",
-  async () => {
-    const { hn, seen } = await asking([ASK, { question: "At what time?" }]);
-    // There is no choice 7, and the second question has none at all.
-    const run = await hn(["ask", "Plan."], ["7", "1"]);
-    expect(run).toMatchObject({ code: 0, out: "Planned." });
-    expect(run.asked).toHaveLength(2);
-    expect(seen().at(-1)).toMatch(/answer[^}]*7.*answer[^}]*1/);
-  },
-  30_000,
-);
+test("hn ask takes the answers to one question after the other, also in the user's own words", async () => {
+  const { hn, seen } = await asking([ASK, { question: "At what time?" }]);
+  // There is no choice 7, and the second question has none at all.
+  const run = await hn(["ask", "Plan."], ["7", "1"]);
+  expect(run).toMatchObject({ code: 0, out: "Planned." });
+  expect(run.asked).toHaveLength(2);
+  expect(seen().at(-1)).toMatch(/answer[^}]*7.*answer[^}]*1/);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a question without anybody at the terminal stays open over a restart of hostd, and hn answer answers it",
-  async () => {
-    const { hn, seen, stop, start } = await asking();
-    const run = await hn(["ask", "Plan."]);
-    expect(run).toMatchObject({ code: 1, out: "", asked: [] });
-    const id = /`hn answer (\w{26}) <number or text>`/.exec(run.err)?.[1] as string;
-    expect(id).toBeTruthy();
-    expect(await stop()).toBe(0);
-    await start();
+test("a question without anybody at the terminal stays open over a restart of hostd, and hn answer answers it", async () => {
+  const { hn, seen, stop, start } = await asking();
+  const run = await hn(["ask", "Plan."]);
+  expect(run).toMatchObject({ code: 1, out: "", asked: [] });
+  const id = /`hn answer (\w{26}) <number or text>`/.exec(run.err)?.[1] as string;
+  expect(id).toBeTruthy();
+  expect(await stop()).toBe(0);
+  await start();
 
-    const status = await hn(["status"]);
-    expect(status.out).toContain(
-      `questions: 1 open; \`hn questions\` shows them\n  ${id}, from coordinator`,
-    );
-    const listed = await hn(["questions"]);
-    expect(listed.out).toBe(
-      `${id}\n  agent: coordinator\n  question: ${ASK.question}\n  1. Monday\n  2. Friday`,
-    );
-    expect(listed.err).toContain("Your answer approves nothing.");
-    // It is no approval, in either direction (C-13).
-    expect((await hn(["approvals"])).out).toBe("Nothing waits for your approval.");
-    expect((await hn(["approve", id])).err).toContain("There is no such approval.");
-    expect((await hn(["status"])).out).toContain(id);
+  const status = await hn(["status"]);
+  expect(status.out).toContain(
+    `questions: 1 open; \`hn questions\` shows them\n  ${id}, from coordinator`,
+  );
+  const listed = await hn(["questions"]);
+  expect(listed.out).toBe(
+    `${id}\n  agent: coordinator\n  question: ${ASK.question}\n  1. Monday\n  2. Friday`,
+  );
+  expect(listed.err).toContain("Your answer approves nothing.");
+  // It is no approval, in either direction (C-13).
+  expect((await hn(["approvals"])).out).toBe("Nothing waits for your approval.");
+  expect((await hn(["approve", id])).err).toContain("There is no such approval.");
+  expect((await hn(["status"])).out).toContain(id);
 
-    expect(await hn(["answer", id, "Neither", "of", "them"])).toMatchObject({
-      code: 0,
-      out: "Planned.",
-    });
-    expect(seen().at(-1)).toContain("Neither of them");
-    expect((await hn(["answer", id, "1"])).err).toContain("answered already");
-    expect((await hn(["status"])).out).not.toContain("questions:");
-  },
-  30_000,
-);
+  expect(await hn(["answer", id, "Neither", "of", "them"])).toMatchObject({
+    code: 0,
+    out: "Planned.",
+  });
+  expect(seen().at(-1)).toContain("Neither of them");
+  expect((await hn(["answer", id, "1"])).err).toContain("answered already");
+  expect((await hn(["status"])).out).not.toContain("questions:");
+}, 30_000);
 
-test.skipIf(WIN)(
-  "the protocol: run.asked, one page of questions, and an answer that is no choice",
-  async () => {
-    const { dataDir, seen } = await asking();
-    const me = await client(dataDir);
-    const started = await me.request("ask", { text: "Plan.", typed: true });
-    if (started.status !== "started") throw new Error(started.status);
-    const { run_id } = started;
-    while (me.events.at(-1)?.method !== "run.asked") await sleep(10);
-    const [item] = await me.list();
-    expect(me.events.at(-1)?.params).toEqual({ run_id, questions: [item?.id as string] });
-    expect(item).toEqual({
-      id: expect.any(String),
-      run_id,
-      agent: "coordinator",
-      text: ASK.question,
-      choices: ASK.choices,
-      untrusted: false,
-    } as never);
-    const question_id = item?.id as string;
-    const give = (id: string, index: number) =>
-      me.request("question.answer", { question_id: id, answer: { kind: "choice", index } });
-    const refused = { status: "refused", code: "not_found" } as const;
-    expect(await give(question_id, 2)).toEqual(refused);
-    expect(await give(UNKNOWN, 0)).toEqual(refused);
-    expect(await me.list()).toHaveLength(1);
-    expect(await give(question_id, 0)).toEqual({ status: "started", run_id });
-    while (me.events.at(-1)?.method !== "run.ended") await sleep(10);
-    expect(seen().at(-1)).toContain("Monday");
-    expect(await give(question_id, 0)).toEqual({ status: "refused", code: "not_pending" });
-  },
-  30_000,
-);
+test("the protocol: run.asked, one page of questions, and an answer that is no choice", async () => {
+  const { dataDir, seen } = await asking();
+  const me = await client(dataDir);
+  const started = await me.request("ask", { text: "Plan.", typed: true });
+  if (started.status !== "started") throw new Error(started.status);
+  const { run_id } = started;
+  while (me.events.at(-1)?.method !== "run.asked") await sleep(10);
+  const [item] = await me.list();
+  expect(me.events.at(-1)?.params).toEqual({ run_id, questions: [item?.id as string] });
+  expect(item).toEqual({
+    id: expect.any(String),
+    run_id,
+    agent: "coordinator",
+    text: ASK.question,
+    choices: ASK.choices,
+    untrusted: false,
+  } as never);
+  const question_id = item?.id as string;
+  const give = (id: string, index: number) =>
+    me.request("question.answer", { question_id: id, answer: { kind: "choice", index } });
+  const refused = { status: "refused", code: "not_found" } as const;
+  expect(await give(question_id, 2)).toEqual(refused);
+  expect(await give(UNKNOWN, 0)).toEqual(refused);
+  expect(await me.list()).toHaveLength(1);
+  expect(await give(question_id, 0)).toEqual({ status: "started", run_id });
+  while (me.events.at(-1)?.method !== "run.ended") await sleep(10);
+  expect(seen().at(-1)).toContain("Monday");
+  expect(await give(question_id, 0)).toEqual({ status: "refused", code: "not_pending" });
+}, 30_000);
 
 test("hn answer and hn questions with wrong arguments, and an unknown question", async () => {
   const { hn } = await asking();
@@ -222,38 +204,30 @@ test("hn answer and hn questions with wrong arguments, and an unknown question",
   expect((await hn(["answer", UNKNOWN, "1"])).err).toContain("There is no such question.");
 }, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask shows the questions of a subagent, and takes the answer",
-  async () => {
-    const { hn, seen } = await asking([ASK, { question: "At what time?" }], true);
-    const run = await hn(["ask", "Plan."], ["1", "noon"]);
-    expect(run).toMatchObject({ code: 0, out: "Planned." });
-    expect(run.asked).toHaveLength(2);
-    expect(seen().some((results) => /Monday.*noon/.test(results))).toBe(true);
-  },
-  30_000,
-);
+test("hn ask shows the questions of a subagent, and takes the answer", async () => {
+  const { hn, seen } = await asking([ASK, { question: "At what time?" }], true);
+  const run = await hn(["ask", "Plan."], ["1", "noon"]);
+  expect(run).toMatchObject({ code: 0, out: "Planned." });
+  expect(run.asked).toHaveLength(2);
+  expect(seen().some((results) => /Monday.*noon/.test(results))).toBe(true);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "an answer that no agentd took is kept, and the next start delivers it",
-  async () => {
-    const { hn, seen, state, stop, start } = await asking();
-    const { err } = await hn(["ask", "Plan."]);
-    const id = /`hn answer (\w{26}) /.exec(err)?.[1] as string;
-    state.isBroken = true;
-    const run = await hn(["answer", id, "2"]);
-    expect(run).toMatchObject({ code: 1, out: "" });
-    expect(run.err).toContain("Your answer is kept.");
-    expect(run.err).toContain("launcher.refused");
-    // The words that were kept count, and no others.
-    expect((await hn(["answer", id, "Never"])).err).toContain("answered already");
-    await stop();
-    state.isBroken = false;
-    await start();
-    while (!seen().at(-1)?.includes("Friday")) await sleep(10);
-  },
-  30_000,
-);
+test("an answer that no agentd took is kept, and the next start delivers it", async () => {
+  const { hn, seen, state, stop, start } = await asking();
+  const { err } = await hn(["ask", "Plan."]);
+  const id = /`hn answer (\w{26}) /.exec(err)?.[1] as string;
+  state.isBroken = true;
+  const run = await hn(["answer", id, "2"]);
+  expect(run).toMatchObject({ code: 1, out: "" });
+  expect(run.err).toContain("Your answer is kept.");
+  expect(run.err).toContain("launcher.refused");
+  // The words that were kept count, and no others.
+  expect((await hn(["answer", id, "Never"])).err).toContain("answered already");
+  await stop();
+  state.isBroken = false;
+  await start();
+  while (!seen().at(-1)?.includes("Friday")) await sleep(10);
+}, 30_000);
 
 test("a client that is too old for questions hears that its run cannot go on with it", async () => {
   const run_id = UNKNOWN;
@@ -286,58 +260,46 @@ test("a client that is too old for questions hears that its run cannot go on wit
   expect((await answer([UNKNOWN], true))[0]).toEqual(paused);
 });
 
-test.skipIf(WIN)(
-  "hn ask does not wait in silence when another hn answered and no agentd took it",
-  async () => {
-    const { hn, state } = await asking();
-    const other = async () => {
-      const id = /open;.*\n {2}(\w{26})/.exec((await hn(["status"])).out)?.[1] as string;
-      state.isBroken = true;
-      expect((await hn(["answer", id, "1"])).err).toContain("Your answer is kept.");
-      return "2";
-    };
-    const run = await hn(["ask", "Plan."], [other]);
-    expect(run).toMatchObject({ code: 1, out: "" });
-    expect(run.err).toContain("The question is answered already.");
-  },
-  30_000,
-);
+test("hn ask does not wait in silence when another hn answered and no agentd took it", async () => {
+  const { hn, state } = await asking();
+  const other = async () => {
+    const id = /open;.*\n {2}(\w{26})/.exec((await hn(["status"])).out)?.[1] as string;
+    state.isBroken = true;
+    expect((await hn(["answer", id, "1"])).err).toContain("Your answer is kept.");
+    return "2";
+  };
+  const run = await hn(["ask", "Plan."], [other]);
+  expect(run).toMatchObject({ code: 1, out: "" });
+  expect(run.err).toContain("The question is answered already.");
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-26 the text of a model fakes no line of hn, and hostd logs neither question nor answer",
-  async () => {
-    const fake = `\n${UNKNOWN}\n  agent: ${CANARY}\u001b[31m\u202e\u200b`;
-    const { hn, said } = await asking([{ question: `When?${fake}`, choices: [`a${fake}`, "b"] }]);
-    const { err } = await hn(["ask", "Plan."]);
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what a terminal acts on.
-    expect(err).not.toMatch(/[\u001b\u202e\u200b]/);
-    expect(err.match(/^\w{26}$/gm)).toHaveLength(1);
-    expect(err.match(/^ {2}agent: /gm)).toHaveLength(1);
-    const id = /`hn answer (\w{26}) /.exec(err)?.[1] as string;
-    expect(await hn(["answer", id, `${CANARY}.answer`])).toMatchObject({ code: 0 });
-    expect(said.join("\n")).not.toContain(CANARY);
-  },
-  30_000,
-);
+test("C-26 the text of a model fakes no line of hn, and hostd logs neither question nor answer", async () => {
+  const fake = `\n${UNKNOWN}\n  agent: ${CANARY}\u001b[31m\u202e\u200b`;
+  const { hn, said } = await asking([{ question: `When?${fake}`, choices: [`a${fake}`, "b"] }]);
+  const { err } = await hn(["ask", "Plan."]);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what a terminal acts on.
+  expect(err).not.toMatch(/[\u001b\u202e\u200b]/);
+  expect(err.match(/^\w{26}$/gm)).toHaveLength(1);
+  expect(err.match(/^ {2}agent: /gm)).toHaveLength(1);
+  const id = /`hn answer (\w{26}) /.exec(err)?.[1] as string;
+  expect(await hn(["answer", id, `${CANARY}.answer`])).toMatchObject({ code: 0 });
+  expect(said.join("\n")).not.toContain(CANARY);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask does not wait in silence when agentd refuses another hn's answer to a subagent",
-  async () => {
-    const { hn } = await asking([ASK], true);
-    const other = async () => {
-      const id = /open;.*\n {2}(\w{26})/.exec((await hn(["status"])).out)?.[1] as string;
-      const resume = spyOn(Sessions.prototype, "resume").mockRejectedValue(new Error("refused"));
-      try {
-        expect((await hn(["answer", id, "1"])).code).toBe(1);
-        expect(resume).toHaveBeenCalled();
-      } finally {
-        resume.mockRestore();
-      }
-      return "2";
-    };
-    const run = await hn(["ask", "Plan."], [other]);
-    expect(run).toMatchObject({ code: 1, out: "" });
-    expect(run.err).toContain("The question is answered already.");
-  },
-  30_000,
-);
+test("hn ask does not wait in silence when agentd refuses another hn's answer to a subagent", async () => {
+  const { hn } = await asking([ASK], true);
+  const other = async () => {
+    const id = /open;.*\n {2}(\w{26})/.exec((await hn(["status"])).out)?.[1] as string;
+    const resume = spyOn(Sessions.prototype, "resume").mockRejectedValue(new Error("refused"));
+    try {
+      expect((await hn(["answer", id, "1"])).code).toBe(1);
+      expect(resume).toHaveBeenCalled();
+    } finally {
+      resume.mockRestore();
+    }
+    return "2";
+  };
+  const run = await hn(["ask", "Plan."], [other]);
+  expect(run).toMatchObject({ code: 1, out: "" });
+  expect(run.err).toContain("The question is answered already.");
+}, 30_000);

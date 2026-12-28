@@ -35,6 +35,8 @@ sequenceDiagram
   K-->>R: result (untrusted content fenced as data)
 ```
 
+Small models often send a list, a number or a boolean as text. Where a tool's schema allows no text, agentd turns such text into its value before the call goes out, so hostd, the approval and the history all have the repaired call ([C-13](../../CONSTRAINTS.md#c-13)). It guesses nothing: text that is not JSON of the wanted type stays. When hostd answers `invalid_args`, agentd adds which field is wrong and what the schema wants there, inside the fence.
+
 ## Agents
 
 | Agent                            | Defined in                                  | Mode                     | Model tier                        | Purpose                                                                                   |

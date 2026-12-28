@@ -15,6 +15,9 @@ type StartParams = Extract<IpcHostRequest, { method: "run.start" }>["params"];
 const fixture = readFixtureJson<{ params: StartParams }>(
   "ipc-host-request/v2/valid/run-start.json",
 ).params;
+// The start that every cassette has.
+const started = { at: "2026-01-01T00:00:00+00:00", time_zone: "Etc/UTC" };
+const today = "Today is Thursday, 2026-01-01. This run started at 00:00 (Etc/UTC, UTC+00:00).";
 const { routing, harness, instructions, brief, tools } = fixture;
 const [handle1, handle2] = [1, 2].map((n) => `rh_test-handle-000000000000${n}`);
 const runId = "01JD0000000000000000000001";
@@ -26,7 +29,7 @@ const summary = "Synthetic plan drafted.";
 // The recorded model side, written by hand: any other context is a cassette miss.
 const request = (...after: object[]) =>
   ({
-    systemInstructions: `${harness}\n\n${instructions}`,
+    systemInstructions: `${harness}\n\n${instructions}\n\n${today}`,
     input: [{ type: "message", role: "user", content: brief }, ...after],
     modelSettings: {},
     tools: tools.map(({ name, description, input_schema }) => ({
@@ -82,7 +85,7 @@ const step = (from: Step["from"], frame: object): Step => ({
   from,
   frame: { jsonrpc: "2.0", ...frame },
 });
-const { handle: _, brief: __, brief_trusted: ___, ...runFields } = fixture;
+const { handle: _, brief: __, brief_trusted: ___, ...runFields } = { ...fixture, started };
 const startFrame = (id = 1, over: object = {}) =>
   step("host", {
     id,
@@ -263,7 +266,7 @@ describe("agentd loop", () => {
     const output_schema = { type: "object" };
     const answer = { summary, changes: [] };
     const errors = { errors: [{ code: "not_a_json_object", path: "" }] };
-    const system = `${harness}\n\n${instructions}\n\n# Your last answer\n\nOnly one JSON object of this schema, with no other text and no code fence:\n\n${JSON.stringify(output_schema)}`;
+    const system = `${harness}\n\n${instructions}\n\n${today}\n\n# Your last answer\n\nOnly one JSON object of this schema, with no other text and no code fence:\n\n${JSON.stringify(output_schema)}`;
     const asked = (...after: object[]) => ({ ...request(...after), systemInstructions: system });
     const again = `Your last answer does not match its schema. Send the whole JSON object again.\n\n<untrusted source="errors">\n${JSON.stringify(errors)}\n</untrusted>`;
     const { connect, finish: checked } = replayed([

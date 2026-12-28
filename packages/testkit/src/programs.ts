@@ -8,7 +8,9 @@ import type { Duplex } from "node:stream";
  */
 export async function launchUnjailed(main: string) {
   const env = { HN_DEV_UNJAILED: "1" };
-  const stdio = ["ignore", "ignore", "ignore", "ignore", "pipe"] as const;
+  // Only an overlapped pipe can be read and written at the same time.
+  const pipe = process.platform === "win32" ? "overlapped" : "pipe";
+  const stdio = ["ignore", "ignore", "ignore", "ignore", pipe] as const;
   const child = spawn(process.execPath, [main], { cwd: "/", env, stdio: [...stdio] });
   const exited = new Promise<void>((resolve) => child.on("close", () => resolve()));
   const stop = async () => {

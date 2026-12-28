@@ -62,7 +62,7 @@ jobs:
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
-          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/bundle|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/bundle|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -189,8 +189,7 @@ jobs:
       fail-fast: false
       matrix:
         # hn-jail has no backend for macOS yet (WS03-P1-03): it refuses to start a child, which its tests check. On
-        # Windows its tests start real children, but hostd does not use it before WS03-P2-04. So the tests of hostd and
-        # agentd with the real jail skip on both.
+        # Windows the launcher's own test and the boundary suite start real children, up to `hn ask`.
         os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -225,6 +224,17 @@ jobs:
         run: |
           pnpm --filter @hn/host test
           pnpm --filter @hn/agentd test
+      - name: Host launcher, boundary suite and hn ask, with the real jail on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # Without the binary the tests would skip.
+          [ -x target/debug/hn-jail.exe ]
+          HN_JAIL_BIN="$(cygpath -w "$PWD/target/debug/hn-jail.exe")"
+          export HN_JAIL_BIN
+          cd apps/host
+          bun test ./src/launcher/windows.bun.test.ts
+          bun test ./src/launcher/boundary.bun.test.ts
       - name: Host launcher, boundary and egress tests, with the real jail
         # HN_JAIL_BIN turns the real-jail tests on.
         if: runner.os == 'Linux'
