@@ -1,0 +1,143 @@
+// The .deb on a clean machine (ADR-0054). HN_INSTALLERS is a folder with the package of a version and the one of the
+// next. It changes the machine and the data of the user who runs it, so it runs only on a machine that is thrown away,
+// with a systemd user session and sudo without a password.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { localRouting, runProgram, serveModel } from "@hn/testkit";
+import { installersIn } from "../test/installers";
+
+const folder = process.env.HN_INSTALLERS;
+
+describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
+  const root = "/usr/lib/homenode";
+  const data = join(homedir(), ".homenode");
+  const bus = `/run/user/${process.getuid?.()}`;
+  const env = {
+    ...(process.env as Record<string, string>),
+    XDG_RUNTIME_DIR: bus,
+    DBUS_SESSION_BUS_ADDRESS: `unix:path=${bus}/bus`,
+    LC_ALL: "C.UTF-8",
+  };
+  let older: ReturnType<typeof installersIn>["older"];
+  let newer: typeof older;
+  let llm: Awaited<ReturnType<typeof serveModel>>;
+
+  async function run(file: string, ...args: string[]) {
+    const { code, out, err } = await runProgram(file, args, { env });
+    return { code, said: `${out}${err}`.trim() };
+  }
+  async function must(file: string, ...args: string[]) {
+    const { code, said } = await run(file, ...args);
+    if (code !== 0) throw new Error(`${file} ${args.join(" ")}: ${code} ${said}`);
+    return said;
+  }
+  const apt = (...args: string[]) => run("sudo", "apt-get", "-y", ...args);
+  const show = (property: string) =>
+    must("systemctl", "--user", "show", "-p", property, "--value", "homenode");
+  const program = async () => fs.readlinkSync(`/proc/${await show("MainPID")}/exe`);
+  const versions = () => fs.readdirSync(join(root, "versions")).sort();
+  const key = () => fs.readFileSync(join(data, "node.db.key"), "utf8");
+  async function agentsCanStart() {
+    for (const end = Date.now() + 60_000; ; await Bun.sleep(500)) {
+      const { said } = await run("hn", "status");
+      if (said.includes("agents: can start here")) return said;
+      if (Date.now() > end) {
+        const log = await run("journalctl", "--user", "-u", "homenode", "--no-pager", "-n100");
+        throw new Error(`${said}\n${log.said}`);
+      }
+    }
+  }
+
+  beforeAll(async () => {
+    // Else this is not the machine for it.
+    expect([fs.existsSync(root), fs.existsSync(data)]).toEqual([false, false]);
+    ({ older, newer } = installersIn(folder ?? ""));
+    llm = await serveModel({ answer: "The gym is at 15:30." });
+    fs.mkdirSync(data, { mode: 0o700 });
+    fs.writeFileSync(join(data, "model-routing.json"), JSON.stringify(localRouting()));
+    // A runner has no keyring.
+    const settings = { nodeKeyPlace: "file", llamaServerPort: llm.port };
+    fs.writeFileSync(join(data, "settings.json"), JSON.stringify(settings));
+  });
+  afterAll(() => llm?.stop());
+
+  test("puts the app and the node in place, and hostd runs for the one who installed it", async () => {
+    const { code, said } = await apt("install", older.path);
+    console.log(said);
+    expect(code).toBe(0);
+    expect(await agentsCanStart()).toContain("hostd: running");
+    expect(await program()).toBe(`${root}/versions/${older.version}/hostd`);
+    expect(await must("systemctl", "--user", "is-enabled", "homenode")).toBe("enabled");
+    expect(await must("hn", "ask", "When is the gym?")).toContain("The gym is at 15:30.");
+    expect(await must("ldd", "/usr/bin/hn-desktop")).not.toContain("not found");
+  }, 300_000);
+
+  test("C-07 all of the node belongs to root, and nobody else can write to it", async () => {
+    const wrong = await must(
+      "find",
+      root,
+      "!",
+      "-type",
+      "l",
+      "(",
+      "!",
+      "-uid",
+      "0",
+      "-o",
+      "-perm",
+      "/022",
+      ")",
+    );
+    expect(wrong).toBe("");
+  });
+
+  test("a newer version goes beside the old one, and hostd goes on until its next start", async () => {
+    const [pid, before] = [await show("MainPID"), key()];
+    const { code, said } = await apt("install", newer.path);
+    expect([code, said]).toEqual([0, expect.stringContaining("The version before it stays")]);
+    expect(versions()).toEqual([older.version, newer.version]);
+    expect(await show("MainPID")).toBe(pid);
+    // The folder that hostd runs from is whole. Its new children come from it too.
+    await must(
+      "sh",
+      "-c",
+      `cd ${root}/versions/${older.version} && test -x hostd && test -x agentd && test -f manifest.json`,
+    );
+    expect(await must("hn", "ask", "When is the gym?")).toContain("The gym is at 15:30.");
+    await must("systemctl", "--user", "restart", "homenode");
+    await agentsCanStart();
+    expect(await program()).toBe(`${root}/versions/${newer.version}/hostd`);
+    expect(key()).toBe(before);
+  }, 300_000);
+
+  test("an older version is refused, and the newer one goes on", async () => {
+    const pid = await show("MainPID");
+    const { code, said } = await apt("install", "--allow-downgrades", older.path);
+    expect(code).not.toBe(0);
+    expect(said).toContain(
+      `Home Node ${newer.version} is installed, which is newer than ${older.version}`,
+    );
+    const known = await must("dpkg", "-s", "home-node");
+    expect(known).toContain("Status: install ok installed");
+    expect(known).toContain(`Version: ${newer.version}`);
+    expect(versions()).toEqual([older.version, newer.version]);
+    expect(await show("MainPID")).toBe(pid);
+    await agentsCanStart();
+  }, 300_000);
+
+  test("removing it stops hostd, takes the programs away and keeps the data", async () => {
+    const [pid, before] = [await show("MainPID"), key()];
+    const { code, said } = await apt("remove", "home-node");
+    expect([code, said]).toEqual([0, expect.stringContaining("Its data stays")]);
+    expect(said).toContain("~/.homenode");
+    expect(fs.existsSync(`/proc/${pid}`)).toBe(false);
+    const unit = "/usr/lib/systemd/user/homenode.service";
+    const left = [root, unit, "/usr/bin/hn", "/usr/bin/hn-desktop", "/etc/apparmor.d/homenode"];
+    expect(left.filter((path) => fs.lstatSync(path, { throwIfNoEntry: false }))).toEqual([]);
+    expect(await show("LoadState")).toBe("not-found");
+    expect(key()).toBe(before);
+    expect(fs.existsSync(join(data, "node.db"))).toBe(true);
+  }, 300_000);
+});

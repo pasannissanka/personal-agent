@@ -1,7 +1,7 @@
 # Release runbook
 
 Owner: WS10. Workflow: `.github/workflows/release.yml`. Decisions: ADR-0024 (signed releases and updates), ADR-0003 (targets), ADR-0054 (the node bundle).
-The workflow builds the **unsigned** node bundle with build provenance and never publishes. The signing and publish jobs exist and carry `if: false` until there are certificates.
+The workflow builds the **unsigned** node bundle with build provenance and never publishes. The installers are not part of it yet: the CI job `installers` builds them as unsigned test builds that stay in the run ([how](../../apps/desktop/README.md#the-installers)). The signing and publish jobs exist and carry `if: false` until there are certificates.
 
 | Target                                                  | Bundle                                         |
 | ------------------------------------------------------- | ---------------------------------------------- |

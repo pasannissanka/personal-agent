@@ -1,8 +1,21 @@
 # hostd on Windows
 
-Owner: WS10. A task starts hostd when you log in, as your own user and without an administrator ([ADR-0054](../adr/README.md#adr-0054)). hostd goes on while the screen is locked. When you log out Windows ends it at once, like a power cut. Until there is an installer, [dev-setup](../guides/dev-setup.md#running-hostd-with-real-agents-windows) says how to install it.
+Owner: WS10. A task starts hostd when you log in, as your own user and without an administrator ([ADR-0054](../adr/README.md#adr-0054)). hostd goes on while the screen is locked. When you log out Windows ends it at once, like a power cut. For work on the node itself, [dev-setup](../guides/dev-setup.md#running-hostd-with-real-agents-windows) installs it from a checkout.
 
-Everything is in `%LOCALAPPDATA%\Programs\Home Node`:
+## The installer
+
+`home-node_<version>_x64_unsigned-test-build_setup.exe` holds the desktop app and the node, for the current user and without an administrator. It is an unsigned test build ([how to build it](../../apps/desktop/README.md#the-installers)), so Windows warns before it opens.
+
+- hostd starts at the end, and then at each logon. Next, choose the models with `hn.exe setup`.
+- A newer version goes beside the old one. hostd goes on, and takes the new version at its next start. Whether it starts at the logon stays as you had set it.
+- An older version than the newest one is refused, because it could not open the database. To go back, remove Home Node first.
+- Remove it under Settings, Apps. That stops hostd and takes the programs and the task away. The data stays in `%USERPROFILE%\.homenode`, or where `HN_DATA_DIR` says, and the last window names the folder.
+- The app needs the WebView2 runtime, which Windows 11 has. Where it is missing, the installer downloads it from Microsoft.
+- With `/S` it asks nothing. It ends with 0, or with another code when nothing or not all was installed.
+
+## The files
+
+The app is in `%LOCALAPPDATA%\Home Node`. The node is in `%LOCALAPPDATA%\Programs\Home Node`:
 
 | File                  | What                                                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------- |

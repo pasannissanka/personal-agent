@@ -31,6 +31,7 @@ jobs:
       rust: ${{ steps.f.outputs.rust }}
       jail: ${{ steps.f.outputs.jail }}
       desktop: ${{ steps.f.outputs.desktop }}
+      installer: ${{ steps.f.outputs.installer }}
       base: ${{ steps.f.outputs.base }}
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +47,7 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
             # no usable base (first push, force-push): treat everything as changed
             echo "ts=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; echo "jail=true" >> "$GITHUB_OUTPUT"
-            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            echo "desktop=true" >> "$GITHUB_OUTPUT"; echo "installer=true" >> "$GITHUB_OUTPUT"
             echo "base=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -67,6 +68,8 @@ jobs:
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
           # The desktop app: its own crate, what its client and its tray rely on, and what every Rust build takes.
           flag desktop '^(apps/desktop/(bundle|service|src-tauri)|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
+          # The installers: the app, the bundle, how hostd is started, and what decides how all of it is built.
+          flag installer '^apps/desktop/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -353,6 +356,107 @@ jobs:
             { journalctl --user -u homenode --no-pager -n 100; exit 1; }
           grep -q ' 1 passed' "$RUNNER_TEMP/control"
 
+  installers:
+    # Unsigned test builds, which stay in this run (WS10-P2-08). Of the same commit twice: the second one has the next
+    # version number, for the test of an update.
+    needs: changes
+    if: needs.changes.outputs.installer == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
+      - name: WebKitGTK and OR-Tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev
+          sudo crates/engined/install-ortools.sh
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hn/desktop bundle
+      - name: Pack both versions
+        run: |
+          cd apps/desktop
+          version="$(bun -p 'require("../host/package.json").version')"
+          bash installer/build.sh "dist/$version"
+          mkdir next
+          cp -r "dist/$version" next/bundle
+          next="$(bun -e '
+            const file = "./next/bundle/manifest.json";
+            const manifest = await Bun.file(file).json();
+            const [major, minor, patch] = manifest.version.split("-")[0].split(".").map(Number);
+            manifest.version = `${major}.${minor}.${patch + 1}`;
+            await Bun.write(file, JSON.stringify(manifest, null, 2));
+            console.log(manifest.version);')"
+          mv next/bundle "next/$next"
+          HN_APP_BUILT=1 bash installer/build.sh "next/$next"
+          ls -l dist/installers
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers-${{ matrix.os }}
+          path: apps/desktop/dist/installers/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  installed:
+    # On machines that have built nothing.
+    needs: [changes, installers]
+    if: needs.changes.outputs.installer == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: node pnpm bun
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers-${{ matrix.os }}
+          path: installers
+      - name: A session of the user, as on a desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy dbus-user-session
+          sudo loginctl enable-linger "$(id -un)"
+          for _ in $(seq 50); do [ -S "/run/user/$(id -u)/bus" ] && exit 0; sleep 0.2; done
+          echo "no session bus" >&2
+          exit 1
+      - name: Install, first start, update, refusal of an older version, removal
+        run: |
+          HN_INSTALLERS="$PWD/installers"
+          name=linux
+          if [ "$RUNNER_OS" = Windows ]; then HN_INSTALLERS="$(cygpath -w "$HN_INSTALLERS")"; name=windows; fi
+          export HN_INSTALLERS
+          cd apps/desktop
+          bun test "./installer/$name.test.ts" 2>&1 | tee "$RUNNER_TEMP/installed"
+          # A suite that skips itself is green.
+          grep -Eq '^ *[1-9][0-9]* pass' "$RUNNER_TEMP/installed"
+          ! grep -Eq '^ *[1-9][0-9]* skip' "$RUNNER_TEMP/installed"
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -367,10 +471,10 @@ jobs:
         run: gitleaks git --redact --no-banner --verbose
 
   ci-ok:
-    # The single required check. Every job must pass. ts, rust, jail and desktop may be skipped, but only when `changes`
-    # says that nothing they check has changed.
+    # The single required check. Every job must pass. ts, rust, jail, desktop and the two for the installers may be
+    # skipped, but only when `changes` says that nothing they check has changed.
     if: always()
-    needs: [changes, ts, rust, guard, jail-matrix, jail, desktop, secrets]
+    needs: [changes, ts, rust, guard, jail-matrix, jail, desktop, installers, installed, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -380,8 +484,8 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r '
             . as $n
-            | ($n.changes.outputs | {ts: (.ts == "false"), rust: (.rust == "false"), jail: (.jail == "false"), desktop: (.desktop == "false")}) as $idle
-            | {ts: $idle.ts, rust: $idle.rust, desktop: $idle.desktop, jail: ($idle.jail and $n["jail-matrix"].outputs.run == "false")} as $may_skip
+            | ($n.changes.outputs | {ts: (.ts == "false"), rust: (.rust == "false"), jail: (.jail == "false"), desktop: (.desktop == "false"), installer: (.installer == "false")}) as $idle
+            | {ts: $idle.ts, rust: $idle.rust, desktop: $idle.desktop, installers: $idle.installer, installed: $idle.installer, jail: ($idle.jail and $n["jail-matrix"].outputs.run == "false")} as $may_skip
             | to_entries
             | map(select(.value.result != "success" and (.value.result != "skipped" or $may_skip[.key] != true)))
             | map("ci-ok: \(.key) ended as \(.value.result)")

@@ -61,7 +61,7 @@ systemctl --user daemon-reload
 
 The script puts the version under `/usr/lib/homenode`, the unit `homenode` for systemd, and the command `hn` into `/usr/local/bin`. It starts nothing.
 Where AppArmor is on, as on Ubuntu, it also loads a profile that lets this `hn-jail` make the namespaces that the jail needs, and no ordinary call of bubblewrap. All of it belongs to root,
-because the profile trusts the path. `install.sh --remove` takes it away again, but no data. After a change to the code, do step 2 again and restart the service.
+because the profile trusts the path. It refuses when the package `home-node` is installed. `install.sh --remove` takes it away again, but no data. After a change to the code, do step 2 again and restart the service.
 
 **3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) as hostd. Without an OS keychain, as in WSL, put `HN_NODE_KEY_PLACE=file` before it the first time:
 
@@ -228,7 +228,7 @@ Start-ScheduledTask "Home Node $env:USERNAME"    # from now on it starts at each
 hn status
 ```
 
-`hn stop` ends hostd, and before you install another build you have to. `install.ps1 -Remove` takes the programs and the task away, but not your data. The log and what a failure means: [hostd on Windows](../ops/windows-service.md).
+`hn stop` ends hostd. Do that before you install another build of the same version. `-Start` also starts hostd after the first install. `install.ps1 -Remove` takes the programs and the task away, but not your data. The log and what a failure means: [hostd on Windows](../ops/windows-service.md).
 Steps 5 to 9 above work in the same way.
 
 ## engined with CP-SAT (Linux)

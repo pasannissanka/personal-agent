@@ -63,9 +63,11 @@ export function stage(bundle: string, built: string, out: string, programs: stri
 }
 
 function linux(out: string, version: string, manifest: Manifest) {
+  const list = fs.readFileSync(join(out, "node", version, MANIFEST));
   const files = manifest.files.flatMap((file) =>
     "sha256" in file ? [`${file.sha256}  ${file.path}\n`] : [],
   );
+  files.push(`${new Bun.CryptoHasher("sha256").update(list).digest("hex")}  ${MANIFEST}\n`);
   const sums = join(out, "sums");
   fs.writeFileSync(sums, files.join(""));
   for (const name of ["preinst", "postinst", "prerm", "postrm"]) {

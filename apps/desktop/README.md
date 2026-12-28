@@ -1,8 +1,8 @@
 # @hn/desktop
 
-The Tauri desktop app (a client of the node, not the node) and the node bundle that it will install.
+The Tauri desktop app (a client of the node, not the node), the node bundle, and the installers that hold both.
 
-Zone: client · Workstream: WS10 · Status: the bundle can be built, the app shows a tray icon and a local page, and its menu shows and controls hostd.
+Zone: client · Workstream: WS10 · Status: the bundle and unsigned installers can be built, the app shows a tray icon and a local page, and its menu shows and controls hostd.
 
 See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 
@@ -55,6 +55,25 @@ HN_HOSTD=$PWD/apps/host/dist/hostd cargo test -p hn-desktop --test hostd -- --ig
 ```
 
 `tests/control.rs` clicks through the menu, on Linux only. Its second test needs the installed service, and refuses to run when yours is on.
+
+## The installers
+
+```sh
+pnpm --filter @hn/desktop bundle        # the node, see below
+pnpm --filter @hn/desktop installer     # the app and the node in one file, in dist/installers/
+```
+
+They are unsigned test builds, and their file name says so. Nothing is published.
+
+| System  | File                                                    | What it does                                                                                                                  |
+| ------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Linux   | `home-node_<version>_<arch>_unsigned-test-build.deb`    | `sudo apt install ./<file>`. hostd runs then, and at each login of who installed it. [More](../../docs/ops/linux-service.md)  |
+| Windows | `home-node_<version>_x64_unsigned-test-build_setup.exe` | For the current user, without an administrator. hostd runs then, and at each logon. [More](../../docs/ops/windows-service.md) |
+
+- A newer version goes beside the old one, and hostd takes it at its next start. An older one is refused, because it could not open the database.
+- Removing it stops hostd and takes the programs away. The data directory stays, and it says where that is.
+- `installer/build.sh` packs with Tauri's bundler. `installer/stage.ts` prepares what goes in: it checks the bundle against its manifest and adds the licence texts of the app.
+- The CI job `installers` builds both, and `installed` tests them on new machines, with `installer/linux.test.ts` and `installer/windows.test.ts`. They change the machine, so never set `HN_INSTALLERS` on your own.
 
 ## The node bundle
 

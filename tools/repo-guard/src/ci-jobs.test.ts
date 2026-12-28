@@ -62,6 +62,11 @@ describe("changes", () => {
     "specs/fixtures/local-response/v1/valid/host.json",
     "apps/desktop/service/linux/homenode.service",
   ];
+  const INSTALLER = [
+    "apps/desktop/installer/build.sh",
+    "apps/desktop/src-tauri/tauri.conf.json",
+    "pnpm-lock.yaml",
+  ];
   const AS = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
 
   /** The outputs for a change to a small repo that holds FILES. */
@@ -71,7 +76,7 @@ describe("changes", () => {
       execFileSync("git", [...AS, ...args], { cwd: dir, encoding: "utf8" }).trim();
     try {
       git("init", "-q");
-      for (const file of FILES) {
+      for (const file of [...FILES, ...INSTALLER]) {
         mkdirSync(join(dir, dirname(file)), { recursive: true });
         writeFileSync(join(dir, file), `synthetic ${file}\n`.repeat(20));
       }
@@ -116,8 +121,8 @@ describe("changes", () => {
   it("a change to the docs does not", () => {
     const out = changed((_, dir) => writeFileSync(join(dir, "docs/notes.md"), "changed\n"));
     assert.deepEqual(
-      [out.ts, out.rust, out.jail, out.desktop],
-      ["false", "false", "false", "false"],
+      [out.ts, out.rust, out.jail, out.desktop, out.installer],
+      ["false", "false", "false", "false", "false"],
     );
   });
 
@@ -129,11 +134,18 @@ describe("changes", () => {
     });
   }
 
+  for (const file of INSTALLER) {
+    it(`a change to ${file} calls for the installers`, () => {
+      const out = changed((_, dir) => writeFileSync(join(dir, file), "changed\n"));
+      assert.equal(out.installer, "true");
+    });
+  }
+
   it("a change that the desktop app does not rely on does not call for its job", () => {
     const other = changed((_, dir) =>
       writeFileSync(join(dir, "crates/hn-jail/src/linux.rs"), "changed\n"),
     );
-    assert.equal(other.desktop, "false");
+    assert.deepEqual([other.desktop, other.installer], ["false", "false"]);
   });
 });
 
@@ -164,23 +176,39 @@ describe("jail-matrix", () => {
 describe("ci-ok", () => {
   const job = (result: string, outputs: Record<string, string> = {}) => ({ result, outputs });
   const NEEDS = {
-    changes: job("success", { ts: "true", rust: "true", jail: "true", desktop: "true" }),
+    changes: job("success", {
+      ts: "true",
+      rust: "true",
+      jail: "true",
+      desktop: "true",
+      installer: "true",
+    }),
     ts: job("success"),
     rust: job("success"),
     guard: job("success"),
     "jail-matrix": job("success", { run: "true" }),
     jail: job("success"),
     desktop: job("success"),
+    installers: job("success"),
+    installed: job("success"),
     secrets: job("success"),
   };
-  /** Nothing to check for ts, rust, jail and desktop. */
+  /** Nothing to check for ts, rust, jail, desktop and the installers. */
   const IDLE = {
-    changes: job("success", { ts: "false", rust: "false", jail: "false", desktop: "false" }),
+    changes: job("success", {
+      ts: "false",
+      rust: "false",
+      jail: "false",
+      desktop: "false",
+      installer: "false",
+    }),
     ts: job("skipped"),
     rust: job("skipped"),
     "jail-matrix": job("success", { run: "false" }),
     jail: job("skipped"),
     desktop: job("skipped"),
+    installers: job("skipped"),
+    installed: job("skipped"),
   };
   const isOk = (over: object = {}) =>
     sh("ci-ok", { NEEDS: JSON.stringify({ ...NEEDS, ...over }) }).status === 0;
