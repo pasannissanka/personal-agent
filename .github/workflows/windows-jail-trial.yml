@@ -1,7 +1,7 @@
 # Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
-# run 32
+# run 33
 on:
   push:
     branches: [claude/windows-jail-trial-179834914030886]
@@ -11,6 +11,10 @@ permissions:
 
 jobs:
   trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -37,10 +41,10 @@ jobs:
       - name: Tests
         shell: bash
         run: |
-          for i in $(seq 1 22); do
-            echo "round $i"
-            cargo test -p hn-jail --test windows_ways_out > /tmp/out 2>&1 || { bad=$((${bad:-0}+1)); grep -a "left:\|ended with" /tmp/out; [ $bad -ge 3 ] && break; }
-          done
+          sed -i 's|            Ok(Some(code as i32))|            eprintln!("child code {code:08x}"); Ok(Some(code as i32))|' crates/hn-jail/src/sys.rs
+          git diff --stat
+          cargo test -p hn-jail --test windows_ways_out > /tmp/out 2>&1 && echo GOOD || echo BAD
+          grep -a "left:\|ended with\|child code\|script, \|^error" /tmp/out
           exit 0
       - name: What crashed
         shell: pwsh
