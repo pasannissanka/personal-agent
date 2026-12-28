@@ -465,7 +465,7 @@ export async function status(terminal: Terminal): Promise<number> {
       for (const { id, agent } of questions) out(visible(`  ${id}, from ${agent}`));
     }
     if (!routing) {
-      out("models: no usable model-routing.json");
+      out("models: no usable model-routing.json; stop hostd and run `hn setup`");
       return 0;
     }
     out(`models: routing ${routing.version}, ${routing.status}`);

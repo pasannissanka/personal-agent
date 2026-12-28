@@ -36,6 +36,6 @@ describe("UI catalog homenode.core@1", () => {
     const shown = listFixtures(dir).map(
       (file) => SurfaceComponent.parse(readFixtureJson(`${dir}/${file}`)).component,
     );
-    expect(shown.sort()).toEqual([...NAMES].sort());
+    expect([...new Set(shown)].sort()).toEqual([...NAMES].sort());
   });
 });

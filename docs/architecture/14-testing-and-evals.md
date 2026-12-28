@@ -20,7 +20,7 @@ Two kinds of gate, never blurred: **replay** checks code paths (parsing, validat
 | End to end                    | A few flows on Android (Maestro), web (Playwright), desktop (WebdriverIO)                                                             | Nightly                                                                                     |
 | Live-model evals              | pack-architect on 40 golden intents and the other suites below                                                                        | Nightly; never blocks a merge; required green for a release tag                             |
 
-**Runners:** Vitest by default; `bun test` for Bun-only code; jest-expo for client code from P3 ([ADR-0027](../adr/README.md#adr-0027), Proposed). Rust: `cargo test`.
+**Runners:** Vitest by default, also for client code; `bun test` for Bun-only code ([ADR-0027](../adr/README.md#adr-0027)). Rust: `cargo test`.
 
 ## Replay and cassettes
 

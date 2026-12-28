@@ -2,7 +2,7 @@
 
 If it is not tested, it is broken; you just do not know it yet. This page says which test to write, where, and
 with what. What each layer protects and when it runs in CI: [14-testing-and-evals](../architecture/14-testing-and-evals.md).
-Runners: [ADR-0027](../adr/README.md#adr-0027) (Proposed). Evals: [ADR-0026](../adr/README.md#adr-0026).
+Runners: [ADR-0027](../adr/README.md#adr-0027). Evals: [ADR-0026](../adr/README.md#adr-0026).
 
 ## Layers
 
@@ -26,7 +26,7 @@ tests, few end-to-end tests.
 - **Vitest** for pure TS and app logic. Preset from `@hn/config`.
 - **`bun test`** for code that touches Bun-only APIs (`bun:sqlite`, `Bun.spawn`), kept behind `apps/host/src/platform/`
   and named `*.bun.test.ts`.
-- **jest-expo** for React Native packages from P3. Keep them thin; logic lives in pure packages such as `spec-runtime`.
+- **Vitest** for React Native packages too, with react-native-web and happy-dom. Keep them thin; logic lives in pure packages such as `spec-runtime`.
 - **Rust:** `cargo test`; every crate ships a smoke test.
 
 ## File naming

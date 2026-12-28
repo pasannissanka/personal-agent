@@ -1,0 +1,1297 @@
+{
+  "catalog": "homenode.core@1",
+  "title": "Today",
+  "root": "count",
+  "components": [
+    {
+      "component": "Text",
+      "id": "t0",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t1",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t2",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t3",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t4",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t5",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t6",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t7",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t8",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t9",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t10",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t11",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t12",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t13",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t14",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t15",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t16",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t17",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t18",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t19",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t20",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t21",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t22",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t23",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t24",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t25",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t26",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t27",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t28",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t29",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t30",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t31",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t32",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t33",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t34",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t35",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t36",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t37",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t38",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t39",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t40",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t41",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t42",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t43",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t44",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t45",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t46",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t47",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t48",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t49",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t50",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t51",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t52",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t53",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t54",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t55",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t56",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t57",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t58",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t59",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t60",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t61",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t62",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t63",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t64",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t65",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t66",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t67",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t68",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t69",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t70",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t71",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t72",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t73",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t74",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t75",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t76",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t77",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t78",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t79",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t80",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t81",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t82",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t83",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t84",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t85",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t86",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t87",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t88",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t89",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t90",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t91",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t92",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t93",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t94",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t95",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t96",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t97",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t98",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t99",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t100",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t101",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t102",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t103",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t104",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t105",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t106",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t107",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t108",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t109",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t110",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t111",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t112",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t113",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t114",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t115",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t116",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t117",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t118",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t119",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t120",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t121",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t122",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t123",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t124",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t125",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t126",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t127",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t128",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t129",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t130",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t131",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t132",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t133",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t134",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t135",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t136",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t137",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t138",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t139",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t140",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t141",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t142",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t143",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t144",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t145",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t146",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t147",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t148",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t149",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t150",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t151",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t152",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t153",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t154",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t155",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t156",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t157",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t158",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t159",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t160",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t161",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t162",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t163",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t164",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t165",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t166",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t167",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t168",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t169",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t170",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t171",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t172",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t173",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t174",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t175",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t176",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t177",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t178",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t179",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t180",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t181",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t182",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t183",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t184",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t185",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t186",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t187",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t188",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t189",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t190",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t191",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t192",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t193",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t194",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t195",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t196",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t197",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t198",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t199",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t200",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t201",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t202",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t203",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t204",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t205",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t206",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t207",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t208",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t209",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t210",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t211",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t212",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t213",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t214",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t215",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t216",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t217",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t218",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t219",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t220",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t221",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t222",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t223",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t224",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t225",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t226",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t227",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t228",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t229",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t230",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t231",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t232",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t233",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t234",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t235",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t236",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t237",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t238",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t239",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t240",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t241",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t242",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t243",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t244",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t245",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t246",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t247",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t248",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t249",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t250",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t251",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t252",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t253",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t254",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t255",
+      "text": "Hello"
+    },
+    {
+      "component": "Text",
+      "id": "t256",
+      "text": "Hello"
+    }
+  ],
+  "queries": {
+    "tasks": {
+      "query": "open-tasks"
+    }
+  }
+}

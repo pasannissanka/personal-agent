@@ -61,6 +61,7 @@ const OPTIONAL_RUN_FIELDS = [
   "home",
   "notes",
   "agents",
+  "started",
   "output_schema",
   "compaction",
   "parent_run_id",

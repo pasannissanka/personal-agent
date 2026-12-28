@@ -15,6 +15,10 @@
           "agent": "day_planner",
           "harness": "You run inside a synthetic harness.",
           "instructions": "You plan synthetic days.",
+          "started": {
+            "at": "2026-01-01T00:00:00+00:00",
+            "time_zone": "Etc/UTC"
+          },
           "job": "main_agent",
           "tier": "small",
           "max_turns": 10,
@@ -186,6 +190,10 @@
           "agent": "day_planner",
           "harness": "You run inside a synthetic harness.",
           "instructions": "You plan synthetic days.",
+          "started": {
+            "at": "2026-01-01T00:00:00+00:00",
+            "time_zone": "Etc/UTC"
+          },
           "job": "main_agent",
           "tier": "small",
           "max_turns": 10,

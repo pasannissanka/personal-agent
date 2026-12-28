@@ -1,0 +1,119 @@
+{
+  "catalog": "homenode.core@1",
+  "title": "Today",
+  "root": "today",
+  "components": [
+    {
+      "component": "Stack",
+      "id": "today",
+      "children": ["plan", "focus", "open"],
+      "gap": "l"
+    },
+    {
+      "component": "Section",
+      "id": "plan",
+      "title": "Plan",
+      "children": ["agenda"]
+    },
+    {
+      "component": "Agenda",
+      "id": "agenda",
+      "rows": {
+        "path": "/day/blocks"
+      },
+      "max_rows": 20,
+      "empty": "Nothing is planned."
+    },
+    {
+      "component": "Progress",
+      "id": "focus",
+      "label": "Focus time",
+      "value": {
+        "path": "/focus/done_minutes"
+      },
+      "max": {
+        "path": "/focus/planned_minutes"
+      },
+      "tone": "accent"
+    },
+    {
+      "component": "Section",
+      "id": "open",
+      "title": "Open tasks",
+      "children": ["tasks"]
+    },
+    {
+      "component": "List",
+      "id": "tasks",
+      "rows": {
+        "path": "/tasks/rows"
+      },
+      "item": "task",
+      "max_rows": 5,
+      "empty": "Nothing to do."
+    },
+    {
+      "component": "Stack",
+      "id": "task",
+      "children": ["task-title", "task-due", "task-effort", "task-done"],
+      "gap": "xs"
+    },
+    {
+      "component": "Text",
+      "id": "task-title",
+      "text": {
+        "path": "/title"
+      },
+      "variant": "body"
+    },
+    {
+      "component": "Badge",
+      "id": "task-due",
+      "text": {
+        "path": "/due",
+        "format": "date"
+      },
+      "tone": "warning"
+    },
+    {
+      "component": "Text",
+      "id": "task-effort",
+      "text": {
+        "path": "/effort_minutes",
+        "format": "duration"
+      },
+      "variant": "caption"
+    },
+    {
+      "component": "Button",
+      "id": "task-done",
+      "label": "Done",
+      "command": "complete-task",
+      "args": {
+        "task": {
+          "path": "/id"
+        }
+      },
+      "emphasis": "quiet"
+    }
+  ],
+  "queries": {
+    "day": {
+      "query": "plan-blocks",
+      "args": {
+        "days": 1
+      }
+    },
+    "focus": {
+      "query": "focus-time"
+    },
+    "tasks": {
+      "query": "open-tasks",
+      "args": {
+        "limit": 5,
+        "include_done": false,
+        "order": "due"
+      }
+    }
+  }
+}

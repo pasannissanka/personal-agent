@@ -1,0 +1,14 @@
+{
+  "component": "Button",
+  "id": "done",
+  "label": "Done",
+  "command": "complete-task",
+  "args": {
+    "task": {
+      "path": "/id"
+    },
+    "minutes": 25,
+    "note": "from Today",
+    "quiet": true
+  }
+}

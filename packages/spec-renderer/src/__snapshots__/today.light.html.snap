@@ -1,0 +1,80 @@
+<div class="css-view-g5y9jx" style="gap: 24px;">
+<div class="css-view-g5y9jx">
+<h1 dir="auto" role="heading" class="css-text-146c3p1" style="font-family: system-ui; font-size: 28px; line-height: 36px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">Today</h1>
+</div>
+<div class="css-view-g5y9jx" style="gap: 24px;">
+<section aria-label="Plan" role="region" class="css-view-g5y9jx" style="gap: 16px;">
+<h1 dir="auto" role="heading" class="css-text-146c3p1" style="font-family: system-ui; font-size: 20px; line-height: 28px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">Plan</h1>
+<div class="css-view-g5y9jx" style="gap: 8px;">
+<ul aria-label="Plan" role="list" class="css-view-g5y9jx" style="gap: 8px;">
+<li role="listitem" class="css-view-g5y9jx" style="padding-left: 16px; border-left-color: rgba(11, 92, 85, 1.00); border-left-width: 4px;">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(76, 89, 82, 1.00);">16:30–17:30</div>
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 16px; line-height: 24px; font-weight: 400; color: rgba(23, 32, 28, 1.00);">Gym</div>
+</li>
+<li role="listitem" class="css-view-g5y9jx" style="padding-left: 16px; border-left-color: rgba(11, 92, 85, 1.00); border-left-width: 4px;">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(76, 89, 82, 1.00);">22:00–06:00</div>
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 16px; line-height: 24px; font-weight: 400; color: rgba(23, 32, 28, 1.00);">sleep</div>
+</li>
+</ul>
+</div>
+</section>
+<div class="css-view-g5y9jx" style="gap: 4px;">
+<div class="css-view-g5y9jx" style="flex-direction: row; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">Focus time</div>
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(76, 89, 82, 1.00);">45 / 120</div>
+</div>
+<div aria-label="Focus time" role="progressbar" aria-valuemax="120" aria-valuemin="0" aria-valuenow="45" aria-valuetext="45 / 120" class="css-view-g5y9jx" style="flex-direction: row; height: 8px; overflow-x: hidden; overflow-y: hidden; border-width: 1px; border-color: rgba(104, 118, 110, 1.00); border-radius: 999px;">
+<div class="css-view-g5y9jx" style="background-color: rgba(11, 92, 85, 1.00); flex-grow: 45; flex-shrink: 1; flex-basis: 0%;">
+</div>
+<div class="css-view-g5y9jx" style="flex-grow: 75; flex-shrink: 1; flex-basis: 0%;">
+</div>
+</div>
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(76, 89, 82, 1.00);">As of 02/03/2026 08:00</div>
+</div>
+<section aria-label="Open tasks" role="region" class="css-view-g5y9jx" style="gap: 16px;">
+<h1 dir="auto" role="heading" class="css-text-146c3p1" style="font-family: system-ui; font-size: 20px; line-height: 28px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">Open tasks</h1>
+<div class="css-view-g5y9jx" style="gap: 8px;">
+<ul aria-label="Open tasks" role="list" class="css-view-g5y9jx" style="gap: 8px;">
+<li role="listitem" class="css-view-g5y9jx">
+<div class="css-view-g5y9jx" style="gap: 4px;">
+<div class="css-view-g5y9jx">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 16px; line-height: 24px; font-weight: 400; color: rgba(23, 32, 28, 1.00);">Pay the rent</div>
+</div>
+<div class="css-view-g5y9jx" style="align-items: flex-start;">
+<div class="css-view-g5y9jx" style="background-color: rgba(242, 184, 75, 1.00); padding: 4px 8px; border-radius: 999px;">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">05/03/2026</div>
+</div>
+</div>
+<div class="css-view-g5y9jx">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(23, 32, 28, 1.00);">15&nbsp;min</div>
+</div>
+<div class="css-view-g5y9jx" style="align-items: flex-start; gap: 4px;">
+<button aria-busy="false" aria-label="Done" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" style="min-height: 48px; justify-content: center; padding-right: 16px; padding-left: 16px; border-width: 1px; border-color: rgba(0, 0, 0, 0.00); border-radius: 6px;" type="button">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(11, 92, 85, 1.00);">Done</div>
+</button>
+</div>
+</div>
+</li>
+<li role="listitem" class="css-view-g5y9jx">
+<div class="css-view-g5y9jx" style="gap: 4px;">
+<div class="css-view-g5y9jx">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 16px; line-height: 24px; font-weight: 400; color: rgba(23, 32, 28, 1.00);">&lt;img src=x onerror=alert(1)&gt; [here](https://example.com)</div>
+</div>
+<div class="css-view-g5y9jx">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(76, 89, 82, 1.00);">Not available</div>
+</div>
+<div class="css-view-g5y9jx">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(76, 89, 82, 1.00);">Not available</div>
+</div>
+<div class="css-view-g5y9jx" style="align-items: flex-start; gap: 4px;">
+<button aria-busy="false" aria-disabled="true" disabled="" aria-label="Done" role="button" tabindex="-1" class="css-view-g5y9jx r-pointerEvents-12vffkv" style="min-height: 48px; justify-content: center; padding-right: 16px; padding-left: 16px; background-color: rgba(233, 237, 232, 1.00); border-width: 1px; border-color: rgba(211, 218, 212, 1.00); border-radius: 6px;" type="button">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(76, 89, 82, 1.00);">Done</div>
+</button>
+</div>
+</div>
+</li>
+</ul>
+</div>
+</section>
+</div>
+</div>

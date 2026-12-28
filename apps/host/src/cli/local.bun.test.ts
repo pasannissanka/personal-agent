@@ -162,7 +162,7 @@ test("hostd does not run where it cannot serve", async () => {
   const err: string[] = [];
   const io = { out: () => {}, err: (line: string) => void err.push(line) };
   const env = { HN_DATA_DIR: dir, HN_NODE_KEY_PLACE: "file" };
-  expect(await runCli([], { ...io, env, stop: new AbortController().signal })).toBe(1);
+  expect(await runCli([], { ...io, env, stop: new AbortController().signal })).toBe(78);
   expect(err.at(-1)).toStartWith("transport.unsafe_directory: ");
 });
 
@@ -433,7 +433,7 @@ test("hn status says why agents cannot start, and that there is no routing", asy
     [
       `hostd: running, version ${HOST_VERSION}`,
       "agents: cannot start here (launcher.refused)",
-      "models: no usable model-routing.json",
+      "models: no usable model-routing.json; stop hostd and run `hn setup`",
     ],
   ]);
 }, 30_000);
