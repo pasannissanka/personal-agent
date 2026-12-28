@@ -23,6 +23,8 @@ const CLOUD = ["cloud", "acme", URL1, "small-x", "1", "2", "large-x", "3", "4", 
 const cloud = (change: Record<number, string> = {}) => CLOUD.map((a, i) => change[i] ?? a);
 const ROUTING = "model-routing.json";
 const PROVIDERS = "model-providers.json";
+const SETTINGS = "settings.json";
+const LAST = /(^|\n)Start hostd with: hn$/;
 const log = createLogger({ sink: () => {}, now: () => 0 });
 const keys = { newKey: "file" as const, credentials: [] };
 const dirs: string[] = [];
@@ -50,6 +52,8 @@ const chat = () =>
 interface Options {
   args?: string[];
   port?: number;
+  /** HN_NODE_KEY_PLACE; empty counts as unset. */
+  place?: string;
   answer?: () => Response;
   /** The answers come from a pipe. */
   isPiped?: boolean;
@@ -60,7 +64,7 @@ interface Options {
 async function setup(
   dir: string,
   answers: string[],
-  { args = [], port, answer = chat, isPiped = false, stop, onAsk }: Options = {},
+  { args = [], port, place = "file", answer = chat, isPiped = false, stop, onAsk }: Options = {},
 ) {
   const asked: { question: string; isHidden: boolean }[] = [];
   const out: string[] = [];
@@ -87,7 +91,7 @@ async function setup(
   };
   const env = {
     HN_DATA_DIR: dir,
-    HN_NODE_KEY_PLACE: "file",
+    HN_NODE_KEY_PLACE: place,
     ...(port !== undefined && { HN_LLAMA_PORT: String(port) }),
   };
   const io = {
@@ -122,11 +126,13 @@ const refOf = (url: string) =>
 const stored = (dir: string, url = URL1) =>
   opened(dir, async ({ store, keys }) => (await Vault.open(store, keys)).get(refOf(url))?.reveal());
 
-/** The files of a finished setup: the given ones, private, valid and active, and no draft beside them. */
+const settingsOf = (dir: string) => JSON.parse(read(dir, SETTINGS) ?? "null");
+/** The files of a finished setup: the given ones and the settings, private, valid and active, and no draft beside them. */
 function expectFiles(dir: string, names: string[]) {
   const found = fs.readdirSync(dir).filter((name) => !/^(node|lock)\.db/.test(name));
-  expect(found.sort()).toEqual([...names].sort());
-  for (const name of names) {
+  const all = [...names, SETTINGS];
+  expect(found.sort()).toEqual([...all].sort());
+  for (const name of all) {
     if (process.platform !== "win32") expect(fs.statSync(join(dir, name)).mode & 0o777).toBe(0o600);
   }
   expect(validate("model-routing", routingOf(dir)).ok).toBe(true);
@@ -149,7 +155,10 @@ describe("hn setup", () => {
     expect(llm.requests).toHaveLength(1);
     expect(said.calls).toEqual([]);
     expect(said.out).toContain(ROUTING);
-    expect(said.out).toContain(`HN_LLAMA_PORT=${llm.port}`);
+    expect(said.out).toMatch(LAST);
+    expect(said.out).toContain(`Wrote ${join(dir, SETTINGS)}`);
+    expect(settingsOf(dir)).toEqual({ llamaServerPort: llm.port, nodeKeyPlace: "file" });
+    expect(read(dir, SETTINGS)?.endsWith("\n")).toBe(true);
   });
 
   test("an empty port means HN_LLAMA_PORT", async () => {
@@ -213,7 +222,8 @@ describe("hn setup", () => {
     expect(tiers.large.models.text).toBe("cloud:small-x");
     expect(tiers.large.pricePerMtokUsd).toEqual({ input: 1, output: 2 });
     expect(tiers.local.models.text).toBe("local:private-x");
-    expect(said.out).toContain("HN_LLAMA_PORT=9001");
+    expect(said.out).toMatch(LAST);
+    expect(settingsOf(dir)).toEqual({ llamaServerPort: 9001, nodeKeyPlace: "file" });
   });
 
   test.each([
@@ -500,5 +510,52 @@ describe("hn setup", () => {
     stops.push(() => node.close());
     expect(node.routing?.status).toBe("active");
     expect(node.routing?.tiers.local.models.text).toBe("local:qwen-example");
+  });
+
+  test("C-21 cloud alone: the settings hold no port and no key, and no question is added", async () => {
+    const dir = dataDir();
+    await setup(dir, CLOUD);
+    const said = await setup(dir, cloud({ 12: "" }));
+    expect([said.code, said.asked.length]).toEqual([0, CLOUD.length]);
+    expect(settingsOf(dir)).toEqual({ nodeKeyPlace: "file" });
+    expect(read(dir, SETTINGS)).not.toContain(KEY);
+  });
+
+  test("the settings name the place where the node key is, not the one that was asked for", async () => {
+    const dir = dataDir();
+    await setup(dir, ["local", "qwen-example", "9"]);
+    fs.rmSync(join(dir, SETTINGS), { force: true });
+    await setup(dir, ["local", "qwen-example", "9"], { place: "" });
+    expect(settingsOf(dir)?.nodeKeyPlace).toBe("file");
+  });
+
+  test("the next setup offers the port in the settings", async () => {
+    const llm = await model();
+    const dir = dataDir();
+    await setup(dir, ["local", "qwen-example", String(llm.port)]);
+    const said = await setup(dir, ["local", "qwen-example", ""]);
+    expect([said.code, said.asked.length, llm.requests.length]).toEqual([0, 3, 2]);
+    expect(said.asked[2]?.question).toContain(`[${llm.port}]`);
+  });
+
+  test("an HN_LLAMA_PORT that differs from the port given is named, since it wins", async () => {
+    const llm = await model();
+    const answers = ["local", "qwen-example", String(llm.port)];
+    const differs = await setup(dataDir(), answers, { port: 9 });
+    expect(differs.out).toContain("HN_LLAMA_PORT");
+    expect(differs.out).toMatch(LAST);
+    const same = await setup(dataDir(), answers, { port: llm.port });
+    expect([same.code, same.out.includes("HN_LLAMA_PORT")]).toEqual([0, false]);
+  });
+
+  test("a setup that is ended early writes no settings and changes none", async () => {
+    const dir = dataDir();
+    await setup(dir, ["local"]);
+    expect(read(dir, SETTINGS)).toBeUndefined();
+    await setup(dir, ["local", "qwen-example", "9"]);
+    const before = read(dir, SETTINGS);
+    expect(before).toBeDefined();
+    await setup(dir, ["local", "other-example"]);
+    expect(read(dir, SETTINGS)).toBe(before);
   });
 });

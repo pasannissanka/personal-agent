@@ -1,5 +1,5 @@
 /**
- * `hn setup`: asks which models to use, writes the routing and the providers, and stores the provider's key (ADR-0047).
+ * `hn setup`: asks which models to use, writes the routing, the providers and the settings, and stores the provider's key (ADR-0047).
  * It opens the vault itself, so hostd must be stopped. That also keeps the key out of the local contract (C-21).
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -14,10 +14,13 @@ import type { Store } from "../store/index";
 import { Vault } from "../vault/index";
 import { CliError, codeOf, type LogOptions, openLog } from "./node";
 import type { Prompt } from "./prompt";
+import { type Settings, settingsFile } from "./settings";
 
 export interface SetupOptions extends LogOptions {
   /** The port to offer for a model server. */
   defaultPort: number;
+  /** HN_LLAMA_PORT is set, which wins over the settings file. `defaultPort` is its value then. */
+  hasPortVariable: boolean;
   prompt: Prompt;
   out: (line: string) => void;
   err: (line: string) => void;
@@ -389,6 +392,13 @@ export async function setup(options: SetupOptions): Promise<number> {
       if (!(await mayWrite(file, content, options))) throw new Ended();
     }
 
+    // Without a question: the file holds only what the user has just chosen.
+    const settings: Settings = {
+      ...(local && { llamaServerPort: local.port }),
+      ...(base.keys.source !== "credential" && { nodeKeyPlace: base.keys.source }),
+    };
+    writes.unshift([settingsFile(dataDir), settings]);
+
     try {
       // The routing last: it puts the others in use.
       if (cloud?.key && entry) {
@@ -419,7 +429,11 @@ export async function setup(options: SetupOptions): Promise<number> {
         out(`${name} has no price, so it is free here: no budget limits it.`);
     }
     if (local && !cloud) out("No cloud provider is used.");
-    const port = local ? `HN_LLAMA_PORT=${local.port} ` : "";
+    if (local && options.hasPortVariable && local.port !== options.defaultPort) {
+      out(
+        `HN_LLAMA_PORT is set to ${options.defaultPort} and wins. Unset it to use ${local.port}.`,
+      );
+    }
 
     const hasNoBudget = cloud !== undefined && (cloud.window === 0 || cloud.week === 0);
     const off = "Calls to a model with a price are off, because a budget is missing.";
@@ -438,7 +452,7 @@ export async function setup(options: SetupOptions): Promise<number> {
       }
       out("The model answered.");
     }
-    out(`Start hostd with: ${port}hn`);
+    out("Start hostd with: hn");
     return 0;
   } catch (error) {
     if (!(error instanceof Ended)) throw error;
