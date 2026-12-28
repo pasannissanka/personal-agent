@@ -80,6 +80,9 @@
 # apps/desktop/** (C-15, C-22)
 /apps/desktop/** @OWNER
 
+# apps/desktop/service/** (C-06, C-07)
+/apps/desktop/service/** @OWNER
+
 # tools/egress-audit/** (C-03, C-04)
 /tools/egress-audit/** @OWNER
 
