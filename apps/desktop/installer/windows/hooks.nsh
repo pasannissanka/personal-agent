@@ -88,6 +88,14 @@ Var NodeResult
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; WebView2 ends a moment after the app and holds the folder until then. This removes the folder only when it is empty.
+  ${For} $NodeOrder 1 20
+    ${IfNot} ${FileExists} "$INSTDIR\*.*"
+      ${Break}
+    ${EndIf}
+    Sleep 500
+    RMDir "$INSTDIR"
+  ${Next}
   ${If} $UpdateMode <> 1
     ReadEnvStr $NodeName HN_DATA_DIR
     ${If} $NodeName == ""
