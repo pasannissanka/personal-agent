@@ -30,7 +30,7 @@ drift check, the docs checks and the Rust checks. If it is red on a clean clone,
 ## Running things
 
 - `pnpm dev` starts the processes in `mprocs.yaml`. Phase-0 stubs log their name and idle.
-  hostd keeps its data in `HN_DATA_DIR` (default `~/.homenode`). Without an OS keychain, set `HN_NODE_KEY_PLACE=file` ([ADR-0037](../adr/README.md#adr-0037)).
+  hostd keeps its data in `HN_DATA_DIR` (default `~/.homenode`). Without an OS keychain, set `HN_NODE_KEY_PLACE=file` ([ADR-0037](../adr/README.md#adr-0037)). `hn setup` keeps that choice in `settings.json` there.
 - `pnpm --filter @hn/<name> test` runs one package's tests; `pnpm verify:fast` covers affected packages.
 - `pnpm eval:replay` runs keyless replay evals. Recording (`pnpm eval:record`) needs model keys and is maintainer-only.
 
@@ -66,7 +66,7 @@ pnpm --filter @hn/agentd build
 cargo build --release -p hn-jail -p engined
 ```
 
-**3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) and `HN_NODE_KEY_PLACE` as hostd:
+**3. Choose the models.** With hostd stopped, and with the same `HN_DATA_DIR` (default `~/.homenode`) as hostd. Without an OS keychain, as in WSL, put `HN_NODE_KEY_PLACE=file` before it the first time:
 
 ```sh
 apps/host/dist/hn setup
@@ -74,7 +74,7 @@ apps/host/dist/hn setup
 
 It asks for a model server on this machine, such as `llama-server`, or for a cloud provider with its address, models, prices, budgets for 8 hours
 and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both budgets paid calls stay off. It writes `model-routing.json` and
-`model-providers.json`, asks before it replaces one, and makes one small call. The key is not shown and goes to the vault, never into a file or an argument (C-21).
+`model-providers.json`, asks before it replaces one, writes `settings.json`, and makes one small call. The key is not shown and goes to the vault, never into a file or an argument (C-21).
 In a script, give the answers as lines on stdin, in the order of the questions. A wrong answer then ends it.
 
 **4. Start hostd in a cgroup of its own**, in one terminal:
@@ -82,10 +82,22 @@ In a script, give the answers as lines on stdin, in the order of the questions. 
 ```sh
 systemd-run --user --scope -p Delegate=yes \
   env HN_JAIL_BIN="$PWD/target/release/hn-jail" HN_AGENTD_BIN="$PWD/apps/agentd/dist/agentd" \
-  HN_ENGINED_BIN="$PWD/target/release/engined" HN_LLAMA_PORT=8080 apps/host/dist/hostd
+  HN_ENGINED_BIN="$PWD/target/release/engined" apps/host/dist/hostd
 ```
 
-hostd must be the only process in that scope, so do not start it through a script or `pnpm`. Without an OS keychain, as in WSL, add `HN_NODE_KEY_PLACE=file`.
+hostd must be the only process in that scope, so do not start it through a script or `pnpm`.
+Without `hn setup` it starts too, but answers no question; `hn status` says so.
+
+`settings.json` in the data directory has two settings, both optional. The variables win over it. hostd refuses the file when it has any
+other setting or a wrong value, so it cannot name another `hn-jail`, `agentd` or `engined` (C-07), and it is no place for a secret (C-21).
+
+| Setting           | Variable            | Value                                                                            |
+| ----------------- | ------------------- | -------------------------------------------------------------------------------- |
+| `llamaServerPort` | `HN_LLAMA_PORT`     | port of the model server on this machine                                         |
+| `nodeKeyPlace`    | `HN_NODE_KEY_PLACE` | `keychain` (default) or `file`: where a new node key goes; an existing one stays |
+
+SIGTERM and Ctrl+C end hostd in order. Its exit codes: 0 stopped, 78 a wrong setting or a data directory that it cannot use, where
+starting again does not help, 2 a wrong command line, and anything else a failure or a crash.
 
 **5. Use it** from another terminal, with the same `HN_DATA_DIR`:
 
