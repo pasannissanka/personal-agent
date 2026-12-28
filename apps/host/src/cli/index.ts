@@ -28,6 +28,7 @@ import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
 import { openPrompt, type Prompt } from "./prompt";
 import { addRule, parseRule, removeRule, rules } from "./rules";
+import { isKeyPlace, isPort, readSettings, type Settings } from "./settings";
 import { setup } from "./setup";
 
 export interface Io {
@@ -44,6 +45,15 @@ export interface Io {
 }
 
 const TICK_MS = 30_000;
+/** EX_CONFIG of sysexits.h. A service manager must not start hostd again after it (ADR-0054). */
+const BAD_SETTING = 78;
+/** What only a change by the user can mend: a setting, or the choice of the data directory. */
+const SETTING_CODES: ReadonlySet<string | undefined> = new Set([
+  "cli.bad_setting",
+  "transport.unsafe_directory",
+  "transport.visible_to_children",
+  "transport.path_too_long",
+]);
 const USAGE = `usage: hn ask <text>            ask the main agent of the running hostd
        hn approvals             list the calls that wait for your approval
        hn approve <id>          allow one of them; its run goes on
@@ -65,11 +75,22 @@ const USAGE = `usage: hn ask <text>            ask the main agent of the running
        hn replay                rebuild the state from the event log and print its hash
        hn                       run hostd until it is stopped`;
 
-function portOf(text: string | undefined): number | undefined {
-  if (!text) return undefined;
-  const port = Number(text);
-  if (Number.isInteger(port) && port > 0 && port < 65536) return port;
-  throw new CliError("cli.bad_setting", "HN_LLAMA_PORT is not a port");
+/** The settings file, and over it the variables. */
+function settingsOf({ env }: Io, dataDir: string): Settings {
+  const settings = readSettings(dataDir);
+  if (env.HN_LLAMA_PORT) {
+    const port = Number(env.HN_LLAMA_PORT);
+    if (!isPort(port)) throw new CliError("cli.bad_setting", "HN_LLAMA_PORT is not a port");
+    settings.llamaServerPort = port;
+  }
+  if (env.HN_NODE_KEY_PLACE) {
+    const place = env.HN_NODE_KEY_PLACE;
+    if (!isKeyPlace(place)) {
+      throw new CliError("cli.bad_setting", "HN_NODE_KEY_PLACE is not keychain or file");
+    }
+    settings.nodeKeyPlace = place;
+  }
+  return settings;
 }
 
 const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".homenode"));
@@ -84,7 +105,7 @@ export function optionsOf(io: Io): NodeOptions {
   const engined = env.HN_ENGINED_BIN || beside("engined");
   const cgroup = env.HN_CGROUP;
   const place = { jail, dataDir, ...(cgroup && { cgroup }) };
-  const llamaServerPort = portOf(env.HN_LLAMA_PORT);
+  const { llamaServerPort, nodeKeyPlace } = settingsOf(io, dataDir);
   const start = io.launch ?? (() => launch({ kind: "agentd", exe, ...place }));
   /** A client gets only the code. This names what is missing on the machine. */
   const explained = async <T>(work: Promise<T>): Promise<T> => {
@@ -99,7 +120,7 @@ export function optionsOf(io: Io): NodeOptions {
     dataDir,
     log: createLogger({ sink: err, now: Date.now }),
     // Weaker than the keychain, so only on request (ADR-0037).
-    ...(env.HN_NODE_KEY_PLACE === "file" && { keys: { newKey: "file" } }),
+    ...(nodeKeyPlace === "file" && { keys: { newKey: "file" } }),
     ...(llamaServerPort !== undefined && { llamaServerPort }),
     launch: () => explained(start()),
     solve: (request, signal) => explained(runEngined({ exe: engined, signal, ...place }, request)),
@@ -161,6 +182,7 @@ function runSetup(io: Io): Promise<number> {
     log,
     ...(keys && { keys }),
     defaultPort: llamaServerPort ?? 8080,
+    hasPortVariable: Boolean(io.env.HN_LLAMA_PORT),
     prompt: promptOf(io),
     out,
     err,
@@ -249,7 +271,7 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
   return command === "status" ? status(terminal) : undefined;
 }
 
-/** Runs one command and returns the exit code. */
+/** Runs one command and returns the exit code: 2 for a wrong command line, 78 for a wrong setting, 1 for the rest. */
 export async function runCli(args: readonly string[], io: Io): Promise<number> {
   try {
     if (args.length === 0) return await serve(io);
@@ -259,8 +281,9 @@ export async function runCli(args: readonly string[], io: Io): Promise<number> {
     if (typeof code === "number") return code;
   } catch (error) {
     // The messages of our own errors hold no content. Any other can (C-26).
-    io.err(error instanceof Error && codeOf(error) ? error.message : "internal error");
-    return 1;
+    const code = codeOf(error);
+    io.err(error instanceof Error && code ? error.message : "internal error");
+    return SETTING_CODES.has(code) ? BAD_SETTING : 1;
   }
   io.err(USAGE);
   return 2;
