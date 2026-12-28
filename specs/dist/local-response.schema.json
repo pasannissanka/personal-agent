@@ -117,6 +117,11 @@
               "type": "string",
               "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "x-hn-data-class": "shareable"
+            },
+            "conversation_id": {
+              "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "x-hn-data-class": "shareable"
             }
           },
           "required": [
@@ -424,6 +429,241 @@
                   "version",
                   "author",
                   "body"
+                ],
+                "additionalProperties": false
+              },
+              "x-hn-data-class": "local_only"
+            },
+            "more": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "items",
+            "more"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "conversations",
+              "x-hn-data-class": "shareable"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "started_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "x-hn-data-class": "pseudonymizable"
+                  },
+                  "last_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "x-hn-data-class": "pseudonymizable"
+                  },
+                  "first_question": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256,
+                        "x-hn-data-class": "local_only"
+                      },
+                      "typed": {
+                        "type": "boolean",
+                        "x-hn-data-class": "shareable"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "typed"
+                    ],
+                    "additionalProperties": false,
+                    "x-hn-data-class": "local_only"
+                  }
+                },
+                "required": [
+                  "id",
+                  "started_at",
+                  "last_at",
+                  "first_question"
+                ],
+                "additionalProperties": false
+              },
+              "x-hn-data-class": "local_only"
+            },
+            "more": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
+            }
+          },
+          "required": [
+            "status",
+            "items",
+            "more"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "conversation",
+              "x-hn-data-class": "shareable"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "run_id": {
+                    "type": "string",
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "asked_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "x-hn-data-class": "pseudonymizable"
+                  },
+                  "question": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65536,
+                        "x-hn-data-class": "local_only"
+                      },
+                      "typed": {
+                        "type": "boolean",
+                        "x-hn-data-class": "shareable"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "typed"
+                    ],
+                    "additionalProperties": false,
+                    "x-hn-data-class": "local_only"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "outcome": {
+                                "type": "string",
+                                "const": "completed",
+                                "x-hn-data-class": "shareable"
+                              },
+                              "answer": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 8192,
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "written_by": {
+                                    "type": "string",
+                                    "const": "model",
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "data_class",
+                                  "written_by"
+                                ],
+                                "additionalProperties": false,
+                                "x-hn-data-class": "local_only"
+                              }
+                            },
+                            "required": [
+                              "outcome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "outcome": {
+                                "type": "string",
+                                "const": "failed",
+                                "x-hn-data-class": "shareable"
+                              },
+                              "code": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "pattern": "^(?:[A-Z][A-Z0-9_]*|[a-z]+\\.[a-z_]+)$",
+                                "x-hn-data-class": "shareable"
+                              }
+                            },
+                            "required": [
+                              "outcome",
+                              "code"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "outcome": {
+                                "type": "string",
+                                "const": "cancelled",
+                                "x-hn-data-class": "shareable"
+                              }
+                            },
+                            "required": [
+                              "outcome"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "x-hn-data-class": "local_only"
+                  }
+                },
+                "required": [
+                  "run_id",
+                  "asked_at",
+                  "question",
+                  "end"
                 ],
                 "additionalProperties": false
               },
