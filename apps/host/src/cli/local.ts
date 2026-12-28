@@ -289,11 +289,18 @@ export function localHandler(
     if (stopping.aborted) return refused("stopping");
     switch (call.method) {
       case "ask":
+        // None is kept yet (WS02-P4-07), and a fresh start must not look like going on.
+        if (call.params.conversation_id !== undefined) return refused("not_found");
         return ask(node, peer, call.params.text, call.params.typed);
       case "run.cancel":
         return node.cancel(call.params.run_id)
           ? { result: { status: "ack" } }
           : refused("not_found");
+      case "conversation.list":
+        return { result: { status: "conversations", items: [], more: false } };
+      case "conversation.read":
+      case "conversation.delete":
+        return refused("not_found");
       case "status":
         return status(node);
       case "stop":

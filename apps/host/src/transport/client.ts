@@ -79,7 +79,9 @@ export async function connectLocal(options: {
         reject(new TransportError("transport.closed", "the connection is closed"));
         return;
       }
-      if (minorFor(method) > minor) {
+      const sent = Object.entries(params).filter(([, value]) => value !== undefined);
+      const names = [method, ...sent.map(([key]) => `${method}.${key}`)];
+      if (names.some((name) => minorFor(name) > minor)) {
         const detail = "the running hostd is older than hn and cannot do this; restart hostd";
         reject(new TransportError("transport.old_host", detail));
         return;
