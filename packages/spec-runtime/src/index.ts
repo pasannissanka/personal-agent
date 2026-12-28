@@ -7,6 +7,22 @@ export const PACKAGE_NAME = "@hn/spec-runtime" as const;
 
 export { formatValue, type Region, readText } from "./format";
 export {
+  type Finding,
+  type LintResult,
+  lintSurface,
+  type Shape,
+  type SurfaceCheck,
+  type SurfaceProblem,
+  type SurfaceRegistry,
+} from "./lint";
+export {
+  type AgendaItem,
+  type Drawn,
+  type Resolved,
+  type ResolveOptions,
+  resolveSurface,
+} from "./resolve";
+export {
   type QueryResult,
   type Reading,
   type RowsReading,

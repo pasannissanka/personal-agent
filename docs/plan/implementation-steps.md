@@ -137,7 +137,7 @@ Ordered deliverables
 Ordered deliverables
 
 1. `WS01-P3` `surface/1` schema (A2UI-shaped, intents only, no code).
-2. `WS07-P3` `homenode.core@1` catalog (about 40 components), tokens, `spec-runtime` (lint, compile-down, resolver, functions, overlays), `spec-renderer` with fallbacks; Expo dependencies arrive (`create-expo-app` in place, ADR-0027 jest-expo).
+2. `WS07-P3` `homenode.core@1` catalog (about 40 components), tokens, `spec-runtime` (lint, compile-down, resolver, functions, overlays), `spec-renderer` with fallbacks; Expo dependencies arrive (`create-expo-app` in place, ADR-0027 Vitest).
 3. `WS02-P3` bundle builder (per-device signed 48-hour bundle; slices of 500 rows max; aggregates with `asOf`) and query compile.
 4. `WS09-P3` Noise IK relay, push, QR pairing; relay availability target set.
 5. `WS08-P3` Android shell (fixed tabs of 5 max, `/p/[pack]/[surface]`), outbox, pairing; web read and approve.

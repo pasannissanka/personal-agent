@@ -1,0 +1,27 @@
+<div class="css-view-g5y9jx" style="gap: 24px;">
+<div class="css-view-g5y9jx">
+<h1 dir="auto" role="heading" class="css-text-146c3p1" style="font-family: system-ui; font-size: 28px; line-height: 36px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">Suggested plan</h1>
+</div>
+<div aria-label="Move the gym to 18:00" role="group" class="css-view-g5y9jx" style="gap: 8px; background-color: rgba(255, 255, 255, 1.00); padding: 16px; border-width: 1px 1px 1px 4px; border-color: rgba(211, 218, 212, 1.00) rgba(211, 218, 212, 1.00) rgba(211, 218, 212, 1.00) rgba(11, 92, 85, 1.00); border-radius: 12px;">
+<h1 dir="auto" role="heading" class="css-text-146c3p1" style="font-family: system-ui; font-size: 20px; line-height: 28px; font-weight: 600; color: rgba(11, 92, 85, 1.00);">Move the gym to 18:00</h1>
+<div class="css-view-g5y9jx">
+<h1 dir="auto" role="heading" class="css-text-146c3p1" style="font-family: system-ui; font-size: 20px; line-height: 28px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">18:00</h1>
+</div>
+<div aria-label="Cost" role="group" class="css-view-g5y9jx">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 12px; line-height: 16px; font-weight: 400; color: rgba(76, 89, 82, 1.00);">Cost</div>
+<div class="css-view-g5y9jx" style="flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 4px;">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 40px; line-height: 48px; font-weight: 600; color: rgba(23, 32, 28, 1.00);">LKR&nbsp;1,500.00</div>
+</div>
+</div>
+<div class="css-view-g5y9jx" style="align-items: flex-start; gap: 4px;">
+<button aria-busy="false" aria-label="Accept" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" style="min-height: 48px; justify-content: center; padding-right: 16px; padding-left: 16px; background-color: rgba(11, 92, 85, 1.00); border-width: 1px; border-color: rgba(11, 92, 85, 1.00); border-radius: 6px;" type="button">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(255, 255, 255, 1.00);">Accept</div>
+</button>
+</div>
+<div class="css-view-g5y9jx" style="align-items: flex-start; gap: 4px;">
+<button aria-busy="false" aria-label="Refuse" role="button" tabindex="0" class="css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73" style="min-height: 48px; justify-content: center; padding-right: 16px; padding-left: 16px; background-color: rgba(255, 255, 255, 1.00); border-width: 1px; border-color: rgba(104, 118, 110, 1.00); border-radius: 6px;" type="button">
+<div dir="auto" class="css-text-146c3p1" style="font-family: system-ui; font-size: 14px; line-height: 20px; font-weight: 600; color: rgba(11, 92, 85, 1.00);">Refuse</div>
+</button>
+</div>
+</div>
+</div>
