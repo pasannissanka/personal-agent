@@ -309,7 +309,7 @@ test("hn ask says that another question is open", async () => {
   expect(run.err.join("\n")).toContain("another question");
 }, 30_000);
 
-test("hn ask gives the code when agents cannot start; hostd prints the jail's reason", async () => {
+test("C-07 hn ask and hn status name the cause when the jail refuses; hostd prints its reason", async () => {
   const launch = async () => {
     const reason = "user namespaces\u001b[31m are off\u0007";
     throw new LaunchError("launcher.refused", "no jail here", "userns-blocked", reason);
@@ -317,7 +317,13 @@ test("hn ask gives the code when agents cannot start; hostd prints the jail's re
   const node = await hostd({ launch });
   const run = hn(["ask", "hi"], node.dataDir);
   expect([await run.done, run.out]).toEqual([1, []]);
-  expect(run.err.join("\n")).toContain("launcher.refused");
+  expect(run.err.join("\n")).toContain("jail.userns_blocked. This system lets no jail make a user");
+  const status = hn(["status"], node.dataDir);
+  expect(await status.done).toBe(0);
+  expect(status.out.slice(1, 3)).toEqual([
+    "agents: cannot start here (jail.userns_blocked)",
+    expect.stringContaining("AppArmor profile"),
+  ]);
   expect(node.said).toContain("user namespaces[31m are off");
 }, 30_000);
 

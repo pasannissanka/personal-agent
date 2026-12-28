@@ -1,0 +1,43 @@
+# Lets the jail of Home Node make user namespaces where Ubuntu blocks them, and no other program (C-07, ADR-0054).
+#
+# hn-jail may run only bubblewrap. Only bubblewrap that hn-jail started gets the namespace. What bubblewrap starts has
+# no capabilities and can make no namespace. Modelled on AppArmor's own bwrap-userns-restrict, which allows every
+# program of every user the same for /usr/bin/bwrap.
+#
+# The path must be one that only root can write to. No rule allows ptrace: a program of the user could otherwise
+# drive hn-jail or bubblewrap from outside.
+
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile homenode_jail /usr/lib/homenode/versions/*/hn-jail flags=(attach_disconnected) {
+  allow file rwlkm /{**,},
+  allow unix,
+  allow signal,
+  # In upper case: the loader then ignores LD_PRELOAD and the like.
+  allow /usr/bin/bwrap Px -> homenode_bwrap,
+}
+
+profile homenode_bwrap flags=(attach_disconnected) {
+  allow capability,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow signal,
+  # Stacked, because bubblewrap sets no_new_privs, after which a profile can only become narrower.
+  allow px /** -> homenode_bwrap//&homenode_child,
+}
+
+profile homenode_child flags=(attach_disconnected) {
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow signal,
+  allow pix /** -> &homenode_child,
+  audit deny capability,
+}

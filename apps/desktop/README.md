@@ -23,6 +23,7 @@ This builds hostd, `hn`, agentd, hn-jail and engined for the machine that it run
 | `licences/`     | The licence texts of all that is shipped, with an index. A part without a text stops the build                           |
 | `manifest.json` | Version, target, solver, and the SHA-256 of every file. The same commit gives the same list of files, not the same bytes |
 
+- On Linux, `sudo service/linux/install.sh dist/<version>` installs it with a systemd user unit and an AppArmor profile: [the service on Linux](../../docs/ops/linux-service.md).
 - llama-server is not in the bundle: hostd uses your own model server.
 - In its jail engined can read only itself and `/usr/lib`. `solve` therefore works from an installed bundle under `/usr/lib/homenode`, or on a machine that has the OR-Tools of `install-ortools.sh`.
 - `HN_BUNDLE=$PWD/dist/<version> pnpm test` also starts the bundle from an empty folder. With `HN_TEST_CGROUP` an agent answers from the real jail.

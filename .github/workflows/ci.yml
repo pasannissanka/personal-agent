@@ -62,7 +62,7 @@ jobs:
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
-          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/bundle|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
+          flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -252,6 +252,16 @@ jobs:
           run=()
           if [ "$RUNNER_OS" = Linux ]; then run=(bash "$RUNNER_TEMP/in-cgroup.sh"); fi
           "${run[@]}" env HN_BUNDLE="dist/$version" pnpm --filter @hn/desktop test
+      - name: hostd as a systemd user service
+        if: runner.os == 'Linux'
+        run: |
+          # Ubuntu's profile lets every program use bubblewrap. Here ours has to be enough.
+          sudo apparmor_parser --remove /etc/apparmor.d/bwrap-userns-restrict
+          sudo rm /etc/apparmor.d/bwrap-userns-restrict
+          version="$(node -p 'require("./apps/host/package.json").version')"
+          sudo apps/desktop/service/linux/install.sh "apps/desktop/dist/$version"
+          cd apps/desktop
+          HN_SERVICE_TEST=1 bun test service
 
   secrets:
     runs-on: ubuntu-24.04
