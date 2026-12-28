@@ -1,0 +1,69 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "conversation",
+    "items": [
+      {
+        "run_id": "01JD0000000000000000000005",
+        "asked_at": "2026-01-12T09:00:00Z",
+        "question": {
+          "text": "Synthetic question 5.",
+          "typed": true
+        },
+        "end": null
+      },
+      {
+        "run_id": "01JD0000000000000000000004",
+        "asked_at": "2026-01-12T09:00:00Z",
+        "question": {
+          "text": "Synthetic question 4.",
+          "typed": true
+        },
+        "end": {
+          "outcome": "cancelled"
+        }
+      },
+      {
+        "run_id": "01JD0000000000000000000003",
+        "asked_at": "2026-01-12T09:00:00Z",
+        "question": {
+          "text": "Synthetic question 3.",
+          "typed": false
+        },
+        "end": {
+          "outcome": "failed",
+          "code": "run.stopped"
+        }
+      },
+      {
+        "run_id": "01JD0000000000000000000002",
+        "asked_at": "2026-01-12T09:00:00Z",
+        "question": {
+          "text": "Synthetic question 2.",
+          "typed": true
+        },
+        "end": {
+          "outcome": "completed"
+        }
+      },
+      {
+        "run_id": "01JD0000000000000000000001",
+        "asked_at": "2026-01-12T09:00:00Z",
+        "question": {
+          "text": "Synthetic question 1.",
+          "typed": true
+        },
+        "end": {
+          "outcome": "completed",
+          "answer": {
+            "text": "A synthetic answer.",
+            "data_class": "local_only",
+            "written_by": "model"
+          }
+        }
+      }
+    ],
+    "more": false
+  }
+}

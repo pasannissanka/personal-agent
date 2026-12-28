@@ -1,0 +1,28 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "conversations",
+    "items": [
+      {
+        "id": "01JD0000000000000000000011",
+        "started_at": "2026-01-12T09:05:00Z",
+        "last_at": "2026-01-12T09:05:00Z",
+        "first_question": {
+          "text": "Summarise my synthetic notes.",
+          "typed": true
+        }
+      },
+      {
+        "id": "01JD0000000000000000000010",
+        "started_at": "2026-01-12T09:00:00Z",
+        "last_at": "2026-01-12T09:00:00Z",
+        "first_question": {
+          "text": "What is on the synthetic list?",
+          "typed": false
+        }
+      }
+    ],
+    "more": true
+  }
+}

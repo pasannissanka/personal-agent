@@ -242,6 +242,24 @@ test("the connection that asked hears each step of its run, and no other does", 
   expect(other.events).toEqual([]);
 }, 30_000);
 
+// Until WS02-P4-07 hostd keeps no conversations.
+test("hostd has no conversation to list, read, delete or go on with", async () => {
+  const node = await hostd();
+  const me = await node.client();
+  const conversation_id = "01JD0000000000000000000010";
+  const none = { status: "refused", code: "not_found" } as const;
+  const ask = { text: "hi", typed: true, conversation_id };
+  expect(await me.request("ask", ask)).toEqual(none);
+  expect([node.launched(), node.llm.requests]).toEqual([0, []]);
+  expect(await me.request("conversation.list", {})).toEqual({
+    status: "conversations",
+    items: [],
+    more: false,
+  });
+  expect(await me.request("conversation.read", { conversation_id })).toEqual(none);
+  expect(await me.request("conversation.delete", { conversation_id })).toEqual(none);
+}, 30_000);
+
 // hn as a client.
 
 const STEPS = ["coordinator: thinking", "coordinator: uses memory", "coordinator: thinking"];

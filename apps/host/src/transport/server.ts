@@ -43,9 +43,9 @@ export type Notice = LocalEvent extends infer E
     : never
   : never;
 
-/** The minor version of the contract that a request or an event needs. */
-export const minorFor = (method: string): number =>
-  Object.hasOwn(LOCAL_SINCE, method) ? LOCAL_SINCE[method as keyof typeof LOCAL_SINCE] : 0;
+/** The minor version of the contract that a request, an event or a field (`<method or status>.<name>`) needs. */
+export const minorFor = (name: string): number =>
+  Object.hasOwn(LOCAL_SINCE, name) ? LOCAL_SINCE[name as keyof typeof LOCAL_SINCE] : 0;
 
 /** One connected client. */
 export interface LocalPeer {
@@ -220,10 +220,11 @@ class Client implements LocalPeer {
     const { id } = call;
     this.#open.add(id);
     try {
-      const { result, after } = await this.#options.handle(call, this);
+      const { result: full, after } = await this.#options.handle(call, this);
       // An older client would refuse the whole answer for a field that it does not know.
-      if (result.status === "host" && this.#minor < LOCAL_SINCE["host.budget"])
-        delete result.budget;
+      const result = Object.fromEntries(
+        Object.entries(full).filter(([key]) => minorFor(`${full.status}.${key}`) <= this.#minor),
+      );
       const frame = { jsonrpc: "2.0", id, result };
       const isValid = validate("local-response", frame).ok;
       this.#open.delete(id);
