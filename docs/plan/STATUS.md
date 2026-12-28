@@ -27,36 +27,36 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. Lane 0, the Windows jail, goes first: no other security card starts before it is done. "Needs" names only cards of this step.
 
-| Lane | Task       | Title                                                        | Needs                  | Security | Status      |
-| ---- | ---------- | ------------------------------------------------------------ | ---------------------- | -------- | ----------- |
-| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | done        |
-| 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo        |
-| 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo        |
-| 0    | WS03-P2-07 | Windows: runs that are up together share their marks         | WS03-P2-04             | yes      | todo        |
-| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-07             | yes      | todo        |
-| 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | done        |
-| 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo        |
-| 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo        |
-| 1    | WS10-P2-07 | The tray controls hostd                                      | WS10-P2-06, WS10-P2-03 | yes      | todo        |
-| 1    | WS10-P2-08 | Installers for Linux and Windows, unsigned                   | WS10-P2-07, WS10-P2-04 | yes      | todo        |
-| 1    | WS10-P2-09 | Updater that takes only signed, newer versions               | WS10-P2-08             | yes      | todo        |
-| 1    | WS10-P2-10 | Go back to the previous version                              | WS10-P2-09             | yes      | todo        |
-| 2    | WS02-P2-06 | Settings file, so that a service can start hostd             | —                      | yes      | todo        |
-| 2    | WS10-P2-02 | Build the node bundle                                        | WS10-P2-01             | no       | in progress |
-| 2    | WS10-P2-03 | Linux: hostd as a systemd user service                       | WS10-P2-02, WS02-P2-06 | yes      | todo        |
-| 2    | WS10-P2-04 | Windows: hostd starts with the user's session                | WS10-P2-02, WS02-P2-06 | yes      | todo        |
-| 2    | WS10-P0-05 | Release dry run with provenance                              | WS10-P2-02             | yes      | todo        |
-| 2    | WS10-P0-04 | Nightly six-target matrix                                    | —                      | yes      | todo        |
-| 2    | WS10-P2-11 | Docker image with a non-root user                            | WS10-P2-02, WS02-P2-06 | yes      | todo        |
-| 3    | WS01-P3-01 | surface/1 schema                                             | —                      | no       | todo        |
-| 3    | WS07-P2-01 | spec-runtime: read values out of a query result              | —                      | no       | todo        |
-| 3    | WS07-P3-01 | spec-runtime: check a surface and make it ready to draw      | WS01-P3-01, WS07-P2-01 | no       | todo        |
-| 3    | WS07-P3-02 | The 10 components in React Native                            | —                      | no       | todo        |
-| 3    | WS07-P3-03 | spec-renderer: draw a fixture surface                        | WS07-P3-01, WS07-P3-02 | no       | todo        |
-| 3    | WS04-P4-04 | Agents know today's date                                     | —                      | no       | todo        |
-| 3    | WS01-P4-04 | Local contract 1.2: conversations                            | —                      | yes      | todo        |
-| 3    | WS02-P4-07 | A conversation over several questions                        | WS01-P4-04             | yes      | todo        |
-| Fill | WS04-P4-05 | Repair tool arguments that small models send as text         | —                      | no       | todo        |
+| Lane | Task       | Title                                                        | Needs                  | Security | Status |
+| ---- | ---------- | ------------------------------------------------------------ | ---------------------- | -------- | ------ |
+| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | done   |
+| 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo   |
+| 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo   |
+| 0    | WS03-P2-07 | Windows: runs that are up together share their marks         | WS03-P2-04             | yes      | todo   |
+| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-07             | yes      | todo   |
+| 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | done   |
+| 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo   |
+| 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo   |
+| 1    | WS10-P2-07 | The tray controls hostd                                      | WS10-P2-06, WS10-P2-03 | yes      | todo   |
+| 1    | WS10-P2-08 | Installers for Linux and Windows, unsigned                   | WS10-P2-07, WS10-P2-04 | yes      | todo   |
+| 1    | WS10-P2-09 | Updater that takes only signed, newer versions               | WS10-P2-08             | yes      | todo   |
+| 1    | WS10-P2-10 | Go back to the previous version                              | WS10-P2-09             | yes      | todo   |
+| 2    | WS02-P2-06 | Settings file, so that a service can start hostd             | —                      | yes      | todo   |
+| 2    | WS10-P2-02 | Build the node bundle                                        | WS10-P2-01             | no       | todo   |
+| 2    | WS10-P2-03 | Linux: hostd as a systemd user service                       | WS10-P2-02, WS02-P2-06 | yes      | todo   |
+| 2    | WS10-P2-04 | Windows: hostd starts with the user's session                | WS10-P2-02, WS02-P2-06 | yes      | todo   |
+| 2    | WS10-P0-05 | Release dry run with provenance                              | WS10-P2-02             | yes      | todo   |
+| 2    | WS10-P0-04 | Nightly six-target matrix                                    | —                      | yes      | todo   |
+| 2    | WS10-P2-11 | Docker image with a non-root user                            | WS10-P2-02, WS02-P2-06 | yes      | todo   |
+| 3    | WS01-P3-01 | surface/1 schema                                             | —                      | no       | todo   |
+| 3    | WS07-P2-01 | spec-runtime: read values out of a query result              | —                      | no       | todo   |
+| 3    | WS07-P3-01 | spec-runtime: check a surface and make it ready to draw      | WS01-P3-01, WS07-P2-01 | no       | todo   |
+| 3    | WS07-P3-02 | The 10 components in React Native                            | —                      | no       | todo   |
+| 3    | WS07-P3-03 | spec-renderer: draw a fixture surface                        | WS07-P3-01, WS07-P3-02 | no       | todo   |
+| 3    | WS04-P4-04 | Agents know today's date                                     | —                      | no       | todo   |
+| 3    | WS01-P4-04 | Local contract 1.2: conversations                            | —                      | yes      | todo   |
+| 3    | WS02-P4-07 | A conversation over several questions                        | WS01-P4-04             | yes      | todo   |
+| Fill | WS04-P4-05 | Repair tool arguments that small models send as text         | —                      | no       | todo   |
 
 ## Step A2, done 2026-12-27: agent harness
 

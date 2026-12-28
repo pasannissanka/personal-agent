@@ -12,12 +12,12 @@ Owns: Tauri shell (src-tauri arrives in P2) and packaging (`bundle/`). Does not 
 
 ## May import / must not import
 
-May import: nothing (scripts only; no @hn imports, except testkit in tests). Must not import: any workspace package (C-24). .dependency-cruiser.cjs is authoritative.
+May import: `@hn/testkit` in tests and the `@hn/config` presets. Must not import: any other workspace package (C-24). .dependency-cruiser.cjs is authoritative.
 
 ## Invariants
 
 - src-tauri joins the Cargo workspace only in P2 (needs webkit deps).
-- `bundle/` is TypeScript without processes (C-06): what starts a program is in `build.sh`.
+- `bundle/` is TypeScript without processes, apart from its tests (C-06): what starts a program is in `build.sh`.
 - A bundle folder is renamed to its version only when it is complete, and every shipped part has a licence text (ADR-0054).
 - A new native library, or a new version of one, changes `bundle/licences/native.json`.
 - Updater MUST require signed versions, tauri-plugin-updater >= 2.12.0 (C-22).
