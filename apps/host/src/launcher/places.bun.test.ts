@@ -93,7 +93,7 @@ const isLink = (path: string) =>
 describe("clean-up beside a child that still runs", () => {
   test("C-06 a link that comes in place of a directory leads to no other files", async () => {
     for (let round = 0; round < 10; round++) {
-      expect(await race(round, removeDirectory)).toBe(FILES.length);
+      expect(await race(round, (path) => removeDirectory(path, 1))).toBe(FILES.length);
     }
   }, 60_000);
 
@@ -104,12 +104,12 @@ describe("clean-up beside a child that still runs", () => {
       fill(root);
       fs.chmodSync(join(root, "file-0"), 0o400);
       const [leave, leaveOther] = [childrenUp?.enter(), childrenUp?.enter()];
-      const isRemoved = removeDirectory(root);
+      const isRemoved = removeDirectory(root, 1);
       // Whether Windows lets a read-only file go is not up to hostd. If it does, nothing had to be opened.
       expect(fs.existsSync(root)).toBe(!isRemoved);
       if (!isRemoved) expect(fs.statSync(join(root, "file-0")).mode & 0o200).toBe(0);
       leaveOther?.();
-      expect(removeDirectory(root)).toBe(true);
+      expect(removeDirectory(root, 1)).toBe(true);
       leave?.();
     },
   );

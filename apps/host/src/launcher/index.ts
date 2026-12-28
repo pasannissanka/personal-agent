@@ -346,7 +346,7 @@ async function startChild(plan: Plan) {
       if (join !== undefined) closeSync(join);
     }
   } catch (error) {
-    await clear(places);
+    await clear(places, leave === undefined ? 0 : 1);
     leave?.();
     throw error;
   }
@@ -375,7 +375,7 @@ async function startChild(plan: Plan) {
     child.on("error", gone);
   });
   const cleared = exit.then(async () => {
-    const result = await clear(places);
+    const result = await clear(places, 1);
     // What it has left behind another child could still read.
     if (result.removed) leave?.();
     return result;

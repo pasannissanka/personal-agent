@@ -66,7 +66,7 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
   });
   // Windows can hold on to the files of a program that has just ended, and Bun does not retry by itself.
   afterAll(async () => {
-    while (!removeDirectory(root)) await Bun.sleep(100);
+    while (!removeDirectory(root, 0)) await Bun.sleep(100);
   }, 20_000);
 
   function dataDirOf(name: string) {

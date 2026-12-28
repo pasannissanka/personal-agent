@@ -69,23 +69,26 @@ export function makeDirectories({ root }: Places) {
   return { own, tmp };
 }
 
-/** Kills what is left in the group and removes everything. The record stays if anything else does. */
-export async function clear({ record, root, group }: Places) {
+/**
+ * Kills what is left in the group and removes everything. The record stays if anything else does. `mine`: see
+ * `removeDirectory`.
+ */
+export async function clear({ record, root, group }: Places, mine: 0 | 1) {
   if (group === null) {
     // The caller saw hn-jail end, or hostd is gone and hn-jail ends with it. Windows ends the child with it, which can
     // take a moment, and some files cannot be deleted before that. A hostile child can lock hostd's user out of a
     // directory that it made: that one stays, with the record, and keeps no other child from starting.
     const end = Date.now() + KILL_MS;
-    let gone = removeDirectory(root);
+    let gone = removeDirectory(root, mine);
     while (!gone && Date.now() < end) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      gone = removeDirectory(root);
+      gone = removeDirectory(root, mine);
     }
     return { empty: true, removed: gone && remove(record) };
   }
   killCgroup(group);
   const empty = await emptied(group, KILL_MS);
-  const gone = empty && [removeCgroup(group), removeDirectory(root)].every(Boolean);
+  const gone = empty && [removeCgroup(group), removeDirectory(root, mine)].every(Boolean);
   return { empty, removed: gone && remove(record) };
 }
 
@@ -106,7 +109,7 @@ export async function clearLeftovers(dataDir: string) {
       const record = join(records, name);
       const left = readRecord(record);
       if (left === undefined || isRunning(left.owner)) return { empty: true, removed: false };
-      return clear({ record, ...left });
+      return clear({ record, ...left }, 0);
     }),
   );
   return { empty: all.every((it) => it.empty), removed: all.every((it) => it.removed) };
@@ -160,16 +163,17 @@ function startOf(pid: number): string | null {
 /**
  * Only a real directory of this user: anything else in its place is not what the launcher made. On Windows a second
  * hostile child can put a link in place of a directory while this runs. `rmSync` does not follow one, whenever it
- * comes (places.bun.test.ts); `openDirectories` would, so it runs only when no other child is up. What it would have
- * opened stays until then, with the record.
+ * comes (places.bun.test.ts); `openDirectories` would, so it runs only when no other child is up. `mine` is how
+ * many of `childrenUp` are the owner of this directory. What it would have opened stays, with the record, and the next
+ * hostd tries again.
  */
-export function removeDirectory(path: string): boolean {
+export function removeDirectory(path: string, mine: 0 | 1): boolean {
   try {
     const found = lstatSync(path, { throwIfNoEntry: false });
     if (found === undefined) return true;
     if (!found.isDirectory() || found.uid !== (process.getuid?.() ?? found.uid)) return false;
     if (remove(path)) return true;
-    if (childrenUp && childrenUp.size > 1) return false;
+    if (childrenUp && childrenUp.size > mine) return false;
     openDirectories(path);
     return remove(path);
   } catch {

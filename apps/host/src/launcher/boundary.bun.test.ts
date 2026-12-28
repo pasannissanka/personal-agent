@@ -116,7 +116,7 @@ describe.skipIf(!jail)("the boundary of a real child", () => {
   afterAll(async () => {
     six?.stop();
     // Windows can hold on to the files of a program that has just ended, and Bun does not retry by itself.
-    while (!removeDirectory(root)) await Bun.sleep(100);
+    while (!removeDirectory(root, 0)) await Bun.sleep(100);
   }, 20_000);
 
   const control: RunProbe = async (args) => {

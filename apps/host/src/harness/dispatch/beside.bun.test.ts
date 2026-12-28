@@ -2,7 +2,9 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Egress } from "../../egress/index";
-import { Beside } from "../../launcher/index";
+import { Beside, childrenUp } from "../../launcher/index";
+import { IS_WINDOWS } from "../../launcher/windows";
+import { Dispatch } from "./index";
 import {
   type Host,
   newId,
@@ -152,6 +154,16 @@ describe("runs that are up together", () => {
     // Nobody is left who could have it.
     const c = await n.running({}, typed);
     expect(n.dispatch.record(c.runId)).toMatchObject(CLEAN);
+  });
+
+  test("C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows", async () => {
+    const dispatch: Host["dispatch"] = ({ beside: _, ...rest }) => new Dispatch(rest);
+    const n = await setup({}, { dispatch });
+    const a = await n.running({}, typed);
+    const leave = childrenUp?.enter({ mark: "local_only", untrusted: true });
+    expect(n.dispatch.record(a.runId)).toMatchObject(IS_WINDOWS ? SEEN : CLEAN);
+    leave?.();
+    a.wire.conn.close();
   });
 
   test("C-19 the end of a subagent marks the runs beside its parent", async () => {
