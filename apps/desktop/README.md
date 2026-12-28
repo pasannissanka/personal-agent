@@ -31,7 +31,7 @@ An icon in the tray with a menu, and a window with a page of the app itself. Qui
 | Start with my session | Whether the service starts at login. It changes nothing now                                                                                       |
 
 - The menu approves nothing. It names the command that shows the whole call, such as `hn approvals` (C-13).
-- An entry that cannot work is grey and says why. Start and the session need the [service on Linux](../../docs/ops/linux-service.md). Windows gets its own with `WS10-P2-04`.
+- An entry that cannot work is grey and says why. Start and the session need the [service on Linux](../../docs/ops/linux-service.md). On Windows they are not connected to the [task](../../docs/ops/windows-service.md) yet.
 
 ### How it talks to hostd
 
@@ -72,6 +72,7 @@ This builds hostd, `hn`, agentd, hn-jail and engined for the machine that it run
 | `manifest.json` | Version, target, solver, and the SHA-256 of every file. The same commit gives the same list of files, not the same bytes |
 
 - On Linux, `sudo service/linux/install.sh dist/<version>` installs it with a systemd user unit and an AppArmor profile: [the service on Linux](../../docs/ops/linux-service.md).
+- On Windows, `service/windows/install.ps1 dist/<version>` installs it for the current user with a task at the logon: [hostd on Windows](../../docs/ops/windows-service.md).
 - llama-server is not in the bundle: hostd uses your own model server.
 - In its jail engined can read only itself and `/usr/lib`. `solve` therefore works from an installed bundle under `/usr/lib/homenode`, or on a machine that has the OR-Tools of `install-ortools.sh`.
 - `HN_BUNDLE=$PWD/dist/<version> pnpm test` also starts the bundle from an empty folder. With `HN_TEST_CGROUP` an agent answers from the real jail.

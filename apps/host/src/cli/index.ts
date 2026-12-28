@@ -22,6 +22,7 @@ import {
   printable,
   questions,
   status,
+  stopHost,
   type Terminal,
 } from "./client";
 import { HOST_VERSION, localHandler } from "./local";
@@ -72,6 +73,7 @@ const USAGE = `usage: hn ask <text>            ask the main agent of the running
        hn agents add <file>     add your own agent, or replace it, from a file of registry JSON
        hn agents remove <id>    remove one of your agents
        hn status                show whether hostd runs, its models, and whether agents can start
+       hn stop                  stop the running hostd, and with it what its agents do
        hn setup                 choose the models and store the key of a provider
        hn replay                rebuild the state from the event log and print its hash
        hn                       run hostd until it is stopped`;
@@ -273,6 +275,7 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
   if (command === "approvals") return approvals(terminal);
   if (command === "questions") return questions(terminal);
   if (command === "memory") return memory(terminal);
+  if (command === "stop") return stopHost(terminal);
   return command === "status" ? status(terminal) : undefined;
 }
 
