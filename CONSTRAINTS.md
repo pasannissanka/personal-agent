@@ -163,7 +163,7 @@ Known gaps, closed by review:
   - ci `ts`
   - ci `jail`
   - test `C-03 jailed child cannot open a socket other than its proxy` in crates/hn-jail, on Linux
-  - test `C-08 every way out is closed that is open without the jail` in crates/hn-jail, on Windows
+  - test `C-08 every way out is closed that is open without the jail` in crates/hn-jail, on Windows; it names three that two children working together keep open
   - test `C-01 C-03 C-09 a stdio MCP server reaches no file, keychain, network or foreign socket, planted in the real home` in apps/host boundary suite, run by ci `jail` on Linux and Windows
   - test `C-03 gateway rejects private IPs and DNS rebinding` in apps/host
   - test `C-03 egress-audit canary corpus` in tools/egress-audit (stub P5)
@@ -175,7 +175,7 @@ Known gaps, closed by review:
 
 ### C-04 — local_only data never leaves the node (per-run taint)
 
-- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory (ADR-0052). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out.
+- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory ([threat model](docs/security/threat-model.md)). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out, and every later one until no child is left. What hostd asks engined counts for the others once engined has answered.
 - **Why:** This is the product's core privacy promise (overview data classes: Gmail and full-Drive content, DMs, bank data, booking references, tokens).
 - **Enforced by:**
   - test `C-04 every spec field declares a data class` in tools/spec-lint
@@ -186,7 +186,7 @@ Known gaps, closed by review:
   - test `C-04 C-19 the marks of children that are up together only rise, and end with the last one` in apps/host
   - test `C-04 C-19 the others have the marks before the data goes to the child` in apps/host
   - test `C-04 C-19 a run that starts or resumes takes part from then on` in apps/host
-  - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host
+  - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host, run by ci `jail` on Windows
   - test `C-04 C-19 a server is beside every run while it is up, with what it may have` in apps/host, run by ci `jail` on Windows
   - test `C-04 context assembly drops local_only canaries` in packages/harness-core (stub P4, with the context layers of WS04-P4; until then an agent's context holds only what the host sent it)
   - test `C-04 retrieval clearance leakage is zero` in evals retrieval suite (stub P4)
@@ -268,7 +268,7 @@ Known gaps, closed by review:
   - test `C-08 a child reaches only its own files` in crates/hn-jail, on Windows
   - test `C-08 every profile applies and items take grants away` in crates/hn-jail, on Windows
   - test `C-08 the job limits processes` in crates/hn-jail, on Windows
-  - test `C-08 every way out is closed that is open without the jail` in crates/hn-jail, on Windows
+  - test `C-08 every way out is closed that is open without the jail` in crates/hn-jail, on Windows; it names three that two children working together keep open
   - test `C-08 a fork bomb in the child stops at pids.max` in apps/host, run by ci `jail` on Linux
   - test `C-08 a child that takes more memory than its limit is killed whole` in apps/host, run by ci `jail` on Linux
   - test `C-08 a manifest narrows the profile` in apps/host
@@ -276,7 +276,7 @@ Known gaps, closed by review:
   - test `C-08 each item takes only its grant away` in crates/hn-jail, on Linux
   - test `C-08 a call over a limit ends the server` in apps/host
   - review `sandbox-reviewer` on every profile diff
-- **Status:** `enforced` (Linux and Windows). macOS is `stub (P2)`.
+- **Status:** `enforced` (Linux and Windows). On Windows two hostile children that are up together can still share files and memory (C-04). macOS is `stub (P2)`.
 - **Sensitive paths:** `crates/hn-jail/**`, `apps/host/src/launcher/**`, `crates/engined/Cargo.toml`
 - **ADR:** ADR-0017, ADR-0029, ADR-0041, ADR-0052
 
@@ -435,14 +435,14 @@ Known gaps, closed by review:
 
 ### C-19 — tainted runs write candidate memory only; memory rendered as data
 
-- **Rule:** A run that has read untrusted content (connector results, imported skills, web content) can write memory only as candidate entries. Until the user promotes them, candidates reach a model only through `memory view`, as fenced data. `MEMORY.md` (200 lines at most) and candidates are always rendered as fenced data, never as instructions. On Windows a run also counts as one that has read untrusted content when a run or a stdio MCP server that is up beside it has (C-04).
+- **Rule:** A run that has read untrusted content (connector results, imported skills, web content) can write memory only as candidate entries. Until the user promotes them, candidates reach a model only through `memory view`, as fenced data. `MEMORY.md` (200 lines at most) and candidates are always rendered as fenced data, never as instructions. On Windows a run also counts as one that has read untrusted content when a run or a stdio MCP server that is up beside it has, or was since the last time no child was up (C-04).
 - **Why:** Without this, a prompt injection could persist itself into standing memory and act in every later run.
 - **Enforced by:**
   - test `C-19 tainted run memory write becomes candidate` in apps/host
   - test `C-04 C-19 the marks of children that are up together only rise, and end with the last one` in apps/host
   - test `C-04 C-19 the others have the marks before the data goes to the child` in apps/host
   - test `C-04 C-19 a run that starts or resumes takes part from then on` in apps/host
-  - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host
+  - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host, run by ci `jail` on Windows
   - test `C-19 memory renders fenced` in packages/harness-core
   - test `C-19 MEMORY.md renders fenced` in packages/harness-core (stub P4, with the context layers of WS04-P4)
 - **Status:** `enforced` (candidate writes, and what the `memory` tool shows). Nothing puts `MEMORY.md` in a context yet; its test is `stub (P4)`.
