@@ -143,7 +143,8 @@ describe.skipIf(!isOn)("the installed task", () => {
     await until("the agent asks the model", async () => silent.requests.length > 0);
     expect((await named("agentd.exe")).length).toBe(1);
     expect((await named("hn-jail.exe")).length).toBeGreaterThan(0);
-    return asking;
+    // In an object, because an async function waits for a promise that it returns.
+    return { asking };
   }
 
   /** A test that shows what the log and the task say when it fails. */
@@ -155,7 +156,7 @@ describe.skipIf(!isOn)("the installed task", () => {
         console.log(fs.existsSync(log) ? logged() : "no log", await task(), await processes());
         throw error;
       }
-    }, 300_000);
+    }, 150_000);
 
   beforeAll(async () => {
     await admin(`
@@ -283,12 +284,16 @@ describe.skipIf(!isOn)("the installed task", () => {
       expect((await as(OTHER, open(rights))).out.trim()).toBe("UnauthorizedAccessException");
     }
     // Nor the files that name the pipe and prove who hostd is.
-    const read = await as(OTHER, `Get-Content '${data}\\local\\key' -ErrorAction Stop`);
-    expect([read.code === 0, read.out.includes("Access")]).toEqual([false, true]);
+    const key = join(data, "local", "key");
+    const read = `
+      try { [IO.File]::ReadAllText('${key}').Trim() }
+      catch { Write-Output $_.Exception.GetBaseException().GetType().Name }`;
+    expect((await as(OWNER, read)).out.trim()).toBe(fs.readFileSync(key, "utf8").trim());
+    expect((await as(OTHER, read)).out.trim()).toBe("UnauthorizedAccessException");
   });
 
   it("after a crash hostd is started again, and the old children are gone", async () => {
-    const asking = await waitingAgent();
+    const { asking } = await waitingAgent();
     const old = await processes();
     const starter = old.find(({ name }) => name === "starter.exe");
     const served = old.find(({ parent }) => parent === starter?.id);
@@ -303,7 +308,7 @@ describe.skipIf(!isOn)("the installed task", () => {
   });
 
   it("hn stop ends it in order, and it stays stopped", async () => {
-    const asking = await waitingAgent();
+    const { asking } = await waitingAgent();
     const { code, out } = await hn("stop");
     expect([code, out.trim()]).toEqual([0, "hostd has stopped."]);
     await asking;
@@ -313,7 +318,7 @@ describe.skipIf(!isOn)("the installed task", () => {
   });
 
   it("C-06 ending the task leaves nothing behind", async () => {
-    const asking = await waitingAgent();
+    const { asking } = await waitingAgent();
     await as(OWNER, `Stop-ScheduledTask '${TASK}'`);
     await allGone();
     await asking;
