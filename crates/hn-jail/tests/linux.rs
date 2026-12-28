@@ -202,7 +202,9 @@ fn c_07_missing_primitive_refuses_launch_user_namespaces_blocked() {
     let rule = SeccompRule::new(vec![user.unwrap()]).unwrap();
     let outcome = run_without(d, libc::SYS_clone, vec![rule], libc::EPERM);
     let status = assert_refused(outcome, "userns-blocked");
-    assert!(status.contains("bwrap-userns-restrict"), "names the fix");
+    let ours = status.find("/etc/apparmor.d/homenode");
+    let wider = status.find("bwrap-userns-restrict");
+    assert!(ours.is_some() && ours < wider, "names our profile first");
     assert!(!status.contains("unconfined"));
 }
 

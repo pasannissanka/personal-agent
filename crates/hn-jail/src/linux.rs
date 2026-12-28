@@ -380,9 +380,10 @@ fn namespaces_failed(end: &str) -> Result<Jailed, Refusal> {
     }
     refuse(
         "userns-blocked",
-        "bubblewrap cannot create a user namespace. On Ubuntu 23.10 or later, install the apparmor-profiles \
-         package and load its bwrap-userns-restrict profile for /usr/bin/bwrap: it allows the namespace and \
-         keeps the child restricted",
+        "bubblewrap cannot create a user namespace. Ubuntu 23.10 and later need an AppArmor profile for it. An \
+         installed Home Node has its own, /etc/apparmor.d/homenode: install or load it again. It does not \
+         cover an hn-jail in another place, such as a checkout: that one needs the wider \
+         bwrap-userns-restrict of the apparmor-profiles package",
     )
 }
 
