@@ -1,7 +1,7 @@
 # Rust workspace. Tauri comes only with the feature `app` of apps/desktop/src-tauri, so the usual checks do not build it.
 [workspace]
 resolver = "3"
-members = ["crates/hn-specs", "crates/hn-jail", "crates/engined", "tools/codegen/rust", "apps/desktop/src-tauri"]
+members = ["crates/hn-specs", "crates/hn-jail", "crates/engined", "tools/codegen/rust", "apps/desktop/src-tauri", "apps/desktop/service/windows"]
 
 [workspace.package]
 version = "0.0.0"
