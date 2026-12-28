@@ -7,6 +7,18 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lib]
+name = "hn_starter"
+path = "src/lib.rs"
+
+[[bin]]
+name = "hn-starter"
+path = "src/main.rs"
+
+[[bin]]
+name = "hn"
+path = "src/bin/hn.rs"
+
 [dependencies]
 semver = "1"
 

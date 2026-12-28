@@ -219,7 +219,7 @@ Then in PowerShell, as yourself and not as an administrator:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File apps\desktop\service\windows\install.ps1 apps\desktop\dist\0.0.0
-Set-Alias hn "$env:LOCALAPPDATA\Programs\Home Node\hn.cmd"
+Set-Alias hn "$env:LOCALAPPDATA\Programs\Home Node\hn.exe"
 hn setup                                         # choose the models, while hostd is stopped
 Start-ScheduledTask "Home Node $env:USERNAME"    # from now on it starts at each logon
 hn status

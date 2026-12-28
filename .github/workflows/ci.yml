@@ -274,8 +274,8 @@ jobs:
         run: |
           cargo build --release --locked -p hn-starter
           version="$(node -p 'require("./apps/host/package.json").version')"
-          HN_STARTER="$(cygpath -w "$PWD/target/release/hn-starter.exe")"
-          export HN_STARTER
+          HN_PROGRAMS="$(cygpath -w "$PWD/target/release")"
+          export HN_PROGRAMS
           cd apps/desktop
           HN_SERVICE_TEST=1 HN_BUNDLE="dist/$version" bun test service/windows
 

@@ -24,7 +24,7 @@ describe.skipIf(!isOn)("the installed task", () => {
   const data = `C:\\Users\\${OWNER}\\.homenode`;
   const root = `C:\\Users\\${OWNER}\\AppData\\Local\\Programs\\Home Node`;
   const log = join(root, "hostd.log");
-  // Of users that exist only while this runs. It goes to PowerShell in a variable, never in an argument.
+  // Of users that exist only while this runs.
   const password = `Aa1!${randomBytes(16).toString("hex")}`;
   let llm: Awaited<ReturnType<typeof serveModel>> | undefined;
   let calls = 0;
@@ -68,7 +68,7 @@ describe.skipIf(!isOn)("the installed task", () => {
       out: fs.readFileSync(`${file}.txt`, "utf16le").replace("\ufeff", ""),
     };
   }
-  const hn = (...args: string[]) => as(OWNER, `& '${root}\\hn.cmd' ${args.join(" ")}`);
+  const hn = (...args: string[]) => as(OWNER, `& '${root}\\hn.exe' ${args.join(" ")}`);
 
   async function until<T>(what: string, check: () => Promise<T | undefined | false>, ms = 60_000) {
     for (const end = Date.now() + ms; ; ) {
@@ -119,7 +119,6 @@ describe.skipIf(!isOn)("the installed task", () => {
       $settings = 'HKCU:\\Software\\Microsoft\\Terminal Server Client'
       New-Item $settings -Force | Out-Null
       Set-ItemProperty $settings AuthenticationLevelOverride 0 -Type DWord
-      # Through a prompt-free store of this machine, so that the password is in no argument of mstsc.
       cmdkey /generic:TERMSRV/127.0.0.2 /user:"$env:COMPUTERNAME\\${OWNER}" /pass:$env:HN_TEST_PASSWORD | Out-Null
       Start-Process mstsc '/v:127.0.0.2 /w:1024 /h:768'`);
     await until("the user is logged in", session, 120_000);
@@ -172,11 +171,13 @@ describe.skipIf(!isOn)("the installed task", () => {
       Start-Service TermService`);
     const { version } = await Bun.file(join(import.meta.dir, "../../package.json")).json();
     fs.cpSync(process.env.HN_BUNDLE ?? "", join(shared, version), { recursive: true });
-    fs.copyFileSync(process.env.HN_STARTER ?? "", join(shared, "hn-starter.exe"));
+    for (const program of ["hn-starter.exe", "hn.exe"]) {
+      fs.copyFileSync(join(process.env.HN_PROGRAMS ?? "", program), join(shared, program));
+    }
     fs.copyFileSync(join(import.meta.dir, "install.ps1"), join(shared, "install.ps1"));
     const { code, out } = await as(
       OWNER,
-      `& '${shared}\\install.ps1' '${shared}\\${version}' -Starter '${shared}\\hn-starter.exe'`,
+      `& '${shared}\\install.ps1' '${shared}\\${version}' -Programs '${shared}'`,
     );
     console.log(out);
     expect(code).toBe(0);
@@ -195,7 +196,7 @@ describe.skipIf(!isOn)("the installed task", () => {
   afterAll(async () => {
     await logOut();
     await admin(`
-      Unregister-ScheduledTask '${TASK}' -Confirm:$false -ErrorAction SilentlyContinue
+      Unregister-ScheduledTask '${TASK}', hn-look -Confirm:$false -ErrorAction SilentlyContinue
       cmdkey /delete:TERMSRV/127.0.0.2 | Out-Null
       foreach ($name in '${OWNER}', '${OTHER}') { Remove-LocalUser $name }`);
   }, 120_000);
@@ -213,20 +214,27 @@ describe.skipIf(!isOn)("the installed task", () => {
     const scripted = await model({ answer: "The gym is at 15:30." });
     await logIn();
     await agentsCanStart();
-    const { code, out } = await hn("ask", "'When is the gym?'");
+    const question = "When is the gym&pool open, 50%TEMP%?";
+    const { code, out } = await hn("ask", `'${question}'`);
     expect(code).toBe(0);
     expect(out).toContain("The gym is at 15:30.");
-    expect(scripted.requests.length).toBeGreaterThan(0);
+    // As it was typed: no shell has read it on the way.
+    expect(JSON.stringify(scripted.requests)).toContain(question);
     const [starter] = await named("starter.exe");
     const [hostd] = await named("hostd.exe");
     expect(hostd?.parent).toBe(starter?.id as number);
     expect(String(hostd?.session)).toBe((await session()) as string);
     // Only a program in the same session sees its windows.
     const seen = join(shared, "windows.txt");
+    const look = join(shared, "look.ps1");
+    fs.writeFileSync(
+      look,
+      `Get-Process hostd, starter | ForEach-Object { "[$($_.Name)$($_.MainWindowHandle)]" } | Out-File '${seen}' -Encoding Ascii`,
+    );
     await as(
       OWNER,
-      `$look = "Get-Process hostd, starter | ForEach-Object { ''['' + $_.Name + $_.MainWindowHandle + '']'' } | Out-File '${seen}' -Encoding Ascii"
-       $action = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -WindowStyle Hidden -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($look.Replace("''", "'"))))"
+      `$ErrorActionPreference = 'Stop'
+       $action = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ${look}'
        $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
        Register-ScheduledTask hn-look -Action $action -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive) -Force | Out-Null
        Start-ScheduledTask hn-look`,
@@ -256,7 +264,7 @@ describe.skipIf(!isOn)("the installed task", () => {
     expect(fs.readFileSync(join(data, "node.db.key"), "utf8")).toBe(kept);
   });
 
-  it("the user's programs can open the pipe, and another account cannot", async () => {
+  it("the user's programs can open the pipe, and another account cannot write to it", async () => {
     await start();
     await agentsCanStart();
     const pipe = fs
@@ -275,7 +283,7 @@ describe.skipIf(!isOn)("the installed task", () => {
       expect((await as(OTHER, open(rights))).out.trim()).toBe("UnauthorizedAccessException");
     }
     // Nor the files that name the pipe and prove who hostd is.
-    const read = await as(OTHER, `Get-Content '${data}\\local\\key'`);
+    const read = await as(OTHER, `Get-Content '${data}\\local\\key' -ErrorAction Stop`);
     expect([read.code === 0, read.out.includes("Access")]).toEqual([false, true]);
   });
 
