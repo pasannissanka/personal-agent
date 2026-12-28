@@ -57,6 +57,8 @@ deny = [
   # Only the desktop shell may depend on Tauri.
   { crate = "tauri", wrappers = ["hn-desktop", "tauri-plugin-updater", "tauri-plugin-single-instance"] },
   { crate = "tauri-plugin-single-instance", wrappers = ["hn-desktop"] },
+  # So that the advisory ignored above concerns the desktop app only.
+  { crate = "zbus", wrappers = ["hn-desktop", "ksni", "tauri-plugin-single-instance"] },
   # The typify generator is build-time only; this confines the licence exceptions above to its tree.
   { crate = "typify", wrappers = ["hn-specs-gen"] },
   { crate = "typespace", wrappers = ["typify-impl"] },
