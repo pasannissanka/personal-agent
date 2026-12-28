@@ -184,6 +184,8 @@ secrets: {"hn-node-key": {"file": ${JSON.stringify(join(dir, "hn-node-key"))}}}\
     ["pivot_root", () => without("pivot_root"), /jail\./],
     ["umount2", () => without("umount2"), /jail\./],
     ["our AppArmor profile", () => less("apparmor="), /jail\./],
+    // Not a right, and the reason why compose.yaml leaves it out: AppArmor could then not change to the profile of the jail.
+    ["AppArmor changing profiles", () => [...rights, "no-new-privileges:true"], /jail\./],
   ])(
     "C-07 without %s hostd runs, starts no agent and says why",
     async (name, options, code) => {

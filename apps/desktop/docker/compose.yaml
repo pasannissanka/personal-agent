@@ -3,7 +3,7 @@ name: homenode
 services:
   homenode:
     image: homenode:local
-    restart: on-failure:5
+    restart: unless-stopped
     stop_grace_period: 30s
     # Nothing listens on the network: `hn` runs in the container and talks to hostd over a socket in /data.
     volumes:
