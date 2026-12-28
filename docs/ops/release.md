@@ -1,7 +1,14 @@
 # Release runbook
 
-Owner: WS10. Stub workflow: `.github/workflows/release.yml`. Decisions: ADR-0024 (signed releases and updates), ADR-0003 (six targets).
-Until P2 the workflow builds **unsigned** artifacts with build provenance and never publishes. Signing and publish jobs carry `if: false`.
+Owner: WS10. Workflow: `.github/workflows/release.yml`. Decisions: ADR-0024 (signed releases and updates), ADR-0003 (targets), ADR-0054 (the node bundle).
+The workflow builds the **unsigned** node bundle with build provenance and never publishes. The signing and publish jobs exist and carry `if: false` until there are certificates.
+
+| Target                                                  | Bundle                                         |
+| ------------------------------------------------------- | ---------------------------------------------- |
+| `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | yes, with CP-SAT                               |
+| `x86_64-pc-windows-msvc`                                | yes, with the skeleton solver                  |
+| `aarch64-apple-darwin`, `x86_64-apple-darwin`           | not yet: it follows with the macOS jail        |
+| `aarch64-pc-windows-msvc`                               | not in v1 ([OQ-09](../plan/open-questions.md)) |
 
 ## Pre-release checklist
 
@@ -16,7 +23,7 @@ Until P2 the workflow builds **unsigned** artifacts with build provenance and ne
 ## Cut a release
 
 1. Create the tag from `main`: `git tag -s vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z` (tag ruleset: owner only).
-2. `release.yml` builds the six targets, attests provenance (`actions/attest-build-provenance`) and uploads artifacts.
+2. `release.yml` builds the bundle for each target that has one, starts it from its archive, and attests its provenance (`actions/attest`). The tag must name the version in `apps/host/package.json`.
 3. P2+: `sign-macos` (codesign with hardened runtime, `notarytool submit --wait`, staple) and `sign-windows` run under `environment: release`, which needs your approval and gates every signing secret.
 4. Verify on a clean machine per OS: install, first run, self-test, update from N-1.
 5. The workflow creates a **draft** GitHub Release. Review notes, then publish by hand. Publishing is never automated.
@@ -25,11 +32,24 @@ Until P2 the workflow builds **unsigned** artifacts with build provenance and ne
 
 ## Verify an artifact (anyone)
 
-`gh attestation verify <file> --repo OWNER/REPO` checks provenance. The updater verifies the minisign signature itself (C-22, `requireSignedVersion`, Tauri updater >= 2.12.0).
+```sh
+gh attestation verify homenode-<version>-<target>-unsigned.tar.gz --repo pasannissanka/personal-agent \
+  --signer-workflow pasannissanka/personal-agent/.github/workflows/release.yml \
+  --source-ref refs/tags/v<version>
+```
+
+For a dry run the last line is `--source-ref refs/heads/main`. Never leave it out: whoever can push a branch can change the workflow there and have any file attested. Only the maintainer can create a `v*` tag (ruleset `release-tags`), and `main` takes only merged pull requests.
+
+This says that the file came out of `release.yml` in this repository, from that tag or branch. It does not say that the file is signed, tested or meant for users. The updater verifies the minisign signature itself (C-22, `requireSignedVersion`, Tauri updater >= 2.12.0).
 
 ## Dry run
 
-`workflow_dispatch` with `dry_run: true` builds and attests only. Run it after any change to build tooling, `bun` or Rust pins, and at the end of P0.
+In GitHub: Actions, `release`, "Run workflow". Or `gh workflow run release.yml --ref main`. It needs no repository secret and takes about 6 minutes. Run it after any change to build tooling, `bun` or Rust pins, and at the end of a phase. Actions, Rust, Bun, pnpm, OR-Tools and all libraries are pinned; Node (24.x), mise and the images of the runners are not, so a second build of a commit may differ.
+
+- **On `main`** it builds, starts each bundle from its archive, attests it and verifies the attestation. An attestation goes into the public log of Sigstore, with the repository and the commit, and cannot be taken back.
+- **On another branch** it only builds and starts the bundles. Use this to try a change to the build before it is merged.
+
+The archives are artifacts of the run (`unsigned-<target>`), which GitHub deletes after a while. Each holds one folder, named after the version, as [hostd on Linux](linux-service.md) and [hostd on Windows](windows-service.md) install it.
 
 ## Secrets (names only; values live in the `release` environment)
 
