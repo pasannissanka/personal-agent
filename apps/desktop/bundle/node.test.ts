@@ -41,8 +41,8 @@ describe.skipIf(!bundle)("the bundle", () => {
       fs.writeFileSync(join(root, "keys", "hn-node-key"), "5a".repeat(32), { mode: 0o400 });
       env.CREDENTIALS_DIRECTORY = join(root, "keys");
     }
-  });
-  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+  }, 60_000); // a copy of some 400 MB
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }), 60_000);
 
   /** Runs hostd while `work` does, in a cgroup of its own when there is one. */
   async function serving(work: () => Promise<void>, more: Record<string, string> = {}) {
@@ -88,7 +88,7 @@ describe.skipIf(!bundle)("the bundle", () => {
       ? [...programs.map((p) => `${p}.exe`), "hn.cmd"]
       : [...programs, "hn"];
     expect(paths).toEqual(expect.arrayContaining([...expected, "licences/index.txt", "LICENSE"]));
-  });
+  }, 60_000);
 
   test("C-21 no program holds a path of the machine that built it", () => {
     const cargo = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
@@ -98,7 +98,7 @@ describe.skipIf(!bundle)("the bundle", () => {
       const held = places.filter((place) => program.includes(`${place}${sep}`));
       expect([name, ...held]).toEqual([name]);
     }
-  });
+  }, 60_000);
 
   test("engined answers with the solver that the manifest names", async () => {
     const request = {
