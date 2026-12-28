@@ -2,7 +2,7 @@
 
 The Tauri desktop app (a client of the node, not the node) and the node bundle that it will install.
 
-Zone: client · Workstream: WS10 · Status: the bundle can be built, the app shows a tray icon and a local page.
+Zone: client · Workstream: WS10 · Status: the bundle can be built, the app shows a tray icon and a local page, and follows the state of hostd.
 
 See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 
@@ -12,13 +12,34 @@ See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 cargo run -p hn-desktop --features app
 ```
 
-An icon in the tray with the menu Open, About and Quit, and a window with a page of the app itself. It does not talk to hostd yet (`WS10-P2-06`), and quitting it never stops the node.
+An icon in the tray with the menu Open, About and Quit, and a window with a page of the app itself. Quitting it never stops the node.
 
 - Linux needs `libwebkit2gtk-4.1-dev` to build. The feature `app` is off by default, so all other Rust checks work without it.
 - The icon uses the StatusNotifier protocol. KDE shows it. GNOME needs the AppIndicator extension, which Ubuntu has on. Without a tray, start the app again to open its window.
 - Closing the window leaves the app in the tray. Without a session bus there is neither a tray nor a second start to bring the window back, so the app then ends with its window.
 - Only one instance runs for each user. A second start opens the window of the first.
 - The page has no script, and the app gives it no command. The window opens no other address, no second window and no download.
+
+### How it talks to hostd
+
+`src-tauri/src/hostd` is a client of the local endpoint ([ADR-0046](../../docs/adr/README.md#adr-0046)): status, stop, and the lists of open approvals and questions. The app asks for the status every 5 seconds and writes each new state to its log. The window does not show it yet, and no page can reach the client.
+
+| In the log                                          | What it means                                                                          |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `node.running`                                      | hostd has shown its key and answers                                                    |
+| `node.not_running`                                  | Nobody listens                                                                         |
+| `node.starting`                                     | A hostd has the data directory but does not listen: it starts, or it is about to end   |
+| `node.too_old`, `node.too_new`                      | hostd speaks a version of the contract that this app cannot use                        |
+| `node.wrong_key`                                    | What answers is not the hostd of this data directory. It has heard nothing but `hello` |
+| `node.unsafe_directory`                             | Another user could have changed the data directory (Linux and macOS)                   |
+| `node.no_answer`, `node.bad_answer`, `node.refused` | It took too long, broke the contract, or said no                                       |
+
+It looks in `HN_DATA_DIR`, or in `.homenode` in your home. To test it with a real hostd:
+
+```sh
+pnpm --filter @hn/host build
+HN_HOSTD=$PWD/apps/host/dist/hostd cargo test -p hn-desktop --test hostd -- --ignored
+```
 
 ## The node bundle
 
