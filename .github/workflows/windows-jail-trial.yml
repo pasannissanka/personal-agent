@@ -1,7 +1,7 @@
 # Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
-# run 34
+# run 35
 on:
   push:
     branches: [claude/windows-jail-trial-179834914030886]
@@ -28,22 +28,16 @@ jobs:
         with:
           install_args: node pnpm bun
       - run: pnpm install --frozen-lockfile
-      - name: Build
+      - name: First runs
         shell: bash
-        run: cargo test -p hn-jail --test windows_ways_out --no-run 2>&1 | tail -2
-      - name: Tests under a debugger
-        shell: pwsh
         run: |
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          "cdb: $(Test-Path $cdb)"
-          $test = Start-Process cargo -ArgumentList 'test','-p','hn-jail','--test','windows_ways_out' -NoNewWindow -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-          $id = $null
-          while (-not $test.HasExited -and -not $id) {
-            $id = (Get-CimInstance Win32_Process -Filter "Name='probe.exe'" | ? { $_.CommandLine -match 'jailed' } | select -First 1).ProcessId
-            Start-Sleep -Milliseconds 200
-          }
-          "attach to $id"
-          & $cdb -p $id -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c '.symopt+ 0x10; sxd av; sxd ld; sxd *; sxe -c "" c0000409; g; .lastevent; .exr -1; k 60; ~*k 14; lm t n; q' 2>&1 | select -Last 420
-          $test.WaitForExit()
-          Get-Content out.txt, err.txt | Select-String 'left:|ended with|test result'
-          exit 0
+          cargo build -p hn-jail 2>&1 | tail -1
+          for i in 1 2 3 4 5 6; do
+            echo "round $i"
+            cargo test -p hn-jail --test windows_ways_out -- --nocapture 2>&1 | grep -E "^task scheduler|left:|ended with|test result" || true
+          done
+      - name: The other Windows tests
+        shell: bash
+        run: |
+          cargo test -p hn-jail --test windows 2>&1 | grep -E "FAILED|panicked|test result"
+          cargo test -p hn-jail --test windows 2>&1 | grep -E "FAILED|panicked|test result"
