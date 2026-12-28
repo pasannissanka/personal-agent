@@ -1,4 +1,4 @@
 {
   "extends": "@hn/config/tsconfig/bun.json",
-  "include": [".", "../service"]
+  "include": [".", "../installer", "../service"]
 }
