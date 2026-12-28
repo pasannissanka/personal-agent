@@ -232,7 +232,8 @@ describe.skipIf(!isOn)("the installed task", () => {
     fs.appendFileSync(join(shared, version, "agentd.exe"), "x");
     const { code, out } = await as(
       OWNER,
-      `& '${shared}\\install.ps1' '${shared}\\${version}' -Programs '${shared}'`,
+      `try { & '${shared}\\install.ps1' '${shared}\\${version}' -Programs '${shared}' }
+       catch { Write-Output "$_"; $global:LASTEXITCODE = 1 }`,
     );
     expect(code).not.toBe(0);
     expect(out.replaceAll(/\s+/g, " ")).toContain("the bundle is damaged: agentd.exe");

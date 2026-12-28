@@ -453,6 +453,7 @@ jobs:
           export HN_INSTALLERS
           cd apps/desktop
           bun test "./installer/$name.test.ts" 2>&1 | tee "$RUNNER_TEMP/installed"
+          sed -i 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/installed" # the colours
           # A suite that skips itself is green.
           grep -Eq '^ *[1-9][0-9]* pass' "$RUNNER_TEMP/installed"
           ! grep -Eq '^ *[1-9][0-9]* skip' "$RUNNER_TEMP/installed"
