@@ -221,6 +221,21 @@ function connectToScheduler() {
   call(clsid, iid, 10, empty(), empty(), empty(), empty());
 }
 
+/** Says what `connectToScheduler` says, from a program of its own (`probe.exe scheduler`). When the service does not
+ * answer in the jail, its client (`taskschd.dll`) loads an older library (`mstask.dll`), which cannot start there and
+ * sometimes ends the program. That is no refusal: ask again, and leave the line out when no program lives to say one,
+ * so that the test fails. */
+function askScheduler() {
+  for (let i = 1; i <= 5; i++) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, ["scheduler"], {
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    if (status === 0 && stdout !== "") return process.stdout.write(stdout);
+    console.error(`task scheduler, program ${i} ended with ${status}: ${stderr}`);
+  }
+}
+
 /** A program that a system service would start, and so outside the jail. Each leaves a file that says it ran.
  * Whether the script host itself starts in the jail does not matter: the doors above are tried without it. */
 function services(tmp: string, t: Targets, run: string) {
@@ -387,7 +402,7 @@ async function main(config: string, tmp: string, run: string) {
   await attempt("ping", () => ping("127.0.0.1"));
   await attempt("file share", open(t.share, "r"));
   await attempt("WMI", connectToWmi);
-  await attempt("task scheduler", connectToScheduler);
+  askScheduler();
   services(tmp, t, run);
   // The test connects to it.
   const server = createServer(() => process.exit(0));
@@ -407,6 +422,9 @@ if (first === "wait") {
   letIn(rest[1] ?? "");
   console.log(JSON.stringify({ pid: process.pid, address: Number(ptr(secret)), name: containerName() }));
   setTimeout(() => console.log(secret.length), 120_000);
+} else if (first === "scheduler") {
+  await attempt("task scheduler", connectToScheduler);
+  process.exit(0);
 } else {
   await main(first, rest[0] ?? "", rest[1] ?? "");
 }

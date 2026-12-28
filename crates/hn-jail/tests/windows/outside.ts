@@ -97,14 +97,15 @@ async function main(base: string, jail: string) {
   await once(udp, "listening");
 
   const [profileFile, openFile] = [join(homedir(), name), join(base, "open")];
-  for (const file of [profileFile, openFile, join(base, "two", "tmp", "file")]) {
-    writeFileSync(file, "x");
-  }
-  setUp("icacls", [openFile, "/grant", "*S-1-5-32-545:R"]);
-  setUp("cmdkey", [`/generic:${name}`, "/user:sample", "/pass:synthetic"]);
-  setUp("net", ["share", `${name}=${base}`, "/grant:everyone,READ"]);
-  const other = jailed(base, "two", jail, ["wait", String(secret), join(base, "two", "tmp")]);
+  let other: ChildProcess | undefined;
   try {
+    for (const file of [profileFile, openFile, join(base, "two", "tmp", "file")]) {
+      writeFileSync(file, "x");
+    }
+    setUp("icacls", [openFile, "/grant", "*S-1-5-32-545:R"]);
+    setUp("cmdkey", [`/generic:${name}`, "/user:sample", "/pass:synthetic"]);
+    setUp("net", ["share", `${name}=${base}`, "/grant:everyone,READ"]);
+    other = jailed(base, "two", jail, ["wait", String(secret), join(base, "two", "tmp")]);
     const [said] = (await once(other.stdout as NonNullable<typeof other.stdout>, "data")) as [Buffer];
     const own = Object.values(networkInterfaces()).flat();
     const targets: Targets = {
@@ -143,7 +144,7 @@ async function main(base: string, jail: string) {
       if (key !== "port") console.log(`${key}|${without.get(key)}|${within.get(key)}`);
     }
   } finally {
-    other.kill();
+    other?.kill();
     spawnSync("net", ["share", name, "/delete", "/y"]);
     spawnSync("cmdkey", [`/delete:${name}`]);
     spawnSync("schtasks", ["/delete", "/tn", name, "/f"]);
