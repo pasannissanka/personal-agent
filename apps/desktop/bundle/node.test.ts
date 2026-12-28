@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import { localRouting, runProgram, serveModel } from "@hn/testkit";
 import { differences, type Manifest } from "./manifest";
@@ -88,6 +88,16 @@ describe.skipIf(!bundle)("the bundle", () => {
       ? [...programs.map((p) => `${p}.exe`), "hn.cmd"]
       : [...programs, "hn"];
     expect(paths).toEqual(expect.arrayContaining([...expected, "licences/index.txt", "LICENSE"]));
+  });
+
+  test("C-21 no program holds a path of the machine that built it", () => {
+    const cargo = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
+    const places = [cargo, join(import.meta.dir, "../../..")];
+    for (const name of ["agentd", "engined", "hn-jail", "hostd"]) {
+      const program = fs.readFileSync(join(node, isWindows ? `${name}.exe` : name));
+      const held = places.filter((place) => program.includes(`${place}${sep}`));
+      expect([name, ...held]).toEqual([name]);
+    }
   });
 
   test("engined answers with the solver that the manifest names", async () => {

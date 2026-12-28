@@ -27,36 +27,36 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. Lane 0, the Windows jail, goes first: no other security card starts before it is done. "Needs" names only cards of this step.
 
-| Lane | Task       | Title                                                        | Needs                  | Security | Status |
-| ---- | ---------- | ------------------------------------------------------------ | ---------------------- | -------- | ------ |
-| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | done   |
-| 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo   |
-| 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo   |
-| 0    | WS03-P2-07 | Windows: runs that are up together share their marks         | WS03-P2-04             | yes      | todo   |
-| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-07             | yes      | todo   |
-| 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | done   |
-| 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo   |
-| 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo   |
-| 1    | WS10-P2-07 | The tray controls hostd                                      | WS10-P2-06, WS10-P2-03 | yes      | todo   |
-| 1    | WS10-P2-08 | Installers for Linux and Windows, unsigned                   | WS10-P2-07, WS10-P2-04 | yes      | todo   |
-| 1    | WS10-P2-09 | Updater that takes only signed, newer versions               | WS10-P2-08             | yes      | todo   |
-| 1    | WS10-P2-10 | Go back to the previous version                              | WS10-P2-09             | yes      | todo   |
-| 2    | WS02-P2-06 | Settings file, so that a service can start hostd             | —                      | yes      | todo   |
-| 2    | WS10-P2-02 | Build the node bundle                                        | WS10-P2-01             | no       | todo   |
-| 2    | WS10-P2-03 | Linux: hostd as a systemd user service                       | WS10-P2-02, WS02-P2-06 | yes      | todo   |
-| 2    | WS10-P2-04 | Windows: hostd starts with the user's session                | WS10-P2-02, WS02-P2-06 | yes      | todo   |
-| 2    | WS10-P0-05 | Release dry run with provenance                              | WS10-P2-02             | yes      | todo   |
-| 2    | WS10-P0-04 | Nightly six-target matrix                                    | —                      | yes      | todo   |
-| 2    | WS10-P2-11 | Docker image with a non-root user                            | WS10-P2-02, WS02-P2-06 | yes      | todo   |
-| 3    | WS01-P3-01 | surface/1 schema                                             | —                      | no       | todo   |
-| 3    | WS07-P2-01 | spec-runtime: read values out of a query result              | —                      | no       | todo   |
-| 3    | WS07-P3-01 | spec-runtime: check a surface and make it ready to draw      | WS01-P3-01, WS07-P2-01 | no       | todo   |
-| 3    | WS07-P3-02 | The 10 components in React Native                            | —                      | no       | todo   |
-| 3    | WS07-P3-03 | spec-renderer: draw a fixture surface                        | WS07-P3-01, WS07-P3-02 | no       | todo   |
-| 3    | WS04-P4-04 | Agents know today's date                                     | —                      | no       | todo   |
-| 3    | WS01-P4-04 | Local contract 1.2: conversations                            | —                      | yes      | todo   |
-| 3    | WS02-P4-07 | A conversation over several questions                        | WS01-P4-04             | yes      | todo   |
-| Fill | WS04-P4-05 | Repair tool arguments that small models send as text         | —                      | no       | todo   |
+| Lane | Task       | Title                                                        | Needs                  | Security | Status      |
+| ---- | ---------- | ------------------------------------------------------------ | ---------------------- | -------- | ----------- |
+| 0    | WS03-P2-03 | Windows backend: a child in an AppContainer and a job object | —                      | yes      | done        |
+| 0    | WS03-P2-05 | Windows backend: ways out, and clean-up after a crash        | WS03-P2-03             | yes      | todo        |
+| 0    | WS03-P2-04 | Launcher and agentd on Windows                               | WS03-P2-05             | yes      | todo        |
+| 0    | WS03-P2-07 | Windows: runs that are up together share their marks         | WS03-P2-04             | yes      | todo        |
+| 0    | WS03-P2-06 | Boundary suite on Windows                                    | WS03-P2-07             | yes      | todo        |
+| 1    | WS10-P2-01 | Decide how the node is installed, started and replaced       | —                      | no       | done        |
+| 1    | WS10-P2-05 | Tauri shell with a tray and a menu                           | —                      | yes      | todo        |
+| 1    | WS10-P2-06 | The app talks to hostd                                       | WS10-P2-05             | yes      | todo        |
+| 1    | WS10-P2-07 | The tray controls hostd                                      | WS10-P2-06, WS10-P2-03 | yes      | todo        |
+| 1    | WS10-P2-08 | Installers for Linux and Windows, unsigned                   | WS10-P2-07, WS10-P2-04 | yes      | todo        |
+| 1    | WS10-P2-09 | Updater that takes only signed, newer versions               | WS10-P2-08             | yes      | todo        |
+| 1    | WS10-P2-10 | Go back to the previous version                              | WS10-P2-09             | yes      | todo        |
+| 2    | WS02-P2-06 | Settings file, so that a service can start hostd             | —                      | yes      | todo        |
+| 2    | WS10-P2-02 | Build the node bundle                                        | WS10-P2-01             | no       | in progress |
+| 2    | WS10-P2-03 | Linux: hostd as a systemd user service                       | WS10-P2-02, WS02-P2-06 | yes      | todo        |
+| 2    | WS10-P2-04 | Windows: hostd starts with the user's session                | WS10-P2-02, WS02-P2-06 | yes      | todo        |
+| 2    | WS10-P0-05 | Release dry run with provenance                              | WS10-P2-02             | yes      | todo        |
+| 2    | WS10-P0-04 | Nightly six-target matrix                                    | —                      | yes      | todo        |
+| 2    | WS10-P2-11 | Docker image with a non-root user                            | WS10-P2-02, WS02-P2-06 | yes      | todo        |
+| 3    | WS01-P3-01 | surface/1 schema                                             | —                      | no       | todo        |
+| 3    | WS07-P2-01 | spec-runtime: read values out of a query result              | —                      | no       | todo        |
+| 3    | WS07-P3-01 | spec-runtime: check a surface and make it ready to draw      | WS01-P3-01, WS07-P2-01 | no       | todo        |
+| 3    | WS07-P3-02 | The 10 components in React Native                            | —                      | no       | todo        |
+| 3    | WS07-P3-03 | spec-renderer: draw a fixture surface                        | WS07-P3-01, WS07-P3-02 | no       | todo        |
+| 3    | WS04-P4-04 | Agents know today's date                                     | —                      | no       | todo        |
+| 3    | WS01-P4-04 | Local contract 1.2: conversations                            | —                      | yes      | todo        |
+| 3    | WS02-P4-07 | A conversation over several questions                        | WS01-P4-04             | yes      | todo        |
+| Fill | WS04-P4-05 | Repair tool arguments that small models send as text         | —                      | no       | todo        |
 
 ## Step A2, done 2026-12-27: agent harness
 
@@ -248,7 +248,8 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-27 | WS10-P2-01 done, ADR-0054 accepted: versions lie side by side, and a small starter outside them runs the newest that has not failed. systemd starts it on Linux and a task at logon on Windows, instead of a Windows Service. A trial on a Windows and a Linux runner compared the ways ([run](https://github.com/pasannissanka/personal-agent/actions/runs/52155870421), branch never merged). `WS10-P2-02` waits for the decision.                                                                                                                                                                                                                                                  |
+| 2026-12-28 | WS10-P2-02 in progress: `pnpm --filter @hn/desktop bundle` builds hostd, hn, agentd, hn-jail and engined into one folder with a version, licence texts and a manifest of hashes. On Linux the bundled hostd starts from an empty folder with only the data directory set. Not shown yet: an answer from the jail of the bundle, and a build on Windows.                                                                                                                                                                                                                                                                                                                               |
+| 2026-12-27 | WS10-P2-01 done, ADR-0054 accepted: versions lie side by side, and a small starter outside them runs the newest that has not failed. systemd starts it on Linux and a task at logon on Windows, instead of a Windows Service. A trial on a Windows and a Linux runner compared the ways ([run](https://github.com/pasannissanka/personal-agent/actions/runs/52155870421), branch never merged). `WS10-P2-02` builds on it.                                                                                                                                                                                                                                                            |
 | 2026-12-27 | WS03-P2-03 done: hn-jail starts a child on Windows in an AppContainer of its own without capabilities and in a job object with limits for memory, processes and processor time. It asks Windows whether the suspended child is in both before it lets it run, and removes the access entries and the AppContainer at the end. The real agentd, compiled with an entry point for the test, answers over its inherited pipe on the Windows runner. Its shipped entry point still refuses on Windows, and hostd does not start it there before WS03-P2-04.                                                                                                                               |
 | 2026-12-27 | Step A2 is done: the maintainer merged its last card, WS05-P4-01 (#168). The 27 cards of step A3 are written and wait for review: 23 are new, `WS03-P2-03` and `WS03-P2-04` are split because they were size L, and `WS10-P0-04` and `WS10-P0-05` name what the bundle and OQ-09 changed.                                                                                                                                                                                                                                                                                                                                                                                             |
 | 2026-12-27 | WS05-P4-01 done, the exit of step A2: the main agent uses `query`, `get_entity`, `propose`, `solve` and `ask_user`, and starts a listed subagent. The day planner of the reference pack returns a `core.Proposal`, and `pnpm specs:gen` writes it as a file for `hn agents add`; no build brings it. A test in the real jail goes the whole way: planner added, day solved, blocks approved with `hn`, blocks found with `query`. The card's paths grew by `tools/codegen`, the test of the core pack and the scripted model in `packages/testkit`. Still missing: no agent is told the date, so the user must name it. What a local 8B model makes of it is in the PR.               |

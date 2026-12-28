@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the node bundle for Linux and Windows, unsigned
+Status: target design (v1) · Implemented: the node bundle, unsigned
 
 # 13 — Deployment
 

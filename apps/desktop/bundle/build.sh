@@ -26,6 +26,11 @@ case "$(uname -s)" in
 esac
 
 pnpm --filter @hn/host --filter @hn/agentd build
+# Without this the programs hold the paths of this machine, with the name of its user (C-21).
+native() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+sep=$'\x1f'
+CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$(native "${CARGO_HOME:-$HOME/.cargo}")=/cargo${sep}--remap-path-prefix=$(native "$PWD")=/src"
+export CARGO_ENCODED_RUSTFLAGS
 cargo build --release --locked -p hn-jail
 if [ -n "$ortools" ]; then
   # Before the folder that build.rs names, so that engined takes the libraries of its own bundle.
