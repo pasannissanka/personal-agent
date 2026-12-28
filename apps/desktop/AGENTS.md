@@ -1,6 +1,6 @@
 # @hn/desktop — Tauri desktop wrapper (client of the node, not the node)
 
-Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle; the app has a tray, a menu and a local page, and follows the state of hostd
+Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle; the app has a tray, a menu and a local page, and controls hostd
 
 ## Purpose
 
@@ -19,7 +19,7 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. The crate `hn-d
 - Tauri comes only with the feature `app`, so `cargo check --workspace` needs no WebKitGTK. CI job `desktop` builds with it.
 - Pages come from `src-tauri/page` only: no remote address, no script, no capability, no command (C-15). `tests/config.rs` checks it.
 - `src-tauri/src/hostd` is the only way to hostd. It reads the key first, sends only `hello` until hostd has shown it, and opens nothing but the socket or the pipe of the data directory (ADR-0046, C-03; `clippy.toml` refuses other sockets).
-- Every action of the app is a menu item of the tray. The log holds codes only (C-26).
+- The app is never the parent of hostd: it starts it through the service (`service.rs`) and stops only what the menu names. `menu.rs` decides what the menu says and has no Tauri in it. The menu approves nothing (C-13). Every action of the app is a menu item of the tray. The log holds codes only (C-26).
 - `bundle/` is TypeScript without processes, apart from its tests (C-06): what starts a program is in `build.sh`.
 - A bundle folder is renamed to its version only when it is complete, and every shipped part has a licence text (ADR-0054).
 - `service/` starts hostd. On Linux everything it installs belongs to root, because the AppArmor profile trusts the path (C-07). On Windows the starter (crate `hn-starter`) holds hostd and its children in a job object, so nothing outlives it (C-06).

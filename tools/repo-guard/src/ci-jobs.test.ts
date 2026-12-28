@@ -60,6 +60,7 @@ describe("changes", () => {
     "crates/hn-specs/src/lib.rs",
     "packages/spec-schema/src/index.ts",
     "specs/fixtures/local-response/v1/valid/host.json",
+    "apps/desktop/service/linux/homenode.service",
   ];
   const AS = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
 
@@ -120,7 +121,7 @@ describe("changes", () => {
     );
   });
 
-  // The app, and what its client of hostd relies on (WS10-P2-06).
+  // The app, and what its client of hostd and its tray rely on (WS10-P2-06, -07).
   for (const file of FILES.slice(4)) {
     it(`a change to ${file} calls for the desktop job`, () => {
       const out = changed((_, dir) => writeFileSync(join(dir, file), "changed\n"));

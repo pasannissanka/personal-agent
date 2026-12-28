@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use hn_desktop::hostd::{Client, Failure, Refusal, Status, code_of, watch};
+use hn_desktop::hostd::{Client, Failure, Overview, Refusal, Watch, code_of};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::task::JoinHandle;
@@ -383,6 +383,40 @@ async fn an_answer_that_breaks_the_contract_ends_the_connection() {
     assert_eq!(methods(&hostd.await.unwrap()), ["hello", "status"]);
 }
 
+#[tokio::test]
+async fn it_counts_what_waits_for_the_user() {
+    let data = Data::with_key();
+    let answers = vec![
+        welcome(),
+        host(2),
+        answer(3, result_of(APPROVALS)),
+        answer(4, result_of(QUESTIONS)),
+    ];
+    let hostd = false_hostd(&data, answers);
+    let mut watch = Watch::new(data.0.clone());
+    let seen = watch.look().await.unwrap();
+    assert_eq!((seen.approvals, seen.questions), (Some(1), Some(1)));
+    drop(watch);
+    let heard = hostd.await.unwrap();
+    // It asks and shows. It decides nothing (C-13).
+    let expected = ["hello", "status", "approval.list", "question.list"];
+    assert_eq!(methods(&heard), expected);
+}
+
+#[tokio::test]
+async fn a_list_that_hostd_refuses_does_not_hide_its_state() {
+    let data = Data::with_key();
+    let answers = vec![
+        welcome(),
+        host(2),
+        refused(3),
+        answer(4, result_of(QUESTIONS)),
+    ];
+    let _hostd = false_hostd(&data, answers);
+    let seen = Watch::new(data.0.clone()).look().await.unwrap();
+    assert_eq!((seen.approvals, seen.questions), (None, Some(1)));
+}
+
 /// Ends when `program` does, and ends it with the test.
 struct Hostd(std::process::Child);
 
@@ -394,13 +428,11 @@ impl Drop for Hostd {
 }
 
 /// Follows the state until it has this code.
-async fn wait_for(data: &Data, code: &str) -> Result<Status, Failure> {
+async fn wait_for(data: &Data, code: &str) -> Result<Overview, Failure> {
+    let mut watch = Watch::new(data.0.clone());
     let until = Instant::now() + Duration::from_secs(60);
     loop {
-        let state = match Client::connect(&data.0).await {
-            Ok(mut client) => client.status().await,
-            Err(failure) => Err(failure),
-        };
+        let state = watch.look().await;
         if code_of(&state) == code {
             return state;
         }
@@ -427,8 +459,10 @@ async fn it_works_with_the_real_hostd() {
         Hostd(command.stdin(Stdio::null()).spawn().unwrap())
     };
     let mut hostd = start();
-    let status = wait_for(&data, "node.running").await.unwrap();
-    assert!(!status.host_version.is_empty());
+    let seen = wait_for(&data, "node.running").await.unwrap();
+    assert!(!seen.status.host_version.is_empty());
+    assert!(seen.status.budget.is_some());
+    assert_eq!((seen.approvals, seen.questions), (Some(0), Some(0)));
 
     let mut client = Client::connect(&data.0).await.unwrap();
     assert_eq!(client.approvals().await.unwrap().len(), 0);
@@ -450,32 +484,15 @@ async fn it_works_with_the_real_hostd() {
     fs::write(data.local("key"), own).unwrap();
 
     // The app sees that this hostd ends and that the next one is there.
-    let mut seen = Vec::new();
-    let mut next = None;
-    let mut client = Some(client);
-    let (send, mut changes) = tokio::sync::mpsc::unbounded_channel();
-    let watching = watch(&data.0, Duration::from_millis(20), |state| {
-        let _ = send.send(code_of(state));
-    });
-    let steps = async {
-        while let Some(code) = changes.recv().await {
-            seen.push(code);
-            match code {
-                "node.running" if next.is_some() => return,
-                "node.running" => client.take().unwrap().stop().await.unwrap(),
-                "node.not_running" if next.is_none() => {
-                    assert!(hostd.0.wait().unwrap().success());
-                    next = Some(start());
-                }
-                _ => {}
-            }
-        }
-    };
-    let steps = tokio::time::timeout(Duration::from_secs(60), steps);
-    tokio::select! {
-        done = steps => done.expect("the app sees the next hostd"),
-        () = watching => {}
+    let mut watch = Watch::new(data.0.clone());
+    assert_eq!(code_of(&watch.look().await), "node.running");
+    client.stop().await.unwrap();
+    assert!(hostd.0.wait().unwrap().success());
+    assert_eq!(watch.look().await.err(), Some(Failure::NotRunning));
+    let _next = start();
+    let until = Instant::now() + Duration::from_secs(60);
+    while watch.look().await.is_err() {
+        assert!(Instant::now() < until);
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(seen.first(), Some(&"node.running"));
-    println!("{seen:?}");
 }
