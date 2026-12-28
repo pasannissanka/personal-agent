@@ -31,7 +31,7 @@ An icon in the tray with a menu, and a window with a page of the app itself. Qui
 | Start with my session | Whether the service starts at login. It changes nothing now                                                                                       |
 
 - The menu approves nothing. It names the command that shows the whole call, such as `hn approvals` (C-13).
-- An entry that cannot work is grey and says why. Start and the session need the [service on Linux](../../docs/ops/linux-service.md). On Windows they are not connected to the [task](../../docs/ops/windows-service.md) yet.
+- An entry that cannot work is grey and says why. Start and the session need the [service on Linux](../../docs/ops/linux-service.md) or the [task on Windows](../../docs/ops/windows-service.md).
 
 ### How it talks to hostd
 

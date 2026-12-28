@@ -50,6 +50,7 @@ pub fn view(state: &Result<Overview, Failure>, service: &Service) -> View {
         Service::Installed(unit) => Ok(unit),
         Service::Unsupported => Err("not on this system yet"),
         Service::NoSystemd => Err("no systemd for this user"),
+        Service::NoScheduler => Err("the task scheduler does not answer"),
         Service::NotInstalled => Err("the service is not installed"),
     };
     let is_active = unit.is_ok_and(|unit| unit.is_active);
@@ -70,7 +71,7 @@ pub fn view(state: &Result<Overview, Failure>, service: &Service) -> View {
     let stop_blocked = (state.is_err() && !is_active).then_some("it does not run");
     let login_blocked = match unit {
         Err(why) => Some(why),
-        Ok(unit) if unit.at_login.is_none() => Some("systemd does not allow it"),
+        Ok(unit) if unit.at_login.is_none() => Some("the service does not allow it"),
         Ok(_) => None,
     };
     let seen = state.as_ref().ok();
@@ -297,6 +298,7 @@ mod tests {
         for (service, why) in [
             (Service::Unsupported, "not on this system yet"),
             (Service::NoSystemd, "no systemd for this user"),
+            (Service::NoScheduler, "the task scheduler does not answer"),
             (Service::NotInstalled, "the service is not installed"),
         ] {
             let now = view(&not_running, &service);
