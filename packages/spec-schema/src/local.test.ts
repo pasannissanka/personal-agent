@@ -66,13 +66,13 @@ describe("local client contract fixtures", () => {
     [
       "local-request",
       "method",
-      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply status stop",
+      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete status stop",
     ],
     ["local-event", "method", "run.progress run.paused run.asked run.ended"],
     [
       "local-response",
       "status",
-      "welcome unsupported_version started approvals memory questions objects change host ack refused",
+      "welcome unsupported_version started approvals memory questions objects conversations conversation change host ack refused",
     ],
   ] as const)("%s has a valid fixture for every %s", (id, key, list) => {
     const seen = files(`${id}/v1/valid`).map((f) => {
@@ -82,12 +82,12 @@ describe("local client contract fixtures", () => {
     expect([...new Set(seen)].sort()).toEqual(list.split(" ").sort());
   });
 
-  it("specs maps the three ids to the exports, and the version is 1.1", () => {
+  it("specs maps the three ids to the exports, and the version is 1.2", () => {
     expect(LocalRequest).toBeDefined();
     expect(LocalEvent).toBeDefined();
     expect(LocalResponse).toBeDefined();
     expect(IDS.map((id) => specs[id])).toEqual([LocalRequest, LocalEvent, LocalResponse]);
-    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 1 });
+    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 2 });
   });
 
   it("a hello of another major parses and hostd can refuse it in a typed way", () => {
@@ -146,6 +146,30 @@ describe("local client contract rules", () => {
     }
   });
 
+  it("C-04 C-19 an answer states its data class, and that a model wrote it", () => {
+    const [turn] = valid("local-response", "conversation").result.items as Doc[];
+    const answer = { text: "A synthetic answer.", data_class: "local_only", written_by: "model" };
+    for (const [patch, want] of [
+      [{}, true],
+      [{ data_class: "shareable" }, true],
+      [{ data_class: undefined }, false],
+      [{ written_by: undefined }, false],
+      [{ written_by: "user" }, false],
+    ] as const) {
+      const end = { outcome: "completed", answer: { ...answer, ...patch } };
+      const doc = patched("local-response", "conversation", { items: [{ ...turn, end }] });
+      expect({ patch, ok: ok("local-response", doc) }).toEqual({ patch, ok: want });
+    }
+    // Null while the run goes on, but never left out.
+    for (const [end, want] of [
+      [null, true],
+      [undefined, false],
+    ] as const) {
+      const doc = patched("local-response", "conversation", { items: [{ ...turn, end }] });
+      expect({ end, ok: ok("local-response", doc) }).toEqual({ end, ok: want });
+    }
+  });
+
   it("C-12 a client changes only permissions and agents, and cannot say who made them", () => {
     const { change } = valid("local-request", "object-preview-add").params as { change: Doc };
     const allowed = RegistryKind.options.filter((kind) =>
@@ -167,8 +191,17 @@ describe("local client contract rules", () => {
     const names = ["local-request", "local-event"].flatMap((id) =>
       files(`${id}/v1/valid`).map((f) => readFixtureJson<Frame>(`${id}/v1/valid/${f}`).method),
     );
+    // Fields, as `<method or status>.<field>`.
+    const fields = ["host.budget", "ask.conversation_id", "started.conversation_id"];
+    expect(LOCAL_SINCE).toMatchObject({
+      "conversation.list": 2,
+      "conversation.read": 2,
+      "conversation.delete": 2,
+      "ask.conversation_id": 2,
+      "started.conversation_id": 2,
+    });
     for (const [name, minor] of Object.entries(LOCAL_SINCE)) {
-      expect(["host.budget", ...names]).toContain(name);
+      expect([...fields, ...names]).toContain(name);
       expect(minor).toBeLessThanOrEqual(LOCAL_VERSION.minor);
     }
   });
@@ -201,7 +234,21 @@ describe("local client contract rules", () => {
   it.each([
     ["local-request", ["body", "body", "text", "text"]],
     ["local-event", ["text"]],
-    ["local-response", ["args", "body", "choices", "reason", "text", "text"]],
+    [
+      "local-response",
+      [
+        "args",
+        "body",
+        "choices",
+        "first_question",
+        "reason",
+        "text",
+        "text",
+        "text",
+        "text",
+        "text",
+      ],
+    ],
   ] as const)("C-04 %s user content is local_only: %j", (id, names) => {
     const found = emitted(id).filter(([n]) => (names as readonly string[]).includes(n));
     expect(found.map(([n]) => n).sort()).toEqual(names);

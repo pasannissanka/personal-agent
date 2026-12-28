@@ -271,7 +271,7 @@ tasks:
     title: "Local contract 1.2: conversations"
     phase: P4
     depends_on: [WS01-P4-03]
-    paths: ["packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "docs/architecture/11-contracts.md"]
+    paths: ["packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "docs/architecture/11-contracts.md", "apps/host/src/transport/**", "apps/host/src/cli/local.ts"]
     acceptance:
       - "`ask` can name the conversation that it goes on with. Without one it starts a new one, and `started` says which"
       - "A client can list its conversations, read the questions and answers of one in pages, and delete one"

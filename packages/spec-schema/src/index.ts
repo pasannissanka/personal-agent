@@ -945,11 +945,11 @@ export type IpcError = z.infer<typeof IpcError>;
  * Version of the three local specs together. Another major version is refused. A change that a peer of the same major
  * version would refuse needs a new minor version, and each side sends only what the lower minor version knows.
  */
-export const LOCAL_VERSION = { major: 1, minor: 1 } as const;
+export const LOCAL_VERSION = { major: 1, minor: 2 } as const;
 
 /**
- * The minor version that brought each later request, event and field. A side never sends one that the other does not
- * know. An answer that only a later request can get needs no entry.
+ * The minor version that brought each later request, event and field. A field is `<method or status>.<name>`, and
+ * only one at the top of `params` or `result`: the sides check no deeper. A side never sends what the other does not know. An answer that only a later request can get needs no entry.
  */
 export const LOCAL_SINCE = {
   "question.list": 1,
@@ -959,6 +959,11 @@ export const LOCAL_SINCE = {
   "object.apply": 1,
   "run.asked": 1,
   "host.budget": 1,
+  "conversation.list": 2,
+  "conversation.read": 2,
+  "conversation.delete": 2,
+  "ask.conversation_id": 2,
+  "started.conversation_id": 2,
 } as const;
 
 const localVersion = () =>
@@ -981,6 +986,7 @@ const failureCode = () =>
 /** The `id` of the last item of the page before, or its `ref` in a list of objects. */
 const page = { after: classed(Ulid, S).optional() };
 const runId = classed(Ulid, S);
+const conversationId = classed(Ulid, S);
 
 /** An id of a registry object, without its pack or version: a tool-name segment (C-14), lower case and never `__`. */
 const objectId = () =>
@@ -1030,7 +1036,13 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // The first message. Its shape never changes, so that every hostd can read the version of every client.
   localRequest("hello", { version: localVersion() }),
   // `typed`: the user typed all of the text. Otherwise it is untrusted (C-19, C-29) and local_only (C-04).
-  localRequest("ask", { text: briefText, typed: classed(z.boolean(), S) }),
+  // `conversation_id`, since 1.2: the conversation to go on with, `not_found` when there is none and `busy` while its
+  // last run has not ended. Without it a new conversation starts.
+  localRequest("ask", {
+    text: briefText,
+    typed: classed(z.boolean(), S),
+    conversation_id: conversationId.optional(),
+  }),
   localRequest("run.cancel", { run_id: runId }),
   localRequest("approval.list", page),
   // One approval, by its id. There is no way to approve several at once (C-13).
@@ -1073,6 +1085,13 @@ export const LocalRequest = z.discriminatedUnion("method", [
   localRequest("object.preview", { change: objectChange }),
   // Refused as `changed` when hostd would now give another hash than the one that the user agreed to.
   localRequest("object.apply", { change: objectChange, change_hash: changeHash }),
+  // Since 1.2. The one with the latest question comes first.
+  localRequest("conversation.list", page),
+  // Its questions and answers, the latest first. `after` is the `run_id` of the last item of the page before.
+  localRequest("conversation.read", { conversation_id: conversationId, ...page }),
+  // One conversation, by its id. From then on hostd neither shows it nor gives it to a model. It is no promise that the
+  // text is erased from the event log. `busy` while a run of it works; one that waits for the user ends with it.
+  localRequest("conversation.delete", { conversation_id: conversationId }),
   localRequest("status", {}),
   // Stops hostd, and with it every run that is not paused.
   localRequest("stop", {}),
@@ -1160,6 +1179,57 @@ const localQuestion = z
     choices: classed(z.array(text(L, 256)).max(8), L),
     // The run has read text that the user did not write.
     untrusted: classed(z.boolean(), S),
+  })
+  .strict();
+
+const localConversation = z
+  .object({
+    id: conversationId,
+    started_at: classed(Timestamp, P),
+    // Of its latest question.
+    last_at: classed(Timestamp, P),
+    // hostd cuts the text to this length. `typed` as in `ask`.
+    first_question: classed(
+      z.object({ text: text(L, 256), typed: classed(z.boolean(), S) }).strict(),
+      L,
+    ),
+  })
+  .strict();
+
+/** One question of a conversation and what became of it. */
+const localTurn = z
+  .object({
+    run_id: runId,
+    asked_at: classed(Timestamp, P),
+    // `typed` as in `ask`.
+    question: classed(z.object({ text: briefText, typed: classed(z.boolean(), S) }).strict(), L),
+    // Null while the run goes on or waits for the user.
+    end: classed(
+      z
+        .discriminatedUnion("outcome", [
+          z
+            .object({
+              outcome: classed(z.literal("completed"), S),
+              // Never the user's words, also when it goes back to a model: untrusted (C-19). Clients show it as plain text.
+              answer: classed(
+                z
+                  .object({
+                    text: text(L, 8192),
+                    // The strictest of all that the run had read (C-04).
+                    data_class: classed(DataClass, S),
+                    written_by: classed(z.literal("model"), S),
+                  })
+                  .strict(),
+                L,
+              ).optional(),
+            })
+            .strict(),
+          z.object({ outcome: classed(z.literal("failed"), S), code: failureCode() }).strict(),
+          z.object({ outcome: classed(z.literal("cancelled"), S) }).strict(),
+        ])
+        .nullable(),
+      L,
+    ),
   })
   .strict();
 
@@ -1274,11 +1344,21 @@ export const LocalResponse = z
           })
           .strict(),
         // To `ask`, `approval.decide` and `question.answer`: the events of this run follow.
-        z.object({ status: classed(z.literal("started"), S), run_id: runId }).strict(),
+        z
+          .object({
+            status: classed(z.literal("started"), S),
+            run_id: runId,
+            // Since 1.2. The one that the run belongs to. Absent when hostd is older or keeps none.
+            conversation_id: conversationId.optional(),
+          })
+          .strict(),
         listOf("approvals", localApproval),
         listOf("memory", localMemory),
         listOf("questions", localQuestion),
         listOf("objects", localObject),
+        listOf("conversations", localConversation),
+        // To `conversation.read`.
+        listOf("conversation", localTurn),
         // To `object.preview`.
         z
           .object({

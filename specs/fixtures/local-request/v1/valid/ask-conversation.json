@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "ask",
+  "params": {
+    "text": "And the synthetic list after that?",
+    "typed": true,
+    "conversation_id": "01JD0000000000000000000010"
+  }
+}

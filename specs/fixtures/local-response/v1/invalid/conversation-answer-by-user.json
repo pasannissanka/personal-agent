@@ -1,0 +1,26 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "conversation",
+    "items": [
+      {
+        "run_id": "01JD0000000000000000000001",
+        "asked_at": "2026-01-12T09:00:00Z",
+        "question": {
+          "text": "Synthetic question 1.",
+          "typed": true
+        },
+        "end": {
+          "outcome": "completed",
+          "answer": {
+            "text": "A synthetic answer.",
+            "data_class": "local_only",
+            "written_by": "user"
+          }
+        }
+      }
+    ],
+    "more": false
+  }
+}

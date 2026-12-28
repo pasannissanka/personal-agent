@@ -64,7 +64,7 @@ function address(dir: string): string {
 }
 
 /** A listening endpoint. `status` answers, `ask` starts a run, `approval.list` never ends, two methods misbehave. */
-async function start(dataDir = tempDir(), host: object = HOST) {
+async function start(dataDir = tempDir(), host: object = HOST, started: object = {}) {
   const lines: string[] = [];
   const calls: LocalCall[] = [];
   const peers: LocalPeer[] = [];
@@ -77,7 +77,7 @@ async function start(dataDir = tempDir(), host: object = HOST) {
     if (call.method === "memory.list") return { result: { status: "bogus" } as never };
     if (call.method === "ask")
       return {
-        result: { status: "started", run_id: RUN },
+        result: { status: "started", run_id: RUN, ...started },
         after: () => peer.send(ENDED("Noted.")),
       };
     return { result: { ...host } as never };
@@ -239,15 +239,42 @@ describe("a client", () => {
     }
   });
 
-  test.skipIf(WIN)(
-    "a hostd of version 1.0 is not sent a newer request, and serves the others",
-    async () => {
+  test("only a client of 1.2 is told the conversation of its question", async () => {
+    const node = await start(tempDir(), HOST, { conversation_id: RUN });
+    const plain = { status: "started", run_id: RUN };
+    for (const [minor, result] of [
+      [0, plain],
+      [1, plain],
+      [2, { ...plain, conversation_id: RUN }],
+    ] as const) {
+      const it = await raw(node.dataDir);
+      it.send(hello(LOCAL_VERSION.major, minor) + frame(1, "ask", { text: "hi", typed: true }));
+      await until(() => it.got().length === 3);
+      expect({ minor, result: it.got()[1].result }).toEqual({ minor, result });
+    }
+  });
+
+  const ask = { text: "hi", typed: true };
+  test.skipIf(WIN).each([
+    [0, [["question.list", {}]]],
+    [
+      1,
+      [
+        ["conversation.list", {}],
+        ["conversation.read", { conversation_id: RUN }],
+        ["conversation.delete", { conversation_id: RUN }],
+        ["ask", { ...ask, conversation_id: RUN }],
+      ],
+    ],
+  ] as const)(
+    "a hostd of version 1.%i is not sent a newer request, and serves the others",
+    async (minor, newer) => {
       const dataDir = tempDir();
       fs.mkdirSync(join(dataDir, "local"), { mode: 0o700 });
       const key = "A".repeat(43);
       fs.writeFileSync(keyFile(dataDir), key, { mode: 0o600 });
       const heard: string[] = [];
-      const version = { major: LOCAL_VERSION.major, minor: 0 };
+      const version = { major: LOCAL_VERSION.major, minor };
       const old = await listenAt(sock(dataDir), (socket: Socket) => {
         cleanups.push(() => socket.destroy());
         socket.on("error", () => {});
@@ -256,18 +283,22 @@ describe("a client", () => {
             const { id, method } = JSON.parse(line);
             heard.push(method);
             const welcome = { status: "welcome", version, host_version: "1.0.0", key };
-            const result = method === "hello" ? welcome : HOST;
+            const started = { status: "started", run_id: RUN };
+            const result = method === "hello" ? welcome : method === "ask" ? started : HOST;
             socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
           }
         });
       });
       cleanups.push(() => void old.close());
       const { connection } = await client(dataDir);
-      await expect(connection.request("question.list", {})).rejects.toMatchObject({
-        code: "transport.old_host",
-      });
+      for (const [method, params] of newer) {
+        await expect(connection.request(method, params)).rejects.toMatchObject({
+          code: "transport.old_host",
+        });
+      }
       expect(await connection.request("status", {})).toEqual(HOST as never);
-      expect(heard).toEqual(["hello", "status"]);
+      expect(await connection.request("ask", ask)).toMatchObject({ status: "started" });
+      expect(heard).toEqual(["hello", "status", "ask"]);
     },
   );
 
