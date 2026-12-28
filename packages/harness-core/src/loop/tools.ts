@@ -6,6 +6,7 @@ import {
   tool,
 } from "@openai/agents-core";
 import { fenceUntrusted } from "../context/fence";
+import { isObject, isTooDeep, parsed, repairArgs, type Wrong, wrongArgs } from "./args";
 import { LoopError } from "./errors";
 import type { Waiting } from "./state";
 import type { LoopOptions, RunParams } from "./types";
@@ -14,17 +15,10 @@ type Result = IpcResponse["result"];
 type ToolDefinition = RunParams["tools"][number];
 type Args = Record<string, unknown>;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** Undefined for any other text. This is only the shape: the host checks what is in it (C-29). */
 export function jsonObject(text: string): Record<string, unknown> | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    return isObject(value) ? value : undefined;
-  } catch {
-    return undefined;
-  }
+  const value = parsed(text);
+  return isObject(value) ? value : undefined;
 }
 
 /** What the model reads. Only the codes are the host's own words; all content is untrusted (C-29). */
@@ -34,6 +28,11 @@ function textOf(name: string, result: Extract<Result, { status: "ok" | "failed" 
   if (result.status === "denied" || result.content === undefined) return line;
   return `${line}\n${fenceUntrusted(name, result.content)}`;
 }
+
+/** The model wrote the names in it, and the schema can be another server's (C-29). */
+const reasonOf = (name: string, wrong: Wrong[]) =>
+  wrong.length === 0 ? "" : `\n${fenceUntrusted(name, { wrong })}`;
+const NO_OBJECT: Wrong[] = [{ field: "arguments", expects: { type: "object" } }];
 
 /**
  * The run's tools for the SDK. Each call goes to the host, which decides and executes. The SDK asks whether a call
@@ -51,11 +50,13 @@ export class HostTools {
   #approved: Waiting | undefined;
   /** What the model gets for a call, by the id that the SDK has for it. */
   readonly #texts = new Map<string, string>();
+  readonly #schemas: ReadonlyMap<string, Args>;
 
   constructor(run: RunParams, options: LoopOptions, approved?: Waiting) {
     this.#run = run;
     this.#options = options;
     this.#approved = approved;
+    this.#schemas = new Map(run.tools.map(({ name, input_schema }) => [name, input_schema]));
     this.tools = run.tools.map((definition) => this.#tool(definition));
   }
 
@@ -81,7 +82,9 @@ export class HostTools {
    * Makes the calls of an answer safe for the SDK.
    * - Some servers use an id again in a later turn, and the SDK then fails the run. Such an id gets a number.
    * - A call whose arguments are not a JSON object never reaches the host. The SDK would wait for an approval of it, so
-   *   it gets empty arguments and has its result already.
+   *   it gets empty arguments and has its result already. So does one that is too deep for the SDK.
+   * - Text where the tool wants another value becomes that value. This is the place for it, so that the host, the
+   *   history and a paused run all have the same call (C-13).
    */
   prepare({ input }: ModelRequest, output: ModelResponse["output"]): ModelResponse["output"] {
     const before = typeof input === "string" ? [] : input;
@@ -93,10 +96,22 @@ export class HostTools {
       used.add(callId);
       // Some servers send nothing for a tool without parameters.
       if (item.arguments === "") return { ...item, callId, arguments: "{}" };
-      if (jsonObject(item.arguments)) return { ...item, callId };
-      this.#texts.set(callId, "failed: invalid_args");
+      const text = this.#repaired(item.name, item.arguments);
+      if (text !== undefined) return { ...item, callId, arguments: text };
+      this.#texts.set(callId, `failed: invalid_args${reasonOf(item.name, NO_OBJECT)}`);
       return { ...item, callId, arguments: "{}" };
     });
+  }
+
+  /** The same text when there is nothing to repair. Undefined when no call can come of it. */
+  #repaired(name: string, text: string): string | undefined {
+    const value = parsed(text);
+    // The arguments are an object themselves, so they can come as text too.
+    const args = typeof value === "string" ? jsonObject(value) : value;
+    if (!isObject(args) || isTooDeep(args)) return undefined;
+    const next = repairArgs(args, this.#schemas.get(name) ?? {});
+    if (next === value) return text;
+    return isTooDeep(next) ? undefined : JSON.stringify(next);
   }
 
   /** Whether there is a result for the call. */
@@ -134,6 +149,10 @@ export class HostTools {
       this.gone = true;
       throw new Error("gone");
     }
-    return textOf(name, result);
+    const isInvalid = result.status === "failed" && result.code === "invalid_args";
+    if (!isInvalid) return textOf(name, result);
+    const patterns = !name.includes("__");
+    const wrong = wrongArgs(args, this.#schemas.get(name) ?? {}, { patterns });
+    return textOf(name, result) + reasonOf(name, wrong);
   }
 }

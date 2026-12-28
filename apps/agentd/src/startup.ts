@@ -1,5 +1,5 @@
 /** Whether agentd may start. Checked before anything else is loaded. Constraints: C-01, C-07. */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -13,11 +13,25 @@ export type StartupResult =
     };
 
 /**
- * Whether this process looks like a child of hn-jail: on Linux the jail has no /proc and no /etc. This catches a start
- * by mistake. It is always false on macOS and Windows, where hn-jail starts nothing yet. It is not the boundary: that is the launcher, which starts agentd only through hn-jail (C-06).
+ * Whether this process looks like a child of hn-jail: on Linux the jail has no /proc and no /etc, and on Windows an
+ * AppContainer may not list the system drive, which every user may. This catches a start by mistake. It is always false on
+ * macOS, where hn-jail starts nothing yet. It is not the boundary: that is the launcher, which starts agentd only through
+ * hn-jail (C-06).
  */
 export function looksJailed(): boolean {
+  if (process.platform === "win32")
+    return !canList(`${(process.env.SystemRoot ?? "C:").slice(0, 2)}\\`);
   return process.platform === "linux" && !["/proc/self", "/etc"].some((path) => existsSync(path));
+}
+
+/** False only when Windows denies it: any other failure says nothing about a jail. */
+function canList(dir: string): boolean {
+  try {
+    readdirSync(dir);
+    return true;
+  } catch (error) {
+    return !["EPERM", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "");
+  }
 }
 
 /** A net for mistakes, not a proof: hn-jail passes only LANG and TZ. It refuses too much rather than too little. */

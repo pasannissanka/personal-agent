@@ -7,6 +7,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync, promises } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
+import { DataClass } from "@hn/spec-schema";
+import { childrenUp, type Marks } from "./beside";
 import { cpuTime, killCgroup, type Limits, makeCgroup, ownCgroup } from "./cgroup";
 import {
   carriedSecrets,
@@ -17,7 +19,17 @@ import {
   type Secrets,
   type ServerManifest,
 } from "./manifest";
-import { clear, clearLeftovers, KILL_MS, makeDirectories, newPlaces } from "./places";
+import {
+  clear,
+  clearLeftovers,
+  KILL_MS,
+  makeDirectories,
+  newPlaces,
+  openDirectories,
+} from "./places";
+import { IS_WINDOWS, limitItems, programPath, realName } from "./windows";
+
+export { Beside, childrenUp } from "./beside";
 
 export type ChildKind = "agentd" | "engined";
 
@@ -61,7 +73,7 @@ interface CommonOptions {
   readonly dataDir: string;
   /**
    * The cgroup v2 directory that hostd may divide among its children. By default its own, which must be delegated
-   * to it and hold no other process.
+   * to it and hold no other process. Not used on Windows, where hn-jail limits the child.
    */
   readonly cgroup?: string;
   /** How long hn-jail may take to report. */
@@ -102,7 +114,10 @@ export interface LaunchedChild {
   readonly socket: Duplex | null;
   /** Resolves when the child is gone. `removed` is false if its directories or its cgroup are still there. */
   readonly exited: Promise<{ readonly removed: boolean }>;
-  /** Kills the child. Rejects with `launcher.kill_failed` if anything of it still runs after some seconds. */
+  /**
+   * Kills the child. Rejects with `launcher.kill_failed` if anything of it still runs after some seconds. On Windows
+   * only hn-jail is seen to end, and Windows ends the child with it.
+   */
   stop(): Promise<void>;
 }
 
@@ -114,7 +129,8 @@ export interface LaunchedServer extends LaunchedChild {
   /**
    * Runs `work` under the manifest's `call_timeout_s` and `cpu_s`. Over either, or if the CPU time cannot be read,
    * the server is killed and this rejects. The kernel counts per server, so calls that overlap each count
-   * all the CPU time that it uses while they run.
+   * all the CPU time that it uses while they run. On Windows hostd cannot read that time and counts the most that it can
+   * be: a server may use one processor, so a call is over after `cpu_s` seconds, also when it only waited.
    */
   call<T>(work: () => Promise<T>): Promise<T>;
 }
@@ -129,6 +145,8 @@ interface Plan extends CommonOptions {
   readonly items: readonly string[];
   readonly secrets: Readonly<Record<string, string>>;
   readonly stdio: "ignore" | "pipe";
+  /** What it has seen before hostd gives it anything. Nothing by default. */
+  readonly marks?: Marks;
   /** Fills the child's own directory, and says what to run. */
   prepare(own: string): Promise<{ readonly exe: string; readonly args: readonly string[] }>;
 }
@@ -151,15 +169,19 @@ function kindOf(kind: string): Kind {
 }
 const NO_LIMITS = "hostd has no cgroup of its own in which it can limit a child";
 const NO_DIRECTORIES = "the child's directories are missing, unsafe or could not be made";
+/** On Windows a pipe. Only an overlapped one can be read and written at the same time. */
+const SOCKET = IS_WINDOWS ? "overlapped" : "pipe";
 const STARTED = '{"status":"started"}\n';
 const REFUSED = /^\{"status":"refused","code":"([a-z-]{1,40})","reason":"([^"\\\n]*)"\}\n$/;
 const LONGEST_STATUS = 4096;
 /** Threads and processes that bubblewrap and hn-jail need beside a server, whose limit is about itself. */
 const JAIL_PIDS = 5;
+const SERVER_CPUS = 1;
 const CALL_POLL_MS = 100;
 
 export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
-  const { kind, exe } = options;
+  const { kind } = options;
+  const exe = programPath(options.exe);
   const allowed = kindOf(kind);
   requireAbsolute(options.jail, exe);
   const prepare = async () => ({ exe, args: [] });
@@ -169,7 +191,8 @@ export async function launch(options: LaunchOptions): Promise<LaunchedChild> {
 
 /** Starts a stdio MCP server with no more than its manifest and its jail profile both allow (C-08). */
 export async function launchServer(options: ServerOptions): Promise<LaunchedServer> {
-  const { manifest, exe, args, dataDir } = options;
+  const { manifest, args, dataDir } = options;
+  const exe = programPath(options.exe);
   const items = attempt("launcher.exceeds_profile", "the manifest asks for too much", () =>
     narrowing(manifest),
   );
@@ -186,14 +209,18 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
     ...options,
     kind: "mcp-stdio",
     socket: manifest.network.allow.length > 0,
-    limits: { memMb: mem_mb, pids: pids + JAIL_PIDS, cpus: 1 },
+    limits: { memMb: mem_mb, pids: IS_WINDOWS ? pids : pids + JAIL_PIDS, cpus: SERVER_CPUS },
     items: [...items, ...manifest.secrets.map(({ env }) => `secret:${env}`)],
     secrets,
     stdio: "pipe",
+    // It is not hostd's, and has what its service gives it: as private as what it may receive, as in its answers.
+    marks: { mark: clearanceOf(manifest), untrusted: true },
     prepare: async (own) => {
       try {
         // Links stay as they are: in the jail, one that leads out of $SELF leads nowhere.
         await promises.cp(files, own, { recursive: true, verbatimSymlinks: true });
+        // While only hostd can reach them. See `removeDirectory`.
+        if (IS_WINDOWS) openDirectories(own);
         return { exe: resolveExe(exe, own), args: args.map((arg) => resolveSelf(arg, own)) };
       } catch {
         throw new LaunchError("launcher.unsafe_directory", unsafe);
@@ -208,6 +235,10 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
   };
 }
 
+/** The most private class that the server may receive. */
+const clearanceOf = ({ data_in }: ServerManifest): DataClass =>
+  DataClass.options.find((dataClass) => data_in?.includes(dataClass)) ?? "local_only";
+
 /** Well above the slowest request, which took 13 seconds. engined's own limit counts steps, not time. */
 const ENGINE_MS = 60_000;
 /** More than the largest result with ids of a few characters. */
@@ -218,7 +249,8 @@ const ENGINE_BYTES = 256 * 1024;
  * it. engined is gone when this settles, unless it rejects with `launcher.kill_failed`.
  */
 export async function runEngined(options: EngineOptions, request: string): Promise<string> {
-  const { jail, exe, signal, limits = {} } = options;
+  const { jail, signal, limits = {} } = options;
+  const exe = programPath(options.exe);
   const { callMs = ENGINE_MS, maxBytes = ENGINE_BYTES } = limits;
   const aborted = () => new LaunchError("launcher.aborted", "hostd does not need the answer now");
   if (signal?.aborted) throw aborted();
@@ -274,39 +306,48 @@ function requireAbsolute(...paths: string[]): void {
 }
 
 async function startChild(plan: Plan) {
-  const { kind, jail, dataDir, timeoutMs = 10_000, stdio } = plan;
+  const { kind, dataDir, timeoutMs = 10_000, stdio } = plan;
+  const jail = programPath(plan.jail);
   await clearedLeftovers(dataDir);
-  const parent = attempt("launcher.no_limits", NO_LIMITS, () => plan.cgroup ?? ownCgroup());
+  const parent = IS_WINDOWS
+    ? null
+    : attempt("launcher.no_limits", NO_LIMITS, () => plan.cgroup ?? ownCgroup());
   const places = attempt("launcher.unsafe_directory", NO_DIRECTORIES, () =>
     newPlaces(dataDir, parent),
   );
   let child: ChildProcess;
+  let leave: (() => void) | undefined;
   try {
     const { own, tmp } = attempt("launcher.unsafe_directory", NO_DIRECTORIES, () =>
       makeDirectories(places),
     );
     const { exe, args } = await plan.prepare(own);
     const join = attempt("launcher.no_limits", NO_LIMITS, () => {
+      if (parent === null || places.group === null) return undefined;
       makeCgroup(parent, places.group, plan.limits);
       return openSync(`${places.group}/cgroup.procs`, "w");
     });
     try {
-      const request = [kind, exe, own, tmp, places.home, ...plan.items, "--", ...args];
+      const items = [...(IS_WINDOWS ? limitItems(plan.limits) : []), ...plan.items];
+      const request = [kind, realName(exe), own, tmp, places.home, ...items, "--", ...args];
+      leave = childrenUp?.enter(plan.marks);
       child = spawn(jail, ["run", ...request], {
         cwd: "/",
-        // A process group of its own: until hn-jail has joined the cgroup, this is how to kill it.
+        // A process group of its own: until hn-jail has joined the cgroup, this is how to kill it. On Windows it
+        // keeps hn-jail out of Bun's own job, which would end it together with hostd, before it can clean up.
         detached: true,
         env: { ...pick(["LANG", "TZ"]), ...plan.secrets },
         // Bun's "pipe" is a socket. A child may have no socket but its own, so hn-jail gives it real pipes (C-09).
-        stdio: [stdio, stdio, "ignore", "pipe", plan.socket ? "pipe" : "ignore", join],
+        stdio: [stdio, stdio, "ignore", "pipe", plan.socket ? SOCKET : "ignore", join ?? "ignore"],
       });
     } catch {
       throw new LaunchError("launcher.no_status", "hn-jail could not be started");
     } finally {
-      closeSync(join);
+      if (join !== undefined) closeSync(join);
     }
   } catch (error) {
-    await clear(places);
+    await clear(places, leave === undefined ? 0 : 1);
+    leave?.();
     throw error;
   }
   const socket = plan.socket ? ((child.stdio[4] ?? null) as Duplex | null) : null;
@@ -314,7 +355,7 @@ async function startChild(plan: Plan) {
   const kill = () => {
     // After the exit the pid is free, and may by now name a process of somebody else.
     if (!ended) killGroup(child.pid);
-    killCgroup(places.group);
+    if (places.group !== null) killCgroup(places.group);
     socket?.destroy();
     child.stdin?.destroy();
   };
@@ -333,7 +374,12 @@ async function startChild(plan: Plan) {
     child.on("exit", gone);
     child.on("error", gone);
   });
-  const cleared = exit.then(() => clear(places));
+  const cleared = exit.then(async () => {
+    const result = await clear(places, 1);
+    // What it has left behind another child could still read.
+    if (result.removed) leave?.();
+    return result;
+  });
   const stop = async () => {
     if (!ended) kill();
     // Only the exit and an empty cgroup show that the kill worked.
@@ -353,7 +399,7 @@ async function startChild(plan: Plan) {
 }
 
 interface Running {
-  readonly group: string;
+  readonly group: string | null;
   readonly exit: Promise<void>;
   hasEnded(): boolean;
   stop(): Promise<void>;
@@ -364,13 +410,14 @@ async function limitedCall<T>(
   limits: ServerManifest["limits"],
   work: () => Promise<T>,
 ): Promise<T> {
-  const [start, usedBefore] = [performance.now(), cpuTime(group)];
+  const used = () => (group === null ? performance.now() * 1000 * SERVER_CPUS : cpuTime(group));
+  const [start, usedBefore] = [performance.now(), used()];
   // Not `>`: a count that cannot be read is NaN, and must not pass (C-07).
   const exceeded = (): LaunchErrorCode | undefined => {
     if (hasEnded()) return "launcher.exited";
     const inTime = performance.now() - start <= limits.call_timeout_s * 1000;
     if (!inTime) return "launcher.call_timeout";
-    if (!(cpuTime(group) - usedBefore <= limits.cpu_s * 1_000_000)) return "launcher.call_cpu";
+    if (!(used() - usedBefore <= limits.cpu_s * 1_000_000)) return "launcher.call_cpu";
     return undefined;
   };
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -394,13 +441,23 @@ async function limitedCall<T>(
   }
 }
 
-const cleanups = new Map<string, Promise<boolean>>();
+const cleanups = new Map<string, ReturnType<typeof clearLeftovers>>();
+
+const ANYTHING: Marks = { mark: "local_only", untrusted: true };
+/** The data directories where something of an earlier hostd could not be removed. */
+const stained = new Set<string>();
 
 /** Before the first child of each data directory, and again until nothing of an earlier hostd runs. */
 async function clearedLeftovers(dataDir: string): Promise<void> {
   const cleanup = cleanups.get(dataDir) ?? clearLeftovers(dataDir);
   cleanups.set(dataDir, cleanup);
-  if (await cleanup) return;
+  const { empty, removed } = await cleanup;
+  if (empty) {
+    // What stays can hold anything that an earlier child has seen, and a new one could still read it.
+    if (!removed && !stained.has(dataDir)) childrenUp?.enter(ANYTHING);
+    if (!removed) stained.add(dataDir);
+    return;
+  }
   cleanups.delete(dataDir);
   throw new LaunchError("launcher.kill_failed", "a child of an earlier hostd is still running");
 }
@@ -437,7 +494,8 @@ function pick(names: readonly string[]): Record<string, string> {
 function killGroup(pid: number | undefined): void {
   if (pid === undefined) return;
   try {
-    process.kill(-pid, "SIGKILL");
+    // Windows has no groups. There the end of hn-jail ends the child.
+    process.kill(IS_WINDOWS ? pid : -pid, "SIGKILL");
   } catch {
     // Nothing is left in the group, or it may not be killed: then no exit follows, and stop() says so.
   }

@@ -29,8 +29,6 @@ const ARGS = { action: "write", text: NOTE };
 const BRIEF = "Keep the gym time of the synthetic user.";
 /** Well formed, and of nothing. */
 const UNKNOWN = "01JD0000000000000000000009";
-/** No run can start on Windows yet, as in local.bun.test.ts. */
-const WIN = process.platform === "win32";
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   for (const clean of cleanups.splice(0).reverse()) await clean();
@@ -223,249 +221,198 @@ const ended = (run_id: string) => ({ method: "run.ended", params: { run_id, end:
 
 // The protocol.
 
-test.skipIf(WIN)(
-  "approval.list has the waiting calls, oldest first, with run, agent, exact arguments, risk and reason",
-  async () => {
-    const node = await running();
-    expect(await node.me.approvals()).toEqual({ status: "approvals", items: [], more: false });
-    const first = await node.me.pause();
-    const second = await node.me.pause("And once more.");
-    const item = ({ run, id }: { run: string; id: string }) => ({
-      id,
-      run_id: run,
-      agent: "coordinator",
-      tool: "memory",
-      args: ARGS,
-      risk: "draft",
-      reason: expect.stringMatching(/\S/),
-    });
-    expect(await node.me.approvals()).toEqual({
-      status: "approvals",
-      items: [item(first), item(second)],
-      more: false,
-    } as never);
-    expect((await node.me.approvals(first.id)).items).toEqual([item(second)] as never);
-    expect(await node.me.approvals(second.id)).toMatchObject({ items: [], more: false });
-  },
-  30_000,
-);
+test("approval.list has the waiting calls, oldest first, with run, agent, exact arguments, risk and reason", async () => {
+  const node = await running();
+  expect(await node.me.approvals()).toEqual({ status: "approvals", items: [], more: false });
+  const first = await node.me.pause();
+  const second = await node.me.pause("And once more.");
+  const item = ({ run, id }: { run: string; id: string }) => ({
+    id,
+    run_id: run,
+    agent: "coordinator",
+    tool: "memory",
+    args: ARGS,
+    risk: "draft",
+    reason: expect.stringMatching(/\S/),
+  });
+  expect(await node.me.approvals()).toEqual({
+    status: "approvals",
+    items: [item(first), item(second)],
+    more: false,
+  } as never);
+  expect((await node.me.approvals(first.id)).items).toEqual([item(second)] as never);
+  expect(await node.me.approvals(second.id)).toMatchObject({ items: [], more: false });
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-13 an approved run goes on in a fresh agentd, and its one approval is used exactly once",
-  async () => {
-    const node = await running();
-    const { run, id } = await node.me.pause();
-    const before = node.state.launched;
-    const before_events = node.me.events.length;
-    expect(await node.me.decide(id)).toEqual({ status: "started", run_id: run });
-    expect(await node.me.endOf(run)).toEqual(completed);
-    await sleep(100);
-    // It asked and it decided, and hears each event once.
-    expect(node.me.events.slice(before_events)).toEqual([
-      ...stepsOfResume(run),
-      ended(run),
-    ] as never);
-    expect(node.state.launched).toBe(before + 1);
-    expect(await node.me.notes()).toMatchObject({ items: [{ text: NOTE, state: "active" }] });
-    expect((await node.me.approvals()).items).toEqual([]);
-    expect(await node.me.decide(id)).toEqual(refused("not_pending"));
-  },
-  30_000,
-);
+test("C-13 an approved run goes on in a fresh agentd, and its one approval is used exactly once", async () => {
+  const node = await running();
+  const { run, id } = await node.me.pause();
+  const before = node.state.launched;
+  const before_events = node.me.events.length;
+  expect(await node.me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await node.me.endOf(run)).toEqual(completed);
+  await sleep(100);
+  // It asked and it decided, and hears each event once.
+  expect(node.me.events.slice(before_events)).toEqual([...stepsOfResume(run), ended(run)] as never);
+  expect(node.state.launched).toBe(before + 1);
+  expect(await node.me.notes()).toMatchObject({ items: [{ text: NOTE, state: "active" }] });
+  expect((await node.me.approvals()).items).toEqual([]);
+  expect(await node.me.decide(id)).toEqual(refused("not_pending"));
+}, 30_000);
 
-test.skipIf(WIN)(
-  "the connection that asked and the one that decided both hear the rest of the run",
-  async () => {
-    const node = await running();
-    const { run, id } = await node.me.pause();
-    const other = await client(node.dataDir);
-    const before = node.me.events.length;
-    expect(await other.decide(id)).toEqual({ status: "started", run_id: run });
-    await node.me.endOf(run);
-    await other.endOf(run);
-    await sleep(100);
-    const rest = [...stepsOfResume(run), ended(run)] as never;
-    expect(other.events).toEqual(rest);
-    expect(node.me.events.slice(before)).toEqual(rest);
-  },
-  30_000,
-);
+test("the connection that asked and the one that decided both hear the rest of the run", async () => {
+  const node = await running();
+  const { run, id } = await node.me.pause();
+  const other = await client(node.dataDir);
+  const before = node.me.events.length;
+  expect(await other.decide(id)).toEqual({ status: "started", run_id: run });
+  await node.me.endOf(run);
+  await other.endOf(run);
+  await sleep(100);
+  const rest = [...stepsOfResume(run), ended(run)] as never;
+  expect(other.events).toEqual(rest);
+  expect(node.me.events.slice(before)).toEqual(rest);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-13 a rejected call does not run, the run still completes, and the approval is not pending",
-  async () => {
-    const node = await running();
-    const { run, id } = await node.me.pause();
-    expect(await node.me.decide(id, "rejected")).toEqual({ status: "started", run_id: run });
-    expect(await node.me.endOf(run)).toEqual(completed);
-    expect((await node.me.notes()).items).toEqual([]);
-    expect((await node.me.approvals()).items).toEqual([]);
-    expect(JSON.stringify(node.llm.requests.at(-1)?.messages)).toContain("rejected");
-    // Rejected and delivered.
-    expect(await node.me.decide(id)).toEqual(refused("not_pending"));
-    expect(await node.me.decide(id, "rejected")).toEqual(refused("not_pending"));
-  },
-  30_000,
-);
+test("C-13 a rejected call does not run, the run still completes, and the approval is not pending", async () => {
+  const node = await running();
+  const { run, id } = await node.me.pause();
+  expect(await node.me.decide(id, "rejected")).toEqual({ status: "started", run_id: run });
+  expect(await node.me.endOf(run)).toEqual(completed);
+  expect((await node.me.notes()).items).toEqual([]);
+  expect((await node.me.approvals()).items).toEqual([]);
+  expect(JSON.stringify(node.llm.requests.at(-1)?.messages)).toContain("rejected");
+  // Rejected and delivered.
+  expect(await node.me.decide(id)).toEqual(refused("not_pending"));
+  expect(await node.me.decide(id, "rejected")).toEqual(refused("not_pending"));
+}, 30_000);
 
 test("C-13 approval.decide of an unknown id is not_found", async () => {
   const { me } = await running({ rule: false });
   expect(await me.decide(UNKNOWN)).toEqual(refused("not_found"));
 }, 30_000);
 
-test.skipIf(WIN)(
-  "a decision while another question is open is busy, and nothing is decided",
-  async () => {
-    const node = await running({ script: { silent: "hang" } });
-    const { run, id } = await node.me.pause();
-    const open = await node.me.start("hang");
-    expect(await node.me.decide(id)).toEqual(refused("busy"));
-    expect((await node.me.approvals()).items.map((a) => a.id)).toEqual([id]);
-    await node.me.request("run.cancel", { run_id: open });
-    await node.me.endOf(open);
-    // Free again once the other run is over.
-    const answer = await until(async () => {
-      const result = await node.me.decide(id);
-      return result.status === "refused" ? undefined : result;
-    });
-    expect(answer).toEqual({ status: "started", run_id: run });
-    expect(await node.me.endOf(run)).toEqual(completed);
-  },
-  30_000,
-);
+test("a decision while another question is open is busy, and nothing is decided", async () => {
+  const node = await running({ script: { silent: "hang" } });
+  const { run, id } = await node.me.pause();
+  const open = await node.me.start("hang");
+  expect(await node.me.decide(id)).toEqual(refused("busy"));
+  expect((await node.me.approvals()).items.map((a) => a.id)).toEqual([id]);
+  await node.me.request("run.cancel", { run_id: open });
+  await node.me.endOf(open);
+  // Free again once the other run is over.
+  const answer = await until(async () => {
+    const result = await node.me.decide(id);
+    return result.status === "refused" ? undefined : result;
+  });
+  expect(answer).toEqual({ status: "started", run_id: run });
+  expect(await node.me.endOf(run)).toEqual(completed);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "without an active routing a decision is refused no_routing, and nothing is decided",
-  async () => {
-    const node = await running();
-    const { id } = await node.me.pause();
-    await node.stop();
-    // hostd reads the file once, at its start.
-    node.route({ ...localRouting(), status: "draft" });
-    await node.start();
-    const me = await client(node.dataDir);
-    expect(await me.decide(id)).toEqual(refused("no_routing"));
-    expect((await me.approvals()).items.map((a) => a.id)).toEqual([id]);
-  },
-  30_000,
-);
+test("without an active routing a decision is refused no_routing, and nothing is decided", async () => {
+  const node = await running();
+  const { id } = await node.me.pause();
+  await node.stop();
+  // hostd reads the file once, at its start.
+  node.route({ ...localRouting(), status: "draft" });
+  await node.start();
+  const me = await client(node.dataDir);
+  expect(await me.decide(id)).toEqual(refused("no_routing"));
+  expect((await me.approvals()).items.map((a) => a.id)).toEqual([id]);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a kept decision is tried 3 times; the same one tries again, the opposite one is refused",
-  async () => {
-    const node = await running();
-    const { run, id } = await node.me.pause();
-    node.state.isBroken = true;
-    const before = node.state.launched;
-    const unavailable = refused("agents_unavailable", "launcher.refused");
-    expect(await node.me.decide(id)).toEqual(unavailable);
-    expect(node.state.launched).toBe(before + 3);
-    expect((await node.me.approvals()).items).toEqual([]);
-    await sleep(300);
-    expect(node.state.launched).toBe(before + 3);
-    expect(await node.me.decide(id, "rejected")).toEqual(refused("not_pending"));
-    expect(await node.me.decide(id)).toEqual(unavailable);
-    node.state.isBroken = false;
-    expect(await node.me.decide(id)).toEqual({ status: "started", run_id: run });
-    expect(await node.me.endOf(run)).toEqual(completed);
-    expect((await node.me.notes()).items).toHaveLength(1);
-  },
-  30_000,
-);
+test("a kept decision is tried 3 times; the same one tries again, the opposite one is refused", async () => {
+  const node = await running();
+  const { run, id } = await node.me.pause();
+  node.state.isBroken = true;
+  const before = node.state.launched;
+  const unavailable = refused("agents_unavailable", "launcher.refused");
+  expect(await node.me.decide(id)).toEqual(unavailable);
+  expect(node.state.launched).toBe(before + 3);
+  expect((await node.me.approvals()).items).toEqual([]);
+  await sleep(300);
+  expect(node.state.launched).toBe(before + 3);
+  expect(await node.me.decide(id, "rejected")).toEqual(refused("not_pending"));
+  expect(await node.me.decide(id)).toEqual(unavailable);
+  node.state.isBroken = false;
+  expect(await node.me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await node.me.endOf(run)).toEqual(completed);
+  expect((await node.me.notes()).items).toHaveLength(1);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a restarted hostd delivers a kept decision by itself, in at most 3 tries, and serves on",
-  async () => {
-    const node = await running();
-    const { id } = await node.me.pause();
-    node.state.isBroken = true;
-    expect(await node.me.decide(id)).toEqual(refused("agents_unavailable", "launcher.refused"));
-    await node.stop();
-    const before = node.state.launched;
-    const stop = await node.start();
-    await until(() => node.state.launched >= before + 3);
-    await sleep(300);
-    expect(node.state.launched).toBe(before + 3);
-    expect((await (await client(node.dataDir)).approvals()).items).toEqual([]);
-    await stop();
-    node.state.isBroken = false;
-    await node.start();
-    const me = await client(node.dataDir);
-    const note = await until(async () => (await me.notes()).items.at(0));
-    expect(note.text).toBe(NOTE);
-  },
-  30_000,
-);
+test("a restarted hostd delivers a kept decision by itself, in at most 3 tries, and serves on", async () => {
+  const node = await running();
+  const { id } = await node.me.pause();
+  node.state.isBroken = true;
+  expect(await node.me.decide(id)).toEqual(refused("agents_unavailable", "launcher.refused"));
+  await node.stop();
+  const before = node.state.launched;
+  const stop = await node.start();
+  await until(() => node.state.launched >= before + 3);
+  await sleep(300);
+  expect(node.state.launched).toBe(before + 3);
+  expect((await (await client(node.dataDir)).approvals()).items).toEqual([]);
+  await stop();
+  node.state.isBroken = false;
+  await node.start();
+  const me = await client(node.dataDir);
+  const note = await until(async () => (await me.notes()).items.at(0));
+  expect(note.text).toBe(NOTE);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "an approval survives a restart of hostd, and the answer arrives after it",
-  async () => {
-    const node = await running();
-    const { run, id } = await node.me.pause();
-    await node.stop();
-    await node.start();
-    const me = await client(node.dataDir);
-    expect((await me.approvals()).items).toMatchObject([{ id, run_id: run, args: ARGS }]);
-    expect(await me.decide(id)).toEqual({ status: "started", run_id: run });
-    expect(await me.endOf(run)).toEqual(completed);
-    expect((await me.notes()).items).toMatchObject([{ text: NOTE }]);
-  },
-  30_000,
-);
+test("an approval survives a restart of hostd, and the answer arrives after it", async () => {
+  const node = await running();
+  const { run, id } = await node.me.pause();
+  await node.stop();
+  await node.start();
+  const me = await client(node.dataDir);
+  expect((await me.approvals()).items).toMatchObject([{ id, run_id: run, args: ARGS }]);
+  expect(await me.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await me.endOf(run)).toEqual(completed);
+  expect((await me.notes()).items).toMatchObject([{ text: NOTE }]);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "a subagent that waits keeps the question open, and goes on in the same agentd",
-  async () => {
-    const node = await running({ script: { delegate: BRIEF } });
-    const { run, id } = await node.me.pause();
-    expect((await node.me.approvals()).items).toMatchObject([
-      { id, run_id: run, agent: "coordinator", tool: "memory", args: ARGS },
-    ]);
-    expect(await node.me.ask("me too")).toEqual(refused("busy"));
-    const before = node.state.launched;
-    const other = await client(node.dataDir);
-    expect(await other.decide(id)).toEqual({ status: "started", run_id: run });
-    expect(await node.me.endOf(run)).toEqual(completed);
-    expect(await other.endOf(run)).toEqual(completed);
-    await sleep(100);
-    expect([node.me.endsOf(run), other.endsOf(run)]).toEqual([[completed], [completed]]);
-    expect(node.state.launched).toBe(before);
-    expect((await node.me.notes()).items).toMatchObject([{ owner: "coordinator", text: NOTE }]);
-  },
-  30_000,
-);
+test("a subagent that waits keeps the question open, and goes on in the same agentd", async () => {
+  const node = await running({ script: { delegate: BRIEF } });
+  const { run, id } = await node.me.pause();
+  expect((await node.me.approvals()).items).toMatchObject([
+    { id, run_id: run, agent: "coordinator", tool: "memory", args: ARGS },
+  ]);
+  expect(await node.me.ask("me too")).toEqual(refused("busy"));
+  const before = node.state.launched;
+  const other = await client(node.dataDir);
+  expect(await other.decide(id)).toEqual({ status: "started", run_id: run });
+  expect(await node.me.endOf(run)).toEqual(completed);
+  expect(await other.endOf(run)).toEqual(completed);
+  await sleep(100);
+  expect([node.me.endsOf(run), other.endsOf(run)]).toEqual([[completed], [completed]]);
+  expect(node.state.launched).toBe(before);
+  expect((await node.me.notes()).items).toMatchObject([{ owner: "coordinator", text: NOTE }]);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-13 stopping hostd while a subagent waits ends the run and closes its approval",
-  async () => {
-    const node = await running({ script: { delegate: BRIEF } });
-    const { run, id } = await node.me.pause();
-    // It waits: the question is still open.
-    expect(await node.me.ask("me too")).toEqual(refused("busy"));
-    expect(node.me.endsOf(run)).toEqual([]);
-    await node.stop();
-    expect(await node.me.endOf(run)).toEqual({ outcome: "failed", code: "run.stopped" });
-    await node.start();
-    const me = await client(node.dataDir);
-    expect((await me.approvals()).items).toEqual([]);
-    expect(await me.decide(id)).toEqual(refused("not_pending"));
-  },
-  30_000,
-);
+test("C-13 stopping hostd while a subagent waits ends the run and closes its approval", async () => {
+  const node = await running({ script: { delegate: BRIEF } });
+  const { run, id } = await node.me.pause();
+  // It waits: the question is still open.
+  expect(await node.me.ask("me too")).toEqual(refused("busy"));
+  expect(node.me.endsOf(run)).toEqual([]);
+  await node.stop();
+  expect(await node.me.endOf(run)).toEqual({ outcome: "failed", code: "run.stopped" });
+  await node.start();
+  const me = await client(node.dataDir);
+  expect((await me.approvals()).items).toEqual([]);
+  expect(await me.decide(id)).toEqual(refused("not_pending"));
+}, 30_000);
 
-test.skipIf(WIN)(
-  "C-19 a global note that an agent writes is a candidate until memory.promote",
-  async () => {
-    const node = await running({ rule: false, script: { memory: { ...ARGS, global: true } } });
-    await node.me.endOf(await node.me.start("Remember my gym time."));
-    const [note] = (await node.me.notes()).items;
-    expect(note).toMatchObject({ owner: null, state: "candidate", text: NOTE });
-    const id = note?.id as string;
-    expect(await node.me.request("memory.promote", { id })).toEqual({ status: "ack" });
-    expect((await node.me.notes()).items).toMatchObject([{ id, state: "active" }]);
-  },
-  30_000,
-);
+test("C-19 a global note that an agent writes is a candidate until memory.promote", async () => {
+  const node = await running({ rule: false, script: { memory: { ...ARGS, global: true } } });
+  await node.me.endOf(await node.me.start("Remember my gym time."));
+  const [note] = (await node.me.notes()).items;
+  expect(note).toMatchObject({ owner: null, state: "candidate", text: NOTE });
+  const id = note?.id as string;
+  expect(await node.me.request("memory.promote", { id })).toEqual({ status: "ack" });
+  expect((await node.me.notes()).items).toMatchObject([{ id, state: "active" }]);
+}, 30_000);
 
 type Plant = [text: string, how: "user" | "agent" | "candidate", dataClass?: DataClass];
 /** A hostd whose database has these notes already. */
@@ -544,76 +491,60 @@ test("hn approvals says that nothing waits", async () => {
   ]);
 }, 30_000);
 
-test.skipIf(WIN)(
-  "hn approvals shows each waiting call with tool, agent, risk, reason and arguments",
-  async () => {
-    const node = await running();
-    const first = await node.me.pause();
-    const second = await node.me.pause("And once more.");
-    const [code, out, err] = await hn(["approvals"], node.dataDir).all();
-    const args = JSON.stringify(ARGS, null, 2);
-    const shown = [first, second].map(({ id }) => block(id, args, reasonIn(out))).join("\n");
-    expect([code, out]).toEqual([0, shown]);
-    expect(err).toContain("hn approve <id>");
-  },
-  30_000,
-);
+test("hn approvals shows each waiting call with tool, agent, risk, reason and arguments", async () => {
+  const node = await running();
+  const first = await node.me.pause();
+  const second = await node.me.pause("And once more.");
+  const [code, out, err] = await hn(["approvals"], node.dataDir).all();
+  const args = JSON.stringify(ARGS, null, 2);
+  const shown = [first, second].map(({ id }) => block(id, args, reasonIn(out))).join("\n");
+  expect([code, out]).toEqual([0, shown]);
+  expect(err).toContain("hn approve <id>");
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn approvals shows invisible characters as escapes, and no argument can fake a line",
-  async () => {
-    const text = [
-      "a\u001b[31m\u0007\b\r\t\u007f\u009b",
-      "\u202a\u202e\u2066\u2069\u200b\u200d\u2060\ufeff\u2028\u2029\ud800z",
-      `\n${UNKNOWN}\n  tool: query`,
-    ].join("");
-    const node = await running({ script: { memory: { action: "write", text } } });
-    const { id } = await node.me.pause();
-    const [code, out] = await hn(["approvals"], node.dataDir).all();
-    expect(out.match(HIDDEN)).toBeNull();
-    const args = JSON.stringify({ action: "write", text }, null, 2).replace(HIDDEN, escaped);
-    expect([code, lowerEscapes(out)]).toEqual([0, block(id, args, reasonIn(out))]);
-  },
-  30_000,
-);
+test("hn approvals shows invisible characters as escapes, and no argument can fake a line", async () => {
+  const text = [
+    "a\u001b[31m\u0007\b\r\t\u007f\u009b",
+    "\u202a\u202e\u2066\u2069\u200b\u200d\u2060\ufeff\u2028\u2029\ud800z",
+    `\n${UNKNOWN}\n  tool: query`,
+  ].join("");
+  const node = await running({ script: { memory: { action: "write", text } } });
+  const { id } = await node.me.pause();
+  const [code, out] = await hn(["approvals"], node.dataDir).all();
+  expect(out.match(HIDDEN)).toBeNull();
+  const args = JSON.stringify({ action: "write", text }, null, 2).replace(HIDDEN, escaped);
+  expect([code, lowerEscapes(out)]).toEqual([0, block(id, args, reasonIn(out))]);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn ask whose run pauses shows its own waiting call and how to approve it",
-  async () => {
-    const node = await running();
-    const earlier = await node.me.pause();
-    const asked = await hn(["ask", "Remember", "my", "gym", "time."], node.dataDir).all();
-    const [, list] = await hn(["approvals"], node.dataDir).all();
-    const id = (await node.me.approvals(earlier.id)).items[0]?.id as string;
-    expect(asked.slice(0, 2)).toEqual([1, ""]);
-    expect(asked[2]).toContain(block(id, JSON.stringify(ARGS, null, 2), reasonIn(list)));
-    expect(asked[2]).toContain(`hn approve ${id}`);
-    expect(asked[2]).not.toContain(earlier.id);
-  },
-  30_000,
-);
+test("hn ask whose run pauses shows its own waiting call and how to approve it", async () => {
+  const node = await running();
+  const earlier = await node.me.pause();
+  const asked = await hn(["ask", "Remember", "my", "gym", "time."], node.dataDir).all();
+  const [, list] = await hn(["approvals"], node.dataDir).all();
+  const id = (await node.me.approvals(earlier.id)).items[0]?.id as string;
+  expect(asked.slice(0, 2)).toEqual([1, ""]);
+  expect(asked[2]).toContain(block(id, JSON.stringify(ARGS, null, 2), reasonIn(list)));
+  expect(asked[2]).toContain(`hn approve ${id}`);
+  expect(asked[2]).not.toContain(earlier.id);
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn approve and hn reject decide one call and show the answer, with a lower-case id too",
-  async () => {
-    const node = await running();
-    const first = await node.me.pause();
-    const second = await node.me.pause("And once more.");
-    const steps = "coordinator: uses memory\ncoordinator: thinking";
-    const approved = hn(["approve", first.id.toLowerCase()], node.dataDir);
-    expect(await approved.all()).toEqual([0, "Noted.", steps]);
-    expect((await node.me.approvals()).items.map((a) => a.id)).toEqual([second.id]);
-    expect((await node.me.notes()).items).toHaveLength(1);
-    const [code, out] = await hn(["reject", second.id], node.dataDir).all();
-    expect([code, out]).toEqual([0, "Noted."]);
-    expect((await node.me.approvals()).items).toEqual([]);
-    expect((await node.me.notes()).items).toHaveLength(1);
-    const again = await hn(["approve", first.id], node.dataDir).all();
-    expect(again.slice(0, 2)).toEqual([1, ""]);
-    expect(again[2]).toContain("decided already");
-  },
-  30_000,
-);
+test("hn approve and hn reject decide one call and show the answer, with a lower-case id too", async () => {
+  const node = await running();
+  const first = await node.me.pause();
+  const second = await node.me.pause("And once more.");
+  const steps = "coordinator: uses memory\ncoordinator: thinking";
+  const approved = hn(["approve", first.id.toLowerCase()], node.dataDir);
+  expect(await approved.all()).toEqual([0, "Noted.", steps]);
+  expect((await node.me.approvals()).items.map((a) => a.id)).toEqual([second.id]);
+  expect((await node.me.notes()).items).toHaveLength(1);
+  const [code, out] = await hn(["reject", second.id], node.dataDir).all();
+  expect([code, out]).toEqual([0, "Noted."]);
+  expect((await node.me.approvals()).items).toEqual([]);
+  expect((await node.me.notes()).items).toHaveLength(1);
+  const again = await hn(["approve", first.id], node.dataDir).all();
+  expect(again.slice(0, 2)).toEqual([1, ""]);
+  expect(again[2]).toContain("decided already");
+}, 30_000);
 
 test("C-13 hn approve and hn reject take exactly one id", async () => {
   const dir = fs.mkdtempSync(join(tmpdir(), "hn-appr-"));
@@ -631,19 +562,15 @@ test("C-13 hn approve and hn reject take exactly one id", async () => {
   expect(err).toContain("hn approvals");
 }, 30_000);
 
-test.skipIf(WIN)(
-  "C-13 a usage error of hn approve decides nothing",
-  async () => {
-    const node = await running();
-    const first = await node.me.pause();
-    const second = await node.me.pause("And once more.");
-    for (const ids of [[first.id, second.id], ["all"], ["*"], []]) {
-      expect(await hn(["approve", ...ids], node.dataDir).done).toBe(2);
-    }
-    expect((await node.me.approvals()).items.map((a) => a.id)).toEqual([first.id, second.id]);
-  },
-  30_000,
-);
+test("C-13 a usage error of hn approve decides nothing", async () => {
+  const node = await running();
+  const first = await node.me.pause();
+  const second = await node.me.pause("And once more.");
+  for (const ids of [[first.id, second.id], ["all"], ["*"], []]) {
+    expect(await hn(["approve", ...ids], node.dataDir).done).toBe(2);
+  }
+  expect((await node.me.approvals()).items.map((a) => a.id)).toEqual([first.id, second.id]);
+}, 30_000);
 
 test("hn approve and hn reject of an unknown id say that there is no such approval", async () => {
   const node = await running({ rule: false });
@@ -654,32 +581,24 @@ test("hn approve and hn reject of an unknown id say that there is no such approv
   }
 }, 30_000);
 
-test.skipIf(WIN)(
-  "hn approve says that another question is open",
-  async () => {
-    const node = await running({ script: { silent: "hang" } });
-    const { id } = await node.me.pause();
-    await node.me.start("hang");
-    const [code, out, err] = await hn(["approve", id], node.dataDir).all();
-    expect([code, out]).toEqual([1, ""]);
-    expect(err).toContain("another question");
-  },
-  30_000,
-);
+test("hn approve says that another question is open", async () => {
+  const node = await running({ script: { silent: "hang" } });
+  const { id } = await node.me.pause();
+  await node.me.start("hang");
+  const [code, out, err] = await hn(["approve", id], node.dataDir).all();
+  expect([code, out]).toEqual([1, ""]);
+  expect(err).toContain("another question");
+}, 30_000);
 
-test.skipIf(WIN)(
-  "hn approve says why no agent can start, and that the decision is kept",
-  async () => {
-    const node = await running();
-    const { id } = await node.me.pause();
-    node.state.isBroken = true;
-    const [code, out, err] = await hn(["approve", id], node.dataDir).all();
-    expect([code, out]).toEqual([1, ""]);
-    expect(err).toContain("launcher.refused");
-    expect(err).toContain("Your decision is kept");
-  },
-  30_000,
-);
+test("hn approve says why no agent can start, and that the decision is kept", async () => {
+  const node = await running();
+  const { id } = await node.me.pause();
+  node.state.isBroken = true;
+  const [code, out, err] = await hn(["approve", id], node.dataDir).all();
+  expect([code, out]).toEqual([1, ""]);
+  expect(err).toContain("launcher.refused");
+  expect(err).toContain("Your decision is kept");
+}, 30_000);
 
 test("hn memory says that there are no notes", async () => {
   const node = await running({ rule: false });
@@ -762,24 +681,20 @@ test("without a running hostd, the approval and memory commands say how to start
   }
 }, 30_000);
 
-test.skipIf(WIN)(
-  "C-26 hostd logs neither the arguments of a call nor the text of a note",
-  async () => {
-    const memory = { action: "write", text: `${CANARY}.note`, global: true };
-    const node = await running({ script: { memory } });
-    const { run, id } = await node.me.pause();
-    expect(await hn(["approvals"], node.dataDir).done).toBe(0);
-    expect(await hn(["approve", id], node.dataDir).done).toBe(0);
-    expect(await node.me.endOf(run)).toEqual(completed);
-    const note = (await node.me.notes()).items[0]?.id as string;
-    expect(await hn(["memory"], node.dataDir).done).toBe(0);
-    expect(await hn(["memory", "promote", note], node.dataDir).done).toBe(0);
-    expect(await hn(["memory", "discard", note], node.dataDir).done).toBe(0);
-    await node.stop();
-    expect(node.said.join("\n")).not.toContain(CANARY);
-  },
-  30_000,
-);
+test("C-26 hostd logs neither the arguments of a call nor the text of a note", async () => {
+  const memory = { action: "write", text: `${CANARY}.note`, global: true };
+  const node = await running({ script: { memory } });
+  const { run, id } = await node.me.pause();
+  expect(await hn(["approvals"], node.dataDir).done).toBe(0);
+  expect(await hn(["approve", id], node.dataDir).done).toBe(0);
+  expect(await node.me.endOf(run)).toEqual(completed);
+  const note = (await node.me.notes()).items[0]?.id as string;
+  expect(await hn(["memory"], node.dataDir).done).toBe(0);
+  expect(await hn(["memory", "promote", note], node.dataDir).done).toBe(0);
+  expect(await hn(["memory", "discard", note], node.dataDir).done).toBe(0);
+  await node.stop();
+  expect(node.said.join("\n")).not.toContain(CANARY);
+}, 30_000);
 
 // Regressions of the security review.
 
@@ -796,30 +711,22 @@ async function direct(box: Awaited<ReturnType<typeof machine>>) {
   return node;
 }
 
-test.skipIf(WIN)(
-  "C-07 an agentd that dies as soon as it starts is refused agents_unavailable, not stopping",
-  async () => {
-    const node = await running({ rule: false });
-    node.state.isDying = true;
-    expect(await node.me.ask("hello")).toEqual(refused("agents_unavailable", "dispatch.closed"));
-  },
-  15_000,
-);
+test("C-07 an agentd that dies as soon as it starts is refused agents_unavailable, not stopping", async () => {
+  const node = await running({ rule: false });
+  node.state.isDying = true;
+  expect(await node.me.ask("hello")).toEqual(refused("agents_unavailable", "dispatch.closed"));
+}, 15_000);
 
-test.skipIf(WIN)(
-  "C-07 node.ask rejects with dispatch.closed when agentd dies as soon as it starts",
-  async () => {
-    const box = await machine({ rule: false });
-    const node = await direct(box);
-    box.state.isDying = true;
-    const got = await node.ask("hello", { typed: true }).then(
-      (answer) => ({ resolved: answer }),
-      (error: { code?: string }) => ({ rejected: error.code }),
-    );
-    expect(got).toEqual({ rejected: "dispatch.closed" });
-  },
-  15_000,
-);
+test("C-07 node.ask rejects with dispatch.closed when agentd dies as soon as it starts", async () => {
+  const box = await machine({ rule: false });
+  const node = await direct(box);
+  box.state.isDying = true;
+  const got = await node.ask("hello", { typed: true }).then(
+    (answer) => ({ resolved: answer }),
+    (error: { code?: string }) => ({ rejected: error.code }),
+  );
+  expect(got).toEqual({ rejected: "dispatch.closed" });
+}, 15_000);
 
 /** A decision whose launch is held, and the same one again from a second connection. */
 async function decidedTwice() {
@@ -836,120 +743,100 @@ async function decidedTwice() {
   return { node, run, other, before, release, answers: Promise.all([first, second]) };
 }
 
-test.skipIf(WIN)(
-  "C-13 the same decision again during a held launch is refused too when every launch fails",
-  async () => {
-    const { node, before, release, answers } = await decidedTwice();
-    node.state.isBroken = true;
-    release();
-    const unavailable = refused("agents_unavailable", "launcher.refused");
-    expect(await answers).toEqual([unavailable, unavailable]);
-    expect(node.state.launched).toBe(before + 3);
-  },
-  15_000,
-);
+test("C-13 the same decision again during a held launch is refused too when every launch fails", async () => {
+  const { node, before, release, answers } = await decidedTwice();
+  node.state.isBroken = true;
+  release();
+  const unavailable = refused("agents_unavailable", "launcher.refused");
+  expect(await answers).toEqual([unavailable, unavailable]);
+  expect(node.state.launched).toBe(before + 3);
+}, 15_000);
 
-test.skipIf(WIN)(
-  "C-13 the same decision again during a held launch: both are started and hear the end",
-  async () => {
-    const { node, run, other, before, release, answers } = await decidedTwice();
-    release();
-    const started = { status: "started", run_id: run } as const;
-    expect(await answers).toEqual([started, started]);
-    expect(await node.me.endOf(run)).toEqual(completed);
-    expect(await other.endOf(run)).toEqual(completed);
-    expect(node.state.launched).toBe(before + 1);
-  },
-  15_000,
-);
+test("C-13 the same decision again during a held launch: both are started and hear the end", async () => {
+  const { node, run, other, before, release, answers } = await decidedTwice();
+  release();
+  const started = { status: "started", run_id: run } as const;
+  expect(await answers).toEqual([started, started]);
+  expect(await node.me.endOf(run)).toEqual(completed);
+  expect(await other.endOf(run)).toEqual(completed);
+  expect(node.state.launched).toBe(before + 1);
+}, 15_000);
 
-test.skipIf(WIN)(
-  "C-13 stopping hostd during the launch of a decision ends no run, and the decision is delivered later",
-  async () => {
-    const node = await running();
-    const { run, id } = await node.me.pause();
-    const other = await client(node.dataDir);
-    const before = node.state.launched;
-    const release = node.hold();
-    const decision = other.decide(id).catch((error: { code?: string }) => error.code);
-    await until(() => node.state.launched > before);
-    // It aborts at once, and then waits for the launch.
-    const stopped = node.stop();
-    release();
-    await stopped;
-    await Promise.all([node.me.closed, other.closed]);
-    expect([node.me.endsOf(run), other.endsOf(run)]).toEqual([[], []]);
-    expect([refused("stopping") as unknown, "transport.closed"]).toContainEqual(await decision);
-    await node.start();
-    const me = await client(node.dataDir);
-    const note = await until(async () => (await me.notes()).items.at(0));
-    expect(note.text).toBe(NOTE);
-  },
-  15_000,
-);
+test("C-13 stopping hostd during the launch of a decision ends no run, and the decision is delivered later", async () => {
+  const node = await running();
+  const { run, id } = await node.me.pause();
+  const other = await client(node.dataDir);
+  const before = node.state.launched;
+  const release = node.hold();
+  const decision = other.decide(id).catch((error: { code?: string }) => error.code);
+  await until(() => node.state.launched > before);
+  // It aborts at once, and then waits for the launch.
+  const stopped = node.stop();
+  release();
+  await stopped;
+  await Promise.all([node.me.closed, other.closed]);
+  expect([node.me.endsOf(run), other.endsOf(run)]).toEqual([[], []]);
+  expect([refused("stopping") as unknown, "transport.closed"]).toContainEqual(await decision);
+  await node.start();
+  const me = await client(node.dataDir);
+  const note = await until(async () => (await me.notes()).items.at(0));
+  expect(note.text).toBe(NOTE);
+}, 15_000);
 
-test.skipIf(WIN)(
-  "C-13 a decision before the pause, with no agent to go on, leaves the run paused with that approval",
-  async () => {
-    const box = await machine();
-    const node = await direct(box);
-    const asker: Answer[] = [];
-    const decider: Answer[] = [];
-    let approvalId = "";
-    let decision: Promise<unknown> | undefined;
-    const append = node.log.append.bind(node.log);
-    node.log.append = (events) => {
-      const count = append(events);
-      const asked = events.find((e) => e.kind === "approval.requested");
-      // Before agentd has even heard of the approval, so before its pause.
-      if (asked && !approvalId) {
-        approvalId = asked.entity_ref.id;
-        queueMicrotask(() => {
-          box.state.isBroken = true;
-          const watcher = { onAnswer: (a: Answer) => void decider.push(a) };
-          decision = node.decide(approvalId, "approved", watcher).catch((error) => error);
-        });
-      }
-      return count;
-    };
-    const onAnswer = (a: Answer) => void asker.push(a);
-    node.ask("Remember my gym time.", { typed: true, onAnswer }).catch(() => {});
-    await until(() => asker.length > 0);
-    const paused: Answer = { outcome: "paused", approvals: [approvalId], questions: [] };
-    expect([asker, decider]).toEqual([[paused], [paused]]);
-    expect(box.state.launched).toBe(4);
-    const run = await decision;
-    box.state.isBroken = false;
-    expect(await node.decide(approvalId, "approved")).toBe(run as string);
-    await until(() => asker.length > 1);
-    expect(asker).toEqual([paused, completed]);
-  },
-  15_000,
-);
+test("C-13 a decision before the pause, with no agent to go on, leaves the run paused with that approval", async () => {
+  const box = await machine();
+  const node = await direct(box);
+  const asker: Answer[] = [];
+  const decider: Answer[] = [];
+  let approvalId = "";
+  let decision: Promise<unknown> | undefined;
+  const append = node.log.append.bind(node.log);
+  node.log.append = (events) => {
+    const count = append(events);
+    const asked = events.find((e) => e.kind === "approval.requested");
+    // Before agentd has even heard of the approval, so before its pause.
+    if (asked && !approvalId) {
+      approvalId = asked.entity_ref.id;
+      queueMicrotask(() => {
+        box.state.isBroken = true;
+        const watcher = { onAnswer: (a: Answer) => void decider.push(a) };
+        decision = node.decide(approvalId, "approved", watcher).catch((error) => error);
+      });
+    }
+    return count;
+  };
+  const onAnswer = (a: Answer) => void asker.push(a);
+  node.ask("Remember my gym time.", { typed: true, onAnswer }).catch(() => {});
+  await until(() => asker.length > 0);
+  const paused: Answer = { outcome: "paused", approvals: [approvalId], questions: [] };
+  expect([asker, decider]).toEqual([[paused], [paused]]);
+  expect(box.state.launched).toBe(4);
+  const run = await decision;
+  box.state.isBroken = false;
+  expect(await node.decide(approvalId, "approved")).toBe(run as string);
+  await until(() => asker.length > 1);
+  expect(asker).toEqual([paused, completed]);
+}, 15_000);
 
-test.skipIf(WIN)(
-  "C-19 the reason of a call of a run that has read untrusted text says so",
-  async () => {
-    // The candidate note that the first call reads is text that the user did not write.
-    const script = { memory: [{ action: "view" }, ARGS] };
-    const box = await machine({ script });
-    await prepare(box.dataDir, ({ memory }) => {
-      const run = { id: newId(), agent: "coordinator", untrusted: true, mark: "shareable" };
-      memory.write(run as RunRecord, { text: "Proposed for everyone.", global: true });
-    });
-    await box.start();
-    const me = await client(box.dataDir);
-    const sentence = "The run has read text that you did not write.";
-    const { run, id } = await me.pause();
-    const [before] = (await me.approvals()).items;
-    expect(before?.reason).not.toContain(sentence);
-    expect(await me.decide(id)).toEqual({ status: "started", run_id: run });
-    const after = await until(async () => (await me.approvals()).items.at(0));
-    expect(after.args).toEqual(ARGS);
-    expect(after.reason).toContain(sentence);
-  },
-  15_000,
-);
+test("C-19 the reason of a call of a run that has read untrusted text says so", async () => {
+  // The candidate note that the first call reads is text that the user did not write.
+  const script = { memory: [{ action: "view" }, ARGS] };
+  const box = await machine({ script });
+  await prepare(box.dataDir, ({ memory }) => {
+    const run = { id: newId(), agent: "coordinator", untrusted: true, mark: "shareable" };
+    memory.write(run as RunRecord, { text: "Proposed for everyone.", global: true });
+  });
+  await box.start();
+  const me = await client(box.dataDir);
+  const sentence = "The run has read text that you did not write.";
+  const { run, id } = await me.pause();
+  const [before] = (await me.approvals()).items;
+  expect(before?.reason).not.toContain(sentence);
+  expect(await me.decide(id)).toEqual({ status: "started", run_id: run });
+  const after = await until(async () => (await me.approvals()).items.at(0));
+  expect(after.args).toEqual(ARGS);
+  expect(after.reason).toContain(sentence);
+}, 15_000);
 
 test("C-19 memory.promote with the most active notes there can be says that there are too many", async () => {
   const node = await withNotes([
@@ -969,17 +856,13 @@ test("C-19 memory.promote with the most active notes there can be says that ther
 const SPACES = "a\u00a0b\u2003c\u3000d\u2800e";
 const SHOWN_SPACES = "a\\u00a0b\\u2003c\\u3000d\\u2800e";
 
-test.skipIf(WIN)(
-  "C-13 hn approvals shows hidden spaces in an argument as escapes",
-  async () => {
-    const node = await running({ script: { memory: { action: "write", text: SPACES } } });
-    await node.me.pause();
-    const [code, out] = await hn(["approvals"], node.dataDir).all();
-    expect(code).toBe(0);
-    expect(lowerEscapes(out)).toContain(`"text": "${SHOWN_SPACES}"`);
-  },
-  15_000,
-);
+test("C-13 hn approvals shows hidden spaces in an argument as escapes", async () => {
+  const node = await running({ script: { memory: { action: "write", text: SPACES } } });
+  await node.me.pause();
+  const [code, out] = await hn(["approvals"], node.dataDir).all();
+  expect(code).toBe(0);
+  expect(lowerEscapes(out)).toContain(`"text": "${SHOWN_SPACES}"`);
+}, 15_000);
 
 test("C-19 hn memory shows hidden spaces in a note as escapes", async () => {
   const node = await withNotes([[SPACES, "user"]]);
@@ -988,54 +871,46 @@ test("C-19 hn memory shows hidden spaces in a note as escapes", async () => {
   expect(lowerEscapes(out)).toContain(`\n    ${SHOWN_SPACES}`);
 }, 15_000);
 
-test.skipIf(WIN)(
-  "C-13 cancelling a run whose subagent waits ends it, closes the approval and frees hostd",
-  async () => {
-    const node = await running({ script: { delegate: BRIEF } });
-    const { run, id } = await node.me.pause();
-    expect(await node.me.request("run.cancel", { run_id: run })).toEqual({ status: "ack" });
-    expect(await node.me.endOf(run)).toEqual({ outcome: "cancelled" });
-    expect((await node.me.approvals()).items).toEqual([]);
-    expect(await node.me.decide(id)).toEqual(refused("not_pending"));
-    const next = await node.me.pause("And once more.");
-    expect(next.id).not.toBe(id);
-  },
-  15_000,
-);
+test("C-13 cancelling a run whose subagent waits ends it, closes the approval and frees hostd", async () => {
+  const node = await running({ script: { delegate: BRIEF } });
+  const { run, id } = await node.me.pause();
+  expect(await node.me.request("run.cancel", { run_id: run })).toEqual({ status: "ack" });
+  expect(await node.me.endOf(run)).toEqual({ outcome: "cancelled" });
+  expect((await node.me.approvals()).items).toEqual([]);
+  expect(await node.me.decide(id)).toEqual(refused("not_pending"));
+  const next = await node.me.pause("And once more.");
+  expect(next.id).not.toBe(id);
+}, 15_000);
 
-test.skipIf(WIN)(
-  "C-13 cancelling a run between two agentds ends it, so its approved call never runs",
-  async () => {
-    const box = await machine();
-    const node = await direct(box);
-    const heard: Answer[] = [];
-    let release = () => {};
-    let decision: Promise<string> | undefined;
-    const append = node.log.append.bind(node.log);
-    node.log.append = (events) => {
-      const count = append(events);
-      const asked = events.find((e) => e.kind === "approval.requested");
-      if (asked) {
-        // Before the pause, so hostd starts the next agentd by itself. That one is held.
-        queueMicrotask(() => {
-          release = box.hold();
-          decision = node.decide(asked.entity_ref.id, "approved");
-        });
-      }
-      return count;
-    };
-    const onAnswer = (a: Answer) => void heard.push(a);
-    const answer = node.ask("Remember my gym time.", { typed: true, onAnswer });
-    await until(() => box.state.launched > 1);
-    const run = (await decision) as string;
-    expect(node.cancel(run)).toBe(true);
-    release();
-    expect(await answer).toEqual({ outcome: "cancelled" });
-    expect(heard).toEqual([{ outcome: "cancelled" }]);
-    expect([node.pending(), node.sessions.waiting(), node.memory.list()]).toEqual([[], [], []]);
-  },
-  15_000,
-);
+test("C-13 cancelling a run between two agentds ends it, so its approved call never runs", async () => {
+  const box = await machine();
+  const node = await direct(box);
+  const heard: Answer[] = [];
+  let release = () => {};
+  let decision: Promise<string> | undefined;
+  const append = node.log.append.bind(node.log);
+  node.log.append = (events) => {
+    const count = append(events);
+    const asked = events.find((e) => e.kind === "approval.requested");
+    if (asked) {
+      // Before the pause, so hostd starts the next agentd by itself. That one is held.
+      queueMicrotask(() => {
+        release = box.hold();
+        decision = node.decide(asked.entity_ref.id, "approved");
+      });
+    }
+    return count;
+  };
+  const onAnswer = (a: Answer) => void heard.push(a);
+  const answer = node.ask("Remember my gym time.", { typed: true, onAnswer });
+  await until(() => box.state.launched > 1);
+  const run = (await decision) as string;
+  expect(node.cancel(run)).toBe(true);
+  release();
+  expect(await answer).toEqual({ outcome: "cancelled" });
+  expect(heard).toEqual([{ outcome: "cancelled" }]);
+  expect([node.pending(), node.sessions.waiting(), node.memory.list()]).toEqual([[], [], []]);
+}, 15_000);
 
 // Proposals (ADR-0051).
 
@@ -1062,73 +937,69 @@ const RENAME = oneChange({
   fields: { title: "Synthetic new title" },
 });
 
-test.skipIf(WIN)(
-  "C-13 hn approvals shows a Proposal in plain words, hn approve writes it, money never shows",
-  async () => {
-    const box = await machine({
-      rule: false,
-      script: { tool: "propose", memory: [MONEY, RENAME] },
-    });
-    await prepare(box.dataDir, ({ store, log }) => {
-      log.append([
-        {
-          id: newId(),
-          clock: { physical: clock.now(), logical: 0, node: "node-test" },
-          source: "test",
-          kind: "task.created",
-          entity_ref: { type: "task", id: TASK },
-          payload: { kind: "task", title: "Synthetic old title", status: "todo" },
-          provenance: { source: "testkit" },
-          trust: "user",
-          data_class: "pseudonymizable",
-        },
-      ]);
-      // The shipped main agent does not list `propose` yet. installPack undoes a newer version, so the test edits
-      // the stored definition and leaves its hash, by which installPack knows it.
-      store.run(
-        "UPDATE registry_object SET object = json_set(object, '$.body.tools', json(?)) WHERE kind = 'agent' AND id = 'coordinator'",
-        JSON.stringify(["memory", "run_subagent", "propose"]),
-      );
-    });
-    const stop = await box.start();
-    const me = await client(box.dataDir);
-    const run = await me.start("Rename my synthetic task.");
-    const paused = await until(() =>
-      me.events.find((e) => e.method === "run.paused" || e.method === "run.ended"),
-    );
-    expect(paused.method).toBe("run.paused");
-
-    const { items } = await me.approvals();
-    expect(items).toMatchObject([
+test("C-13 hn approvals shows a Proposal in plain words, hn approve writes it, money never shows", async () => {
+  const box = await machine({
+    rule: false,
+    script: { tool: "propose", memory: [MONEY, RENAME] },
+  });
+  await prepare(box.dataDir, ({ store, log }) => {
+    log.append([
       {
-        run_id: run,
-        tool: "propose",
-        risk: "reversible",
-        args: {
-          ...RENAME,
-          records: { [TASK]: { type: "task", old: { title: '"Synthetic old title"' } } },
-        },
+        id: newId(),
+        clock: { physical: clock.now(), logical: 0, node: "node-test" },
+        source: "test",
+        kind: "task.created",
+        entity_ref: { type: "task", id: TASK },
+        payload: { kind: "task", title: "Synthetic old title", status: "todo" },
+        provenance: { source: "testkit" },
+        trust: "user",
+        data_class: "pseudonymizable",
       },
     ]);
-    const [code, out] = await hn(["approvals"], box.dataDir).all();
-    expect(code).toBe(0);
-    expect(out).toMatch(/was "Synthetic old title".*becomes "Synthetic new title"/);
-    expect(out).toContain('"You asked for it."');
-    expect(out).not.toContain('"changes"');
-    expect(out).not.toContain(CANARY);
+    // The shipped main agent does not list `propose` yet. installPack undoes a newer version, so the test edits
+    // the stored definition and leaves its hash, by which installPack knows it.
+    store.run(
+      "UPDATE registry_object SET object = json_set(object, '$.body.tools', json(?)) WHERE kind = 'agent' AND id = 'coordinator'",
+      JSON.stringify(["memory", "run_subagent", "propose"]),
+    );
+  });
+  const stop = await box.start();
+  const me = await client(box.dataDir);
+  const run = await me.start("Rename my synthetic task.");
+  const paused = await until(() =>
+    me.events.find((e) => e.method === "run.paused" || e.method === "run.ended"),
+  );
+  expect(paused.method).toBe("run.paused");
 
-    // Also after a restart.
-    await stop();
-    const again = await box.start();
-    const approved = await hn(["approve", items[0]?.id as string], box.dataDir).all();
-    expect(approved.slice(0, 2)).toEqual([0, "Noted."]);
-    await again();
-    await prepare(box.dataDir, ({ store }) => {
-      const rows = store.all("SELECT body FROM entity WHERE body IS NOT NULL");
-      expect(rows.map((r) => JSON.parse(String(r.body)))).toMatchObject([
-        { id: TASK, title: "Synthetic new title" },
-      ]);
-    });
-  },
-  30_000,
-);
+  const { items } = await me.approvals();
+  expect(items).toMatchObject([
+    {
+      run_id: run,
+      tool: "propose",
+      risk: "reversible",
+      args: {
+        ...RENAME,
+        records: { [TASK]: { type: "task", old: { title: '"Synthetic old title"' } } },
+      },
+    },
+  ]);
+  const [code, out] = await hn(["approvals"], box.dataDir).all();
+  expect(code).toBe(0);
+  expect(out).toMatch(/was "Synthetic old title".*becomes "Synthetic new title"/);
+  expect(out).toContain('"You asked for it."');
+  expect(out).not.toContain('"changes"');
+  expect(out).not.toContain(CANARY);
+
+  // Also after a restart.
+  await stop();
+  const again = await box.start();
+  const approved = await hn(["approve", items[0]?.id as string], box.dataDir).all();
+  expect(approved.slice(0, 2)).toEqual([0, "Noted."]);
+  await again();
+  await prepare(box.dataDir, ({ store }) => {
+    const rows = store.all("SELECT body FROM entity WHERE body IS NOT NULL");
+    expect(rows.map((r) => JSON.parse(String(r.body)))).toMatchObject([
+      { id: TASK, title: "Synthetic new title" },
+    ]);
+  });
+}, 30_000);

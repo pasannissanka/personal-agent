@@ -8,6 +8,7 @@ import type {
   RunStarted,
 } from "@hn/spec-schema";
 import type { Egress } from "../../egress/index";
+import type { Beside } from "../../launcher/index";
 import type { Registry } from "../../registry/index";
 import type { Approvals } from "../approvals/index";
 import type { Hook } from "../hooks/index";
@@ -215,6 +216,11 @@ export interface DispatchOptions {
   /** An error of the host that agentd saw only as "internal error". It can hold content: log its code (C-26). */
   onFault?: (error: unknown) => void;
   hooks?: readonly Hook[];
+  /**
+   * The children that cannot be kept apart: whatever one of their runs has seen counts for all. By default all children
+   * on Windows, and none elsewhere.
+   */
+  beside?: Beside | undefined;
 }
 
 /** How a tool call ends. */

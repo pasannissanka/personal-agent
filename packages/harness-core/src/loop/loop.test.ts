@@ -289,7 +289,9 @@ describe("runLoop", () => {
     "refuses the arguments %s without asking the host, and goes on",
     async (args) => {
       const { model, end, calls } = await answered([callOf("c1", "query", args)]);
-      expect(resultTexts(model, 1)).toEqual(["failed: invalid_args"]);
+      const wrong = [{ field: "arguments", expects: { type: "object" } }];
+      const reason = fenceUntrusted("query", { wrong });
+      expect(resultTexts(model, 1)).toEqual([`failed: invalid_args\n${reason}`]);
       expect(calls()).toEqual([]);
       expect(end).toMatchObject({ outcome: "completed" });
     },

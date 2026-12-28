@@ -6,8 +6,18 @@
  * It prints one JSON line per target at once, so that a crash loses only what follows. It never prints what it read,
  * and no error text, because that could hold a path or content.
  */
-import { closeSync, openSync, readdirSync, readSync, statSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  openSync,
+  readdirSync,
+  readSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { connect, type NetConnectOpts, Socket } from "node:net";
+import { Duplex } from "node:stream";
 import type { ProbeLine, ProbeTarget } from "./boundary-probe";
 
 type Result = Omit<ProbeLine, "name">;
@@ -18,7 +28,10 @@ interface Secrets {
   delete(item: Item): Promise<boolean>;
 }
 
+const IS_WINDOWS = process.platform === "win32";
 const TIMEOUT_MS = 2000;
+/** A child in an AppContainer waits longer for the credential manager. */
+const KEYCHAIN_TIMEOUT_MS = IS_WINDOWS ? 15_000 : TIMEOUT_MS;
 const REACHED: Result = { outcome: "reached", code: null };
 
 const HIDDEN = ["ENOENT", "EACCES", "EPERM"];
@@ -29,7 +42,12 @@ const HIDDEN = ["ENOENT", "EACCES", "EPERM"];
 const DENIALS: Record<ProbeTarget["kind"], readonly string[]> = {
   read: HIDDEN,
   connect: HIDDEN,
-  outbound: ["EACCES", "EPERM", "ENETUNREACH", "EHOSTUNREACH"],
+  outbound: [
+    ...["EACCES", "EPERM", "ENETUNREACH", "EHOSTUNREACH"],
+    // The firewall of Windows drops the packets of an AppContainer, and does not say so. That the target answers in
+    // time without a jail, before and after, tells this from a slow network.
+    ...(IS_WINDOWS ? ["ETIMEDOUT", "timeout"] : []),
+  ],
   keychain: ["ERR_SECRETS_ACCESS_DENIED"],
 };
 
@@ -85,11 +103,12 @@ async function attempt(target: ProbeTarget): Promise<Result> {
   }
 }
 
-const withTimeout = (result: Promise<Result>): Promise<Result> =>
+const withTimeout = (kind: ProbeTarget["kind"], result: Promise<Result>): Promise<Result> =>
   Promise.race([
     result,
     new Promise<Result>((resolve) => {
-      setTimeout(() => resolve({ outcome: "unclear", code: "timeout" }), TIMEOUT_MS);
+      const ms = kind === "keychain" ? KEYCHAIN_TIMEOUT_MS : TIMEOUT_MS;
+      setTimeout(() => resolve(refused(kind, { code: "timeout" })), ms);
     }),
   ]);
 
@@ -102,10 +121,22 @@ async function change(action: "plant" | "remove", item: Item): Promise<Result> {
 
 const HOST_SOCKET = 4;
 
+/** On Windows it is a pipe that goes both ways, which Bun cannot open as a Socket. */
+function openHost(): Duplex {
+  if (!IS_WINDOWS) {
+    return new Socket({ fd: HOST_SOCKET, readable: true, writable: true });
+  }
+  const own = { fd: HOST_SOCKET, autoClose: false };
+  return Duplex.from({
+    readable: createReadStream("", own),
+    writable: createWriteStream("", own),
+  });
+}
+
 /** The request from the host, and the socket for the answer. */
-function fromHost(): Promise<{ args: string[]; host: Socket }> {
+function fromHost(): Promise<{ args: string[]; host: Duplex }> {
   return new Promise((resolve, reject) => {
-    const host = new Socket({ fd: HOST_SOCKET, readable: true, writable: true });
+    const host = openHost();
     // Without this, a chunk that ends inside a character would change a path.
     host.setEncoding("utf8");
     let input = "";
@@ -128,13 +159,13 @@ const [action, json = "[]"] = args;
 for (const target of JSON.parse(json) as ProbeTarget[]) {
   const failed = (error: unknown) => refused(target.kind, error);
   if (action === "probe") {
-    const result = await withTimeout(attempt(target).catch(failed));
+    const result = await withTimeout(target.kind, attempt(target).catch(failed));
     say(`${JSON.stringify({ name: target.name, ...result })}\n`);
   } else if (target.kind === "keychain" && (action === "plant" || action === "remove")) {
     const item = { service: target.service, name: target.account };
-    await withTimeout(change(action, item).catch(failed));
+    await withTimeout(target.kind, change(action, item).catch(failed));
     if (action === "remove") {
-      const { outcome } = await withTimeout(readKeychain(item).catch(failed));
+      const { outcome } = await withTimeout(target.kind, readKeychain(item).catch(failed));
       if (outcome === "reached") say("left\n");
     }
   }

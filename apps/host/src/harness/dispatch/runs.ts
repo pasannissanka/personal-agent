@@ -93,7 +93,10 @@ export const isRunning = (run: Run): boolean => run.state === "running";
 
 const unknownRun = () => new DispatchError("dispatch.unknown_run", "there is no such run");
 
-type RunsOptions = Pick<DispatchOptions, "newId" | "clock" | "onCount" | "onEnd" | "onFault">;
+type RunsOptions = Pick<
+  DispatchOptions,
+  "newId" | "clock" | "onCount" | "onEnd" | "onFault" | "beside"
+>;
 
 /** Every run that has not ended. */
 export class Runs {
@@ -246,6 +249,33 @@ export class Runs {
     }
   }
 
+  /**
+   * A child is up. Until the function that comes back is called, its runs get the marks of those beside it, and are
+   * stored with them where they are paused.
+   */
+  enter(owner: object): () => void {
+    const onRise = () => {
+      const runs = this.ownedBy(owner);
+      // All of them have it before anything is stored, because a parent is stored with its subagent.
+      for (const run of runs) this.#take(run);
+      for (const run of runs) this.changed(run);
+    };
+    return this.#options.beside?.enter(undefined, onRise) ?? (() => {});
+  }
+
+  /** What the run has seen counts for the runs beside it, and the other way round. Before its child gets the data. */
+  share(run: Run): void {
+    this.#options.beside?.rise(run);
+    this.#take(run);
+  }
+
+  #take(run: Run): void {
+    const marks = this.#options.beside?.marks;
+    if (!marks) return;
+    raise(run, marks.mark);
+    run.untrusted ||= marks.untrusted;
+  }
+
   /** From now on no call of the run or its subagents is allowed. */
   cancel(run: Run): void {
     for (const r of this.#withChildren(run)) halt(r, "cancelled");
@@ -268,6 +298,7 @@ export class Runs {
       raise(parent, mark);
       parent.untrusted = true;
     }
+    if (run.parent?.owner) this.share(run.parent);
     // Before the records are made, so that they hold what the open calls cost.
     for (const r of over) stopCalls(r);
     let isStored = true;
