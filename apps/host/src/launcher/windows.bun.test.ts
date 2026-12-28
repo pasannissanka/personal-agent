@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { redact } from "@hn/log";
 import { localRouting, readFixtureJson, runProgram, serveModel } from "@hn/testkit";
 import { connectLocal } from "../transport/index";
-import { type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
+import { childrenUp, type LaunchedChild, launch, launchServer, type ServerOptions } from "./index";
+import { removeDirectory } from "./places";
 import { IS_WINDOWS } from "./windows";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
@@ -63,7 +64,10 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     await child?.exited;
     child = undefined;
   });
-  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Windows can hold on to the files of a program that has just ended, and Bun does not retry by itself.
+  afterAll(async () => {
+    while (!removeDirectory(root)) await Bun.sleep(100);
+  }, 20_000);
 
   function dataDirOf(name: string) {
     const dataDir = join(root, name);
@@ -89,6 +93,7 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
       manifest: {
         kind: "mcp-stdio",
         sandbox: "os",
+        data_in: ["shareable"],
         fs: { read: ["$SELF"], write: ["$TMP"] },
         network: { allow: ["api.notes.example.test:443"] },
         secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],
@@ -175,6 +180,66 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     server.stdin.end();
     expect(await server.exited).toEqual({ removed: true });
   }, 60_000);
+
+  test("C-04 C-19 a server is beside every run while it is up, with what it may have", async () => {
+    expect(childrenUp?.size).toBe(0);
+    const { server } = await startServer("beside", { data_in: ["pseudonymizable"] });
+    expect(childrenUp?.marks).toEqual({ mark: "pseudonymizable", untrusted: true });
+    await server.stop();
+    expect(await server.exited).toEqual({ removed: true });
+    expect(childrenUp?.size).toBe(0);
+  });
+
+  test.each([
+    ["is in use", 999_999],
+    ["has an owner whose pid is in use again", process.pid],
+  ])(
+    "C-04 C-19 what an earlier hostd left and %s marks every run",
+    async (why, pid) => {
+      const given = {
+        ...common(`stained ${pid}`),
+        kind: "agentd" as const,
+        exe: join(root, "agentd"),
+      };
+      const name = `hn-${pid.toString(16)}`;
+      const left = join(root, name);
+      fs.mkdirSync(left);
+      fs.writeFileSync(join(left, "file"), "x");
+      fs.mkdirSync(join(given.dataDir, "children"));
+      const record = { root: left, group: null, owner: { pid, start: null } };
+      fs.writeFileSync(join(given.dataDir, "children", name), JSON.stringify(record));
+      const code = `
+      // Windows removes no directory that a program works in.
+      if (${why === "is in use"}) process.chdir(${JSON.stringify(left)});
+      console.log("ready");
+      setInterval(() => {}, 1000);`;
+      const holder = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "ignore"] });
+      try {
+        await new Promise((resolve) => holder.stdout.once("data", resolve));
+        // In a process of its own, because the marks stay as long as hostd.
+        const hostd = `
+        const { childrenUp, launch } = await import(${JSON.stringify(join(import.meta.dir, "index.ts"))});
+        const child = await launch(${JSON.stringify(given)});
+        console.log(JSON.stringify(childrenUp.marks));
+        await child.stop();
+        await child.exited;
+        console.log(JSON.stringify(childrenUp.marks));
+        process.exit(0);`;
+        const run = Bun.spawn([process.execPath, "-e", hostd], { stdout: "pipe", stderr: "pipe" });
+        const said = (await new Response(run.stdout).text()).trim().split("\n");
+        const marks = { mark: "local_only", untrusted: true };
+        expect([said, await new Response(run.stderr).text()]).toEqual([
+          [marks, marks].map((it) => JSON.stringify(it)),
+          "",
+        ]);
+      } finally {
+        const gone = new Promise((resolve) => holder.once("exit", resolve));
+        holder.kill();
+        await gone;
+      }
+    },
+    60_000,
+  );
 
   test("C-08 a manifest takes the server's files and its socket away", async () => {
     const narrow = { fs: { read: [], write: [] }, network: { allow: [] } };

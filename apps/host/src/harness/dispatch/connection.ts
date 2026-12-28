@@ -70,6 +70,7 @@ export class Connection implements AgentConnection {
   readonly #received = new Set<number>();
   /** The open model calls by the id that agentd gave them. */
   readonly #modelCalls = new Map<string, { handle: string; stop: AbortController }>();
+  readonly #leave: () => void;
   #lastId = 0;
   #closed = false;
   /** The start of a line whose end has not arrived. */
@@ -80,6 +81,7 @@ export class Connection implements AgentConnection {
     this.#options = options;
     this.#runs = runs;
     this.#socket = socket;
+    this.#leave = runs.enter(this);
     const close = () => this.close();
     socket.on("data", (chunk: Buffer) => this.#read(chunk));
     socket.on("end", close);
@@ -137,8 +139,10 @@ export class Connection implements AgentConnection {
     const brief_trusted = run.parent ? !run.parent.untrusted : briefTrusted === true;
     let context: Context;
     try {
-      // First, because it can raise the mark that is stored.
+      // First, because they can raise the mark that is stored.
+      this.#runs.share(run);
       context = contextFor(run, this.#options);
+      this.#runs.share(run);
       this.#options.onStart(recordOf(run), brief);
     } catch (e) {
       this.#runs.end(run, { by: "host" });
@@ -171,7 +175,9 @@ export class Connection implements AgentConnection {
     this.#needRouting();
     const { mark, untrusted } = run;
     // The notes and the agents can have changed since the run started.
+    this.#runs.share(run);
     const context = contextFor(run, this.#options);
+    this.#runs.share(run);
     if (run.mark !== mark || run.untrusted !== untrusted) this.#runs.changed(run);
     // It ends when the mark cannot be stored.
     if (run.state !== "paused") throw unknownRun();
@@ -227,6 +233,7 @@ export class Connection implements AgentConnection {
       if (run.state === "paused") run.owner = undefined;
       else this.#runs.end(run, { by: "host" });
     }
+    this.#leave();
   }
 
   /** Tells agentd that a run is over. */
@@ -504,11 +511,13 @@ export class Connection implements AgentConnection {
     const run = this.#find(handle);
     if ("status" in run) return run;
     if (run.state !== "running") return EXPIRED;
-    return callTool(this.#options, run, params, {
+    const result = await callTool(this.#options, run, params, {
       onSeen: () => this.#runs.changed(run),
       isKin: (runId) => this.#runs.isKin(run, runId),
       spawn: (request) => this.#spawn({ ...request, parentId: run.id }),
     });
+    this.#runs.share(run);
+    return result;
   }
 
   /** An answer from agentd. It decides nothing, so it can only say yes or that it failed. */
