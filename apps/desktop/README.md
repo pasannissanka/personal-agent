@@ -2,7 +2,7 @@
 
 The Tauri desktop app (a client of the node, not the node) and the node bundle that it will install.
 
-Zone: client · Workstream: WS10 · Status: the bundle can be built, the app shows a tray icon and a local page, and follows the state of hostd.
+Zone: client · Workstream: WS10 · Status: the bundle can be built, the app shows a tray icon and a local page, and its menu shows and controls hostd.
 
 See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 
@@ -12,7 +12,7 @@ See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 cargo run -p hn-desktop --features app
 ```
 
-An icon in the tray with the menu Open, About and Quit, and a window with a page of the app itself. Quitting it never stops the node.
+An icon in the tray with a menu, and a window with a page of the app itself. Quitting it never stops the node: what an agent does then goes on.
 
 - Linux needs `libwebkit2gtk-4.1-dev` to build. The feature `app` is off by default, so all other Rust checks work without it.
 - The icon uses the StatusNotifier protocol. KDE shows it. GNOME needs the AppIndicator extension, which Ubuntu has on. Without a tray, start the app again to open its window.
@@ -20,9 +20,22 @@ An icon in the tray with the menu Open, About and Quit, and a window with a page
 - Only one instance runs for each user. A second start opens the window of the first.
 - The page has no script, and the app gives it no command. The window opens no other address, no second window and no download.
 
+### The menu
+
+| Entry                 | What it does                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The first four        | Whether hostd runs and its version, whether agents can start, what is left of the budget, and what waits for you. They follow within some seconds |
+| Start                 | Starts the service `homenode`, when no hostd is there                                                                                             |
+| Stop                  | Asks first, always: hostd does not tell whether an agent works. Then ends the hostd that the menu shows, also one that you started in a terminal  |
+| Stop the service      | The same entry, when the app sees no hostd but the service runs, for example with another data directory                                          |
+| Start with my session | Whether the service starts at login. It changes nothing now                                                                                       |
+
+- The menu approves nothing. It names the command that shows the whole call, such as `hn approvals` (C-13).
+- An entry that cannot work is grey and says why. Start and the session need the [service on Linux](../../docs/ops/linux-service.md). On Windows they are not connected to the [task](../../docs/ops/windows-service.md) yet.
+
 ### How it talks to hostd
 
-`src-tauri/src/hostd` is a client of the local endpoint ([ADR-0046](../../docs/adr/README.md#adr-0046)): status, stop, and the lists of open approvals and questions. The app asks for the status every 5 seconds and writes each new state to its log. The window does not show it yet, and no page can reach the client.
+`src-tauri/src/hostd` is a client of the local endpoint ([ADR-0046](../../docs/adr/README.md#adr-0046)): status, stop, and the lists of open approvals and questions. The app asks for the status and the lists every 5 seconds, shows them in the menu, and writes each new state to its log. The window does not show it yet, and no page can reach the client.
 
 | In the log                                          | What it means                                                                          |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -40,6 +53,8 @@ It looks in `HN_DATA_DIR`, or in `.homenode` in your home. To test it with a rea
 pnpm --filter @hn/host build
 HN_HOSTD=$PWD/apps/host/dist/hostd cargo test -p hn-desktop --test hostd -- --ignored
 ```
+
+`tests/control.rs` clicks through the menu, on Linux only. Its second test needs the installed service, and refuses to run when yours is on.
 
 ## The node bundle
 

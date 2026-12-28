@@ -1,32 +1,39 @@
 //! What the desktop app decides without a window or a tray, so that it can be tested anywhere.
 
 pub mod hostd;
+pub mod menu;
+pub mod service;
 
-/// The entries of the tray menu, in this order. Every action of the app is here: on Linux a click on the icon
+/// The entries of the tray menu that do something. Every action of the app is here: on Linux a click on the icon
 /// itself sends no event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Open,
     About,
+    Start,
+    StopNow,
+    AtLogin,
     Quit,
 }
 
 impl Action {
-    pub const ALL: [Action; 3] = [Action::Open, Action::About, Action::Quit];
+    const ALL: [Action; 6] = [
+        Action::Open,
+        Action::About,
+        Action::Start,
+        Action::StopNow,
+        Action::AtLogin,
+        Action::Quit,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             Action::Open => "open",
             Action::About => "about",
+            Action::Start => "start",
+            Action::StopNow => "stop-now",
+            Action::AtLogin => "at-login",
             Action::Quit => "quit",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Action::Open => "Open Home Node",
-            Action::About => "About Home Node",
-            Action::Quit => "Quit",
         }
     }
 

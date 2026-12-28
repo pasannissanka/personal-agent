@@ -14,9 +14,10 @@ all-features = true   # engined's `cpsat` is off by default
 # Every entry needs `{ id = "RUSTSEC-...", reason = "..." }` and an issue link.
 ignore = [
   # https://github.com/z-galaxy/zbus/issues/2123. Fixed in zbus 6, which tray-icon (through ksni 0.3) and
-  # tauri-plugin-single-instance do not take yet. Remove it when they do, and look at
-  # it again before the tray controls the node (WS10-P2-07).
-  { id = "RUSTSEC-2026-0724", reason = "only the desktop app links zbus, for the tray and for its single instance. A program of the same user could freeze its tray menu and block a second start until the app is killed. The node does not notice" },
+  # tauri-plugin-single-instance do not take yet. Remove it when they do.
+  # Looked at again when the tray began to control the node (WS10-P2-07): who can send such a message can also run
+  # `hn` or `systemctl`, so that program gains nothing.
+  { id = "RUSTSEC-2026-0724", reason = "only the desktop app links zbus, for the tray and for its single instance. A program of the same user could freeze its tray menu, which then shows an old state and loses clicks, and block a second start until the app is killed. The node does not notice, and `hn` and `systemctl --user` still show and stop it" },
 ]
 
 [licenses]

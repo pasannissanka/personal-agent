@@ -1,17 +1,15 @@
 //! The Home Node desktop app: an icon in the tray with a menu, and a window with a local page. It is a client of
-//! the node, so the node goes on when the app ends (ADR-0020). It looks at the state of hostd and logs it. No page can reach that connection.
+//! the node, so the node goes on when the app ends (ADR-0020). The menu shows the state of hostd, and starts and stops
+//! it. No page can reach that connection.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::io::Write;
-use std::time::Duration;
+mod tray;
 
-use hn_desktop::{Action, event_line, hostd, is_own_page};
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::tray::TrayIconBuilder;
+use std::io::Write;
+
+use hn_desktop::{Action, event_line, is_own_page};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-
-const WATCH_PAUSE: Duration = Duration::from_secs(5);
 
 /// Not `eprintln!`, which ends the app when nobody reads its output any more.
 fn log(event: &str) {
@@ -54,47 +52,11 @@ fn act(app: &AppHandle, action: Action) {
             let title = format!("About Home Node {}", app.package_info().version);
             show(app, "about", "about.html", &title, (420.0, 320.0));
         }
+        Action::Start => tray::start(app),
+        Action::StopNow => tray::stop(app),
+        Action::AtLogin => tray::switch_at_login(app),
         Action::Quit => app.exit(0),
     }
-}
-
-fn add_tray(app: &AppHandle) -> tauri::Result<()> {
-    let mut menu = MenuBuilder::new(app);
-    for action in Action::ALL {
-        menu = menu.item(&MenuItemBuilder::with_id(action.id(), action.label()).build(app)?);
-    }
-    let mut tray = TrayIconBuilder::with_id("home-node")
-        .title("Home Node")
-        .tooltip("Home Node")
-        .menu(&menu.build()?)
-        .on_menu_event(|app, event| {
-            if let Some(action) = Action::from_id(event.id().as_ref()) {
-                act_soon(app, action);
-            }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app).map(|_| ())
-}
-
-/// Follows the state of hostd beside the app, which waits for nothing here.
-fn watch_node() {
-    let Some(data_dir) = hostd::data_dir() else {
-        log("node.no_directory");
-        return;
-    };
-    tauri::async_runtime::spawn(async move {
-        let mut before = "";
-        hostd::watch(&data_dir, WATCH_PAUSE, |state| {
-            let code = hostd::code_of(state);
-            if code != before {
-                log(code);
-                before = code;
-            }
-        })
-        .await;
-    });
 }
 
 fn main() {
@@ -104,12 +66,13 @@ fn main() {
             act_soon(app, Action::Open);
         }))
         .setup(|app| {
-            log(match add_tray(app.handle()) {
-                Ok(()) => "tray.ready",
+            let menu = tray::add(app.handle());
+            log(match menu {
+                Ok(_) => "tray.ready",
                 Err(_) => "tray.unavailable",
             });
             act(app.handle(), Action::Open);
-            watch_node();
+            tray::follow_node(app.handle(), menu.ok());
             Ok(())
         })
         .on_window_event(|window, event| {
