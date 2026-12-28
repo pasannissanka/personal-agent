@@ -9,21 +9,22 @@ use super::{Service, output_of, read_unit};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// Finds the task. The scripts are fixed texts: nothing from outside becomes a part of them.
-const FIND: &str = r"
+/// Finds the task. The scripts are fixed texts: nothing from outside becomes a part of them. The module comes from
+/// Windows and not from a folder of the user.
+const FIND: &str = r#"
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Import-Module ScheduledTasks
+Import-Module "$PSHOME\Modules\ScheduledTasks"
 $at = @{ TaskPath = '\'; TaskName = 'Home Node ' + $env:USERNAME }
 $task = Get-ScheduledTask @at -ErrorAction SilentlyContinue
-";
+"#;
 
-/// Says it as systemd does. The starter ends with 1 or 78 when it does not start hostd again. Any other code comes from
-/// Windows, which ended it, for example at the logout.
+/// Says it as systemd does. The starter ends with a code up to 255 when it does not start hostd again. A larger one
+/// comes from Windows, for example after a logout.
 const LOOK: &str = r"
 if (-not $task) { 'LoadState=not-found'; return }
 $code = ($task | Get-ScheduledTaskInfo).LastTaskResult
-$state = if ('Running', 'Queued' -contains $task.State) { 'active' } elseif (1, 78 -contains $code) { 'failed' } else { 'inactive' }
+$state = if ('Running', 'Queued' -contains $task.State) { 'active' } elseif ($code -ge 1 -and $code -le 255) { 'failed' } else { 'inactive' }
 $triggers = @($task.Triggers | Where-Object { $_ })
 $on = $task.Settings.Enabled -and @($triggers | Where-Object { $_.Enabled })
 $file = if (-not $triggers) { 'none' } elseif ($on) { 'enabled' } else { 'disabled' }
@@ -85,4 +86,14 @@ pub fn stop() -> bool {
 /// Whether hostd starts with the user's session. It neither starts nor stops hostd now.
 pub fn set_at_login(on: bool) -> bool {
     powershell(if on { ON } else { OFF }).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn it_looks_for_the_task_that_the_installer_makes() {
+        let installer = include_str!("../../../service/windows/install.ps1");
+        assert!(installer.contains("\n$task = \"Home Node $env:USERNAME\""));
+        assert!(super::FIND.contains("TaskName = 'Home Node ' + $env:USERNAME"));
+    }
 }

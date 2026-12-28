@@ -97,8 +97,8 @@ fn the_menu_starts_stops_and_switches_the_task() {
     assert!(set_at_login(true));
     expect(&unit(false, None, Some(true)));
 
-    // The codes with which the starter gives up.
-    for code in [78, 1] {
+    // Codes with which the starter gives up.
+    for code in [78, 1, 2] {
         install(&format!("exit {code}"), "S4U");
         assert!(start());
         expect(&unit(false, Some(code), Some(true)));

@@ -5,9 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use hn_desktop::Action;
 use hn_desktop::hostd::{self, Client, Failure};
 use hn_desktop::menu::{self, Entry, View};
-use hn_desktop::{Action, service};
+use hn_desktop::service::{self, Service};
 use tauri::async_runtime::block_on;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -21,6 +22,8 @@ const SHORT_PAUSE: Duration = Duration::from_millis(500);
 const CLOSE_LOOK: Duration = Duration::from_secs(20);
 /// The service is asked less often than hostd: each time takes a process, and on Windows that is a whole PowerShell.
 const SERVICE_PAUSE: Duration = Duration::from_secs(if cfg!(windows) { 600 } else { 60 });
+/// The same while the service runs and hostd is not seen.
+const ODD_SERVICE_PAUSE: Duration = Duration::from_secs(20);
 /// The same after a click.
 const SHORT_SERVICE_PAUSE: Duration = Duration::from_secs(if cfg!(windows) { 3 } else { 0 });
 
@@ -163,8 +166,12 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
             };
             let is_close = clicked_at.is_some_and(|at| at.elapsed() < CLOSE_LOOK);
             let now = hostd::code_of(&state);
+            let is_active = matches!(service, Service::Installed(unit) if unit.is_active);
             let service_pause = if is_close {
                 SHORT_SERVICE_PAUSE
+            } else if state.is_err() && is_active {
+                // It may give up on hostd at any time.
+                ODD_SERVICE_PAUSE
             } else {
                 SERVICE_PAUSE
             };
@@ -232,7 +239,7 @@ pub fn stop(app: &AppHandle) {
 pub fn switch_at_login(app: &AppHandle) {
     // What the service says now, and not the tick in the menu: it may have changed in a terminal.
     let is_ok = match service::look() {
-        service::Service::Installed(unit) => unit
+        Service::Installed(unit) => unit
             .at_login
             .is_some_and(|is_on| service::set_at_login(!is_on)),
         _ => false,
