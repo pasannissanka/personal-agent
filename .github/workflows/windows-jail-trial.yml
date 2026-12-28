@@ -1,7 +1,7 @@
 # Windows jail trial (WS03-P2-02, WS03-P2-03). Lives only on this branch, which is never merged.
 name: windows-jail-trial
 
-# run 31
+# run 32
 on:
   push:
     branches: [claude/windows-jail-trial-179834914030886]
@@ -12,7 +12,7 @@ permissions:
 jobs:
   trial:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,12 +24,28 @@ jobs:
         with:
           install_args: node pnpm bun
       - run: pnpm install --frozen-lockfile
+      - name: Keep dumps
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item $k -Force | Out-Null
+          New-Item C:\dumps -ItemType Directory -Force | Out-Null
+          icacls C:\dumps /grant '*S-1-15-2-1:(OI)(CI)F' '*S-1-1-0:(OI)(CI)F' | Out-Null
+          Set-ItemProperty $k DumpFolder C:\dumps -Type ExpandString
+          Set-ItemProperty $k DumpType 1 -Type DWord
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue | % FullName
       - name: Tests
         shell: bash
         run: |
-          t() { cargo test -p hn-jail --test windows_ways_out 2>&1 | grep -a "test result\|left:\|ended with\|panicked\|rash\|undefined" || true; }
-          git checkout -q 222f5b06d7e9d68d4b320ccdcb4b349daf20edb2 -- crates/hn-jail/tests
-          for i in 1 2 3; do echo "OLD gc"; BUN_JSC_collectContinuously=1 t; done
-          git checkout -q HEAD -- crates/hn-jail/tests
-          for i in 1 2 3; do echo "NEW gc"; BUN_JSC_collectContinuously=1 t; done
-          for i in 1 2 3 4 5 6; do echo "NEW plain"; t; done
+          for i in $(seq 1 22); do
+            echo "round $i"
+            cargo test -p hn-jail --test windows_ways_out > /tmp/out 2>&1 || { bad=$((${bad:-0}+1)); grep -a "left:\|ended with" /tmp/out; [ $bad -ge 3 ] && break; }
+          done
+          exit 0
+      - name: What crashed
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-25)} -ErrorAction SilentlyContinue | ? { $_.ProviderName -match 'Error|Reporting' } | select -First 12 | % { "---- $($_.TimeCreated) $($_.Id)"; $_.Message }
+          Get-ChildItem C:\dumps | % { "$($_.Name) $($_.Length)" }
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          Get-ChildItem C:\dumps\*.dmp | select -First 2 | % { & $cdb -z $_.FullName -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c '.ecxr; k 40; !analyze -v; ~*k 12; q' 2>&1 | select -First 260 }
