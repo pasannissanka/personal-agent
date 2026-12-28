@@ -1,5 +1,5 @@
-# Nightly: the six-target gate (ADR-0003), live-model evals and slow suites. Never merge-blocking.
-# Failure opens or updates ONE issue labelled `nightly-failure` (see docs/ops/nightly-triage.md).
+# Nightly: the six targets (ADR-0003, OQ-09), live-model evals and slow suites. Never merge-blocking.
+# Failure on main opens or updates ONE issue labelled `nightly-failure` (see docs/ops/nightly-triage.md).
 # TODO(bootstrap): pin every `uses:` by commit SHA.
 name: nightly
 
@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly
+  # A trial on a branch must not hold back the run on main.
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +25,7 @@ jobs:
           - { os: macos-15, target: aarch64-apple-darwin, tier: 1 }
           - { os: macos-15-intel, target: x86_64-apple-darwin, tier: 1 }
           - { os: windows-2025, target: x86_64-pc-windows-msvc, tier: 1 }
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, tier: 2 } # failure defers to v1.0.x, not a no-go
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, tier: 2 } # not in v1 (OQ-09): it may fail
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, tier: 1 }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, tier: 1 }
     runs-on: ${{ matrix.os }}
@@ -65,6 +66,12 @@ jobs:
       - name: hn-jail Linux backend (a missing primitive fails here)
         if: runner.os == 'Linux'
         run: bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p hn-jail -- --include-ignored --skip regenerate_goldens
+      - name: engined with CP-SAT in the real jail
+        # The next step starts the engined that this one builds.
+        if: runner.os == 'Linux'
+        run: |
+          sudo crates/engined/install-ortools.sh
+          bash "$RUNNER_TEMP/in-cgroup.sh" cargo test -p engined --features cpsat --test jail -- --include-ignored --nocapture
       - name: Boundary suite, with the real children in the real jail
         if: runner.os == 'Linux'
         run: |
@@ -76,6 +83,11 @@ jobs:
         if: runner.os != 'Linux'
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The usual place is on C:, which stalls for seconds at a time there and lets database tests time out.
+            TEMP="$(cygpath -w "$RUNNER_TEMP")"
+            export TEMP TMP="$TEMP"
+          fi
           pnpm --filter @hn/host test
           pnpm --filter @hn/agentd test
       - name: Boundary suite, launcher and hn ask, with the real children in the real jail on Windows
@@ -109,7 +121,8 @@ jobs:
 
   report:
     needs: [targets, slow]
-    if: failure()
+    # Not `failure()`: a job that got no machine or ran out of time ends as cancelled, and nobody would hear of it.
+    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.slow.result != 'success')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
