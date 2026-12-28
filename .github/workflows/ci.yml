@@ -226,6 +226,12 @@ jobs:
         if: runner.os != 'Linux'
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The usual place is on C:, which stalls for seconds at a time there and lets database tests time out.
+            # Only here: the tests in the real jail keep the place that a user has.
+            TEMP="$(cygpath -w "$RUNNER_TEMP")"
+            export TEMP TMP="$TEMP"
+          fi
           pnpm --filter @hn/host test
           pnpm --filter @hn/agentd test
       - name: Host launcher, boundary suite and hn ask, with the real jail on Windows
