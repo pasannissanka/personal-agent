@@ -11,7 +11,12 @@ targets = [
 all-features = true   # engined's `cpsat` is off by default
 
 [advisories]
-ignore = []   # every entry needs `{ id = "RUSTSEC-...", reason = "..." }` and an issue link
+# Every entry needs `{ id = "RUSTSEC-...", reason = "..." }` and an issue link.
+ignore = [
+  # https://github.com/z-galaxy/zbus/issues/2123. Fixed in zbus 6, which tray-icon (through ksni 0.3) and
+  # tauri-plugin-single-instance do not take yet. Remove it when they do.
+  { id = "RUSTSEC-2026-0724", reason = "only the desktop app links zbus, for the tray and for its single instance. A program of the same user can cut it off from the session bus; the node does not notice" },
+]
 
 [licenses]
 confidence-threshold = 0.93
@@ -25,11 +30,17 @@ allow = [
   "Unicode-3.0",
   "Zlib",
 ]
-# P2 note: Tauri's tree needs MPL-2.0 and others. Add them in the P2 PR that adds src-tauri, with the reason.
-# Per-crate exceptions: build-tool only (hn-specs-gen, via typify), never linked into hn-specs or a shipped binary.
+# Per-crate exceptions. First build-tool only (hn-specs-gen, via typify), never linked into hn-specs or a shipped binary.
 exceptions = [
   { crate = "borrow-or-share@0.2.4", allow = ["MIT-0"] },   # typify -> jsonschema; MIT without attribution
   { crate = "version-ranges@0.1.3", allow = ["MPL-2.0"] },  # typify -> typespace -> codespace; file-level copyleft, unmodified
+  # The desktop app, by way of Tauri. MPL-2.0 is copyleft for each file, and these are unmodified.
+  { crate = "cssparser", allow = ["MPL-2.0"] },
+  { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+  { crate = "dtoa-short", allow = ["MPL-2.0"] },
+  { crate = "selectors", allow = ["MPL-2.0"] },
+  { crate = "option-ext", allow = ["MPL-2.0"] },
+  { crate = "ksni", allow = ["Unlicense"] },   # the tray on Linux; public domain
 ]
 
 [bans]
@@ -43,7 +54,7 @@ deny = [
   { crate = "isahc" },
   { crate = "surf" },
   # Only the desktop shell may depend on Tauri.
-  { crate = "tauri", wrappers = ["hn-desktop", "tauri-plugin-updater"] },
+  { crate = "tauri", wrappers = ["hn-desktop", "tauri-plugin-updater", "tauri-plugin-single-instance"] },
   # The typify generator is build-time only; this confines the licence exceptions above to its tree.
   { crate = "typify", wrappers = ["hn-specs-gen"] },
   { crate = "typespace", wrappers = ["typify-impl"] },

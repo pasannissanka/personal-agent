@@ -1,12 +1,24 @@
 # @hn/desktop
 
-The Tauri desktop app (a client of the node, not the node; no code yet) and the node bundle that it will install.
+The Tauri desktop app (a client of the node, not the node) and the node bundle that it will install.
 
-Zone: client · Workstream: WS10 · Status: the bundle can be built, the app is a stub.
+Zone: client · Workstream: WS10 · Status: the bundle can be built, the app shows a tray icon and a local page.
 
 See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 
-`src-tauri` is added in P2 and joins the Cargo workspace then.
+## The app
+
+```sh
+cargo run -p hn-desktop --features app
+```
+
+An icon in the tray with the menu Open, About and Quit, and a window with a page of the app itself. It does not talk to hostd yet (`WS10-P2-06`), and quitting it never stops the node.
+
+- Linux needs `libwebkit2gtk-4.1-dev` to build. The feature `app` is off by default, so all other Rust checks work without it.
+- The icon uses the StatusNotifier protocol. KDE shows it. GNOME needs the AppIndicator extension, which Ubuntu has on. Without a tray, start the app again to open its window.
+- Closing the window leaves the app in the tray. Without a session bus there is neither a tray nor a second start to bring the window back, so the app then ends with its window.
+- Only one instance runs for each user. A second start opens the window of the first.
+- The page has no script, and the app gives it no command. The window opens no other address, no second window and no download.
 
 ## The node bundle
 

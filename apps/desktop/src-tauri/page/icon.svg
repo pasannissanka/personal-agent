@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Home Node</title>
+  <rect width="64" height="64" rx="14" fill="#1f6f5c" />
+  <path d="M32 13 12 30h6v20h28V30h6z" fill="#fff" />
+  <circle cx="32" cy="37" r="6" fill="#1f6f5c" />
+</svg>
