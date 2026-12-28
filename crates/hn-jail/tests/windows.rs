@@ -22,6 +22,8 @@ struct Dirs {
     exe: PathBuf,
     own: PathBuf,
     tmp: PathBuf,
+    /// Left by a killed hn-jail before this test, such as hostd's last one. The next start removes it, a refusal does not.
+    earlier: Vec<String>,
 }
 
 fn dirs(test: &str) -> Dirs {
@@ -51,6 +53,7 @@ fn dirs(test: &str) -> Dirs {
         exe,
         own,
         tmp,
+        earlier: containers(),
     }
 }
 
@@ -151,14 +154,25 @@ fn assert_nothing_left(d: &Dirs) {
         "{lists}"
     );
     assert!(!lists.contains("S-1-15-2-"), "{lists}");
-    let key = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer";
+    let mut left = containers();
+    left.retain(|name| !d.earlier.contains(name));
+    assert_eq!(left, Vec::<String>::new());
+}
+
+/// The AppContainers of hn-jail that Windows knows. The rest of the key says which apps the user has, so it is not shown.
+fn containers() -> Vec<String> {
+    let key = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
     let out = Command::new("reg")
-        .args(["query", key, "/s"])
+        .args(["query", key, "/s", "/v", "Moniker"])
         .output()
         .unwrap();
-    let containers = String::from_utf8_lossy(&out.stdout);
-    assert!(containers.contains("Mappings"), "{out:?}");
-    assert!(!containers.contains("hn-jail-"), "{containers}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("Mappings"), "no list of AppContainers");
+    let names = text
+        .lines()
+        .filter_map(|line| line.split_whitespace().last());
+    let ours = names.filter(|name| name.starts_with("hn-jail-"));
+    ours.map(str::to_owned).collect()
 }
 
 /// Not a test: what the child tries. It finds the paths from its own.
