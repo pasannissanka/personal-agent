@@ -13,6 +13,7 @@ services:
     # Less than Docker gives by default.
     cap_drop: [ALL]
     read_only: true
+    # `exec`: hostd loads its database library from here, and a copy of an MCP server runs here.
     tmpfs:
       - /tmp:mode=1777,exec
     # The three rights that the jail needs. Without one of them hostd runs, but starts no agent.

@@ -40,13 +40,13 @@ profile homenode_container flags=(attach_disconnected,mediate_deleted) {
   deny /sys/devices/virtual/powercap/** rwklx,
   deny /sys/kernel/security/** rwklx,
 
-  # From Docker (`docker stop`), among themselves, and to the jail.
+  # From Docker (`docker stop`), among themselves, and to end the jail.
   signal (receive) peer=unconfined,
   signal (receive) peer=runc,
   signal (receive) peer=crun,
   signal (send, receive) peer=homenode_container,
-  signal (send, receive) peer=homenode_container_*,
-  signal (send, receive) peer=homenode_container_*//&homenode_container_*,
+  signal (send) peer=homenode_container_*,
+  signal (send) peer=homenode_container_*//&homenode_container_*,
   ptrace (read, readby, trace, tracedby) peer=homenode_container,
 }
 

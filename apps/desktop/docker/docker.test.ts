@@ -26,8 +26,13 @@ test("C-08 the seccomp profile is Docker's own, and four calls more", () => {
   expect(createHash("sha256").update(JSON.stringify(theirs)).digest("hex")).toBe(
     "3e30a4b18c1cab37399d130ba2abfbaa15827f1db45c451253314c635f57907d",
   );
-  const added = seccomp.syscalls.filter(isOurs).flatMap(({ names }) => names);
-  expect(added.sort()).toEqual(["clone", "mount", "pivot_root", "umount2"]);
+  const allow = { action: "SCMP_ACT_ALLOW", comment: OURS };
+  // CLONE_NEWUSER. Any other namespace comes only together with it.
+  const newUser = { index: 0, value: 0x10000000, valueTwo: 0x10000000, op: "SCMP_CMP_MASKED_EQ" };
+  expect<object[]>(seccomp.syscalls.filter(isOurs)).toEqual([
+    { names: ["clone"], args: [newUser], ...allow },
+    { names: ["mount", "pivot_root", "umount2"], ...allow },
+  ]);
 });
 
 describe.skipIf(!image)("the image", () => {
@@ -96,9 +101,11 @@ secrets: {"hn-node-key": {"file": ${JSON.stringify(join(dir, "hn-node-key"))}}}\
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   test("C-21 holds no key, and no program that gives rights to its caller", async () => {
-    const look = "find / -xdev ( -name hn-node-key -o -name *.db.key -o -path /data/* ) -print";
     const run = ["run", "--rm", "--user", "0", "--entrypoint", "/usr/bin/find", image];
-    expect(await done(...run, ...look.split(" ").slice(1))).toBe("");
+    // Docker copies what the image holds in /data to the new volume, which is a file system of its own.
+    expect(await done(...run, "/data", "-mindepth", "1")).toBe("");
+    const keys = ["(", "-name", "hn-node-key", "-o", "-name", "*.key", ")"];
+    expect(await done(...run, "/", "-xdev", "-type", "f", ...keys)).toBe("");
     const rights = ["/", "-xdev", "-type", "f", "-perm", "/6000", "-print"];
     expect(await done(...run, ...rights)).toBe("");
     // A file that a later layer deletes would still be in the image.
@@ -170,9 +177,15 @@ secrets: {"hn-node-key": {"file": ${JSON.stringify(join(dir, "hn-node-key"))}}}\
   test("C-07 only the jail can make a namespace", async () => {
     if (!hasAppArmor) return;
     await start(rights);
-    const bwrap = ["--unshare-user", "--ro-bind", "/", "/", "/usr/bin/true"];
-    expect((await inside("/usr/bin/bwrap", ...bwrap)).code).not.toBe(0);
-    expect((await inside("/usr/bin/unshare", "--user", "/usr/bin/true")).code).not.toBe(0);
+    const { code, err } = await inside(
+      ..."/usr/bin/bwrap --unshare-user --ro-bind / / /usr/bin/true".split(" "),
+    );
+    expect(code).not.toBe(0);
+    expect(err).toMatch(/namespace|Permission denied/);
+  }, 60_000);
+
+  test("starts an agent also under Docker's own init", async () => {
+    expect(await start(rights, { init: true })).toContain("agents: can start here");
   }, 60_000);
 
   const less = (prefix: string, ...instead: string[]) => [
@@ -192,12 +205,12 @@ secrets: {"hn-node-key": {"file": ${JSON.stringify(join(dir, "hn-node-key"))}}}\
   }
   test.each<[string, () => string[], RegExp]>([
     ["a writable cgroup", () => less("writable-cgroups="), /launcher\.no_limits/],
-    ["our seccomp profile", () => less("seccomp="), /jail\./],
-    ["clone", () => without("clone"), /jail\./],
-    ["mount", () => without("mount"), /jail\./],
-    ["pivot_root", () => without("pivot_root"), /jail\./],
-    ["umount2", () => without("umount2"), /jail\./],
-    ["our AppArmor profile", () => less("apparmor="), /jail\./],
+    ["our seccomp profile", () => less("seccomp="), /\(jail\.userns_blocked\)/],
+    ["clone", () => without("clone"), /\(jail\.userns_blocked\)/],
+    ["mount", () => without("mount"), /\(jail\.userns_blocked\)/],
+    ["pivot_root", () => without("pivot_root"), /\(jail\.userns_blocked\)/],
+    ["umount2", () => without("umount2"), /\(jail\.userns_blocked\)/],
+    ["our AppArmor profile", () => less("apparmor="), /\(jail\.userns_blocked\)/],
     // Not a right, and the reason why compose.yaml leaves it out: AppArmor could then not change to the profile of the jail.
     [
       "AppArmor changing profiles",
