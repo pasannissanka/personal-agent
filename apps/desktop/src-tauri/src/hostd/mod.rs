@@ -21,11 +21,10 @@ pub use response::{
     LocalResponseQuestionsItemsItem as Question, LocalResponseRefusedCode as Refusal,
 };
 
-/// `LOCAL_VERSION` in `packages/spec-schema`. A test compares them.
+/// The version of the contract that the app needs: `question.list` came with 1.1. hostd can know a later minor
+/// version, and sends nothing of it to this app.
 const VERSION: request::LocalRequestHelloParamsVersion =
     request::LocalRequestHelloParamsVersion { major: 1, minor: 1 };
-/// The app needs `question.list`, which came with 1.1.
-const LOWEST_MINOR: i64 = 1;
 
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
@@ -103,7 +102,7 @@ impl Client {
                     std::cmp::Ordering::Greater => return Err(Failure::TooNew),
                     std::cmp::Ordering::Equal => {}
                 }
-                if version.minor < LOWEST_MINOR {
+                if version.minor < VERSION.minor {
                     return Err(Failure::TooOld);
                 }
                 let stream = Some(stream);
@@ -341,12 +340,11 @@ mod tests {
     }
 
     #[test]
-    fn the_version_is_that_of_the_contract() {
+    fn the_hostd_of_this_repository_knows_the_version_of_the_app() {
         let source = include_str!("../../../../../packages/spec-schema/src/index.ts");
-        let expected = format!(
-            "LOCAL_VERSION = {{ major: {}, minor: {} }}",
-            VERSION.major, VERSION.minor
-        );
-        assert!(source.contains(&expected));
+        let start = format!("LOCAL_VERSION = {{ major: {}, minor: ", VERSION.major);
+        let (_, rest) = source.split_once(&start).expect("the same major version");
+        let (minor, _) = rest.split_once(' ').unwrap();
+        assert!(VERSION.minor <= minor.parse().unwrap());
     }
 }
