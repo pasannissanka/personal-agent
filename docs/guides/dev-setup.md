@@ -82,6 +82,9 @@ systemctl --user restart homenode          # or stop
 journalctl --user -u homenode -f           # what hostd says
 ```
 
+The desktop app does the same from its tray menu: Start, Stop, and Start with my session ([how to build it](../../apps/desktop/README.md#the-app)).
+It shows and controls the hostd of `HN_DATA_DIR`, or of `~/.homenode`. If the service has another data directory, start the app with the same variable.
+
 It ends at the logout. In WSL it ends when WSL stops, some time after the last terminal is closed. For another data directory, for running without a login
 and for what a failure means, see [the service on Linux](../ops/linux-service.md).
 

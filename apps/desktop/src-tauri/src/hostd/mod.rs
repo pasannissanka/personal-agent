@@ -4,7 +4,7 @@
 //! `TooOld` and `TooNew` can come from someone who has not shown the key. Show them, and do nothing else on them.
 mod places;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hn_specs::generated::local_event::LocalEvent;
@@ -18,7 +18,8 @@ use tokio::time::timeout;
 pub use places::data_dir;
 pub use response::{
     LocalResponseApprovalsItemsItem as Approval, LocalResponseHostAgents as Agents,
-    LocalResponseQuestionsItemsItem as Question, LocalResponseRefusedCode as Refusal,
+    LocalResponseHostBudget as Budget, LocalResponseQuestionsItemsItem as Question,
+    LocalResponseRefusedCode as Refusal,
 };
 
 /// The version of the contract that the app needs: `question.list` came with 1.1. hostd can know a later minor
@@ -58,10 +59,20 @@ pub enum Failure {
 }
 
 /// What `status` says, as far as the app shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Status {
     pub host_version: String,
     pub agents: Agents,
+    pub budget: Option<Budget>,
+}
+
+/// All that the app shows of a running hostd.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Overview {
+    pub status: Status,
+    /// How many calls wait for the user's yes, and how many questions for an answer.
+    pub approvals: usize,
+    pub questions: usize,
 }
 
 /// A connection to a hostd that has shown its key.
@@ -161,10 +172,12 @@ impl Client {
             LocalResponseResult::Host {
                 host_version,
                 agents,
+                budget,
                 ..
             } => Ok(Status {
                 host_version: host_version.to_string(),
                 agents,
+                budget,
             }),
             _ => Err(Failure::BadAnswer),
         }
@@ -273,41 +286,42 @@ fn answer_to(id: i64, line: &[u8]) -> Result<LocalResponseResult, Failure> {
     }
 }
 
-/// Looks at hostd every `pause` for as long as the app runs, and tells what has changed.
-pub async fn watch(
-    data_dir: &Path,
-    pause: Duration,
-    mut on_change: impl FnMut(&Result<Status, Failure>),
-) {
-    let mut client = None;
-    let mut before = None;
-    loop {
-        let now = look(data_dir, &mut client).await;
-        if before.as_ref() != Some(&now) {
-            on_change(&now);
-            before = Some(now);
-        }
-        tokio::time::sleep(pause).await;
-    }
+/// Looks at the hostd of one data directory again and again, over one connection as long as that works.
+pub struct Watch {
+    data_dir: PathBuf,
+    client: Option<Client>,
 }
 
-/// Keeps the connection while it works.
-async fn look(data_dir: &Path, client: &mut Option<Client>) -> Result<Status, Failure> {
-    if let Some(mut open) = client.take()
-        && let Ok(status) = open.status().await
-    {
-        *client = Some(open);
-        return Ok(status);
+impl Watch {
+    pub fn new(data_dir: PathBuf) -> Watch {
+        let client = None;
+        Watch { data_dir, client }
     }
-    // There was none, or its hostd has ended. Another one can be there already.
-    let mut open = Client::connect(data_dir).await?;
-    let status = open.status().await?;
-    *client = Some(open);
-    Ok(status)
+
+    pub async fn look(&mut self) -> Result<Overview, Failure> {
+        if let Some(open) = self.client.take()
+            && let Ok(seen) = self.look_with(open).await
+        {
+            return Ok(seen);
+        }
+        // There was none, or its hostd has ended. Another one can be there already.
+        let open = Client::connect(&self.data_dir).await?;
+        self.look_with(open).await
+    }
+
+    async fn look_with(&mut self, mut open: Client) -> Result<Overview, Failure> {
+        let seen = Overview {
+            status: open.status().await?,
+            approvals: open.approvals().await?.len(),
+            questions: open.questions().await?.len(),
+        };
+        self.client = Some(open);
+        Ok(seen)
+    }
 }
 
 /// The state for the log: a code and nothing else (C-26).
-pub fn code_of(state: &Result<Status, Failure>) -> &'static str {
+pub fn code_of(state: &Result<Overview, Failure>) -> &'static str {
     match state {
         Ok(_) => "node.running",
         Err(Failure::NotRunning) => "node.not_running",
@@ -324,7 +338,7 @@ pub fn code_of(state: &Result<Status, Failure>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Agents, Failure, Refusal, Status, VERSION, code_of};
+    use super::{Agents, Failure, Overview, Refusal, Status, VERSION, code_of};
 
     #[test]
     fn c_26_the_log_gets_a_code_and_nothing_that_hostd_said() {
@@ -333,6 +347,12 @@ mod tests {
         let running = Status {
             host_version,
             agents,
+            budget: None,
+        };
+        let running = Overview {
+            status: running,
+            approvals: 1,
+            questions: 0,
         };
         assert_eq!(code_of(&Ok(running)), "node.running");
         let refused = Failure::Refused(Refusal::Busy);
