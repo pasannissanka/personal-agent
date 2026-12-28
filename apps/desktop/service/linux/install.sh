@@ -19,7 +19,7 @@ if [ "${1:-}" = --remove ]; then
   exit 0
 fi
 
-# Without links: only the real files may end up in a folder that the profile trusts.
+# The folder itself, when a link leads to it: root must not install a link to a place that a user can write to.
 bundle="$(readlink -f "${1:?the folder of a bundle, such as apps/desktop/dist/0.0.0}")"
 [ -f "$bundle/manifest.json" ] || { echo "$bundle is not a complete bundle" >&2; exit 1; }
 version="$(basename "$bundle")"

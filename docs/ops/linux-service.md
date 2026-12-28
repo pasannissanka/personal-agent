@@ -2,12 +2,12 @@
 
 Owner: WS10. hostd runs as the systemd user unit `homenode`, as your own user ([ADR-0041](../adr/README.md#adr-0041), [ADR-0054](../adr/README.md#adr-0054)). Until there is a package, [dev-setup](../guides/dev-setup.md#running-hostd-with-real-agents-linux-and-wsl) says how to install it.
 
-| File                                     | What                                                                                      |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `/usr/lib/homenode/versions/<version>/`  | A complete version, which never changes                                                   |
-| `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version. `hn` is a link to it                    |
-| `/usr/lib/systemd/user/homenode.service` | The unit. Your own changes go into `systemctl --user edit homenode`                       |
-| `/etc/apparmor.d/homenode`               | Lets the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07)      |
+| File                                     | What                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `/usr/lib/homenode/versions/<version>/`  | A complete version, which never changes                                              |
+| `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version. `hn` is a link to it               |
+| `/usr/lib/systemd/user/homenode.service` | The unit. Your own changes go into `systemctl --user edit homenode`                  |
+| `/etc/apparmor.d/homenode`               | Lets the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07) |
 
 All of them belong to root. Never make them writable for a user: the AppArmor profile trusts the path.
 
