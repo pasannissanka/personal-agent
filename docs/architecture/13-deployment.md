@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the node bundle, unsigned
+Status: target design (v1) · Implemented: the node bundle, unsigned; on Linux the systemd unit and a starter without going back
 
 # 13 — Deployment
 

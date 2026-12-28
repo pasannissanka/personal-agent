@@ -19,7 +19,7 @@ import {
 } from "../harness/questions/index";
 import { runProjector, Sessions } from "../harness/sessions/index";
 import { Solver, type SolverOptions } from "../harness/solver/index";
-import type { LaunchedChild } from "../launcher/index";
+import { LaunchError, type LaunchedChild } from "../launcher/index";
 import { nodeTools } from "../mcp/server/index";
 import { agentDefinition, installPack, nodeChecks } from "../registry/core-pack";
 import { Registry, registryProjector } from "../registry/index";
@@ -178,6 +178,14 @@ function stamper(store: Store): () => Pick<LogEvent, "id" | "clock"> {
 export function codeOf(error: unknown): LogCode | undefined {
   const code = error instanceof Error && "code" in error ? error.code : undefined;
   return typeof code === "string" && /^[a-z]+\.[a-z_]+$/.test(code) ? (code as LogCode) : undefined;
+}
+
+/** For the user: hn-jail's own code when it refused, such as `jail.userns_blocked`, because that names the cause. */
+export function launchCodeOf(error: unknown): string | undefined {
+  const jailCode = error instanceof LaunchError ? error.jailCode : undefined;
+  return jailCode && /^[a-z-]{1,40}$/.test(jailCode)
+    ? `jail.${jailCode.replaceAll("-", "_")}`
+    : codeOf(error);
 }
 
 /**
@@ -387,7 +395,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       await tried.exited;
       return undefined;
     } catch (error) {
-      return codeOf(error) ?? "host.internal";
+      return launchCodeOf(error) ?? "host.internal";
     }
   }
 
