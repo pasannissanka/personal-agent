@@ -55,6 +55,11 @@ describe("changes", () => {
     "apps/host/src/egress/index.ts",
     "docs/notes.md",
     "apps/desktop/src-tauri/src/main.rs",
+    "apps/host/src/transport/server.ts",
+    "apps/host/src/cli/node.ts",
+    "crates/hn-specs/src/lib.rs",
+    "packages/spec-schema/src/index.ts",
+    "specs/fixtures/local-response/v1/valid/host.json",
   ];
   const AS = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
 
@@ -115,11 +120,15 @@ describe("changes", () => {
     );
   });
 
-  it("only what the desktop app is built from calls for the desktop job", () => {
-    const app = changed((_, dir) =>
-      writeFileSync(join(dir, "apps/desktop/src-tauri/src/main.rs"), "changed\n"),
-    );
-    assert.equal(app.desktop, "true");
+  // The app, and what its client of hostd relies on (WS10-P2-06).
+  for (const file of FILES.slice(4)) {
+    it(`a change to ${file} calls for the desktop job`, () => {
+      const out = changed((_, dir) => writeFileSync(join(dir, file), "changed\n"));
+      assert.equal(out.desktop, "true");
+    });
+  }
+
+  it("a change that the desktop app does not rely on does not call for its job", () => {
     const other = changed((_, dir) =>
       writeFileSync(join(dir, "crates/hn-jail/src/linux.rs"), "changed\n"),
     );

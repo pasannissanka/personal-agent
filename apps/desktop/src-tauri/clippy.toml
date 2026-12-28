@@ -1,0 +1,10 @@
+# The app talks to hostd over its socket or pipe only (C-03, ADR-0046). `net` of tokio would allow more.
+disallowed-types = [
+  { path = "std::net::TcpListener", reason = "C-03: only the socket or the pipe of hostd" },
+  { path = "std::net::TcpStream", reason = "C-03: only the socket or the pipe of hostd" },
+  { path = "std::net::UdpSocket", reason = "C-03: only the socket or the pipe of hostd" },
+  { path = "tokio::net::TcpListener", reason = "C-03: only the socket or the pipe of hostd" },
+  { path = "tokio::net::TcpSocket", reason = "C-03: only the socket or the pipe of hostd" },
+  { path = "tokio::net::TcpStream", reason = "C-03: only the socket or the pipe of hostd" },
+  { path = "tokio::net::UdpSocket", reason = "C-03: only the socket or the pipe of hostd" },
+]
