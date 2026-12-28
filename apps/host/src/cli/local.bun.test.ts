@@ -375,6 +375,24 @@ test("stopping hn ask cancels its run and waits for the end", async () => {
   expect(await (await node.client()).ask("again")).toMatchObject({ status: "started" });
 }, 30_000);
 
+test("hn stop returns once hostd has stopped, and says so when none runs", async () => {
+  const node = await hostd({ script: { silent: true } });
+  const asked = hn(["ask", "hi"], node.dataDir);
+  await Promise.race([until(() => node.llm.requests.length === 1), asked.done]);
+  const stopped = hn(["stop"], node.dataDir);
+  expect([await stopped.done, stopped.out, stopped.err]).toEqual([0, ["hostd has stopped."], []]);
+  // Its database is free again.
+  const { close } = await openLog({
+    dataDir: node.dataDir,
+    log: createLogger({ sink: () => {}, now: () => 0 }),
+  });
+  close();
+  expect([await node.code, await asked.done]).toEqual([0, 1]);
+  const again = hn(["stop"], node.dataDir);
+  expect([await again.done, again.out]).toEqual([1, []]);
+  expect(again.err.join("\n")).toContain("transport.not_running");
+}, 30_000);
+
 test("hn ask ends when hostd stops", async () => {
   const node = await hostd({ script: { silent: true } });
   const run = hn(["ask", "hi"], node.dataDir);

@@ -488,3 +488,14 @@ export async function status(terminal: Terminal): Promise<number> {
     connection.close();
   }
 }
+
+/** Asks hostd to stop in order, and waits until it has: it keeps the connection until its database is closed. */
+export async function stopHost(terminal: Terminal): Promise<number> {
+  return withHost(terminal, async (connection) => {
+    const answer = await connection.request("stop", {});
+    if (answer.status !== "ack") return reject(answer, terminal);
+    await connection.closed;
+    terminal.out("hostd has stopped.");
+    return 0;
+  });
+}

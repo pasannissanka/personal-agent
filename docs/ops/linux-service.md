@@ -43,4 +43,4 @@ All your user units then run without you. The keyring stays locked until you log
 | `vault.key_unavailable`                   | The keyring is locked or missing                                                                                                       |
 | `hn status`: `cannot start here (jail.…)` | hostd runs, but the jail refuses, so there is no agent (C-07). `jail.userns_blocked`: the AppArmor profile is not loaded               |
 
-Stopping the unit ends hostd in order, and systemd kills whatever is left in its cgroup. `install.sh --remove` does not stop a running hostd: stop and disable the unit first.
+Stopping the unit, or `hn stop`, ends hostd in order, and systemd kills whatever is left in its cgroup. `install.sh --remove` does not stop a running hostd: stop and disable the unit first.

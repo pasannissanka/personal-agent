@@ -1,0 +1,18 @@
+[package]
+name = "hn-starter"
+version = "0.0.0"
+description = "Starts hostd at the logon on Windows, starts it again after a crash, and ends with it"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+semver = "1"
+
+# A job object without unsafe code of ours (C-25).
+[target.'cfg(windows)'.dependencies]
+win32job = "2.1"
+
+[lints]
+workspace = true

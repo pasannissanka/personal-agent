@@ -37,7 +37,7 @@ drift check, the docs checks and the Rust checks. If it is red on a clean clone,
 ## Running hostd with real agents (Linux and WSL)
 
 An agent starts only in its jail ([ADR-0017](../adr/README.md#adr-0017)) and in a cgroup with limits ([ADR-0041](../adr/README.md#adr-0041)).
-Without one of them hostd still runs, but starts no agent (C-07). macOS and Windows have no jail yet: on Windows, use WSL.
+Without one of them hostd still runs, but starts no agent (C-07). macOS has no jail yet. For Windows itself, see [below](#running-hostd-with-real-agents-windows).
 
 **1. What the machine needs**
 
@@ -205,6 +205,28 @@ sudo apt install apparmor-profiles
 sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
 sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 ```
+
+## Running hostd with real agents (Windows)
+
+On Windows 11 or Windows Server 2025 the jail is an AppContainer ([ADR-0052](../adr/README.md#adr-0052)) and needs nothing to be installed. engined is the simple planner there. Build in Git Bash:
+
+```sh
+pnpm --filter @hn/desktop bundle
+cargo build --release --locked -p hn-starter
+```
+
+Then in PowerShell, as yourself and not as an administrator:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File apps\desktop\service\windows\install.ps1 apps\desktop\dist\0.0.0
+Set-Alias hn "$env:LOCALAPPDATA\Programs\Home Node\hn.cmd"
+hn setup                                         # choose the models, while hostd is stopped
+Start-ScheduledTask "Home Node $env:USERNAME"    # from now on it starts at each logon
+hn status
+```
+
+`hn stop` ends hostd, and before you install another build you have to. `install.ps1 -Remove` takes the programs and the task away, but not your data. The log and what a failure means: [hostd on Windows](../ops/windows-service.md).
+Steps 5 to 9 above work in the same way.
 
 ## engined with CP-SAT (Linux)
 
