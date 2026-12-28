@@ -1,0 +1,29 @@
+# Home Node in Docker 28 or later. docs/ops/docker.md explains each line and what to do before the first start.
+name: homenode
+services:
+  homenode:
+    image: homenode:local
+    restart: on-failure:5
+    stop_grace_period: 30s
+    # Nothing listens on the network: `hn` runs in the container and talks to hostd over a socket in /data.
+    volumes:
+      - data:/data
+    secrets:
+      - hn-node-key
+    # Less than Docker gives by default.
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,exec
+    # The three rights that the jail needs. Without one of them hostd runs, but starts no agent.
+    cgroup: private
+    security_opt:
+      - writable-cgroups=true
+      - seccomp=seccomp.json
+      # Only on a host with AppArmor. Leave it out on others.
+      - apparmor=homenode_container
+volumes:
+  data:
+secrets:
+  hn-node-key:
+    file: /etc/homenode/hn-node-key
