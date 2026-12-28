@@ -1,7 +1,6 @@
-//! The service that runs hostd: on Linux the systemd user unit `homenode` (ADR-0054). The app is never the parent of
-//! hostd, so hostd goes on when the app ends. All of this waits for `systemctl`: call it beside the window.
-
-const UNIT: &str = "homenode.service";
+//! The service that runs hostd: a systemd user unit on Linux, a task at the logon on Windows (ADR-0054). The app is never
+//! the parent of hostd, so hostd goes on when the app ends. All of this waits for another program: call it beside the
+//! window.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
@@ -9,6 +8,8 @@ pub enum Service {
     Unsupported,
     /// No systemd runs for this user, or it does not answer.
     NoSystemd,
+    /// The task scheduler of Windows does not answer.
+    NoScheduler,
     NotInstalled,
     Installed(Unit),
 }
@@ -17,19 +18,20 @@ pub enum Service {
 pub struct Unit {
     /// It runs, or it is on the way to or from there.
     pub is_active: bool,
-    /// The exit code, when systemd has given up on it.
+    /// The exit code, when it is not started again.
     pub failed_with: Option<i32>,
-    /// None when the user cannot switch it, for example because the unit is masked.
+    /// None when the user cannot switch it, for example because the unit is masked or the task has no trigger.
     pub at_login: Option<bool>,
 }
 
-/// Reads what `systemctl show` prints.
+/// Reads what `systemctl show` prints. The script for Windows prints the same names.
 pub fn read_unit(text: &str) -> Service {
     let value = |name: &str| {
         let mut lines = text.lines().filter_map(|line| line.split_once('='));
         lines.find(|(key, _)| *key == name).map(|(_, value)| value)
     };
     match value("LoadState") {
+        None if cfg!(windows) => return Service::NoScheduler,
         None => return Service::NoSystemd,
         Some("not-found") => return Service::NotInstalled,
         Some(_) => {}
@@ -47,22 +49,51 @@ pub fn read_unit(text: &str) -> Service {
     })
 }
 
-/// Runs `systemctl --user` with these words. None when it fails or takes too long.
 #[cfg(target_os = "linux")]
-fn systemctl(words: &[&str]) -> Option<String> {
+use systemd as system;
+#[cfg(target_os = "linux")]
+mod systemd;
+#[cfg(windows)]
+use task as system;
+#[cfg(windows)]
+mod task;
+
+#[cfg(any(target_os = "linux", windows))]
+pub use system::{look, set_at_login, start, stop};
+
+/// There is no app for other systems yet. Here they only compile.
+#[cfg(not(any(target_os = "linux", windows)))]
+mod none {
+    pub fn look() -> super::Service {
+        super::Service::Unsupported
+    }
+    pub fn start() -> bool {
+        false
+    }
+    pub fn stop() -> bool {
+        false
+    }
+    pub fn set_at_login(_: bool) -> bool {
+        false
+    }
+}
+#[cfg(not(any(target_os = "linux", windows)))]
+pub use none::{look, set_at_login, start, stop};
+
+/// What the program prints. None when it fails or takes too long.
+#[cfg(any(target_os = "linux", windows))]
+fn output_of(program: &mut std::process::Command, limit: std::time::Duration) -> Option<String> {
     use std::io::Read;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::time::{Duration, Instant};
 
-    let mut child = Command::new("systemctl")
-        .arg("--user")
-        .args(words)
+    let mut child = program
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait().ok()? {
             break status;
@@ -78,36 +109,6 @@ fn systemctl(words: &[&str]) -> Option<String> {
     let mut text = String::new();
     child.stdout.take()?.read_to_string(&mut text).ok()?;
     status.success().then_some(text)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn systemctl(_: &[&str]) -> Option<String> {
-    None
-}
-
-pub fn look() -> Service {
-    if cfg!(not(target_os = "linux")) {
-        return Service::Unsupported;
-    }
-    let properties = "--property=LoadState,ActiveState,UnitFileState,ExecMainStatus";
-    systemctl(&["show", properties, UNIT]).map_or(Service::NoSystemd, |text| read_unit(&text))
-}
-
-/// Asks systemd to start it, and does not wait until it has. False when systemd refuses.
-pub fn start() -> bool {
-    // After too many failures systemd starts it only once these are forgotten.
-    systemctl(&["reset-failed", UNIT]);
-    systemctl(&["start", "--no-block", UNIT]).is_some()
-}
-
-/// Asks systemd to stop it, and does not wait until it has.
-pub fn stop() -> bool {
-    systemctl(&["stop", "--no-block", UNIT]).is_some()
-}
-
-/// Whether hostd starts with the user's session. It neither starts nor stops hostd now.
-pub fn set_at_login(on: bool) -> bool {
-    systemctl(&[if on { "enable" } else { "disable" }, UNIT]).is_some()
 }
 
 #[cfg(test)]
@@ -153,6 +154,11 @@ mod tests {
             read_unit("LoadState=not-found\nActiveState=inactive\n"),
             Service::NotInstalled
         );
-        assert_eq!(read_unit(""), Service::NoSystemd);
+        let silent = if cfg!(windows) {
+            Service::NoScheduler
+        } else {
+            Service::NoSystemd
+        };
+        assert_eq!(read_unit(""), silent);
     }
 }

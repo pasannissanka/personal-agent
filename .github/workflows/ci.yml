@@ -327,6 +327,14 @@ jobs:
             # A name that matches no test would pass too.
             grep -q ' 1 passed' "$RUNNER_TEMP/control"
           fi
+      - name: The tray starts, stops and switches a task of Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          for name in the_menu_starts_stops_and_switches_the_task a_user_without_rights_can_switch_their_own_task; do
+            cargo test -p hn-desktop --features app --locked --test task -- --ignored --exact "$name" | tee "$RUNNER_TEMP/task"
+            grep -q ' 1 passed' "$RUNNER_TEMP/task"
+          done
       - if: runner.os == 'Linux'
         uses: ./.github/actions/linux-jail
       - name: A run finishes after the tray has quit, with the installed service
