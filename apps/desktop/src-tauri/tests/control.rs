@@ -160,6 +160,13 @@ struct Service {
 
 impl Service {
     fn new(port: u16) -> Service {
+        let is = |question| systemctl(&[question, "homenode"]);
+        let found = [is("is-active"), is("is-enabled")];
+        assert_eq!(
+            found,
+            ["inactive", "disabled"],
+            "this test would stop your own node"
+        );
         let data = private_dir("service");
         let start: serde_json::Value = serde_json::from_str(RUN_START).unwrap();
         let mut routing = start["params"]["routing"].clone();

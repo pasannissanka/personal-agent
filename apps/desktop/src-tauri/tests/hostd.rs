@@ -395,12 +395,26 @@ async fn it_counts_what_waits_for_the_user() {
     let hostd = false_hostd(&data, answers);
     let mut watch = Watch::new(data.0.clone());
     let seen = watch.look().await.unwrap();
-    assert_eq!((seen.approvals, seen.questions), (1, 1));
+    assert_eq!((seen.approvals, seen.questions), (Some(1), Some(1)));
     drop(watch);
     let heard = hostd.await.unwrap();
     // It asks and shows. It decides nothing (C-13).
     let expected = ["hello", "status", "approval.list", "question.list"];
     assert_eq!(methods(&heard), expected);
+}
+
+#[tokio::test]
+async fn a_list_that_hostd_refuses_does_not_hide_its_state() {
+    let data = Data::with_key();
+    let answers = vec![
+        welcome(),
+        host(2),
+        refused(3),
+        answer(4, result_of(QUESTIONS)),
+    ];
+    let _hostd = false_hostd(&data, answers);
+    let seen = Watch::new(data.0.clone()).look().await.unwrap();
+    assert_eq!((seen.approvals, seen.questions), (None, Some(1)));
 }
 
 /// Ends when `program` does, and ends it with the test.
@@ -448,7 +462,7 @@ async fn it_works_with_the_real_hostd() {
     let seen = wait_for(&data, "node.running").await.unwrap();
     assert!(!seen.status.host_version.is_empty());
     assert!(seen.status.budget.is_some());
-    assert_eq!((seen.approvals, seen.questions), (0, 0));
+    assert_eq!((seen.approvals, seen.questions), (Some(0), Some(0)));
 
     let mut client = Client::connect(&data.0).await.unwrap();
     assert_eq!(client.approvals().await.unwrap().len(), 0);

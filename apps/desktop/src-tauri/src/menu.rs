@@ -11,6 +11,8 @@ pub struct View {
     pub waiting: String,
     pub start: Entry,
     pub stop: Entry,
+    /// Stop ends whatever the service runs, because this app sees no hostd that it could ask.
+    pub stops_service: bool,
     pub at_login: Entry,
     pub is_at_login: bool,
 }
@@ -40,6 +42,7 @@ pub fn unknown() -> View {
 
 const START: &str = "Start";
 const STOP: &str = "Stop";
+const STOP_SERVICE: &str = "Stop the service";
 const AT_LOGIN: &str = "Start with my session";
 
 pub fn view(state: &Result<Overview, Failure>, service: &Service) -> View {
@@ -55,13 +58,15 @@ pub fn view(state: &Result<Overview, Failure>, service: &Service) -> View {
     let start_blocked = match (state, unit) {
         (Ok(_), _) => Some("it runs"),
         (_, Err(why)) => Some(why),
-        // The unit has another data directory, or needs a moment more.
-        (Err(Failure::NotRunning), Ok(_)) if is_active => Some("it is starting"),
+        (Err(Failure::NotRunning), Ok(_)) if is_active => {
+            Some("the service is starting, or has another data directory")
+        }
         (Err(Failure::NotRunning), Ok(_)) => None,
         (Err(Failure::Starting), Ok(_)) => Some("it is starting or stopping"),
         // Another hostd in the same place would not help.
         (Err(_), Ok(_)) => Some("see above"),
     };
+    let stops_service = state.is_err() && is_active;
     let stop_blocked = (state.is_err() && !is_active).then_some("it does not run");
     let login_blocked = match unit {
         Err(why) => Some(why),
@@ -79,7 +84,11 @@ pub fn view(state: &Result<Overview, Failure>, service: &Service) -> View {
         }),
         waiting: seen.map_or("Waiting for you: not known".to_owned(), waiting_line),
         start: entry(START, start_blocked),
-        stop: entry(STOP, stop_blocked),
+        stop: entry(
+            if stops_service { STOP_SERVICE } else { STOP },
+            stop_blocked,
+        ),
+        stops_service,
         at_login: entry(AT_LOGIN, login_blocked),
         is_at_login: unit.is_ok_and(|unit| unit.at_login == Some(true)),
     }
@@ -143,14 +152,14 @@ fn budget_line(budget: Option<&Budget>) -> String {
 }
 
 fn waiting_line(seen: &Overview) -> String {
+    let (Some(approvals), Some(questions)) = (seen.approvals, seen.questions) else {
+        return "Waiting for you: not known".to_owned();
+    };
     let part = |count: usize, name: &str| {
         let s = if count == 1 { "" } else { "s" };
         (count > 0).then(|| format!("{count} {name}{s} (hn {name}s)"))
     };
-    let parts = [
-        part(seen.approvals, "approval"),
-        part(seen.questions, "question"),
-    ];
+    let parts = [part(approvals, "approval"), part(questions, "question")];
     let parts: Vec<_> = parts.into_iter().flatten().collect();
     if parts.is_empty() {
         return "Waiting for you: nothing".to_owned();
@@ -172,8 +181,8 @@ mod tests {
                 agents: serde_json::from_value(agents).unwrap(),
                 budget: serde_json::from_value(budget).unwrap(),
             },
-            approvals: 0,
-            questions: 0,
+            approvals: Some(0),
+            questions: Some(0),
         }
     }
 
@@ -221,14 +230,16 @@ mod tests {
     #[test]
     fn c_13_it_names_the_command_for_what_waits() {
         let mut seen = running(json!({ "status": "ready" }), json!(null));
-        (seen.approvals, seen.questions) = (2, 1);
+        (seen.approvals, seen.questions) = (Some(2), Some(1));
         let expected = "Waiting for you: 2 approvals (hn approvals), 1 question (hn questions)";
         assert_eq!(waiting_line(&seen), expected);
-        seen.approvals = 0;
+        seen.approvals = Some(0);
         assert_eq!(
             waiting_line(&seen),
             "Waiting for you: 1 question (hn questions)"
         );
+        seen.questions = None;
+        assert_eq!(waiting_line(&seen), "Waiting for you: not known");
     }
 
     #[test]
@@ -264,9 +275,20 @@ mod tests {
             let now = view(&Err(failure), &stopped);
             assert!(!now.start.enabled && !now.stop.enabled, "{failure:?}");
         }
-        // One that hangs can still be stopped through systemd.
-        let now = view(&Err(Failure::NoAnswer), &unit(true, None, Some(true)));
-        assert!(now.stop.enabled);
+    }
+
+    #[test]
+    fn it_says_so_when_stop_is_for_the_service_and_not_for_the_hostd_it_sees() {
+        let active = unit(true, None, Some(true));
+        // The unit has another data directory, or its hostd hangs.
+        for failure in [Failure::NotRunning, Failure::NoAnswer, Failure::WrongKey] {
+            let now = view(&Err(failure), &active);
+            assert_eq!(now.stop, entry("Stop the service", None));
+            assert!(now.stops_service && !now.start.enabled);
+        }
+        let seen = running(json!({ "status": "ready" }), json!(null));
+        let now = view(&Ok(seen), &active);
+        assert_eq!((now.stop, now.stops_service), (entry("Stop", None), false));
     }
 
     #[test]

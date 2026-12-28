@@ -1,5 +1,7 @@
 //! The icon in the tray, and what its menu shows and does.
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -35,7 +37,9 @@ pub struct Entries {
 struct Node {
     data_dir: Option<PathBuf>,
     clicked: Sender<()>,
-    clicks: std::sync::Mutex<Option<Receiver<()>>>,
+    clicks: Mutex<Option<Receiver<()>>>,
+    /// What Stop ends, as the menu says it now.
+    stops_service: AtomicBool,
 }
 
 pub fn add(app: &AppHandle) -> tauri::Result<Entries> {
@@ -43,7 +47,8 @@ pub fn add(app: &AppHandle) -> tauri::Result<Entries> {
     app.manage(Node {
         data_dir: hostd::data_dir(),
         clicked,
-        clicks: std::sync::Mutex::new(Some(clicks)),
+        clicks: Mutex::new(Some(clicks)),
+        stops_service: AtomicBool::new(false),
     });
 
     let line = |text: &str| MenuItem::new(app, text, false, None::<&str>);
@@ -170,6 +175,8 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
                 {
                     log("tray.failed");
                 }
+                let stops_service = view.stops_service;
+                node.stops_service.store(stops_service, Ordering::Relaxed);
                 shown = Some(view);
             }
             let pause = if is_close { SHORT_PAUSE } else { PAUSE };
@@ -199,14 +206,18 @@ pub fn start(app: &AppHandle) {
     done(app, "node.start", is_free && service::start());
 }
 
-/// Stops the hostd that the menu shows, whoever started it. It then ends in order, and systemd leaves it at that. One
-/// that does not answer is stopped through systemd.
+/// Ends what the menu says, and nothing else: the hostd that it shows, whoever started that one, or the service. The
+/// first ends in order and with success, so systemd does not start it again.
 pub fn stop(app: &AppHandle) {
-    let stopped =
-        app.state::<Node>().data_dir.as_ref().is_some_and(|dir| {
-            block_on(async { Client::connect(dir).await?.stop().await }).is_ok()
-        });
-    done(app, "node.stop", stopped || service::stop());
+    let node = app.state::<Node>();
+    let is_ok = if node.stops_service.load(Ordering::Relaxed) {
+        service::stop()
+    } else {
+        node.data_dir
+            .as_ref()
+            .is_some_and(|dir| block_on(async { Client::connect(dir).await?.stop().await }).is_ok())
+    };
+    done(app, "node.stop", is_ok);
 }
 
 pub fn switch_at_login(app: &AppHandle) {

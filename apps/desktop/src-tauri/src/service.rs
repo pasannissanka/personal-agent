@@ -47,17 +47,37 @@ pub fn read_unit(text: &str) -> Service {
     })
 }
 
-/// Runs `systemctl --user` with these words. None when it fails.
+/// Runs `systemctl --user` with these words. None when it fails or takes too long.
 #[cfg(target_os = "linux")]
 fn systemctl(words: &[&str]) -> Option<String> {
-    let output = std::process::Command::new("systemctl")
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let mut child = Command::new("systemctl")
         .arg("--user")
         .args(words)
-        .stdin(std::process::Stdio::null())
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .ok()?;
-    let is_done = output.status.success();
-    is_done.then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    let until = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().ok()? {
+            break status;
+        }
+        if Instant::now() > until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    // A few lines, so the pipe had room for all of it.
+    let mut text = String::new();
+    child.stdout.take()?.read_to_string(&mut text).ok()?;
+    status.success().then_some(text)
 }
 
 #[cfg(not(target_os = "linux"))]

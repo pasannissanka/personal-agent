@@ -70,9 +70,9 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Overview {
     pub status: Status,
-    /// How many calls wait for the user's yes, and how many questions for an answer.
-    pub approvals: usize,
-    pub questions: usize,
+    /// How many calls wait for the user's yes, and how many questions for an answer. None when hostd did not tell.
+    pub approvals: Option<usize>,
+    pub questions: Option<usize>,
 }
 
 /// A connection to a hostd that has shown its key.
@@ -312,8 +312,8 @@ impl Watch {
     async fn look_with(&mut self, mut open: Client) -> Result<Overview, Failure> {
         let seen = Overview {
             status: open.status().await?,
-            approvals: open.approvals().await?.len(),
-            questions: open.questions().await?.len(),
+            approvals: open.approvals().await.ok().map(|all| all.len()),
+            questions: open.questions().await.ok().map(|all| all.len()),
         };
         self.client = Some(open);
         Ok(seen)
@@ -351,8 +351,8 @@ mod tests {
         };
         let running = Overview {
             status: running,
-            approvals: 1,
-            questions: 0,
+            approvals: Some(1),
+            questions: Some(0),
         };
         assert_eq!(code_of(&Ok(running)), "node.running");
         let refused = Failure::Refused(Refusal::Busy);
