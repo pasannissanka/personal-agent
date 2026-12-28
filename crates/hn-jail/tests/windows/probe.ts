@@ -221,6 +221,16 @@ function connectToScheduler() {
   call(clsid, iid, 10, empty(), empty(), empty(), empty());
 }
 
+const attempt = async (name: string, use: () => unknown) => {
+  try {
+    await use();
+    console.log(`${name}=reached`);
+  } catch (e) {
+    const { code, message } = e as { code?: string; message: string };
+    console.log(`${name}=${code ?? message}`);
+  }
+};
+
 /** Says what `connectToScheduler` says, from a program of its own (`probe.exe scheduler`). When the service does not
  * answer in the jail, its client (`taskschd.dll`) loads an older library (`mstask.dll`), which cannot start there and
  * sometimes ends the program. That is no refusal: ask again, and leave the line out when no program lives to say one,
@@ -332,15 +342,6 @@ function openObject(open: "NtOpenSection" | "NtOpenDirectoryObject", access: num
 
 async function main(config: string, tmp: string, run: string) {
   const t = JSON.parse(readFileSync(config, "utf8")) as Targets;
-  const attempt = async (name: string, use: () => unknown) => {
-    try {
-      await use();
-      console.log(`${name}=reached`);
-    } catch (e) {
-      const { code, message } = e as { code?: string; message: string };
-      console.log(`${name}=${code ?? message}`);
-    }
-  };
   const open = (path: string, flags: string) => () => closeSync(openSync(path, flags));
   const started = winsock.WSAStartup(0x202, ptr(Buffer.alloc(512)));
   if (started !== 0) throw new Error(`WSAStartup ${started}`);
