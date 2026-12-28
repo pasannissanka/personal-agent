@@ -65,8 +65,8 @@ jobs:
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
-          # The desktop app: its own crate, what its client of hostd relies on, and what every Rust build takes.
-          flag desktop '^(apps/desktop/src-tauri|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
+          # The desktop app: its own crate, what its client and its tray rely on, and what every Rust build takes.
+          flag desktop '^(apps/desktop/(bundle|service|src-tauri)|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -311,6 +311,25 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then HN_HOSTD="$(cygpath -w "$HN_HOSTD")"; fi
           # Without the program this fails. It is ignored elsewhere, because it needs a built hostd.
           cargo test -p hn-desktop --features app --locked --test hostd -- --ignored
+          if [ "$RUNNER_OS" = Linux ]; then
+            dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --locked --test control -- \
+              --ignored --exact the_menu_starts_and_stops_hostd
+          fi
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-jail
+      - name: A run finishes after the tray has quit, with the installed service
+        if: runner.os == 'Linux'
+        run: |
+          sudo crates/engined/install-ortools.sh
+          pnpm --filter @hn/desktop bundle
+          version="$(node -p 'require("./apps/host/package.json").version')"
+          sudo apps/desktop/service/linux/install.sh "apps/desktop/dist/$version"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          systemctl --user daemon-reload
+          dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --locked --test control -- \
+            --ignored --exact a_run_goes_on_and_finishes_when_the_tray_quits ||
+            { journalctl --user -u homenode --no-pager -n 100; exit 1; }
 
   secrets:
     runs-on: ubuntu-24.04
