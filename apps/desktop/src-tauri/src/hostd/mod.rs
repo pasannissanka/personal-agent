@@ -1,5 +1,7 @@
-//! A client of hostd's local endpoint, on the types that are generated from the contract (ADR-0046). Nothing here
-//! blocks: each step has a time limit.
+//! A client of hostd's local endpoint, on the types that are generated from the contract (ADR-0046). Each wait
+//! for hostd has a time limit. The few small files are read directly, so run it beside the window, not in its thread.
+//!
+//! `TooOld` and `TooNew` can come from someone who has not shown the key. Show them, and do nothing else on them.
 mod places;
 
 use std::path::Path;
@@ -323,7 +325,20 @@ pub fn code_of(state: &Result<Status, Failure>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::VERSION;
+    use super::{Agents, Failure, Refusal, Status, VERSION, code_of};
+
+    #[test]
+    fn c_26_the_log_gets_a_code_and_nothing_that_hostd_said() {
+        let agents: Agents = serde_json::from_str(r#"{"status":"ready"}"#).unwrap();
+        let host_version = "synthetic-version".to_owned();
+        let running = Status {
+            host_version,
+            agents,
+        };
+        assert_eq!(code_of(&Ok(running)), "node.running");
+        let refused = Failure::Refused(Refusal::Busy);
+        assert_eq!(code_of(&Err(refused)), "node.refused");
+    }
 
     #[test]
     fn the_version_is_that_of_the_contract() {

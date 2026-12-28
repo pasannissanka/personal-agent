@@ -299,6 +299,12 @@ async fn a_directory_that_others_can_change_is_refused_before_connecting() {
         assert_eq!(failure, Some(Failure::UnsafeDirectory), "{mode:o}");
         set_mode(dir, 0o700);
     }
+    // Judged before anything in it is looked at.
+    let bare = Data::empty();
+    set_mode(&bare.0, 0o770);
+    let failure = Client::connect(&bare.0).await.err();
+    assert_eq!(failure, Some(Failure::UnsafeDirectory));
+
     let other = Data::empty();
     std::os::unix::fs::symlink(data.local(""), other.0.join("local")).unwrap();
     let failure = Client::connect(&other.0).await.err();

@@ -37,18 +37,16 @@ fn read_short(path: &Path) -> io::Result<String> {
 fn check_private(data: &Path, local: &Path) -> Result<(), Failure> {
     use std::os::unix::fs::MetadataExt;
     let me = rustix::process::getuid().as_raw();
+    // First, because nothing in a directory of another user may be looked at.
     let data = fs::symlink_metadata(data).map_err(|_| Failure::NotRunning)?;
-    let local = fs::symlink_metadata(local).map_err(|_| Failure::NotRunning)?;
-    let is_private = data.uid() == me
-        && data.mode() & 0o022 == 0
-        && local.is_dir()
-        && local.uid() == me
-        && local.mode() & 0o777 == 0o700;
-    if is_private {
-        Ok(())
-    } else {
-        Err(Failure::UnsafeDirectory)
+    if data.uid() != me || data.mode() & 0o022 != 0 {
+        return Err(Failure::UnsafeDirectory);
     }
+    let local = fs::symlink_metadata(local).map_err(|_| Failure::NotRunning)?;
+    if !local.is_dir() || local.uid() != me || local.mode() & 0o777 != 0o700 {
+        return Err(Failure::UnsafeDirectory);
+    }
+    Ok(())
 }
 
 /// Only a pipe of this machine: another name could lead to a host elsewhere (C-03).

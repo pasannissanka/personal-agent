@@ -65,8 +65,8 @@ jobs:
           flag rust '^(crates|apps/desktop/src-tauri)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/bundle|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
-          # The desktop app: its own crate, the contract and the endpoint of hostd, and what every Rust build takes.
-          flag desktop '^(apps/desktop/src-tauri|apps/host/src/transport|crates/hn-specs)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$|^\.github/(workflows|actions)/'
+          # The desktop app: its own crate, what its client of hostd relies on, and what every Rust build takes.
+          flag desktop '^(apps/desktop/src-tauri|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
