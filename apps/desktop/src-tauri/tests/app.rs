@@ -49,8 +49,11 @@ fn one_instance_with_a_tray_and_a_menu() {
 
     #[cfg(target_os = "linux")]
     {
-        // Without a hostd, and here without a service that could start it.
-        let menu = tray.wait_for(&["hostd: not running", "Start (the service is not installed)"]);
+        // Without a hostd, and here without a service that could start it. The last entry changes last.
+        let menu = tray.wait_for(&[
+            "hostd: not running",
+            "Start with my session (the service is not installed)",
+        ]);
         let expected = [
             "hostd: not running",
             "Agents: not known",

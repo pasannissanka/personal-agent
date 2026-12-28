@@ -313,12 +313,15 @@ jobs:
           cargo test -p hn-desktop --features app --locked --test hostd -- --ignored
           if [ "$RUNNER_OS" = Linux ]; then
             dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --locked --test control -- \
-              --ignored --exact the_menu_starts_and_stops_hostd
+              --ignored --exact the_menu_starts_and_stops_hostd | tee "$RUNNER_TEMP/control"
+            # A name that matches no test would pass too.
+            grep -q ' 1 passed' "$RUNNER_TEMP/control"
           fi
       - if: runner.os == 'Linux'
         uses: ./.github/actions/linux-jail
       - name: A run finishes after the tray has quit, with the installed service
         if: runner.os == 'Linux'
+        shell: bash
         run: |
           sudo crates/engined/install-ortools.sh
           pnpm --filter @hn/desktop bundle
@@ -328,8 +331,9 @@ jobs:
           export XDG_RUNTIME_DIR
           systemctl --user daemon-reload
           dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --locked --test control -- \
-            --ignored --exact a_run_goes_on_and_finishes_when_the_tray_quits ||
+            --ignored --exact a_run_goes_on_and_finishes_when_the_tray_quits | tee "$RUNNER_TEMP/control" ||
             { journalctl --user -u homenode --no-pager -n 100; exit 1; }
+          grep -q ' 1 passed' "$RUNNER_TEMP/control"
 
   secrets:
     runs-on: ubuntu-24.04

@@ -73,7 +73,7 @@ esac"#,
     ];
     let tray = Tray::new();
     let mut app = App::start(&data.0, &env);
-    let menu = tray.wait_for(&[NOT_RUNNING, "Start", "Stop (it does not run)"]);
+    let menu = tray.wait_for(&[NOT_RUNNING, "Start", "Start with my session"]);
     assert!(!menu.entry("Start with my session").checked);
 
     menu.click("Start");
@@ -204,7 +204,8 @@ fn a_run_goes_on_and_finishes_when_the_tray_quits() {
     let service = Service::new(port);
     let tray = Tray::new();
     let mut app = App::start(&service.data, &[]);
-    tray.wait_for(&[NOT_RUNNING, "Start"]).click("Start");
+    tray.wait_for(&[NOT_RUNNING, "Start", "Start with my session"])
+        .click("Start");
     let menu = tray.wait_for(&[RUNNING, "Agents: can start"]);
     assert_eq!(systemctl(&["is-active", "homenode"]), "active");
 
