@@ -1,6 +1,6 @@
 # @hn/tokens — Design tokens
 
-Zone: client · Workstream: WS07 · Active from: P1 · Status: v0 (colour, type and spacing for light and dark)
+Zone: client · Workstream: WS07 · Active from: P1 · Status: v0 (colour, type, spacing, corners and sizes for light and dark)
 
 ## Purpose
 
