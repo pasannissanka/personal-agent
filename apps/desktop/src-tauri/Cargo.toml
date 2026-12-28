@@ -23,7 +23,7 @@ name = "app"
 required-features = ["app"]
 
 [build-dependencies]
-tauri-build = { version = "2.8.1", default-features = false, optional = true , features = [] }
+tauri-build = { version = "2.8.1", default-features = false, optional = true, features = [] }
 
 [dependencies]
 hn-specs = { path = "../../../crates/hn-specs" }

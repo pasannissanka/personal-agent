@@ -29,7 +29,8 @@ case "$(uname -s)" in
     programs=(target/release/{hn-desktop,hn-starter,hn}.exe)
     ;;
 esac
-if grep -aqF -e "${CARGO_HOME:-$HOME/.cargo}" -e "$(native "${CARGO_HOME:-$HOME/.cargo}")" "${programs[@]}"; then
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+if grep -aqF -e "$cargo_home" -e "$(native "$cargo_home")" -e "$PWD/" -e "$(native "$PWD/")" "${programs[@]}"; then
   echo "a program holds a path of this machine: build it without HN_APP_BUILT=1 (C-21)" >&2
   exit 1
 fi

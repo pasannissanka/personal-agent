@@ -28,8 +28,10 @@ if ($Remove) {
     if (Test-Running 0) {
       $hn = Join-Path $root 'hn.exe'
       if (Test-Path $hn) {
-        $stop = Start-Process $hn stop -WindowStyle Hidden -PassThru
-        if (-not $stop.WaitForExit(30000)) { $stop.Kill() }
+        try {
+          $stop = Start-Process $hn stop -WindowStyle Hidden -PassThru
+          if (-not $stop.WaitForExit(30000)) { $stop.Kill() }
+        } catch { Write-Output "hn stop does not work: $_" }
       }
       if (Test-Running 5) { Stop-ScheduledTask $task }
       if (Test-Running 20) { throw 'hostd does not stop' }
