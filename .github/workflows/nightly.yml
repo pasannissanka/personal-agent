@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly
+  # A trial on a branch must not hold back the run on main.
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
