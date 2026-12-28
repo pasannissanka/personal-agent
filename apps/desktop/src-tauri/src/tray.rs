@@ -5,9 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use hn_desktop::Action;
 use hn_desktop::hostd::{self, Client, Failure};
 use hn_desktop::menu::{self, Entry, View};
-use hn_desktop::{Action, service};
+use hn_desktop::service::{self, Service};
 use tauri::async_runtime::block_on;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -19,8 +20,12 @@ const PAUSE: Duration = Duration::from_secs(5);
 /// After a click on Start or Stop the menu follows closely for a while.
 const SHORT_PAUSE: Duration = Duration::from_millis(500);
 const CLOSE_LOOK: Duration = Duration::from_secs(20);
-/// systemd is asked less often than hostd: each time takes a process.
-const SERVICE_PAUSE: Duration = Duration::from_secs(60);
+/// The service is asked less often than hostd: each time takes a process, and on Windows that is a whole PowerShell.
+const SERVICE_PAUSE: Duration = Duration::from_secs(if cfg!(windows) { 600 } else { 60 });
+/// The same while the service runs and hostd is not seen.
+const ODD_SERVICE_PAUSE: Duration = Duration::from_secs(20);
+/// The same after a click.
+const SHORT_SERVICE_PAUSE: Duration = Duration::from_secs(if cfg!(windows) { 3 } else { 0 });
 
 /// The entries that change.
 pub struct Entries {
@@ -150,6 +155,7 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
         }
         let mut service = service::look();
         let mut asked_at = Instant::now();
+        let mut is_clicked = false;
         let mut clicked_at: Option<Instant> = None;
         let mut code = "";
         let mut shown = None;
@@ -160,7 +166,16 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
             };
             let is_close = clicked_at.is_some_and(|at| at.elapsed() < CLOSE_LOOK);
             let now = hostd::code_of(&state);
-            if is_close || now != code || asked_at.elapsed() >= SERVICE_PAUSE {
+            let is_active = matches!(service, Service::Installed(unit) if unit.is_active);
+            let service_pause = if is_close {
+                SHORT_SERVICE_PAUSE
+            } else if state.is_err() && is_active {
+                // It may give up on hostd at any time.
+                ODD_SERVICE_PAUSE
+            } else {
+                SERVICE_PAUSE
+            };
+            if is_clicked || now != code || asked_at.elapsed() >= service_pause {
                 service = service::look();
                 asked_at = Instant::now();
             }
@@ -180,7 +195,8 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
                 shown = Some(view);
             }
             let pause = if is_close { SHORT_PAUSE } else { PAUSE };
-            if clicks.recv_timeout(pause).is_ok() {
+            is_clicked = clicks.recv_timeout(pause).is_ok();
+            if is_clicked {
                 clicked_at = Some(Instant::now());
             }
         }
@@ -207,7 +223,7 @@ pub fn start(app: &AppHandle) {
 }
 
 /// Ends what the menu says, and nothing else: the hostd that it shows, whoever started that one, or the service. The
-/// first ends in order and with success, so systemd does not start it again.
+/// first ends in order and with success, so the service does not start it again.
 pub fn stop(app: &AppHandle) {
     let node = app.state::<Node>();
     let is_ok = if node.stops_service.load(Ordering::Relaxed) {
@@ -221,9 +237,9 @@ pub fn stop(app: &AppHandle) {
 }
 
 pub fn switch_at_login(app: &AppHandle) {
-    // What systemd says now, and not the tick in the menu: it may have changed in a terminal.
+    // What the service says now, and not the tick in the menu: it may have changed in a terminal.
     let is_ok = match service::look() {
-        service::Service::Installed(unit) => unit
+        Service::Installed(unit) => unit
             .at_login
             .is_some_and(|is_on| service::set_at_login(!is_on)),
         _ => false,
