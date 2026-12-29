@@ -63,7 +63,8 @@ jobs:
             if [ "$found" = 1 ]; then echo "$1=false"; else echo "$1=true"; fi >> "$GITHUB_OUTPUT"
           }
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
-          flag rust '^(crates|apps/desktop/(src-tauri|service/windows))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)'
+          # With the version of the node, which the app must have too (C-22).
+          flag rust '^(crates|apps/desktop/(src-tauri|service/windows))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)|^apps/host/package\.json$'
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
           # The desktop app: its own crate, what its client and its tray rely on, and what every Rust build takes.

@@ -11,7 +11,13 @@ autobins = false
 default = []
 # The app itself. Off by default, so that `cargo check --workspace` needs no WebKitGTK (as engined's `cpsat`).
 # `tray-icon` is here and not below, because Tauri's bundler would then make the .deb ask for libappindicator.
-app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "tauri/tray-icon"]
+app = [
+  "dep:tauri",
+  "dep:tauri-build",
+  "dep:tauri-plugin-single-instance",
+  "dep:tauri-plugin-updater",
+  "tauri/tray-icon",
+]
 
 [[bin]]
 name = "hn-desktop"
@@ -20,6 +26,10 @@ required-features = ["app"]
 
 [[test]]
 name = "app"
+required-features = ["app"]
+
+[[test]]
+name = "update"
 required-features = ["app"]
 
 [build-dependencies]
@@ -43,6 +53,11 @@ tauri = { version = "2.13.1", default-features = false, features = [
   "linux-ksni",
 ], optional = true }
 tauri-plugin-single-instance = { version = "2.5.5", optional = true }
+# Never below 2.12.0 (C-22): older ones can be made to install an old signed version. `zip` is for formats that we don't have.
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", default-features = false, features = ["fs"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["process", "std"] }
@@ -55,6 +70,9 @@ rustix = { version = "1", default-features = false, features = ["fs"] }
 
 # The test plays the desktop: it is the tray that the icon registers with, and clicks in its menu.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+base64 = "0.23"
+# Makes the throwaway key of a test.
+ring = "0.17"
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [lints]

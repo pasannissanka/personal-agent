@@ -3,6 +3,7 @@
 pub mod hostd;
 pub mod menu;
 pub mod service;
+pub mod update;
 
 /// The entries of the tray menu that do something. Every action of the app is here: on Linux a click on the icon
 /// itself sends no event.
@@ -13,16 +14,18 @@ pub enum Action {
     Start,
     StopNow,
     AtLogin,
+    Update,
     Quit,
 }
 
 impl Action {
-    const ALL: [Action; 6] = [
+    const ALL: [Action; 7] = [
         Action::Open,
         Action::About,
         Action::Start,
         Action::StopNow,
         Action::AtLogin,
+        Action::Update,
         Action::Quit,
     ];
 
@@ -33,6 +36,7 @@ impl Action {
             Action::Start => "start",
             Action::StopNow => "stop-now",
             Action::AtLogin => "at-login",
+            Action::Update => "update",
             Action::Quit => "quit",
         }
     }

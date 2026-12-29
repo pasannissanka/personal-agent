@@ -62,7 +62,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 | [C-19](#c-19)                                                      | tainted runs write candidate memory only; memory rendered as data            | kernel tests                                                               | enforced  |
 | [C-20](#c-20)                                                      | no trace/telemetry export                                                    | depcruise `C-20-no-telemetry-exporters`; agentd startup test               | enforced  |
 | [C-21](#c-21)                                                      | no secrets in logs/prompts/specs/repo                                        | ci `secrets` (gitleaks); lefthook; log redaction test                      | enforced  |
-| [C-22](#c-22)                                                      | signed artifacts; updater ≥2.12.0 requireSignedVersion                       | release config test; protocol vectors                                      | stub (P2) |
+| [C-22](#c-22)                                                      | signed artifacts; updater ≥2.12.0 requireSignedVersion                       | release config test; protocol vectors                                      | stub (P3) |
 | [C-23](#c-23)                                                      | relay is blind                                                               | depcruise `C-23-relay-envelope-only`                                       | enforced  |
 | [C-24](#c-24)                                                      | trust-zone import boundaries (zones, public entries, no app→app)             | depcruise `C-24-*`, `no-circular`                                          | enforced  |
 | [C-25](#c-25)                                                      | supply chain (onlyBuiltDependencies, cargo-deny, OSV, unsafe confined)       | ci `rust` (cargo-deny); pnpm/Cargo config                                  | enforced  |
@@ -150,7 +150,7 @@ Known gaps, closed by review:
 
 ### C-03 — all egress through the host gateway
 
-- **Rule:** Every outbound connection the node makes (LLM providers, remote MCP, Google and Microsoft APIs, relay transport) goes through `apps/host/src/egress`. The gateway enforces a per-caller host:port allowlist and a private-IP and DNS-rebinding denylist. It attaches server-bound tokens (RFC 8707) and writes the egress audit log. Children have no direct network and reach only their host proxy socket. In the host, network modules and network globals are used only in `egress/`. The one exception is `transport/socket.ts`, which opens the endpoint for local clients: a Unix socket or a named pipe, by its path, never a host or a port (ADR-0046). It is no way out: both ends are programs of the user on this machine. Other host modules import only its entry, so that nothing is sent without the audit log. In the runtime zone they are used only in `apps/agentd/src/host-socket`; `@hn/llm` gets its `fetch` from there (ADR-0042).
+- **Rule:** Every outbound connection the node makes (LLM providers, remote MCP, Google and Microsoft APIs, relay transport) goes through `apps/host/src/egress`. The gateway enforces a per-caller host:port allowlist and a private-IP and DNS-rebinding denylist. It attaches server-bound tokens (RFC 8707) and writes the egress audit log. Children have no direct network and reach only their host proxy socket. In the host, network modules and network globals are used only in `egress/`. The one exception is `transport/socket.ts`, which opens the endpoint for local clients: a Unix socket or a named pipe, by its path, never a host or a port (ADR-0046). It is no way out: both ends are programs of the user on this machine. Other host modules import only its entry, so that nothing is sent without the audit log. The desktop app is not the node: its one way to the internet is Tauri's updater (C-22), `deny.toml` refuses the common HTTP clients anywhere else, and `clippy.toml` of the app refuses TCP and UDP sockets. In the runtime zone they are used only in `apps/agentd/src/host-socket`; `@hn/llm` gets its `fetch` from there (ADR-0042).
 - **Why:** One choke point can be audited, and it is where taint (C-04) and token binding are enforced.
 - **Enforced by:**
   - depcruise `C-03-net-only-in-egress`
@@ -483,13 +483,14 @@ Known gaps, closed by review:
 
 ### C-22 — signed artifacts; updater ≥2.12.0 requireSignedVersion
 
-- **Rule:** Installers, the node bundle, updates, 48-hour plan bundles, surfaces and packs are signed and verified before use. The Tauri updater plugin is 2.12.0 or later with `requireSignedVersion` on; earlier versions allowed a forced downgrade to an older signed build (CVE-2026-95625). Signing secrets exist only in the `release` environment, which needs owner approval.
+- **Rule:** Installers, the node bundle, updates, 48-hour plan bundles, surfaces and packs are signed and verified before use. The Tauri updater plugin is 2.12.0 or later with `requireSignedVersion` on; earlier versions allowed a forced downgrade to an older signed build (CVE-2026-95625). Until the maintainer has made the updater key offline (WS10-P0-06) the updater is off in every build. Signing secrets exist only in the `release` environment, which needs owner approval.
 - **Why:** The update and bundle paths deliver code and plans to every node and device, so they are the highest-leverage targets for tampering.
 - **Enforced by:**
   - workflow `release.yml`
-  - test `C-22 release config pins updater >=2.12.0 with requireSignedVersion` (stub P2)
+  - test `C-22 release config pins updater >=2.12.0 with requireSignedVersion` in apps/desktop/src-tauri/tests/config.rs, in the CI job `rust`. It fails on an older plugin, and on settings that allow a downgrade, an address without https or an unchecked certificate. The same code decides in the app whether the updater is on
+  - test `C-22 the updater refuses what is not signed and newer, and every page` in apps/desktop/src-tauri/tests/update.rs, in the CI job `desktop`, on Linux
   - test `C-22 bundle signature vectors` in packages/protocol (stub P3)
-- **Status:** `stub (P2)`
+- **Status:** `stub (P3)`
 - **Sensitive paths:** `apps/host/src/update/**`, `apps/host/src/bundle/**`, `packages/protocol/**`, `apps/desktop/src-tauri/tauri.conf.json`, `.github/**`
 - **ADR:** ADR-0024, ADR-0012
 

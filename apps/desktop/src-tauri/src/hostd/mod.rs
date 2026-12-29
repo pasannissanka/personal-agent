@@ -365,6 +365,6 @@ mod tests {
         let start = format!("LOCAL_VERSION = {{ major: {}, minor: ", VERSION.major);
         let (_, rest) = source.split_once(&start).expect("the same major version");
         let (minor, _) = rest.split_once(' ').unwrap();
-        assert!(VERSION.minor <= minor.parse().unwrap());
+        assert!(VERSION.minor <= minor.parse::<i64>().unwrap());
     }
 }
