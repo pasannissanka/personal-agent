@@ -43,20 +43,53 @@ fn replace(update: &Update, package: &[u8]) -> Result<(), Error> {
     update.install(package)
 }
 
-/// Not Tauri's own way: after a "no" to the administrator's question it asks for the password in a window of its own.
+/// Not Tauri's own way: that leaves the package in a file while the administrator is asked, where another program of
+/// the user could change it, and after a "no" it asks for the password in a window of its own.
 #[cfg(target_os = "linux")]
 fn replace(_: &Update, package: &[u8]) -> Result<(), Error> {
-    use std::os::unix::fs::PermissionsExt;
-    // The file is checked already, so nobody else may change it.
-    let folder = tempfile::Builder::new()
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir()?;
-    let file = folder.path().join("home-node.deb");
-    std::fs::write(&file, package)?;
     let status = std::process::Command::new("/usr/bin/pkexec")
-        .args(["/usr/bin/dpkg", "--install"])
-        .arg(&file)
+        .args(["/usr/bin/dpkg", "--install", "/proc/self/fd/0"])
+        .stdin(sealed(package)?)
         .status()?;
     let is_done = status.success();
     is_done.then_some(()).ok_or(Error::PackageInstallFailed)
+}
+
+/// A file in memory that nobody can change any more, this program included. So what was checked is what is installed.
+#[cfg(target_os = "linux")]
+fn sealed(package: &[u8]) -> std::io::Result<std::fs::File> {
+    use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
+    use std::io::Write;
+    let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
+    let mut file = std::fs::File::from(memfd_create("home-node.deb", flags)?);
+    file.write_all(package)?;
+    let seals = SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL;
+    fcntl_add_seals(&file, seals)?;
+    Ok(file)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    use std::process::Command;
+
+    #[test]
+    fn c_22_nobody_changes_the_package_after_the_check() {
+        let mut file = sealed(b"checked").unwrap();
+        assert!(file.write_all(b"other").is_err());
+        assert!(file.set_len(0).is_err());
+        // Another program of the user can open it, and not write either.
+        let path = format!("/proc/{}/fd/{}", std::process::id(), file.as_raw_fd());
+        let mut again = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+        assert!(again.write_all(b"other").is_err());
+        // As dpkg reads it, and more than once.
+        let read = Command::new("cat")
+            .args(["/proc/self/fd/0", "/proc/self/fd/0"])
+            .stdin(file)
+            .output()
+            .unwrap();
+        assert_eq!(read.stdout, b"checkedchecked");
+    }
 }

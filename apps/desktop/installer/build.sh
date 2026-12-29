@@ -18,6 +18,8 @@ if [ "${HN_APP_BUILT:-}" != 1 ]; then
   sep=$'\x1f'
   CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$(native "${CARGO_HOME:-$HOME/.cargo}")=/cargo${sep}--remap-path-prefix=$(native "$PWD")=/src"
   export CARGO_ENCODED_RUSTFLAGS
+  # Tauri would merge it over the settings of the app that the tests have checked (C-22).
+  unset TAURI_CONFIG
   cargo build --release --locked -p hn-desktop --features app >&2
   cargo build --release --locked -p hn-starter >&2
 fi

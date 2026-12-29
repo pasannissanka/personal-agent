@@ -68,14 +68,16 @@ The updater is built in and **off in every build**, because nobody has made the 
 - Only the app starts again. hostd and your agents go on, and hostd takes the new version at its next start.
 - No page can start an update or change its settings.
 
-| In the log                           | What it means                                                      |
-| ------------------------------------ | ------------------------------------------------------------------ |
-| `update.off`                         | This build does not update itself                                  |
-| `update.none`, `update.found`        | It has looked                                                      |
-| `update.look_failed`                 | No answer, or one that it cannot use. It tries again later         |
-| `update.install`, `update.installed` | You have clicked, and the new version is there                     |
-| `update.install_failed`              | Nothing was installed: refused, cancelled, or the installer failed |
-| `update.unsafe.…`                    | The settings would make updates less safe, so they are off         |
+| In the log                    | What it means                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `update.off`                  | This build does not update itself                                                                                  |
+| `update.none`, `update.found` | It has looked                                                                                                      |
+| `update.look_failed`          | No answer, or one that it cannot use. It tries again later                                                         |
+| `update.install`              | You have clicked                                                                                                   |
+| `update.installed`            | Linux only: the new version is there. On Windows the app ends when the setup starts, and the setup starts it again |
+| `update.install_failed`       | The update was refused, you cancelled it, or it could not be installed. Click again to try once more               |
+| `update.unsafe.…`             | The settings would make updates less safe, so they are off                                                         |
+| `update.failed`               | The updater could not be loaded                                                                                    |
 
 ## The installers
 

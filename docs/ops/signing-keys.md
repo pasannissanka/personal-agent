@@ -33,6 +33,8 @@ Until then every build has the updater off: the key in `apps/desktop/src-tauri/t
 2. Sign each finished installer with its version, as our build packs the `.deb` again after Tauri: `tauri signer sign --app-version <version> <file>`. Without `--app-version` every node refuses it.
 3. The file at the address says `version`, and the `url` and `signature` for each target. The `url` must be https too.
 
+4. Before users get it, update a real installation with it on Linux and on Windows, from the menu and while an agent works. No test does this yet, because it needs a signed release.
+
 A session of an agent never makes, reads or asks for the private key. The tests make a key of their own and throw it away.
 
 ## If a key is compromised

@@ -85,6 +85,8 @@ function linux(out: string, version: string, manifest: Manifest) {
         compression: { type: "none" },
         // hn-jail runs bubblewrap, systemd starts hostd, and the node key is in the keyring behind libsecret.
         depends: ["bubblewrap", "systemd", "dbus-user-session", "libsecret-1-0"],
+        // The app installs an update with it. A server has no app that would ask.
+        recommends: ["pkexec | policykit-1"],
         files: {
           [`${root}/package/${version}`]: join(out, "node", version),
           [`${root}/package/${version}.sha256`]: sums,

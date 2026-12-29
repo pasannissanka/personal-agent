@@ -25,6 +25,14 @@ fn c_15_no_page_may_call_the_app() {
 
 #[test]
 fn c_22_release_config_pins_updater_2_12_0_with_require_signed_version() {
+    // Tauri would merge the settings of `tauri.linux.conf.json` and the like over these.
+    let mut names = fs::read_dir(root())
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.to_lowercase().starts_with("tauri"));
+    assert_eq!(names.next().as_deref(), Some("tauri.conf.json"));
+    assert_eq!(names.next(), None);
+
     // Refuses each setting that would allow a downgrade, plain http or an unchecked certificate.
     let is_on = hn_desktop::update::is_on(config()["plugins"].get("updater"));
     // Off in every build. The maintainer makes the key offline, and adds it here with the addresses (WS10-P0-06, C-21).
@@ -72,6 +80,9 @@ fn c_22_no_code_loosens_the_updater() {
                 ".pubkey(",
                 ".restore_update(",
                 "config_mut",
+                "add_root_certificate",
+                ".proxy(",
+                ".installer_arg",
             ] {
                 assert!(!text.contains(unwanted), "{unwanted} in {}", path.display());
             }
@@ -79,8 +90,14 @@ fn c_22_no_code_loosens_the_updater() {
     }
     check(&root().join("src"));
     // Only a test looks without https.
-    let main = fs::read_to_string(root().join("src/updates.rs")).unwrap();
-    assert!(main.contains("update::look(&app, true)"));
+    let updates = fs::read_to_string(root().join("src/updates.rs")).unwrap();
+    let looks: Vec<_> = updates.matches("look(").collect();
+    assert_eq!(looks.len(), 1);
+    assert!(updates.contains("update::look(&app, true)"));
+    let main = fs::read_to_string(root().join("src/main.rs")).unwrap();
+    assert!(!main.contains("look("));
+    // Without another file of settings.
+    assert!(main.contains("tauri::generate_context!()"));
 }
 
 #[test]

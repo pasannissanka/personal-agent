@@ -60,6 +60,8 @@ pub fn follow(app: &AppHandle, entry: Option<Submenu<Wry>>) {
                 Err(_) => ("update.look_failed", State::CannotLook, SHORT_PAUSE),
             };
             log(code);
+            // A click from before this answer was meant for the version that the menu named then.
+            while clicks.try_recv().is_ok() {}
             show(state);
             // Until it is time to look again. What a click installs is the version that the menu names.
             loop {

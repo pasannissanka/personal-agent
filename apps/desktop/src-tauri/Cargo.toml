@@ -16,7 +16,6 @@ app = [
   "dep:tauri-build",
   "dep:tauri-plugin-single-instance",
   "dep:tauri-plugin-updater",
-  "dep:tempfile",
   "tauri/tray-icon",
 ]
 
@@ -58,7 +57,7 @@ tauri-plugin-single-instance = { version = "2.5.5", optional = true }
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-tempfile = { version = "3", optional = true }
+rustix = { version = "1", default-features = false, features = ["fs"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["process", "std"] }
