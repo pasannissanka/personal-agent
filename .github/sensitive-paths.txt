@@ -40,6 +40,7 @@ apps/relay/**  # C-23
 apps/agentd/src/import/**  # C-29, C-30
 apps/desktop/**  # C-15, C-22
 apps/desktop/service/**  # C-06, C-07
+apps/desktop/docker/**  # C-06, C-07, C-08, C-21
 tools/egress-audit/**  # C-03, C-04
 tools/repo-guard/**  # C-24, C-25
 .dependency-cruiser.cjs  # C-24

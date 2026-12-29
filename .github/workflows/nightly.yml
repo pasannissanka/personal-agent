@@ -119,10 +119,48 @@ jobs:
         run: pnpm eval:replay
       # Live-model evals (pnpm eval:record) need provider secrets and a budget decision; enable in P4 (WS11).
 
+  docker:
+    # Built and started here, and pushed nowhere. docs/ops/docker.md names the rights that the test takes away.
+    name: docker (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: node pnpm bun
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - name: Bundle
+        run: |
+          pnpm install --frozen-lockfile
+          sudo crates/engined/install-ortools.sh
+          pnpm --filter @hn/desktop bundle
+      - name: Image
+        working-directory: apps/desktop
+        run: docker build --build-context bundle="$(echo dist/*)" -t homenode:local docker
+      - name: An agent in its jail in the container, and none without each right
+        working-directory: apps/desktop
+        env:
+          HN_IMAGE: homenode:local
+        run: |
+          docker version
+          sudo apparmor_parser -r docker/apparmor
+          bun test ./docker
+      - name: What AppArmor and the kernel refused
+        if: failure()
+        run: sudo dmesg | grep -iE 'apparmor|seccomp|bwrap' | tail -n 60
+
   report:
-    needs: [targets, slow]
+    needs: [targets, docker, slow]
     # Not `failure()`: a job that got no machine or ran out of time ends as cancelled, and nobody would hear of it.
-    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.slow.result != 'success')
+    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.docker.result != 'success' || needs.slow.result != 'success')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
