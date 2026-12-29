@@ -55,16 +55,36 @@ fn replace(_: &Update, package: &[u8]) -> Result<(), Error> {
     is_done.then_some(()).ok_or(Error::PackageInstallFailed)
 }
 
-/// A file in memory that nobody can change any more, this program included. So what was checked is what is installed.
+/// The package in memory, as a file that nobody can change any more, this program included.
 #[cfg(target_os = "linux")]
 fn sealed(package: &[u8]) -> std::io::Result<std::fs::File> {
-    use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
+    use rustix::fs::{MemfdFlags, memfd_create};
+    use rustix::io::Errno;
     use std::io::Write;
-    let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
-    let mut file = std::fs::File::from(memfd_create("home-node.deb", flags)?);
+    let create = |flags| memfd_create("home-node.deb", flags | MemfdFlags::CLOEXEC);
+    // Some systems allow only files that can never be run, and an older kernel does not know the word.
+    let file = match create(MemfdFlags::NOEXEC_SEAL) {
+        Err(Errno::INVAL) => create(MemfdFlags::ALLOW_SEALING),
+        file => file,
+    };
+    let mut file = std::fs::File::from(file?);
     file.write_all(package)?;
+    seal(file, package)
+}
+
+/// Compares after the seal: before it, another program of the user could write to the file.
+#[cfg(target_os = "linux")]
+fn seal(mut file: std::fs::File, package: &[u8]) -> std::io::Result<std::fs::File> {
+    use rustix::fs::{SealFlags, fcntl_add_seals};
+    use std::io::{Error, Read, Seek};
     let seals = SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL;
     fcntl_add_seals(&file, seals)?;
+    let mut held = Vec::with_capacity(package.len() + 1);
+    file.rewind()?;
+    file.read_to_end(&mut held)?;
+    if held != package {
+        return Err(Error::other("the package has changed"));
+    }
     Ok(file)
 }
 
@@ -91,5 +111,16 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(read.stdout, b"checkedchecked");
+    }
+
+    #[test]
+    fn c_22_a_package_that_was_changed_before_the_seal_is_refused() {
+        use rustix::fs::{MemfdFlags, memfd_create};
+        for held in ["checked", "chEcked", "checked and more", "check"] {
+            let file = memfd_create("test", MemfdFlags::ALLOW_SEALING).unwrap();
+            let mut file = std::fs::File::from(file);
+            file.write_all(held.as_bytes()).unwrap();
+            assert_eq!(seal(file, b"checked").is_ok(), held == "checked", "{held}");
+        }
     }
 }
