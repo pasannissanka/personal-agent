@@ -7,19 +7,20 @@ version='@VERSION@'
 @INCLUDE installer/linux/users.sh@
 
 # Whether each user with the data directory of a node has this version marked good, and there is one at least. Their
-# marks (apps/host/src/update/marks.ts) are read as that user, and nothing in them gets any further than this question.
+# marks (apps/host/src/update/marks.ts) are read as that user, and root takes no output from it: any program of theirs could hold that open.
 is_good_for_all() {
   getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 { print $1 ":" $6 }' | {
     seen=no
     while IFS=: read -r name home; do
+      code=0
       # shellcheck disable=SC2016 # for the shell of that user
-      answer="$(setsid --wait timeout -k 5 10 runuser -u "$name" -- sh -c '
-        [ -d "$1/.homenode" ] || { echo none; exit; }
-        head -c 65536 "$1/.homenode/version-marks" | grep -Fxq "$2 good" && echo good
-      ' sh "$home" "$1" </dev/null 2>/dev/null)" || true
-      case "$answer" in
-        good) seen=yes ;;
-        none) ;;
+      setsid --wait timeout -k 5 10 runuser -u "$name" -- sh -c '
+        [ -d "$1/.homenode" ] || exit 3
+        head -c 65536 "$1/.homenode/version-marks" | grep -Fxq "$2 good"
+      ' sh "$home" "$1" </dev/null >/dev/null 2>&1 || code=$?
+      case "$code" in
+        0) seen=yes ;;
+        3) ;; # no node
         *) exit 1 ;; # who gives no answer may need the old versions
       esac
     done

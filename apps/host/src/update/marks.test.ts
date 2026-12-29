@@ -44,7 +44,7 @@ describe("what hostd says about its version", () => {
     ["a stop by the user", undefined, false],
     ["a wrong setting", "cli.bad_setting", true],
     ["another hostd that runs", "cli.node_in_use", false],
-    ["a database that could not be copied", "store.snapshot_failed", false],
+    ["a keyring that is locked", "vault.key_unavailable", false],
   ])("%s is not counted", (_, code, isSetting) => {
     write("1.3.0 starts 2");
     marks.ends(dir, code, isSetting);
@@ -59,6 +59,15 @@ describe("what hostd says about its version", () => {
     write("1.3.0 good");
     marks.ends(dir, "store.rolled_back", false);
     expect(read()).toEqual(["1.3.0 good", ""]);
+  });
+
+  test("a version that failed gets one more start when only it can open the database", () => {
+    write("1.2.0 good", "1.3.0 failed store.closed", "9.0.0 words");
+    new StartMarks("1.2.0").ends(dir, "store.schema_newer", false);
+    expect(read()).toEqual(["1.2.0 good", "9.0.0 words", "1.3.0 starts 2 store.closed", ""]);
+    write("1.1.0 failed store.closed", "1.3.0 starts 2");
+    marks.ends(dir, "store.schema_newer", false);
+    expect(read()).toEqual(["1.1.0 failed store.closed", "1.3.0 starts 2", ""]);
   });
 
   test("a power cut at any step leaves the old marks or the new ones", () => {

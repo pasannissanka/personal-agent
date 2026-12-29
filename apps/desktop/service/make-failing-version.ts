@@ -3,7 +3,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-if (process.env.CI !== "true") throw new Error("only in CI: it changes the source of hostd");
+if (process.env.GITHUB_WORKFLOW !== "nightly") {
+  throw new Error("only in the nightly workflow: it changes the source of hostd");
+}
 const host = join(import.meta.dirname, "../../host");
 
 /** Fails when there is not exactly one such place, so that no working version passes for a failing one. */

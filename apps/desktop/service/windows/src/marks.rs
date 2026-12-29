@@ -38,11 +38,22 @@ pub fn read(data: &Path, version: &str) -> Mark {
         Some("good") => Mark::Good,
         Some("failed") => Mark::Failed,
         Some("starts") => match words.next().and_then(|count| count.parse().ok()) {
-            Some(count) if count > 0 => Mark::Starts(count, words.next().map(str::to_owned)),
+            Some(count) if count > 0 => Mark::Starts(
+                count,
+                words.next().filter(|code| is_code(code)).map(str::to_owned),
+            ),
             _ => Mark::None,
         },
         _ => Mark::None,
     }
+}
+
+/// Nothing else is written to the log (C-26).
+fn is_code(word: &str) -> bool {
+    let is_part =
+        |part: &str| !part.is_empty() && part.bytes().all(|c| c.is_ascii_lowercase() || c == b'_');
+    word.split_once('.')
+        .is_some_and(|(area, name)| is_part(area) && is_part(name))
 }
 
 /// Replaces the line of this version. A power cut leaves the old file or the new one.

@@ -202,6 +202,9 @@ mod tests {
         let node = Node::new(&["1.2.0", "1.3.0"], "1.3.0 starts 3 store.closed\n");
         assert_eq!(node.start().as_deref(), Some("1.2.0"));
         assert_eq!(node.marks(), "1.3.0 failed store.closed\n");
+        let node = Node::new(&["1.2.0", "1.3.0"], "1.3.0 starts 10 \u{1b}[31mCanary\n");
+        assert_eq!(node.start().as_deref(), Some("1.2.0"));
+        assert_eq!(node.marks(), "1.3.0 failed starter.no_answer\n");
     }
 
     #[test]

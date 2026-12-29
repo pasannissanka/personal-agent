@@ -21,11 +21,15 @@ const FILE = "version-marks";
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 const CODE = /^[a-z]+\.[a-z_]+$/;
 
+/** After so many starts without a mark, a version has failed. The starters count them. */
+const MOST_STARTS = 3;
+
 /** What the next start may find different without another version. */
 const NOT_THE_VERSION: ReadonlySet<string | undefined> = new Set([
   "cli.node_in_use",
-  // The database was not updated, and any version would have to finish this first (ADR-0048).
-  "store.snapshot_failed",
+  // The keyring is locked. Every version needs the same key.
+  "vault.key_unavailable",
+  "vault.key_missing",
 ]);
 
 export interface Mark {
@@ -109,6 +113,13 @@ export class StartMarks {
 
   /** It ends before that. `code` is that of the error, or undefined when hostd was told to stop. */
   ends(dataDir: string, code: string | undefined, isSetting: boolean): boolean {
+    // A newer version has updated the database, so only that one can run. It failed, but gets one more start each time.
+    if (code === "store.schema_newer") {
+      const failed = failedVersion(dataDir);
+      if (!failed || !isNewer(failed.version, this.#version)) return true;
+      const words = `starts ${MOST_STARTS - 1}${failed.code ? ` ${failed.code}` : ""}`;
+      return this.#change(dataDir, () => words, failed.version);
+    }
     return this.#change(dataDir, (mark) => {
       if (code === "store.rolled_back") return `failed ${code}`;
       if (mark?.state !== "starts") return undefined;
@@ -119,11 +130,15 @@ export class StartMarks {
   }
 
   /** `next` gives the words after the version, null for no mark, or undefined to leave it as it is. */
-  #change(dataDir: string, next: (mark: Mark | undefined) => string | null | undefined): boolean {
+  #change(
+    dataDir: string,
+    next: (mark: Mark | undefined) => string | null | undefined,
+    version = this.#version,
+  ): boolean {
     const draft = join(dataDir, `${FILE}.tmp`);
     try {
       const lines = linesOf(dataDir);
-      const isMine = (line: string) => line.split(/\s/, 1)[0] === this.#version;
+      const isMine = (line: string) => line.split(/\s/, 1)[0] === version;
       const mine = lines.findLast(isMine);
       const mark = mine === undefined ? undefined : parse(mine);
       // The database may be updated, so there is no way back from it.
@@ -131,7 +146,7 @@ export class StartMarks {
       const words = next(mark);
       if (words === undefined) return true;
       const kept = lines.filter((line) => !isMine(line));
-      if (words !== null) kept.push(`${this.#version} ${words}`);
+      if (words !== null) kept.push(`${version} ${words}`);
       const file = openSync(draft, "w", 0o600);
       try {
         writeFileSync(file, kept.map((line) => `${line}\n`).join(""));

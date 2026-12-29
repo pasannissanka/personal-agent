@@ -23,7 +23,7 @@ fi
 
 # The words behind this version: `good`, `starts <count> [code]`, `failed [code]`, or nothing.
 mark_of() {
-  [ -f "$marks" ] || return 0
+  [ -f "$marks" ] && [ -r "$marks" ] || return 0
   found=
   while read -r of words || [ -n "$of" ]; do
     [ "$of" != "$1" ] || found="$words"
@@ -34,6 +34,8 @@ mark_of() {
 # Replaces the line of this version. A power cut leaves the old file or the new one.
 set_mark() {
   (
+    # Never write over marks that cannot be read.
+    [ ! -e "$marks" ] || { [ -f "$marks" ] && [ -r "$marks" ]; } || exit 1
     umask 077
     {
       if [ -f "$marks" ]; then
@@ -56,7 +58,7 @@ newest="$(echo "$versions" | head -n 1)"
 before=
 for version in $(echo "$versions" | tail -n +2); do
   case "$(mark_of "$version")" in
-    good) before="$version" && break ;;
+    good | "good "*) before="$version" && break ;;
     failed*) ;;
     *) before="${before:-$version}" ;;
   esac
@@ -67,7 +69,7 @@ version="$newest"
 if [ -n "$before" ]; then
   mark="$(mark_of "$newest")"
   case "$mark" in
-    good) ;;
+    good | "good "*) ;;
     failed*) version="$before" ;;
     *)
       # Only a start of hostd counts, and not a command such as `hn status`.
@@ -75,11 +77,19 @@ if [ -n "$before" ]; then
         starts=0
         code=
         case "$mark" in
-          "starts "[1-9] | "starts "[1-9]" "*)
+          "starts "[1-9]*)
             starts="${mark#starts }"
             case "$starts" in *" "*) code="${starts#* }" ;; esac
             starts="${starts%% *}"
+            code="${code%% *}"
             ;;
+        esac
+        # What is not a number of a sane size counts as no mark, and what is not a code is not shown (C-26).
+        case "$starts" in *[!0-9]* | ?????*) starts=0 ;; esac
+        case "$code" in
+          *[!a-z._]* | .* | *. | *.*.*) code= ;;
+          *.*) ;;
+          *) code= ;;
         esac
         if [ "$starts" -ge "$most_starts" ]; then
           fails "$newest" "${code:-starter.no_answer}"

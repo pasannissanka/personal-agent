@@ -15,19 +15,19 @@ Owner: WS10. Principle: every deploy is reversible, every migration is backward-
 
 ## A node that goes back by itself
 
-The starter runs the newest version, and the one before it when the newest does not work ([ADR-0054](../adr/README.md#adr-0054)). It goes back once, without the tray and without anybody at the machine:
+The starter runs the newest version, and the one before it when the newest does not work ([ADR-0054](../adr/README.md#adr-0054)). It leaves a version once and does not try it again. This needs neither the tray nor anybody at the machine:
 
 - at once, when the update of the database failed (`store.rolled_back`), or when the new version fails the check of its files and libraries before its first start (`starter.check_failed`);
 - after three starts in which the new version did not come to serve. The code is the one that hostd ended with, or `starter.no_answer`.
 
-A stop by the user, a wrong setting and a second hostd on the same data do not count. A version that has served once is good, and the starter never leaves it again.
+A stop by the user, a wrong setting, a locked keyring and a second hostd on the same data do not count. A version that has served once is good, and the starter never leaves it again.
 
 `hn status` and the first line of the tray menu name the version that failed and its code. A newer version gets its own chance. To try the failed one again, stop hostd, delete its line in `version-marks` in the data directory, and start hostd.
 
 What it does not cover:
 
 - With no older version installed, there is nothing to go back to.
-- A new version that has updated the database and then cannot serve leaves a database that the version before it refuses (`store.schema_newer`). Only a newer version helps.
+- A new version that has updated the database and then cannot serve leaves a database that the version before it refuses (`store.schema_newer`). So the new one gets one more start each time that happens. When it goes on failing, only a newer version helps.
 - A hostd that hangs without ending is not started again, so it is not counted before somebody restarts it.
 - When the version before does not start either, it stops after the usual restarts. Its code is in the journal on Linux and in `hostd.log` on Windows.
 

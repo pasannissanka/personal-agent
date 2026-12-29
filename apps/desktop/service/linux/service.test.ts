@@ -163,10 +163,28 @@ describe.skipIf(process.platform !== "linux")("the starter goes back", () => {
     const it = node("1.3.0 starts 3 store.closed\n", { "1.2.0": {}, "1.3.0": {} });
     await it.start();
     expect([it.calls(), it.marks()]).toEqual([["1.2.0 "], "1.3.0 failed store.closed\n"]);
+    const odd = node("1.3.0 starts 10 \u001b[31mCanary\n", { "1.2.0": {}, "1.3.0": {} });
+    expect((await odd.start()).err).not.toContain("Canary");
+    expect(odd.marks()).toBe("1.3.0 failed starter.no_answer\n");
+  });
+
+  test("hostd starts also when nobody can read the marks, and they stay as they are", async () => {
+    const it = node("", { "1.2.0": {}, "1.3.0": {} });
+    // A folder, because root can read every file.
+    fs.mkdirSync(join(it.data, "version-marks"));
+    expect([(await it.start()).code, (await it.start("status")).code]).toEqual([0, 0]);
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 ", "1.3.0 status"]);
+    expect(fs.readdirSync(join(it.data, "version-marks"))).toEqual([]);
+    if (process.getuid?.() === 0) return;
+    fs.rmdirSync(join(it.data, "version-marks"));
+    fs.writeFileSync(join(it.data, "version-marks"), "1.3.0 failed a.b\n", { mode: 0o000 });
+    expect((await it.start()).code).toBe(0);
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 "]);
   });
 
   test.each([
     ["is good", "1.3.0 good\n", ["1.2.0", "1.3.0"]],
+    ["is good, with more words", "1.3.0 good later\n", ["1.2.0", "1.3.0"]],
     ["is the only one", "1.3.0 failed store.rolled_back\n", ["1.3.0"]],
     ["follows only failed ones", "1.2.0 failed a.b\n1.3.0 failed a.b\n", ["1.2.0", "1.3.0"]],
   ])("the newest version stays when it %s", async (_, marks, versions) => {
