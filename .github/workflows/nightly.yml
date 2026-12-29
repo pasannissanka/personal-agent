@@ -157,10 +157,64 @@ jobs:
         if: failure()
         run: sudo dmesg | grep -iE 'apparmor|seccomp|bwrap' | tail -n 60
 
+  rollback:
+    # P2-GATE-02. The version of this commit, and the next one, whose update of the database fails its check. Both are
+    # test builds that stay on this machine.
+    name: rollback (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: node pnpm bun
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: sudo crates/engined/install-ortools.sh
+      - name: Both versions
+        run: |
+          pnpm --filter @hn/desktop bundle
+          echo "HN_BUNDLE=dist/$(ls apps/desktop/dist)" >> "$GITHUB_ENV"
+          next="$(bun apps/desktop/service/make-failing-version.ts)"
+          pnpm --filter @hn/desktop bundle
+          echo "HN_FAILING_BUNDLE=dist/$next" >> "$GITHUB_ENV"
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-jail
+      - name: Install the first one
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apps/desktop/service/linux/install.sh "apps/desktop/$HN_BUNDLE"
+          else
+            cargo build --release --locked -p hn-starter
+            echo "HN_PROGRAMS=$(cygpath -w "$PWD/target/release")" >> "$GITHUB_ENV"
+          fi
+      - name: The update fails, and the version before it runs again with its database
+        working-directory: apps/desktop
+        env:
+          HN_SERVICE_TEST: 1
+        run: |
+          name=linux
+          if [ "$RUNNER_OS" = Windows ]; then name=windows; fi
+          bun test "service/$name" -t 'an update that fails goes back by itself' 2>&1 | tee "$RUNNER_TEMP/rollback"
+          # A name that matches no test, or a test that skips itself, would pass too.
+          sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rollback" | grep -Eq '^ *1 pass'
+
   report:
-    needs: [targets, docker, slow]
+    needs: [targets, docker, rollback, slow]
     # Not `failure()`: a job that got no machine or ran out of time ends as cancelled, and nobody would hear of it.
-    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.docker.result != 'success' || needs.slow.result != 'success')
+    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.docker.result != 'success' || needs.rollback.result != 'success' || needs.slow.result != 'success')
     runs-on: ubuntu-24.04
     permissions:
       issues: write

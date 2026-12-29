@@ -102,6 +102,31 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     expect(files.filter((path) => !ours.test(path))).toEqual([]);
   });
 
+  test("versions before the last one go only when that one is good for every user", async () => {
+    const script = "/var/lib/dpkg/info/home-node.postinst";
+    const others = ["0.0.0-alpha.1", "0.0.0-alpha.2"];
+    for (const version of others) {
+      await must(
+        "sudo",
+        "cp",
+        "-a",
+        `${root}/versions/${older.version}`,
+        `${root}/versions/${version}`,
+      );
+    }
+    const marks = join(data, "version-marks");
+    expect(fs.readFileSync(marks, "utf8")).toBe(`${older.version} good\n`);
+    fs.appendFileSync(marks, `${others[1]} starts 1\n`);
+    await must("sudo", script, "configure");
+    expect(versions()).toEqual([...others, older.version].sort());
+    fs.appendFileSync(marks, `${others[1]} good\n`);
+    await must("sudo", script, "configure");
+    expect(versions()).toEqual([others[1] ?? "", older.version].sort());
+    fs.writeFileSync(marks, `${older.version} good\n`);
+    await must("systemctl", "--user", "restart", "homenode");
+    await agentsCanStart();
+  }, 300_000);
+
   test("a newer version goes beside the old one, and hostd goes on until its next start", async () => {
     const [pid, before] = [await show("MainPID"), key()];
     const { code, said } = await apt("install", newer.path);

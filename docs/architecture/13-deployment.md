@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the node bundle, unsigned; the systemd unit on Linux and the task on Windows, each with a starter that cannot go back yet; the Docker image, built from the repository
+Status: target design (v1) · Implemented: the node bundle, unsigned; the systemd unit on Linux and the task on Windows, each with a starter that goes back once; the Docker image, built from the repository
 
 # 13 — Deployment
 
@@ -30,7 +30,7 @@ Hardware: 8 GB RAM minimum, 16 GB recommended for local models. Nodes without lo
 
 ## Versions and the starter
 
-Target of [ADR-0054](../adr/README.md#adr-0054), built by the WS10-P2 cards. Each version is a complete folder that never changes, and the installer only adds one. The starter, a small program outside these folders, runs the newest version that has not failed. It goes back once when a new version cannot start or ends with `store.rolled_back`. systemd or the Windows task starts the starter, so this works without the tray.
+Decided in [ADR-0054](../adr/README.md#adr-0054). Each version is a complete folder that never changes, and the installer only adds one. The starter, a small program outside these folders, runs the newest version that has not failed. It goes back once when a new version cannot start or ends with `store.rolled_back` ([when, and what the user sees](../ops/rollback.md#a-node-that-goes-back-by-itself)). hostd marks its version as good when it serves, in `version-marks` in the data directory. systemd or the Windows task starts the starter, so this works without the tray.
 
 Without a login, a node runs on Linux only with lingering and a node key from outside the keyring, on Windows not at all, and in Docker always.
 
@@ -46,7 +46,7 @@ flowchart LR
   F --> G[roll back to previous bundle]
 ```
 
-`openStore` does everything up to the restored snapshot, and a start that was cut off goes on from the files it finds ([ADR-0048](../adr/README.md#adr-0048)). Going back to the previous bundle is the work of the starter (step A3, WS10-P2-10); until then the error `store.rolled_back` names the version to run.
+`openStore` does everything up to the restored snapshot, and a start that was cut off goes on from the files it finds ([ADR-0048](../adr/README.md#adr-0048)). Going back to the previous bundle is the work of the starter. Docker has none: there you start the previous image.
 
 A pack that fails validation at boot is disabled, never crashes the node.
 

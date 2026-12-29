@@ -2,11 +2,12 @@
 //! would do, but cmd reads `&` and `%` in them.
 use std::process::ExitCode;
 
-use hn_starter::{BAD_SETTING, exit_code, hostd, root, versions};
+use hn_starter::{BAD_SETTING, exit_code, hostd, marks, root, versions};
 
 fn main() -> ExitCode {
     let done = root().and_then(|root| {
-        let Some(version) = versions::newest(&root) else {
+        let data = marks::data_dir().unwrap_or_default();
+        let Some(version) = versions::current(&root, &data) else {
             eprintln!("no complete version in {}", root.join("versions").display());
             return Ok(BAD_SETTING);
         };

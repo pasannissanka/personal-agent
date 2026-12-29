@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+pub mod marks;
 pub mod restarts;
 pub mod versions;
 

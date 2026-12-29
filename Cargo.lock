@@ -1518,6 +1518,7 @@ dependencies = [
  "hn-specs",
  "ring",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

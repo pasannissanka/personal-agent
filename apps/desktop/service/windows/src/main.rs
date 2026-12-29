@@ -1,4 +1,4 @@
-//! The starter on Windows (ADR-0054). A task runs it at the logon. It runs hostd of the newest version beside it, starts
+//! The starter on Windows (ADR-0054). A task runs it at the logon. It runs hostd of the newest version that works, starts
 //! it again after a crash, and takes hostd and all its children with it when it ends. It opens no window.
 //!
 //! systemd does this on Linux. There the program only compiles, for the checks.
@@ -10,13 +10,15 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use hn_starter::restarts::{Next, Restarts};
-use hn_starter::{BAD_SETTING, exit_code, hostd, root, versions};
+use hn_starter::{BAD_SETTING, exit_code, hostd, marks, root, versions};
 
 /// How large the log may be when hostd starts. The one before it is kept.
 const LOG_BYTES: u64 = 1024 * 1024;
+/// How long the check of a new version may take.
+const CHECK_TIME: Duration = Duration::from_secs(120);
 
 fn main() -> ExitCode {
     run().map_or(ExitCode::FAILURE, ExitCode::from)
@@ -30,15 +32,27 @@ fn run() -> io::Result<u8> {
         say(&log, format_args!("no job object: {error}"));
         return Err(error);
     }
+    let data = marks::data_dir().unwrap_or_default();
     let mut restarts = Restarts::default();
     loop {
         restarts.started(Instant::now());
-        let Some(version) = versions::newest(&root) else {
+        versions::tidy(&root, &data);
+        let check = |version: &str| {
+            let mut hostd = hostd(&root, version);
+            hostd.arg("self-test");
+            matches!(run_hidden(hostd, &log, Some(CHECK_TIME)), Ok(Some(0)))
+        };
+        let went_back = |version: &str, code: &str| {
+            let what =
+                format_args!("{version} does not start ({code}), so the version before it runs");
+            say(&log, what);
+        };
+        let Some(version) = versions::for_start(&root, &data, check, went_back) else {
             say(&log, format_args!("no complete version"));
             return Ok(BAD_SETTING);
         };
         say(&log, format_args!("starts {version}"));
-        let code = match run_hidden(hostd(&root, &version), &log) {
+        let code = match run_hidden(hostd(&root, &version), &log, None) {
             Ok(code) => code,
             Err(error) => {
                 say(&log, format_args!("hostd does not start: {}", error.kind()));
@@ -66,8 +80,12 @@ fn run() -> io::Result<u8> {
     }
 }
 
-/// Runs hostd to its end. What it says goes to the log: codes and no content (C-26).
-fn run_hidden(mut hostd: Command, log: &File) -> io::Result<Option<i32>> {
+/// Runs hostd to its end, or for this time at most. What it says goes to the log: codes and no content (C-26).
+fn run_hidden(
+    mut hostd: Command,
+    log: &File,
+    at_most: Option<Duration>,
+) -> io::Result<Option<i32>> {
     hostd
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
@@ -78,7 +96,18 @@ fn run_hidden(mut hostd: Command, log: &File) -> io::Result<Option<i32>> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         hostd.creation_flags(CREATE_NO_WINDOW);
     }
-    Ok(hostd.status()?.code())
+    let mut hostd = hostd.spawn()?;
+    if let Some(time) = at_most {
+        let end = Instant::now() + time;
+        while hostd.try_wait()?.is_none() {
+            if Instant::now() > end {
+                hostd.kill()?;
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    Ok(hostd.wait()?.code())
 }
 
 /// A full disk must not stop hostd, so nothing depends on this.
