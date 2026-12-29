@@ -136,7 +136,7 @@ Known gaps without a card in A2:
 
 ## A3: tray, services and UI foundation
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a3-tray-services-and-ui-foundation). The maintainer merged them on 2026-12-27 (#169).
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#step-a3-done-2026-12-29-tray-services-and-ui-foundation). The maintainer merged them on 2026-12-27 (#169).
 
 What each point of the plan became:
 
@@ -203,14 +203,78 @@ Known gaps without a card in A3:
 
 ## A4: desktop UI
 
-1. `WS08-P3` Expo app with its web export inside Tauri. No phone build yet.
-2. Ask, with the run's progress and its answer.
-3. Approvals: what, why, and approve or reject.
-4. Today, fed by `WS05-P3` the day-planner reference pack.
-5. Sources and settings: model, provider key, budget, memory.
-6. `WS11-P2` Install and rollback smoke tests on Windows, Linux and Docker.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a4-desktop-ui). The maintainer approved them on 2026-12-29, for two lanes.
 
-**If there is time, in this order:** `search` with local embeddings, the pack-architect (`WS05-P4`), the relay and Noise pairing (`WS09-P1-01`, `WS09-P3`).
+What each point of the plan became:
+
+| Point                                                                | Cards                                                  |
+| -------------------------------------------------------------------- | ------------------------------------------------------ |
+| Expo app with its web export inside Tauri, and its bridge to hostd   | `WS08-P3-01`, `WS10-P3-01`                             |
+| Ask, with the run's progress and its answer                          | `WS08-P3-02`                                           |
+| Approvals: what, why, and approve or reject                          | `WS08-P3-03`                                           |
+| Today, fed by the core pack                                          | `WS01-P3-02`, `WS02-P3-01`, `WS05-P3-01`, `WS08-P3-04` |
+| The exit of the step, tested in the real window                      | `WS11-P3-01`                                           |
+| Settings: state, memory, model, provider key and budgets             | `WS08-P3-05`, `WS01-P3-03`, `WS02-P3-02`, `WS08-P3-07` |
+| Install smoke                                                        | `WS11-P2-02`                                           |
+| Left open by A3: conversations, two gaps of the jail, container text | `WS08-P3-06`, `WS02-P2-07`, `WS03-P2-08`, `WS02-P4-08` |
+
+Sources wait for the first connector, in step D.
+
+### Lanes for A4
+
+| Lane               | 1st          | 2nd          | 3rd          | 4th          | 5th          | 6th          | 7th          | 8th          | 9th          |
+| ------------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ | ------------ |
+| 1, the app         | `WS08-P3-01` | `WS10-P3-01` | `WS08-P3-02` | `WS08-P3-03` | `WS08-P3-04` | `WS11-P3-01` | `WS08-P3-05` | `WS08-P3-07` | `WS08-P3-06` |
+| 2, hostd and specs | `WS01-P3-02` | `WS02-P3-01` | `WS05-P3-01` | `WS01-P3-03` | `WS02-P3-02` | `WS02-P2-07` | `WS03-P2-08` | `WS11-P2-02` | `WS02-P4-08` |
+
+**Can start now, in parallel:** `WS08-P3-01` and `WS01-P3-02`. They share no source files.
+
+**Where the lanes meet:** `WS08-P3-04` (Today) needs `WS05-P3-01`. `WS08-P3-07` (setup) needs `WS02-P3-02`. Both come later in lane 1 than the card they need in lane 2, so lane 1 waits only if lane 2 falls behind. It then takes `WS08-P3-05` or `WS08-P3-06` first.
+
+**The way to the exit** is the first six cards of lane 1 and the first three of lane 2. Five of the nine are security cards. 13 of the 18 are, so review sets the pace again.
+
+**Not on the way to the exit:** the other nine cards. If the week gets short, they go on beside step B, which starts when the Mac is there.
+
+The rules of A1 hold, with these changes:
+
+- A session may build a security card while the other lane's security PR is open. Its own PR stays a draft until that one is merged; then it merges `main` in and marks the PR ready. So security PRs are still reviewed and merged one at a time.
+- ADR-0055 is reserved for `WS01-P3-03`. `WS02-P3-02` and `WS08-P3-07` wait until the maintainer has accepted it.
+- Lane 1 has the right of way in `apps/client/**`, `apps/desktop/src-tauri/**` and `ci.yml`, lane 2 in `packages/spec-schema/**`, `specs/**`, `apps/host/**` and `nightly.yml`. `WS08-P3-03` and `WS08-P3-06` touch `apps/host/src/cli/**`: keep those changes small.
+- `packages/testkit/**` is shared: whoever merges later merges `main` in and runs its tests again. Generated files are never merged by hand; `pnpm specs:gen` writes them.
+- After the last card on the way to the exit, one session writes the cards of B for review.
+
+### Few CI runs
+
+A full run is about 65 minutes of machine time in 15 jobs, most of it for the jail and the installers (#202). The workflows leave out what a change does not need ([13-deployment](../architecture/13-deployment.md)). The sessions do the rest:
+
+1. Open every PR as a draft. Run `pnpm verify` locally, get the reviewers' verdicts and complete the body before marking it ready, so that the full run happens once.
+2. After that, collect fixes into one push. An edit of the body or a label also starts a full run: put the PR back to draft first when more than one is coming.
+3. No PR only for `STATUS.md` or a log entry. It goes into the PR of the card, or into the next one.
+4. No nightly run by hand, unless the card changes the nightly run or needs a machine that no PR job has.
+5. When one job fails for want of a machine, start that job again, not the run.
+
+### Findings that the A4 cards build on
+
+- **The Expo web export fits the window.** A trial with Expo 58.1.5 and our packages gave one script file of about 1 MB and no request to the outside.
+- **The content policy of the window needs a hash, not `unsafe-inline`.** react-native-web adds an empty style element and fills it by script. With `style-src 'self'` it is blocked, and with the hash of the empty element it works in Chromium. The `expo-reset` style in `index.html` needs its own hash or a file. WebKitGTK and WebView2 are not tested yet (`WS08-P3-01`).
+- **The app can be newer than the hostd that runs,** right after an update. It must say so instead of failing (`WS10-P3-01`).
+- **The registry can check packs, agents, memory and permissions only,** not queries or surfaces (`WS01-P3-02`, `WS02-P3-01`).
+- **`hn setup` opens the vault while hostd is stopped,** so a provider key has never crossed the local contract. `WS01-P3-03` decides whether it may.
+- **An earlier answer is left out for privacy without a word** when a conversation goes on with another model (`WS08-P3-06`).
+- **On Windows the solver counts for the other agents only after its answer** (`WS03-P2-08`).
+
+Decided with the cards: Today ships with the app in the core pack and has no buttons. The setup screen comes after the exit. Text that the user pastes into Ask counts as typed. The day planner is still added with `hn agents add`.
+
+Known gaps without a card in A4:
+
+- Really erasing a deleted conversation needs an ADR (step E). So do a hostd that hangs, and a version that has updated the database and then cannot serve.
+- Before the first public release, a person checks the licences of the bundled libraries. Before the first signed one, the maintainer decides about the WebView2 download, which shows no signature check.
+- A real signed update on Linux and Windows waits for the updater key (`WS10-P0-06`).
+- `P2-GATE-02` needs a green nightly job `rollback` on `main`.
+- The description of `run_subagent` still says that the main agent gets a summary.
+- `WS11-P1-04`, recording evals through the real hostd, is still open.
+
+**If there is time, in this order:** `search` with local embeddings, the pack-architect (`WS05-P4`), the relay and Noise pairing (`WS09-P1-01`, `WS09-P3`). They have no cards yet.
 
 ## B to E
 

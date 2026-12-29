@@ -1,7 +1,7 @@
 # Status
 
-Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A3
-Current task: the Windows jail, lane 0 of step A3 (WS03-P2-03, -05, -04, -06), before any other security card
+Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A4
+Current task: the first cards of the two lanes of step A4, WS08-P3-01 and WS01-P3-02
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
 Updated: 2026-12-29
@@ -10,20 +10,45 @@ Update this file in the same PR as the work it reports (definition of done). `/p
 
 ## Phases
 
-| Phase | Title                                   | Weeks | Milestone | Status                       | Gate review |
-| ----- | --------------------------------------- | ----- | --------- | ---------------------------- | ----------- |
-| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial) | —           |
-| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                         | 2026-12-26  |
-| P2    | Desktop ship + service                  | 3     | M2        | in progress (step A3)        | —           |
-| P3    | Clients + surfaces                      | 6     | M3        | not started                  | —           |
-| P4    | Runtime registry + agents               | 5     | M4        | not started                  | —           |
-| P5    | Connectors                              | 4     | M5        | not started                  | —           |
-| P6    | Hardening to v1                         | 4     | M6        | not started                  | —           |
-| P7    | v1.1 skills import                      | 3     | M7        | not started                  | —           |
+| Phase | Title                                   | Weeks | Milestone | Status                        | Gate review |
+| ----- | --------------------------------------- | ----- | --------- | ----------------------------- | ----------- |
+| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial)  | —           |
+| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                          | 2026-12-26  |
+| P2    | Desktop ship + service                  | 3     | M2        | in progress (macOS in step B) | —           |
+| P3    | Clients + surfaces                      | 6     | M3        | in progress (step A4)         | —           |
+| P4    | Runtime registry + agents               | 5     | M4        | not started                   | —           |
+| P5    | Connectors                              | 4     | M5        | not started                   | —           |
+| P6    | Hardening to v1                         | 4     | M6        | not started                   | —           |
+| P7    | v1.1 skills import                      | 3     | M7        | not started                   | —           |
 
 Status values: not started · in progress · gate review · done · re-baselined.
 
-## Current step: A3, tray, services and UI foundation
+## Current step: A4, desktop UI
+
+Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a4). Each lane is in the order to work in. "Needs" names only cards of this step.
+
+| Lane | Task       | Title                                                              | Needs                  | Security | Status |
+| ---- | ---------- | ------------------------------------------------------------------ | ---------------------- | -------- | ------ |
+| 1    | WS08-P3-01 | The Expo app in the window of the desktop app                      | —                      | yes      | todo   |
+| 1    | WS10-P3-01 | Bridge: the page talks to hostd through the app                    | WS08-P3-01             | yes      | todo   |
+| 1    | WS08-P3-02 | Ask: a question, its progress and its answer                       | WS10-P3-01             | no       | todo   |
+| 1    | WS08-P3-03 | Approvals: what, why, and yes or no                                | WS08-P3-02             | yes      | todo   |
+| 1    | WS08-P3-04 | Today                                                              | WS05-P3-01, WS08-P3-03 | no       | todo   |
+| 1    | WS11-P3-01 | The exit of step A4 in the real window                             | WS08-P3-04             | no       | todo   |
+| 1    | WS08-P3-05 | Settings: the state of the node, and memory                        | WS10-P3-01             | yes      | todo   |
+| 1    | WS08-P3-07 | Settings: change the model, the key and the budgets                | WS08-P3-05, WS02-P3-02 | yes      | todo   |
+| 1    | WS08-P3-06 | Conversations: find, read and delete                               | WS08-P3-02, WS01-P3-02 | yes      | todo   |
+| 2    | WS01-P3-02 | Query objects, and local contract 1.3: surfaces                    | —                      | yes      | todo   |
+| 2    | WS02-P3-01 | hostd runs registered queries and serves a surface                 | WS01-P3-02             | yes      | todo   |
+| 2    | WS05-P3-01 | The Today surface and its queries in the core pack                 | WS02-P3-01             | no       | todo   |
+| 2    | WS01-P3-03 | Decide how the app changes the setup, and local contract 1.4       | WS01-P3-02             | yes      | todo   |
+| 2    | WS02-P3-02 | hostd changes its model setup while it runs                        | WS01-P3-03             | yes      | todo   |
+| 2    | WS02-P2-07 | An installed hostd starts only the programs beside it              | —                      | yes      | todo   |
+| 2    | WS03-P2-08 | Windows: the solver counts for the agents beside it from its start | —                      | yes      | todo   |
+| 2    | WS11-P2-02 | Install smoke in the nightly run                                   | —                      | yes      | todo   |
+| 2    | WS02-P4-08 | hn: conversations, and the right advice in a container             | —                      | no       | todo   |
+
+## Step A3, done 2026-12-29: tray, services and UI foundation
 
 Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a3). Each lane is in the order to work in. Lane 0, the Windows jail, goes first: no other security card starts before it is done. "Needs" names only cards of this step.
 
@@ -248,6 +273,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-29 | Step A3 is done; the last card was [#202](https://github.com/pasannissanka/personal-agent/pull/202). The maintainer approved the 18 cards of step A4, for two lanes. To need fewer CI runs, a draft PR runs only the cheap jobs, `main` does not repeat the long jobs of a PR after its merge, and a merge that changes only docs starts no `ci` run.                                                                                                                                                                                                                                                                                                                                 |
 | 2026-12-29 | WS10-P2-10 done, the last card of lane 1: when a new version cannot start or its update of the database fails, the starter runs the version before it, with the restored database and nobody at the machine. hostd marks its version as good when it serves. `hn status` and the tray name the version that failed and its code. Old versions go only once nobody can need them. The nightly job `rollback` forces it on Linux and Windows. Not covered: a version that updated the database and then cannot serve, and a hostd that hangs.                                                                                                                                           |
 | 2026-12-29 | WS10-P2-09 done: the desktop app has Tauri's updater, off in every build until the maintainer has made the real key offline (WS10-P0-06). It takes only a newer version, over https, whose signature names the announced version, and only after a click in the tray menu. Only the app starts again; hostd and its agents go on. Tests with a throwaway key refuse a wrong signature, none, an older version and an old file announced as new, and no page can call it. The CI job `rust` fails when the plugin is older than 2.12.0 or a setting makes updates less safe (C-22).                                                                                                    |
 | 2026-12-28 | WS10-P2-11 done: the Docker image runs hostd as `homenode` without a capability, for x64 and arm64. An agent needs three rights there: a writable cgroup, four system calls more than Docker's seccomp profile gives, and an AppArmor profile in which only bubblewrap started by hn-jail may mount and make a namespace. In a [trial run](https://github.com/pasannissanka/personal-agent/actions/runs/52358032253) an agent answered from its jail, and without any one of the rights hostd ran, started no agent and named the code. The job is part of the nightly run and pushes nothing. [ops/docker.md](../ops/docker.md) is the guide.                                        |
