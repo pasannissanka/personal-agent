@@ -34,6 +34,8 @@ fn one_instance_with_a_tray_and_a_menu() {
     let path = support::path_with_systemctl("echo LoadState=not-found");
     let env = [("PATH", path.as_os_str())];
     let mut app = App::start(&nowhere, &env);
+    // Until there is a real key (C-22).
+    app.expect("update.off");
     app.expect("tray.ready");
     app.expect("window.main.shown");
     app.expect("node.not_running");
@@ -66,11 +68,12 @@ fn one_instance_with_a_tray_and_a_menu() {
             "An agent that is working now would be cut off",
             "Stop now",
             "Start with my session (the service is not installed)",
+            "Updates (off in this build)",
             "Quit",
         ];
         assert_eq!(menu.labels(), expected);
         for (label, enabled) in expected.iter().zip([
-            false, false, false, false, true, true, false, false, false, true, false, true,
+            false, false, false, false, true, true, false, false, false, true, false, false, true,
         ]) {
             assert_eq!(menu.entry(label).enabled, enabled, "{label}");
         }

@@ -17,7 +17,7 @@ The workflow builds the **unsigned** node bundle with build provenance and never
 - [ ] `specs/CHANGELOG.md` and every prompt changelog (`packs/core`, C-27) are current; spec versions bumped where needed
 - [ ] Migrations are backward-compatible with N-1 (rollback depends on it; see `rollback.md`)
 - [ ] `cargo deny check` and the OSV scan are clean or each exception has a linked issue (C-25)
-- [ ] Version bumped in one commit; tag is `vMAJOR.MINOR.PATCH` (prereleases `-rc.N`)
+- [ ] Version bumped in one commit, the same in `apps/host/package.json` and the crate `hn-desktop` (a test checks it); tag is `vMAJOR.MINOR.PATCH` (prereleases `-rc.N`)
 - [ ] Signing prerequisites in place (`procurement.md`); updater key reachable (`signing-keys.md`)
 
 ## Cut a release
@@ -27,7 +27,7 @@ The workflow builds the **unsigned** node bundle with build provenance and never
 3. P2+: `sign-macos` (codesign with hardened runtime, `notarytool submit --wait`, staple) and `sign-windows` run under `environment: release`, which needs your approval and gates every signing secret.
 4. Verify on a clean machine per OS: install, first run, self-test, update from N-1.
 5. The workflow creates a **draft** GitHub Release. Review notes, then publish by hand. Publishing is never automated.
-6. Staged rollout of the updater manifest: start with a small cohort, watch `slos.md` signals, widen. Freeze the rollout if failures exceed 2%.
+6. Sign the installers for the updater with their version ([how](signing-keys.md#switch-the-updater-on)). Staged rollout of the updater manifest: start with a small cohort, watch `slos.md` signals, widen. Freeze the rollout if failures exceed 2%.
 7. Record the release in `docs/plan/STATUS.md`.
 
 ## Verify an artifact (anyone)

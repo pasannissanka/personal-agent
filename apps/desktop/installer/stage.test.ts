@@ -34,6 +34,8 @@ describe("the stage", () => {
   test("the .deb holds the bundle with the hash of every file, and says what it is", () => {
     const { out, config } = staged();
     expect(config.version).toBe("1.2.3");
+    // So the settings of the updater stay those that src-tauri/tests/config.rs checks (C-22).
+    expect(Object.keys(config).sort()).toEqual(["bundle", "version"]);
     expect(config.bundle.longDescription).toContain("unsigned test build");
     const { files } = config.bundle.linux.deb;
     expect(files["/usr/lib/homenode/package/1.2.3"]).toBe(join(out, "node", "1.2.3"));

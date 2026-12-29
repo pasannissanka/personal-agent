@@ -29,6 +29,7 @@ An icon in the tray with a menu, and a window with a page of the app itself. Qui
 | Stop                  | Asks first, always: hostd does not tell whether an agent works. Then ends the hostd that the menu shows, also one that you started in a terminal  |
 | Stop the service      | The same entry, when the app sees no hostd but the service runs, for example with another data directory                                          |
 | Start with my session | Whether the service starts at login. It changes nothing now                                                                                       |
+| Updates               | Off in every build until there is a key to check them with. See [below](#updates)                                                                 |
 
 - The menu approves nothing. It names the command that shows the whole call, such as `hn approvals` (C-13).
 - An entry that cannot work is grey and says why. Start and the session need the [service on Linux](../../docs/ops/linux-service.md) or the [task on Windows](../../docs/ops/windows-service.md).
@@ -55,6 +56,26 @@ HN_HOSTD=$PWD/apps/host/dist/hostd cargo test -p hn-desktop --test hostd -- --ig
 ```
 
 `tests/control.rs` clicks through the menu, on Linux only. Its second test needs the installed service, and refuses to run when yours is on.
+
+### Updates
+
+The updater is built in and **off in every build**, because nobody has made the key yet ([signing keys](../../docs/ops/signing-keys.md#switch-the-updater-on)). Then the app does not even load it. Once it is on, in an app that came from an installer:
+
+- It looks at the start and every 6 hours, over https only. The server sees your IP address, as with any download, and the version and system of the app. Nothing else about you or your node is sent.
+- A newer version changes the entry to "Update to …". Nothing is downloaded or installed before you click "Install now" under it.
+- The app then checks the signature, and that the signed version is the announced one. It refuses an older version, a file without a signature, and an old signed file that is announced as new.
+- On Linux your system asks for the administrator's password. The app itself never asks for a password.
+- Only the app starts again. hostd and your agents go on, and hostd takes the new version at its next start.
+- No page can start an update or change its settings.
+
+| In the log                           | What it means                                                      |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `update.off`                         | This build does not update itself                                  |
+| `update.none`, `update.found`        | It has looked                                                      |
+| `update.look_failed`                 | No answer, or one that it cannot use. It tries again later         |
+| `update.install`, `update.installed` | You have clicked, and the new version is there                     |
+| `update.install_failed`              | Nothing was installed: refused, cancelled, or the installer failed |
+| `update.unsafe.…`                    | The settings would make updates less safe, so they are off         |
 
 ## The installers
 

@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod tray;
+mod updates;
 
 use std::io::Write;
 
@@ -55,6 +56,7 @@ fn act(app: &AppHandle, action: Action) {
         Action::Start => tray::start(app),
         Action::StopNow => tray::stop(app),
         Action::AtLogin => tray::switch_at_login(app),
+        Action::Update => updates::install(app),
         Action::Quit => app.exit(0),
     }
 }
@@ -66,13 +68,18 @@ fn main() {
             act_soon(app, Action::Open);
         }))
         .setup(|app| {
-            let menu = tray::add(app.handle());
+            let is_updating = updates::switch_on(app.handle());
+            let menu = tray::add(app.handle(), is_updating);
             log(match menu {
                 Ok(_) => "tray.ready",
                 Err(_) => "tray.unavailable",
             });
             act(app.handle(), Action::Open);
-            tray::follow_node(app.handle(), menu.ok());
+            let (node, update) = menu.ok().unzip();
+            tray::follow_node(app.handle(), node);
+            if is_updating {
+                updates::follow(app.handle(), update);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

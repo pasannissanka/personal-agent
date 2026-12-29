@@ -24,7 +24,7 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. The crate `hn-d
 - A bundle folder is renamed to its version only when it is complete, and every shipped part has a licence text (ADR-0054).
 - An installer adds a version and switches nothing; it refuses an older one, keeps all data, and calls itself an unsigned test build (ADR-0054). `service/` starts hostd. On Linux everything it installs belongs to root, because the AppArmor profile trusts the path (C-07). On Windows the starter (crate `hn-starter`) holds hostd and its children in a job object, so nothing outlives it (C-06).
 - A new native library, or a new version of one, changes `bundle/licences/native.json`.
-- Updater MUST require signed versions, tauri-plugin-updater >= 2.12.0 (C-22).
+- `src/update` is the app's only way to the internet. It takes only a signed, newer version (`requireSignedVersion`, tauri-plugin-updater >= 2.12.0), over https, after the user's click, and is off until there is a real key (C-22). `is_on` lists the settings that it may have.
 
 ## Commands
 

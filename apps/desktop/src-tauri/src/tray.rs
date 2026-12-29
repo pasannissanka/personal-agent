@@ -9,6 +9,7 @@ use hn_desktop::Action;
 use hn_desktop::hostd::{self, Client, Failure};
 use hn_desktop::menu::{self, Entry, View};
 use hn_desktop::service::{self, Service};
+use hn_desktop::update::{self, NOTES, State};
 use tauri::async_runtime::block_on;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -47,7 +48,8 @@ struct Node {
     stops_service: AtomicBool,
 }
 
-pub fn add(app: &AppHandle) -> tauri::Result<Entries> {
+/// The second entry is the one of the updates.
+pub fn add(app: &AppHandle, is_updating: bool) -> tauri::Result<(Entries, Submenu<Wry>)> {
     let (clicked, clicks) = channel();
     app.manage(Node {
         data_dir: hostd::data_dir(),
@@ -87,6 +89,18 @@ pub fn add(app: &AppHandle) -> tauri::Result<Entries> {
         )?,
     };
     entries.start.set_enabled(view.start.enabled)?;
+    let looking = update::entry(State::Looking);
+    let update = Submenu::with_items(
+        app,
+        &looking.label,
+        looking.enabled,
+        &[
+            &line(NOTES[0])?,
+            &line(NOTES[1])?,
+            &button(Action::Update, "Install now")?,
+        ],
+    )?;
+    let no_update = line(&update::entry(State::Off).label)?;
     let separator = || PredefinedMenuItem::separator(app);
     let menu = Menu::with_items(
         app,
@@ -103,6 +117,7 @@ pub fn add(app: &AppHandle) -> tauri::Result<Entries> {
             &entries.stop,
             &entries.at_login,
             &separator()?,
+            if is_updating { &update } else { &no_update },
             &button(Action::Quit, "Quit")?,
         ],
     )?;
@@ -119,7 +134,7 @@ pub fn add(app: &AppHandle) -> tauri::Result<Entries> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok(entries)
+    Ok((entries, update))
 }
 
 impl Entries {
