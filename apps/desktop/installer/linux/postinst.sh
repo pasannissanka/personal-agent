@@ -34,7 +34,8 @@ remove_old_versions() {
   older="$(
     for folder in "$root"/versions/*/; do basename "$folder"; done |
       grep -Ex '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' | grep -v '\.tmp$' |
-      sed 's/-/~/' | LC_ALL=C sort -Vr | sed 's/~/-/' | sed "1,/^$(echo "$version" | sed 's/\./\\./g')\$/d"
+      sed 's/-/~/' | LC_ALL=C sort -Vr | sed 's/~/-/' |
+      awk -v this="$version" 'found; $0 == this { found = 1 }'
   )"
   before="$(echo "$older" | head -n 1)"
   [ -n "$before" ] && is_good_for_all "$before" || return 0
