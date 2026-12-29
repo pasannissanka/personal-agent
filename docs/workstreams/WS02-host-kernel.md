@@ -408,6 +408,60 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS02-P3-01
+    title: "hostd runs registered queries and serves a surface"
+    phase: P3
+    depends_on: [WS01-P3-02]
+    paths: ["apps/host/src/registry/**", "apps/host/src/store/**", "apps/host/src/transport/**", "apps/host/src/cli/**", "docs/architecture/05-registry.md"]
+    acceptance:
+      - "The registry can put a `query` and a `surface` in force, with checks of their bodies. A surface that names an unknown query, field or command is refused (`lintSurface`). Only the app itself brings them in this step: a local client still adds only rules and agents (ADR-0050)"
+      - "hostd runs the queries of a surface with bound values and never makes SQL out of a name or a value (property test). At most 500 rows for each"
+      - "'Today' begins and ends by the time zone of the machine, also on a day when the clock changes (test)"
+      - "Each result has the strictest data class of what it holds and the time it is from. The data goes only to the local client of the user (C-04)"
+      - "Reading a surface writes nothing and starts no agent and no model (ADR-0010)"
+    gate: P3-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P3-02
+    title: "hostd changes its model setup while it runs"
+    phase: P3
+    depends_on: [WS01-P3-03]
+    paths: ["apps/host/src/cli/**", "apps/host/src/egress/**", "apps/host/src/vault/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "Starts only when the maintainer has accepted ADR-0055, and builds what it decides"
+      - "Provider, models, prices, budgets and the port of the local server change without a restart. A run that is under way ends with the setup that it began with, or stops with a code"
+      - "A new address never gets the key of the old one. A budget that is raised does not forget what is spent (ADR-0047)"
+      - "The new setup is checked with one small call before it counts. After a failure or a power cut, either the old or the new setup is there, never a mix (test at each step)"
+      - "The key goes to the vault as Redacted and nowhere else (C-21). `hn setup` uses the same code and still works"
+    gate: P3-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P2-07
+    title: "An installed hostd starts only the programs beside it"
+    phase: P2
+    depends_on: [WS10-P2-08]
+    paths: ["apps/host/src/cli/**", "apps/host/src/launcher/**", "apps/desktop/bundle/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "hostd from a node bundle takes hn-jail, agentd and engined from its own folder. It refuses to start with `HN_JAIL_BIN`, `HN_AGENTD_BIN` or `HN_ENGINED_BIN`, and names the variable (C-07)"
+      - "A hostd from a checkout and the tests can still use them"
+      - "A test starts the built bundle with each of the three"
+    gate: P2-GATE-01
+    size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-08
+    title: "hn: conversations, and the right advice in a container"
+    phase: P4
+    depends_on: [WS02-P4-07]
+    paths: ["apps/host/src/cli/**", "docs/guides/dev-setup.md", "docs/ops/docker.md"]
+    acceptance:
+      - "`hn conversations` lists them, shows one and deletes one after a question, for a node without a screen. It says the same about deleting as the app"
+      - "`hn status` in a container names what works there, not the service `homenode`"
+    gate: P4-GATE-04
+    size: S
+    security: false
 ---
 
 # WS02 Host kernel

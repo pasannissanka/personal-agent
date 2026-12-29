@@ -123,6 +123,34 @@ tasks:
     gate: P2-GATE-04
     size: S
     security: false
+  - id: WS11-P3-01
+    title: "The exit of step A4 in the real window"
+    phase: P3
+    depends_on: [WS08-P3-04]
+    paths: ["e2e/**", "apps/desktop/src-tauri/tests/**", "packages/testkit/**", "specs/fixtures/packs/day-planner/**", ".github/workflows/ci.yml", ".github/workflows/nightly.yml", "docs/dev/testing.md", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "On Linux, in the real window with the real hostd, the real jail and a scripted model: the user tells Ask about the shifts and approves them, asks 'Plan my days around my shifts', approves the plan and sees its blocks in Today"
+      - "The day planner is added before with `hn agents add`, as a user has to do it. The guide describes the whole way for a user"
+      - "The driver of the window is in test builds only. No shipped build has a port or a switch for it (C-03, C-15)"
+      - "On Windows at least: the app opens, reaches hostd and draws Today"
+      - "The maintainer tries the same with a cloud model on their own machine. The PR for the gate names what the model got wrong; the result is not a merge gate (ADR-0026)"
+      - "Synthetic data only (C-28)"
+    gate: P3-GATE-02
+    size: M
+    security: false
+  - id: WS11-P2-02
+    title: "Install smoke in the nightly run"
+    phase: P2
+    depends_on: [WS10-P2-08, WS10-P2-11]
+    paths: [".github/workflows/nightly.yml", "apps/desktop/installer/**", "docs/ops/nightly-triage.md"]
+    acceptance:
+      - "The nightly run on `main` builds the installers and does what the CI job `installed` does on a PR, on new machines with Linux and Windows. With the Docker job that is there, P2-GATE-01 then lacks only macOS"
+      - "The installed app opens and shows its first screen, on both"
+      - "A test that skips itself fails the job, and a red night reaches the `nightly-failure` issue"
+    gate: P2-GATE-01
+    size: S
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS11 Quality harnesses

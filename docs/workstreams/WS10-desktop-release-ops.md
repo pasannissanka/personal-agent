@@ -282,6 +282,23 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS10-P3-01
+    title: "Bridge: the page talks to hostd through the app"
+    phase: P3
+    depends_on: [WS08-P3-01]
+    paths: ["apps/desktop/src-tauri/**", "apps/client/**", ".github/workflows/ci.yml", "docs/architecture/01-trust-zones-and-processes.md", "docs/architecture/09-generated-ui.md", "docs/security/threat-model.md"]
+    acceptance:
+      - "The app gives the page one command for requests of the local contract and one channel for events of its runs. It is the only capability, for the main window only. The page still opens no socket (ADR-0046)"
+      - "Only requests on a list pass, and a new one needs a change of that list. At first: status, ask, cancel, and the lists and answers of approvals, questions and conversations. Never `hello`, `stop` or a change of an object. Tests try each"
+      - "The key of the endpoint, the name of the socket or pipe and the paths of the user never reach the page (C-21)"
+      - "What the page sends and what hostd answers is checked against the generated types. Sizes, open requests and open runs have limits. Logs hold codes only (C-26)"
+      - "The bridge has its own connection, so a long run does not hold up the tray. When hostd ends or starts again, the page hears it and goes on"
+      - "After an update the app is newer than the hostd that still runs. Then the tray works as before, and the page says that the node has to start again"
+      - "The CI job `desktop` sends a request from the page to the real hostd and gets the answer, on Linux and Windows"
+    gate: P3-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS10 Desktop, release & ops
