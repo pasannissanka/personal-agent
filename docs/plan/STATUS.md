@@ -111,7 +111,7 @@ Evidence = CI run link, ADR link or file path.
 - [ ] P0-GATE-03 `pnpm specs:check` green in CI on spec-schema v0. Evidence:
 - [ ] P0-GATE-04 `ci-ok` is the only required check on `main`. Evidence:
 - [ ] P0-GATE-05 Every dependency-cruiser rule and `repo-guard` subcommand fails on its fixture. Evidence:
-- [ ] P0-GATE-06 Nightly six-target matrix green on stubs; release dry run with provenance. Evidence: [nightly](https://github.com/pasannissanka/personal-agent/actions/runs/52468465878) on `main`, 2026-12-29, all five v1 targets green, and red on Windows on Arm, which is not in v1 (OQ-09); [release dry run](https://github.com/pasannissanka/personal-agent/actions/runs/52342049880) with its [attestation](https://github.com/pasannissanka/personal-agent/attestations/87960698). Open for the maintainer: whether five of six targets close this gate.
+- [x] P0-GATE-06 Nightly six-target matrix green on stubs; release dry run with provenance. Evidence: [nightly](https://github.com/pasannissanka/personal-agent/actions/runs/52468465878) on `main`, 2026-12-29, all five v1 targets green, and red on Windows on Arm, which is not in v1 (OQ-09); [release dry run](https://github.com/pasannissanka/personal-agent/actions/runs/52342049880) with its [attestation](https://github.com/pasannissanka/personal-agent/attestations/87960698). The maintainer decided on 2026-12-29 that the five v1 targets close this gate.
 - [ ] P0-GATE-07 Procurement started and logged in `docs/ops/procurement.md`. Evidence:
 - [ ] P0-GATE-08 Gate review recorded here; P1 cards refreshed. Evidence:
 
