@@ -1,13 +1,33 @@
 # The service on Linux
 
-Owner: WS10. hostd runs as the systemd user unit `homenode`, as your own user ([ADR-0041](../adr/README.md#adr-0041), [ADR-0054](../adr/README.md#adr-0054)). Until there is a package, [dev-setup](../guides/dev-setup.md#running-hostd-with-real-agents-linux-and-wsl) says how to install it.
+Owner: WS10. hostd runs as the systemd user unit `homenode`, as your own user ([ADR-0041](../adr/README.md#adr-0041), [ADR-0054](../adr/README.md#adr-0054)). For work on the node itself, [dev-setup](../guides/dev-setup.md#running-hostd-with-real-agents-linux-and-wsl) installs it from a checkout.
 
-| File                                     | What                                                                                 |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| `/usr/lib/homenode/versions/<version>/`  | A complete version, which never changes                                              |
-| `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version. `hn` is a link to it               |
-| `/usr/lib/systemd/user/homenode.service` | The unit. Your own changes go into `systemctl --user edit homenode`                  |
-| `/etc/apparmor.d/homenode`               | Lets the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07) |
+## The package
+
+The `.deb` holds the desktop app and the node. It is an unsigned test build ([how to build it](../../apps/desktop/README.md#the-installers)), for Ubuntu 24.04 or a later system with its libraries.
+
+```sh
+sudo apt install ./home-node_<version>_amd64_unsigned-test-build.deb
+hn setup            # choose the models
+hn status
+```
+
+- With `sudo` or `pkexec`, hostd starts at once and at each login of yours. A software centre does not say who you are, so there you start it yourself, from the tray or with `systemctl --user enable --now homenode`. Every other account has the programs too, and starts its own hostd in the same way.
+- A newer package adds its version beside the old one, and `systemctl --user restart homenode` switches to it. All versions stay until the package is removed.
+- An older version than the newest one is refused, because it could not open the database. To go back, remove the package first.
+- `sudo apt remove home-node` stops hostd for everybody who is logged in, and takes the programs, the unit and the AppArmor profile away. The data stays in `~/.homenode`, or where `HN_DATA_DIR` says, also with `--purge`. Delete it yourself if you want to.
+- apt takes `1.0.0-rc.1` for newer than `1.0.0`, so going from a preview to its release needs `--allow-downgrades`. The package itself compares them in the right order.
+- Before the first start without a keyring: see [Without a login](#without-a-login).
+
+## The files
+
+| File                                     | What                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| `/usr/lib/homenode/versions/<version>/`  | A complete version, which never changes                                                |
+| `/usr/lib/homenode/package/`             | What the package brought. The same files as in `versions`, so they take no space twice |
+| `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version. `hn` is a link to it                 |
+| `/usr/lib/systemd/user/homenode.service` | The unit. Your own changes go into `systemctl --user edit homenode`                    |
+| `/etc/apparmor.d/homenode`               | Lets the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07)   |
 
 All of them belong to root. Never make them writable for a user: the AppArmor profile trusts the path.
 

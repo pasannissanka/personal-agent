@@ -35,6 +35,8 @@ catalog:
   react-native-web: 0.21.4
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
+  # Only packs the installers of apps/desktop (WS10-P2-08). Exact: it has to fit the crate `tauri` and its bundler.
+  "@tauri-apps/cli": 2.13.1
   # The DOM of the component tests.
   happy-dom: ^21.0.0
 
