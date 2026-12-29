@@ -237,7 +237,7 @@ Sources wait for the first connector, in step D.
 
 The rules of A1 hold, with these changes:
 
-- A session may build a security card while the other lane's security PR is open. Its own PR stays a draft until that one is merged; then it merges `main` in and marks the PR ready. So security PRs are still reviewed and merged one at a time.
+- Instead of the second half of rule 1: a session may build a security card while the other lane's security PR is open. Its own PR stays a draft until that one is merged; then it merges `main` in and marks the PR ready. So security PRs are still reviewed and merged one at a time.
 - ADR-0055 is reserved for `WS01-P3-03`. `WS02-P3-02` and `WS08-P3-07` wait until the maintainer has accepted it.
 - Lane 1 has the right of way in `apps/client/**`, `apps/desktop/src-tauri/**` and `ci.yml`, lane 2 in `packages/spec-schema/**`, `specs/**`, `apps/host/**` and `nightly.yml`. `WS08-P3-03` and `WS08-P3-06` touch `apps/host/src/cli/**`: keep those changes small.
 - `packages/testkit/**` is shared: whoever merges later merges `main` in and runs its tests again. Generated files are never merged by hand; `pnpm specs:gen` writes them.
@@ -251,7 +251,8 @@ A full run is about 65 minutes of machine time in 15 jobs, most of it for the ja
 2. After that, collect fixes into one push. An edit of the body or a label also starts a full run: put the PR back to draft first when more than one is coming.
 3. No PR only for `STATUS.md` or a log entry. It goes into the PR of the card, or into the next one.
 4. No nightly run by hand, unless the card changes the nightly run or needs a machine that no PR job has.
-5. When one job fails for want of a machine, start that job again, not the run.
+5. Before the exit of the step, start one full run of `ci` by hand on `main`: a merge no longer repeats the long jobs there.
+6. When one job fails for want of a machine, start that job again, not the run.
 
 ### Findings that the A4 cards build on
 

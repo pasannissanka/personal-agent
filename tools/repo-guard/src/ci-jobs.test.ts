@@ -163,6 +163,16 @@ describe("changes", () => {
     });
   }
 
+  it("a run by hand calls for every job, and only on main", () => {
+    const env = { PR_BASE: "", MG_BASE: "", PUSH_BEFORE: "", EVENT: "workflow_dispatch" };
+    const { status, outputs } = sh("changes", { ...env, REF: "refs/heads/main" });
+    const { ts, rust, jail, desktop, installer } = outputs;
+    assert.equal(status, 0);
+    assert.deepEqual([ts, rust, jail, desktop, installer], Array(5).fill("true"));
+    // Else a PR's commit would get a ci-ok without the check of its Security review block.
+    assert.notEqual(sh("changes", { ...env, REF: "refs/heads/feature" }).status, 0);
+  });
+
   it("on main new Rust dependencies call for the long jobs, which renew the caches", () => {
     const out = changed((git, dir) => {
       writeFileSync(join(dir, "Cargo.lock"), "new\n");

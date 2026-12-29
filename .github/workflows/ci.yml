@@ -14,6 +14,8 @@ on:
     # Checked in the PR already, and nothing is built from them.
     paths-ignore: ["docs/**", "*.md"]
   merge_group:
+  # Every job, on main only: before a release, or after merges that may not fit together.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -47,10 +49,13 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
+          # On another branch it would give the commit of a PR a ci-ok without the checks that need the PR.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then echo "only for main"; exit 1; fi
           base="${PR_BASE:-${MG_BASE:-$PUSH_BEFORE}}"
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
-            # no usable base (first push, force-push): treat everything as changed
+            # no usable base (first push, force-push, started by hand): treat everything as changed
             echo "ts=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; echo "jail=true" >> "$GITHUB_OUTPUT"
             echo "desktop=true" >> "$GITHUB_OUTPUT"; echo "installer=true" >> "$GITHUB_OUTPUT"
             echo "base=" >> "$GITHUB_OUTPUT"
@@ -71,8 +76,9 @@ jobs:
           # With the version of the node, which the app must have too (C-22).
           flag rust '^(crates|apps/desktop/(src-tauri|service/windows))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)|^apps/host/package\.json$'
           if [ "$EVENT" = push ]; then
-            # The PR ran the long jobs, and the nightly runs the jail on main once a day. Here they only renew the Rust
-            # caches that every PR starts from (a PR can read the caches of main, not those of another PR).
+            # The PR ran the long jobs, though maybe not on top of the newest main: the nightly runs the jail on main,
+            # and a run by hand runs them all. Here they only renew the Rust caches that every PR starts from (a PR can
+            # read the caches of main, not those of another PR).
             for name in jail desktop installer; do flag "$name" '^(Cargo\.(toml|lock)|rust-toolchain\.toml)$'; done
             exit 0
           fi
@@ -169,7 +175,7 @@ jobs:
         # `pnpm guard` sees no changed files on a clean checkout, so these two need the base. Not `all --base`:
         # that would narrow the whole-repo checks (names, fixture-refs) to the changed files. Skipped on push:
         # `main` only receives commits that passed here as a PR.
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && github.event_name != 'workflow_dispatch'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
