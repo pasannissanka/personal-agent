@@ -67,7 +67,10 @@ describe("what hostd says about its version", () => {
     expect(read()).toEqual(["1.2.0 good", "9.0.0 words", "1.3.0 starts 2 store.closed", ""]);
     write("1.1.0 failed store.closed", "1.3.0 starts 2");
     marks.ends(dir, "store.schema_newer", false);
-    expect(read()).toEqual(["1.1.0 failed store.closed", "1.3.0 starts 2", ""]);
+    expect(read()).toEqual(["1.1.0 failed store.closed", "1.3.0 starts 2 store.schema_newer", ""]);
+    write("1.2.0 good", "1.3.0 failed starter.check_failed");
+    new StartMarks("1.2.0").ends(dir, "store.schema_newer", false);
+    expect(read()).toEqual(["1.2.0 good", "1.3.0 failed starter.check_failed", ""]);
   });
 
   test("a power cut at any step leaves the old marks or the new ones", () => {

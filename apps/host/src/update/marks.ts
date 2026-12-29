@@ -116,9 +116,12 @@ export class StartMarks {
     // A newer version has updated the database, so only that one can run. It failed, but gets one more start each time.
     if (code === "store.schema_newer") {
       const failed = failedVersion(dataDir);
-      if (!failed || !isNewer(failed.version, this.#version)) return true;
-      const words = `starts ${MOST_STARTS - 1}${failed.code ? ` ${failed.code}` : ""}`;
-      return this.#change(dataDir, () => words, failed.version);
+      // One that failed its check has never run, so it is not the one.
+      const canBe = failed && failed.code !== "starter.check_failed";
+      if (canBe && isNewer(failed.version, this.#version)) {
+        const words = `starts ${MOST_STARTS - 1}${failed.code ? ` ${failed.code}` : ""}`;
+        return this.#change(dataDir, () => words, failed.version);
+      }
     }
     return this.#change(dataDir, (mark) => {
       if (code === "store.rolled_back") return `failed ${code}`;
