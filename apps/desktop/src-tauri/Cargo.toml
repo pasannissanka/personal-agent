@@ -10,7 +10,8 @@ autobins = false
 [features]
 default = []
 # The app itself. Off by default, so that `cargo check --workspace` needs no WebKitGTK (as engined's `cpsat`).
-app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance"]
+# `tray-icon` is here and not below, because Tauri's bundler would then make the .deb ask for libappindicator.
+app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "tauri/tray-icon"]
 
 [[bin]]
 name = "hn-desktop"
@@ -22,7 +23,7 @@ name = "app"
 required-features = ["app"]
 
 [build-dependencies]
-tauri-build = { version = "2.8.1", default-features = false, optional = true }
+tauri-build = { version = "2.8.1", default-features = false, optional = true, features = [] }
 
 [dependencies]
 hn-specs = { path = "../../../crates/hn-specs" }
@@ -39,7 +40,6 @@ tauri = { version = "2.13.1", default-features = false, features = [
   "common-controls-v6",
   "custom-protocol",
   "image-png",
-  "tray-icon",
   "linux-ksni",
 ], optional = true }
 tauri-plugin-single-instance = { version = "2.5.5", optional = true }

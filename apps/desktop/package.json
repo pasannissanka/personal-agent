@@ -6,13 +6,15 @@
   "version": "0.0.0",
   "scripts": {
     "bundle": "bash bundle/build.sh",
+    "installer": "bash installer/build.sh",
     "typecheck": "tsc --noEmit -p bundle/tsconfig.json",
-    "test": "bun test bundle service",
+    "test": "bun test bundle installer service",
     "lint": "biome check ."
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
     "@hn/testkit": "workspace:*",
+    "@tauri-apps/cli": "catalog:",
     "@types/bun": "catalog:",
     "typescript": "catalog:"
   }

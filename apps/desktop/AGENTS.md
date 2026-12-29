@@ -1,6 +1,6 @@
 # @hn/desktop — Tauri desktop wrapper (client of the node, not the node)
 
-Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle; the app has a tray, a menu and a local page, and controls hostd
+Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle, unsigned installers; the app has a tray, a menu and a local page, and controls hostd
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Tauri desktop wrapper (client of the node, not the node), and the build of the n
 
 ## Owns / does not own
 
-Owns: Tauri shell (`src-tauri/`, crate `hn-desktop`) and packaging (`bundle/`). Does not own: UI (apps/client) or node services.
+Owns: Tauri shell (`src-tauri/`, crate `hn-desktop`) and packaging (`bundle/`, `installer/`). Does not own: UI (apps/client) or node services.
 
 ## May import / must not import
 
@@ -20,20 +20,20 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. The crate `hn-d
 - Pages come from `src-tauri/page` only: no remote address, no script, no capability, no command (C-15). `tests/config.rs` checks it.
 - `src-tauri/src/hostd` is the only way to hostd. It reads the key first, sends only `hello` until hostd has shown it, and opens nothing but the socket or the pipe of the data directory (ADR-0046, C-03; `clippy.toml` refuses other sockets).
 - The app is never the parent of hostd: it starts it through the service (`service/`) and stops only what the menu names. `menu.rs` decides what the menu says and has no Tauri in it. The menu approves nothing (C-13). Every action of the app is a menu item of the tray. The log holds codes only (C-26).
-- `bundle/` is TypeScript without processes, apart from its tests (C-06): what starts a program is in `build.sh`.
+- `bundle/` and `installer/` are TypeScript without processes, apart from their tests (C-06): what starts a program is in `build.sh`.
 - A bundle folder is renamed to its version only when it is complete, and every shipped part has a licence text (ADR-0054).
-- `service/` starts hostd. On Linux everything it installs belongs to root, because the AppArmor profile trusts the path (C-07). On Windows the starter (crate `hn-starter`) holds hostd and its children in a job object, so nothing outlives it (C-06).
+- An installer adds a version and switches nothing; it refuses an older one, keeps all data, and calls itself an unsigned test build (ADR-0054). `service/` starts hostd. On Linux everything it installs belongs to root, because the AppArmor profile trusts the path (C-07). On Windows the starter (crate `hn-starter`) holds hostd and its children in a job object, so nothing outlives it (C-06).
 - A new native library, or a new version of one, changes `bundle/licences/native.json`.
 - Updater MUST require signed versions, tauri-plugin-updater >= 2.12.0 (C-22).
 
 ## Commands
 
-- `pnpm --filter @hn/desktop bundle|test|typecheck`
+- `pnpm --filter @hn/desktop bundle|installer|test|typecheck`
 - `cargo run -p hn-desktop --features app`
 
 ## Tests
 
-`bun test bundle service`. `HN_BUNDLE` names a built bundle, and turns on the tests that start it. `HN_SERVICE_TEST=1` tests the installed systemd unit or Windows task, as the `jail` CI job does; on Windows it makes users, so only on a machine to throw away. The app: `dbus-run-session -- xvfb-run cargo test -p hn-desktop --features app`. The client with the real hostd: `HN_HOSTD=<path> cargo test -p hn-desktop --test hostd -- --ignored`.
+`bun test bundle installer service`. `HN_BUNDLE` names a built bundle, and turns on the tests that start it. `HN_SERVICE_TEST=1` tests the installed systemd unit or Windows task, as the `jail` CI job does; on Windows it makes users, so only on a machine to throw away. The same holds for `HN_INSTALLERS`, a folder with two installers. The app: `dbus-run-session -- xvfb-run cargo test -p hn-desktop --features app`. The client with the real hostd: `HN_HOSTD=<path> cargo test -p hn-desktop --test hostd -- --ignored`.
 
 ## Read first
 
