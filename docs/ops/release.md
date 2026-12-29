@@ -12,7 +12,7 @@ The workflow builds the **unsigned** node bundle with build provenance and never
 
 ## Pre-release checklist
 
-- [ ] `main` is green: `ci-ok` and the last `nightly` on all six targets (tier 2 `aarch64-pc-windows-msvc` may be red; see ADR-0003)
+- [ ] `main` is green: `ci-ok` of a full run started by hand on the commit to tag (`ci`, "Run workflow") and the last `nightly` on all six targets (tier 2 `aarch64-pc-windows-msvc` may be red; see ADR-0003)
 - [ ] No open issue labelled `nightly-failure` or `risk:security` against the release milestone
 - [ ] `specs/CHANGELOG.md` and every prompt changelog (`packs/core`, C-27) are current; spec versions bumped where needed
 - [ ] Migrations are backward-compatible with N-1 (rollback depends on it; see `rollback.md`)

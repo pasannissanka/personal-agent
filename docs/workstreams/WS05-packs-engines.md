@@ -83,6 +83,19 @@ tasks:
     gate: P4-GATE-04
     size: M
     security: false
+  - id: WS05-P3-01
+    title: "The Today surface and its queries in the core pack"
+    phase: P3
+    depends_on: [WS02-P3-01]
+    paths: ["packs/core/**", "packages/pack-format/**", "tools/codegen/**", "apps/host/src/registry/core-pack.json", "apps/host/src/registry/core-pack.bun.test.ts", "specs/fixtures/surface/**", "docs/architecture/05-registry.md"]
+    acceptance:
+      - "The core pack has the surface Today with three queries: the plan blocks of today, the shifts and appointments of today, and the open tasks. It uses only the 10 components that exist and has no button"
+      - "Every pack feeds it, because it shows records and not the output of one agent. The day-planner pack stays a fixture and is never bundled"
+      - "It passes `lintSurface` against the queries of the pack, and codegen fails when it does not. No prompt changes; the version of the pack and its changelog do"
+      - "Drawn from synthetic records in light and dark: a full day, an empty day, a night shift over midnight and a block without a title (C-28)"
+    gate: P3-GATE-02
+    size: S
+    security: false
 ---
 
 # WS05 Packs & engines

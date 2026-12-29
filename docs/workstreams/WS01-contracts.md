@@ -281,6 +281,36 @@ tasks:
     size: S
     security: true
     labels: ["risk:security"]
+  - id: WS01-P3-02
+    title: "Query objects, and local contract 1.3: surfaces"
+    phase: P3
+    depends_on: [WS01-P3-01, WS01-P4-04]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "apps/host/src/transport/**", "apps/host/src/cli/local.ts", "docs/architecture/05-registry.md", "docs/architecture/09-generated-ui.md", "docs/architecture/11-contracts.md", "CONSTRAINTS.md"]
+    acceptance:
+      - "The body of a `query` object is a spec: a type of record, conditions, an order, a limit, the fields that it gives, and counts and sums. A time can be relative to today. It holds no SQL and no expression (C-15)"
+      - "What it gives can be read from the spec alone, so that `lintSurface` can check the pointers of a surface"
+      - "Contract 1.3: a client reads a surface by its id and gets its body and the result of each of its queries, with the data class and the time. It cannot send a surface or a query of its own"
+      - "Contract 1.3 can also tell a client that an earlier answer was left out for privacy. New fields stand where the two sides compare versions: at the top of a message"
+      - "A client or hostd of 1.0 to 1.2 works as before (ADR-0046, tests). Valid and invalid fixtures, and every field declares its data class (C-04)"
+      - "C-22 asks for signed surfaces. The PR proposes one sentence for it: a surface that ships in hostd is covered by the signature of the node bundle. The maintainer decides"
+    gate: P3-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS01-P3-03
+    title: "Decide how the app changes the setup, and local contract 1.4"
+    phase: P3
+    depends_on: [WS01-P3-02]
+    paths: ["docs/adr/**", "packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "apps/host/src/transport/**", "apps/host/src/cli/local.ts", "docs/architecture/11-contracts.md", "docs/security/threat-model.md"]
+    acceptance:
+      - "ADR-0055 first: today `hn setup` opens the vault itself while hostd is stopped, which keeps the key out of the local contract. The ADR compares at least these ways: a request that can only write a key, a small window of the app without the page, and staying with `hn setup`"
+      - "It says what a program that runs as the user could do with each way, such as send data to a provider of its own. It stays Proposed until the maintainer accepts it, and nothing below starts before"
+      - "Contract 1.4 has what the ADR decides, with the two steps of ADR-0050: hostd first says what would change, and takes only the change that the user has seen"
+      - "No answer, event, error or log can hold a key, and no client can read one back (C-21). An older client or hostd works as before"
+    gate: P3-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts

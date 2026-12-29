@@ -25,7 +25,8 @@ reviewer subagents) apply to all its tasks unless a task sets its own ([workstre
 1. Current step: the "Current step" table in `docs/plan/STATUS.md`.
 2. Take the first `todo` task of your lane in that table whose every `depends_on` is `done`. Without a lane, take the first
    such task of the table.
-3. WIP limit: at most 3 open agent PRs. A `security: true` card waits while another security PR is open.
+3. WIP limit: at most 3 open agent PRs. A `security: true` card may be built while another
+   security PR is open, but its own PR stays a draft until that one is merged.
 
 ## Doing it
 
@@ -38,6 +39,8 @@ reviewer subagents) apply to all its tasks unless a task sets its own ([workstre
    [AGENTS.md](../../AGENTS.md#definition-of-done).
 6. **Status**: set the task's row in `STATUS.md` (`in progress`, then `done` in the PR that finishes it).
 7. **PR**: the template's DoD checklist; `Refs: WSnn-Pn-kk`; Security review block when a sensitive path changed.
+   Open it as a draft, which runs only the cheap CI jobs. Mark it ready once `pnpm verify` is green, `main` is merged in
+   and the body is complete: that starts the full run, and each later push, label or edit of the body starts it again.
    Squash-merge after `ci-ok` is green and the maintainer approves.
 
 ## Security-tagged tasks

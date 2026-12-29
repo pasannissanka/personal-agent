@@ -353,6 +353,19 @@ tasks:
     size: S
     security: true
     labels: ["risk:security"]
+  - id: WS03-P2-08
+    title: "Windows: the solver counts for the agents beside it from its start"
+    phase: P2
+    depends_on: [WS03-P2-07]
+    paths: ["apps/host/src/launcher/**", "apps/host/src/harness/solver/**", "apps/host/src/harness/dispatch/**", "docs/security/threat-model.md"]
+    acceptance:
+      - "On Windows two children that are up can share what they know. What hostd sends to engined counts for every run whose child is up before engined gets it, not only after it has answered (C-04)"
+      - "A test: while engined works on `local_only` records, the next cloud call of another run is refused"
+      - "Linux is unchanged"
+    gate: P2-GATE-04
+    size: S
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS03 Sandbox & egress
