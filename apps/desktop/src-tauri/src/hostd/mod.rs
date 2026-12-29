@@ -2,6 +2,7 @@
 //! for hostd has a time limit. The few small files are read directly, so run it beside the window, not in its thread.
 //!
 //! `TooOld` and `TooNew` can come from someone who has not shown the key. Show them, and do nothing else on them.
+mod marks;
 mod places;
 
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use response::{LocalResponse, LocalResponseResult};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::time::timeout;
 
+pub use marks::{FailedVersion, failed_version};
 pub use places::data_dir;
 pub use response::{
     LocalResponseApprovalsItemsItem as Approval, LocalResponseHostAgents as Agents,

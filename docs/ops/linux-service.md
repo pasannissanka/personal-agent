@@ -13,7 +13,8 @@ hn status
 ```
 
 - With `sudo` or `pkexec`, hostd starts at once and at each login of yours. A software centre does not say who you are, so there you start it yourself, from the tray or with `systemctl --user enable --now homenode`. Every other account has the programs too, and starts its own hostd in the same way.
-- A newer package adds its version beside the old one, and `systemctl --user restart homenode` switches to it. All versions stay until the package is removed.
+- A newer package adds its version beside the old one, and `systemctl --user restart homenode` switches to it. When the new version does not start, hostd [goes back by itself](rollback.md#a-node-that-goes-back-by-itself).
+- The version before the newest one stays. Older ones go with the next package, once the version before it has run for every user of the machine who has a `~/.homenode`. The package does not ask a node in another `HN_DATA_DIR`, a system account, or a user whose home is not there at that moment. They all go when the package is removed.
 - An older version than the newest one is refused, because it could not open the database. To go back, remove the package first.
 - `sudo apt remove home-node` stops hostd for everybody who is logged in, and takes the programs, the unit and the AppArmor profile away. The data stays in `~/.homenode`, or where `HN_DATA_DIR` says, also with `--purge`. Delete it yourself if you want to.
 - apt takes `1.0.0-rc.1` for newer than `1.0.0`, so going from a preview to its release needs `--allow-downgrades`. The package itself compares them in the right order.
@@ -25,7 +26,7 @@ hn status
 | ---------------------------------------- | -------------------------------------------------------------------------------------- |
 | `/usr/lib/homenode/versions/<version>/`  | A complete version, which never changes                                                |
 | `/usr/lib/homenode/package/`             | What the package brought. The same files as in `versions`, so they take no space twice |
-| `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version. `hn` is a link to it                 |
+| `/usr/lib/homenode/start`                | The starter: becomes hostd of the newest version that works. `hn` is a link to it      |
 | `/usr/lib/systemd/user/homenode.service` | The unit. Your own changes go into `systemctl --user edit homenode`                    |
 | `/etc/apparmor.d/homenode`               | Lets the installed `hn-jail` start a bubblewrap that may make user namespaces (C-07)   |
 

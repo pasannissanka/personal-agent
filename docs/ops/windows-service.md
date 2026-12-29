@@ -7,7 +7,7 @@ Owner: WS10. A task starts hostd when you log in, as your own user and without a
 `home-node_<version>_x64_unsigned-test-build_setup.exe` holds the desktop app and the node, for the current user and without an administrator. It is an unsigned test build ([how to build it](../../apps/desktop/README.md#the-installers)), so Windows warns before it opens.
 
 - hostd starts at the end, and then at each logon. Next, choose the models with `hn.exe setup`.
-- A newer version goes beside the old one. hostd goes on, and takes the new version at its next start. Whether it starts at the logon stays as you had set it.
+- A newer version goes beside the old one. hostd goes on, and takes the new version at its next start. When that does not start, hostd [goes back by itself](rollback.md#a-node-that-goes-back-by-itself). Once the new version has run, only it and the one before it are kept. Whether it starts at the logon stays as you had set it.
 - Over an older version, the window offers to remove that first. Leave it at "Do not uninstall": removing also takes the older version of the node away, though never your data.
 - An older version than the newest one is refused, because it could not open the database. To go back, remove Home Node first.
 - Remove it under Settings, Apps. That stops hostd and takes the programs and the task away. The data stays in `%USERPROFILE%\.homenode`, or where `HN_DATA_DIR` says, and the last window names the folder.
@@ -18,12 +18,12 @@ Owner: WS10. A task starts hostd when you log in, as your own user and without a
 
 The app is in `%LOCALAPPDATA%\Home Node`. The node is in `%LOCALAPPDATA%\Programs\Home Node`:
 
-| File                  | What                                                                                           |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| `versions\<version>\` | A complete version, which never changes                                                        |
-| `starter.exe`         | Runs hostd of the newest version, without a window, and starts it again after a crash          |
-| `hn.exe`              | `hn` of the same version, for a terminal                                                       |
-| `hostd.log`           | What hostd and the starter say: codes, no content (C-26). `hostd.old.log` is the one before it |
+| File                  | What                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `versions\<version>\` | A complete version, which never changes                                                          |
+| `starter.exe`         | Runs hostd of the newest version that works, without a window, and starts it again after a crash |
+| `hn.exe`              | `hn` of the same version, for a terminal                                                         |
+| `hostd.log`           | What hostd and the starter say: codes, no content (C-26). `hostd.old.log` is the one before it   |
 
 The task is called `Home Node <your user name>`. The starter holds hostd and every agent in a Windows job object, so they all end with it (C-06).
 

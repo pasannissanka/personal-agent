@@ -6,6 +6,7 @@ import {
   type Notice,
   TransportError,
 } from "../transport/index";
+import { failedVersion } from "../update/index";
 import { budgetLines } from "./budget";
 import { isShownProposal, proposalLines } from "./proposal-view";
 
@@ -470,8 +471,14 @@ export const changeMemory = (id: string, action: "promote" | "discard", terminal
 export async function status(terminal: Terminal): Promise<number> {
   const { out } = terminal;
   const connection = await connect(terminal);
+  const failed = failedVersion(terminal.dataDir);
+  const wentBack = () => {
+    if (failed)
+      out(`update: version ${failed.version} failed (${failed.code ?? "it did not start"})`);
+  };
   if (!connection) {
     out("hostd: not running");
+    wentBack();
     return 1;
   }
   try {
@@ -482,6 +489,7 @@ export async function status(terminal: Terminal): Promise<number> {
     const { agents, routing } = host;
     const questions = await openQuestions(connection);
     out(`hostd: running, version ${host.host_version}`);
+    wentBack();
     out(
       agents.status === "ready"
         ? "agents: can start here"

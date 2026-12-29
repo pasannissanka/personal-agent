@@ -198,7 +198,8 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
                 log(now);
                 code = now;
             }
-            let view = menu::view(&state, &service);
+            let failed = node.data_dir.as_deref().and_then(hostd::failed_version);
+            let view = menu::view(&state, &service).with_failed(failed.as_ref());
             if shown.as_ref() != Some(&view) || is_close {
                 if let Some(entries) = &entries
                     && entries.show(&view).is_err()

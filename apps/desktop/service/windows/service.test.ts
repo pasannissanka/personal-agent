@@ -2,7 +2,7 @@
 // RDP to this machine, so it runs only with HN_SERVICE_TEST=1, as an administrator, on a machine that is thrown away.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { localRouting, serveModel } from "@hn/testkit";
 import { testUsers } from "../../test/windows";
 
@@ -50,15 +50,19 @@ describe.skipIf(!isOn)("the installed task", () => {
   }
 
   /** A test that shows what the log and the task say when it fails. */
-  const it = (name: string, body: () => Promise<void>) =>
-    test(name, async () => {
-      try {
-        await body();
-      } catch (error) {
-        console.log(fs.existsSync(log) ? logged() : "no log", await task(), await processes());
-        throw error;
-      }
-    }, 150_000);
+  const it = (name: string, body: () => Promise<void>, skip = false) =>
+    test.skipIf(skip)(
+      name,
+      async () => {
+        try {
+          await body();
+        } catch (error) {
+          console.log(fs.existsSync(log) ? logged() : "no log", await task(), await processes());
+          throw error;
+        }
+      },
+      150_000,
+    );
 
   beforeAll(async () => {
     await users.create();
@@ -247,4 +251,56 @@ describe.skipIf(!isOn)("the installed task", () => {
     await until("the task is over", async () => (await task()) === "Ready 78");
     expect(countOf(logged(), "starter: starts ") - before).toBe(1);
   });
+
+  const failing = process.env.HN_FAILING_BUNDLE;
+  it(
+    "an update that fails goes back by itself, with the database from before it",
+    async () => {
+      const next = basename(failing ?? "");
+      fs.cpSync(failing ?? "", join(shared, next), { recursive: true });
+      await model({ answer: "The gym is at 15:30." });
+      // The task runs only for a user who is logged in. Alone, this test is the first to do that.
+      if (!(await session())) await logIn();
+      await start();
+      await agentsCanStart();
+      const program = async () => (await named("hostd.exe")).map(({ path }) => path);
+      const before = await program();
+      expect((await hn("rules", "add", "mine", "deny", "memory")).code).toBe(0);
+      const rules = (await hn("rules")).out;
+      expect(rules).toContain("mine");
+
+      const installed = await as(
+        OWNER,
+        `& '${shared}\\install.ps1' '${shared}\\${next}' -Programs '${shared}'`,
+      );
+      expect([installed.code, await program()]).toEqual([0, before]);
+      expect((await hn("stop")).code).toBe(0);
+      await allGone();
+      await until("the task is over", async () => (await task()) === "Ready 0");
+      await start();
+      // From here on nobody does anything.
+      const failed = `update: version ${next} failed (store.rolled_back)`;
+      await until(
+        "hostd says what failed",
+        async () => {
+          const { out } = await hn("status");
+          return out.includes("hostd: running") && out.includes(failed);
+        },
+        90_000,
+      );
+      await agentsCanStart();
+      expect(await program()).toEqual(before);
+      expect((await hn("rules")).out).toBe(rules);
+      expect((await hn("ask", "'When is the gym?'")).out).toContain("The gym is at 15:30.");
+
+      expect((await hn("stop")).code).toBe(0);
+      await allGone();
+      await until("the task is over", async () => (await task()) === "Ready 0");
+      await start();
+      await agentsCanStart();
+      expect(await program()).toEqual(before);
+      expect(countOf(logged(), `starter: starts ${next}`)).toBe(1);
+    },
+    !failing,
+  );
 });

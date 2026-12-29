@@ -85,6 +85,195 @@ describe.skipIf(process.platform !== "linux")("the starter", () => {
   );
 });
 
+describe.skipIf(process.platform !== "linux")("the starter goes back", () => {
+  let root = "";
+  beforeAll(() => {
+    root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "hn-back-")));
+  });
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const works = "exit 0";
+  /** As a hostd that ends before it can write down why. */
+  const crashes = "kill -9 $$";
+  /** As hostd does it when it serves. */
+  const serves = (version: string) => `echo "${version} good" > "$HN_DATA_DIR/version-marks"`;
+
+  /** Versions whose hostd does this at a start, and this for `self-test`. */
+  function node(marks: string, versions: Record<string, { start?: string; check?: string }>) {
+    const folder = fs.mkdtempSync(join(root, "n-"));
+    const [data, bin] = [join(folder, "data"), join(folder, "bin")];
+    fs.copyFileSync(join(import.meta.dir, "start.sh"), join(folder, "start"));
+    fs.chmodSync(join(folder, "start"), 0o755);
+    for (const dir of [data, bin]) fs.mkdirSync(dir);
+    if (marks) fs.writeFileSync(join(data, "version-marks"), marks);
+    for (const [version, { start = works, check = works }] of Object.entries(versions)) {
+      const dir = join(folder, "versions", version);
+      fs.mkdirSync(dir, { recursive: true });
+      const script = `#!/bin/sh\necho "${version} $*" >> "${folder}/calls"\nif [ "$1" = self-test ]; then ${check}; else ${start}; fi\n`;
+      fs.writeFileSync(join(dir, "hostd"), script, { mode: 0o755 });
+    }
+    return {
+      bin,
+      data,
+      folder,
+      // In a session of its own, so that a cut can end the starter and all that it has started.
+      start: (...args: string[]) =>
+        runProgram("setsid", ["--wait", join(folder, "start"), ...args], {
+          cwd: "/",
+          env: { PATH: `${bin}:${process.env.PATH}`, HN_DATA_DIR: data },
+        }),
+      marks: () => fs.readFileSync(join(data, "version-marks"), "utf8"),
+      /** What the hostds were called with since the last time. */
+      calls() {
+        const file = join(folder, "calls");
+        const said = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+        fs.rmSync(file, { force: true });
+        return said.split("\n").filter(Boolean);
+      },
+    };
+  }
+
+  test("after three starts without an answer, once and for good", async () => {
+    const it = node("1.2.0 good\n", { "1.2.0": {}, "1.3.0": { start: crashes } });
+    await it.start();
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 "]);
+    for (const count of [2, 3]) {
+      await it.start();
+      expect(it.calls()).toEqual(["1.3.0 "]);
+      expect(it.marks()).toBe(`1.2.0 good\n1.3.0 starts ${count}\n`);
+    }
+    const { err } = await it.start();
+    expect(err).toContain("Home Node 1.3.0 does not start (starter.no_answer)");
+    expect((await it.start()).err).toBe("");
+    await it.start("status");
+    expect(it.calls()).toEqual(["1.2.0 ", "1.2.0 ", "1.2.0 status"]);
+    expect(it.marks()).toBe("1.2.0 good\n1.3.0 failed starter.no_answer\n");
+    expect(fs.statSync(join(it.data, "version-marks")).mode & 0o777).toBe(0o600);
+  });
+
+  test("a version that fails its check is left before it opens the data", async () => {
+    const it = node("", { "1.2.0": {}, "1.3.0": { check: "exit 1" } });
+    await it.start();
+    await it.start();
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.2.0 ", "1.2.0 "]);
+    expect(it.marks()).toBe("1.3.0 failed starter.check_failed\n");
+  });
+
+  test("the code that hostd wrote down is kept", async () => {
+    const it = node("1.3.0 starts 3 store.closed\n", { "1.2.0": {}, "1.3.0": {} });
+    await it.start();
+    expect([it.calls(), it.marks()]).toEqual([["1.2.0 "], "1.3.0 failed store.closed\n"]);
+    const odd = node("1.3.0 starts 10 \u001b[31mCanary\n", { "1.2.0": {}, "1.3.0": {} });
+    expect((await odd.start()).err).not.toContain("Canary");
+    expect(odd.marks()).toBe("1.3.0 failed starter.no_answer\n");
+  });
+
+  test("hostd starts also when nobody can read the marks, and they stay as they are", async () => {
+    const it = node("", { "1.2.0": {}, "1.3.0": {} });
+    // A folder, because root can read every file.
+    fs.mkdirSync(join(it.data, "version-marks"));
+    expect([(await it.start()).code, (await it.start("status")).code]).toEqual([0, 0]);
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 ", "1.3.0 status"]);
+    expect(fs.readdirSync(join(it.data, "version-marks"))).toEqual([]);
+    if (process.getuid?.() === 0) return;
+    fs.rmdirSync(join(it.data, "version-marks"));
+    fs.writeFileSync(join(it.data, "version-marks"), "1.3.0 failed a.b\n", { mode: 0o000 });
+    expect((await it.start()).code).toBe(0);
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 "]);
+  });
+
+  test.each([
+    ["is good", "1.3.0 good\n", ["1.2.0", "1.3.0"]],
+    ["is good, with more words", "1.3.0 good later\n", ["1.2.0", "1.3.0"]],
+    ["is the only one", "1.3.0 failed store.rolled_back\n", ["1.3.0"]],
+    ["follows only failed ones", "1.2.0 failed a.b\n1.3.0 failed a.b\n", ["1.2.0", "1.3.0"]],
+  ])("the newest version stays when it %s", async (_, marks, versions) => {
+    const it = node(marks, Object.fromEntries(versions.map((v) => [v, { start: crashes }])));
+    for (let count = 0; count < 5; count++) await it.start();
+    expect([it.calls(), it.marks()]).toEqual([Array(5).fill("1.3.0 "), marks]);
+  });
+
+  test("it prefers one that has served, and gives a newer one its own chance", async () => {
+    const marks = "1.0.0 good\n1.1.0 failed a.b\n1.3.0 failed a.b\n";
+    const it = node(marks, { "1.0.0": {}, "1.1.0": {}, "1.2.0": {}, "1.3.0": {} });
+    await it.start();
+    expect(it.calls()).toEqual(["1.0.0 "]);
+    fs.renameSync(join(it.folder, "versions/1.1.0"), join(it.folder, "versions/1.4.0"));
+    await it.start();
+    expect(it.marks()).toBe(`${marks}1.4.0 starts 1\n`);
+  });
+
+  test("a command is no start, and unknown words count as no mark", async () => {
+    const marks = "9.0.0 new words\n1.3.0 paused 3\n";
+    const it = node(marks, { "1.2.0": {}, "1.3.0": {} });
+    for (let count = 0; count < 5; count++) await it.start("status");
+    expect([it.calls(), it.marks()]).toEqual([Array(5).fill("1.3.0 status"), marks]);
+    await it.start();
+    expect(it.marks()).toBe("9.0.0 new words\n1.3.0 starts 1\n");
+  });
+
+  test("hostd starts also where the mark cannot be stored", async () => {
+    const it = node("", { "1.2.0": {}, "1.3.0": {} });
+    fs.rmSync(it.data, { recursive: true });
+    expect((await it.start()).code).toBe(0);
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 "]);
+  });
+
+  // Each step that changes a file, before and after it is done.
+  const cuts = ["sync", "mv"].flatMap((step) =>
+    [1, 2, 3, 4].flatMap((nth) => [
+      { step, nth, when: "before" },
+      { step, nth, when: "after" },
+    ]),
+  );
+  /** Ends the starter with SIGKILL at this step. */
+  function cutAt(it: ReturnType<typeof node>, { step, nth, when }: (typeof cuts)[number]) {
+    const real = Bun.which(step);
+    const count = join(it.folder, "count");
+    fs.writeFileSync(
+      join(it.bin, step),
+      `#!/bin/sh
+echo x >> ${count}
+[ "$(wc -l < ${count})" = ${nth} ] || exec ${real} "$@"
+[ ${when} = before ] || ${real} "$@"
+kill -9 0
+`,
+      { mode: 0o755 },
+    );
+  }
+
+  test.each(cuts)(
+    "a power cut $when $step number $nth leaves a version that starts",
+    async (cut) => {
+      const bad = node("1.2.0 good\n", { "1.2.0": {}, "1.3.0": { start: crashes } });
+      cutAt(bad, cut);
+      // The starts that are due, the one that was cut and one more.
+      for (let count = 0; count < 6; count++) await bad.start();
+      const starts = bad.calls().filter((call) => call !== "1.3.0 self-test");
+      // Never back to the one that failed.
+      expect(starts.join("")).toMatch(/^(1\.3\.0 ){2,3}(1\.2\.0 ){2,3}$/);
+      expect(bad.marks()).toBe("1.2.0 good\n1.3.0 failed starter.no_answer\n");
+
+      const fine = node("", { "1.2.0": {}, "1.3.0": { start: serves("1.3.0") } });
+      cutAt(fine, cut);
+      for (let count = 0; count < 3; count++) await fine.start();
+      expect([fine.calls().at(-1), fine.marks()]).toEqual(["1.3.0 ", "1.3.0 good\n"]);
+    },
+  );
+
+  test("a power cut during the check repeats the check", async () => {
+    const it = node("", { "1.2.0": {}, "1.3.0": {} });
+    const first = `[ -e "${it.folder}/cut" ] || { touch "${it.folder}/cut"; pkill -9 -s 0; }`;
+    const hostd = join(it.folder, "versions/1.3.0/hostd");
+    const script = fs.readFileSync(hostd, "utf8").replace("then exit 0;", `then ${first};`);
+    fs.writeFileSync(hostd, script);
+    await it.start();
+    expect(fs.existsSync(join(it.data, "version-marks"))).toBe(false);
+    await it.start();
+    expect(it.calls()).toEqual(["1.3.0 self-test", "1.3.0 self-test", "1.3.0 "]);
+  });
+});
+
 const uid = process.getuid?.() ?? 0;
 const sysctl = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 const isRestricted = fs.existsSync(sysctl) && fs.readFileSync(sysctl, "utf8").trim() === "1";
@@ -335,5 +524,42 @@ describe.skipIf(process.env.HN_SERVICE_TEST !== "1")("the installed service", ()
       await agentsCanStart();
     },
     !isRestricted,
+  );
+
+  it(
+    "an update that fails goes back by itself, with the database from before it",
+    async () => {
+      const next = fs.realpathSync(process.env.HN_FAILING_BUNDLE ?? "");
+      const scripted = await model({ answer: "The gym is at 15:30." });
+      await systemctl("start", "homenode");
+      await agentsCanStart();
+      const program = async () => fs.readlinkSync(`/proc/${await show("MainPID")}/exe`);
+      const before = await program();
+      expect((await hn("rules", "add", "mine", "deny", "memory")).code).toBe(0);
+      const rules = (await hn("rules")).out;
+      expect(rules).toContain("mine");
+
+      await must("sudo", join(import.meta.dir, "install.sh"), next);
+      await systemctl("daemon-reload");
+      expect(await program()).toBe(before);
+      await systemctl("stop", "homenode");
+      await systemctl("start", "homenode");
+      // From here on nobody does anything.
+      const failed = `update: version ${basename(next)} failed (store.rolled_back)`;
+      await until("hostd says what failed", async () => {
+        const { out } = await hn("status");
+        return out.includes("hostd: running") && out.includes(failed);
+      });
+      await agentsCanStart();
+      expect([await program(), await show("NRestarts")]).toEqual([before, "1"]);
+      expect((await hn("rules")).out).toBe(rules);
+      expect((await hn("ask", "When is the gym?")).out.trim()).toBe("The gym is at 15:30.");
+      expect(scripted.requests.length).toBeGreaterThan(0);
+
+      await systemctl("restart", "homenode");
+      await agentsCanStart();
+      expect([await program(), await show("NRestarts")]).toEqual([before, "0"]);
+    },
+    !process.env.HN_FAILING_BUNDLE,
   );
 });

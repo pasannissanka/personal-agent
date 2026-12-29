@@ -1,6 +1,6 @@
 //! What the tray menu says about hostd. It shows and controls, and approves nothing: a menu has no room for the whole
 //! call (C-13). So it names the command that shows it.
-use crate::hostd::{Agents, Budget, Failure, Overview};
+use crate::hostd::{Agents, Budget, FailedVersion, Failure, Overview};
 use crate::service::Service;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +27,17 @@ fn entry(label: &str, blocked: Option<&str>) -> Entry {
     Entry {
         label: blocked.map_or(label.to_owned(), |why| format!("{label} ({why})")),
         enabled: blocked.is_none(),
+    }
+}
+
+impl View {
+    /// Also says which update did not work, and why.
+    pub fn with_failed(mut self, failed: Option<&FailedVersion>) -> View {
+        if let Some(FailedVersion { version, code }) = failed {
+            let why = code.as_deref().unwrap_or("it did not start");
+            self.node = format!("{} (version {version} failed: {why})", self.node);
+        }
+        self
     }
 }
 
@@ -226,6 +237,20 @@ mod tests {
         let expected = "Agents: cannot start (jail.userns_blocked), see hn status";
         assert_eq!(now.agents, expected);
         assert!(now.stop.enabled && !now.at_login.enabled);
+    }
+
+    #[test]
+    fn it_names_the_version_that_failed_beside_the_one_that_runs() {
+        let seen = Ok(running(json!({ "status": "ready" }), json!(null)));
+        let failed = FailedVersion {
+            version: "0.2.0".to_owned(),
+            code: Some("store.rolled_back".to_owned()),
+        };
+        let now = view(&seen, &unit(true, None, Some(true))).with_failed(Some(&failed));
+        let expected = "hostd: running, version 0.1.0 (version 0.2.0 failed: store.rolled_back)";
+        assert_eq!(now.node, expected);
+        let now = view(&seen, &unit(true, None, Some(true))).with_failed(None);
+        assert_eq!(now.node, "hostd: running, version 0.1.0");
     }
 
     #[test]

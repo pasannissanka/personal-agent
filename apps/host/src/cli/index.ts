@@ -11,6 +11,7 @@ import { Ulid } from "@hn/spec-schema";
 import type { Dial } from "../egress/index";
 import { LaunchError, launch, runEngined } from "../launcher/index";
 import { listenLocal } from "../transport/index";
+import type { StartMarks } from "../update/index";
 import { addAgent, agents, removeAgent } from "./agents";
 import {
   answer,
@@ -39,6 +40,8 @@ export interface Io {
   err: (line: string) => void;
   /** Aborted when the user or the service manager stops the process. */
   stop: AbortSignal;
+  /** Tells the starter how this version does (ADR-0054). Only when it was installed. */
+  marks?: Pick<StartMarks, "serves" | "ends">;
   /** For tests. */
   launch?: NodeOptions["launch"];
   prompt?: Prompt;
@@ -206,7 +209,12 @@ async function serve(io: Io): Promise<number> {
   try {
     endpoint = await listenLocal({ dataDir, hostVersion: HOST_VERSION, log, handle });
     // Nothing sets a schedule yet, so there is no job either. No timer for a slot: it would be late after a sleep.
-    timer = setInterval(() => void node.tick(), TICK_MS);
+    // Again while it cannot be stored, for example on a full disk. Else the starter would leave this version.
+    io.marks?.serves(dataDir);
+    timer = setInterval(() => {
+      io.marks?.serves(dataDir);
+      void node.tick();
+    }, TICK_MS);
     await node.tick();
     void node.resumeDecided();
     if (!stop.aborted) {
@@ -282,7 +290,11 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
 /** Runs one command and returns the exit code: 2 for a wrong command line, 78 for a wrong setting, 1 for the rest. */
 export async function runCli(args: readonly string[], io: Io): Promise<number> {
   try {
-    if (args.length === 0) return await serve(io);
+    if (args.length === 0) {
+      const code = await serve(io);
+      io.marks?.ends(dataDirOf(io), undefined, false);
+      return code;
+    }
     if (args[0] === "replay" && args.length === 1) return await replay(io);
     if (args[0] === "setup" && args.length === 1) return await runSetup(io);
     const code = await clientCommand(args, io);
@@ -291,7 +303,9 @@ export async function runCli(args: readonly string[], io: Io): Promise<number> {
     // The messages of our own errors hold no content. Any other can (C-26).
     const code = codeOf(error);
     io.err(error instanceof Error && code ? error.message : "internal error");
-    return SETTING_CODES.has(code) ? BAD_SETTING : 1;
+    const isSetting = SETTING_CODES.has(code);
+    if (args.length === 0) io.marks?.ends(dataDirOf(io), code ?? "host.internal", isSetting);
+    return isSetting ? BAD_SETTING : 1;
   }
   io.err(USAGE);
   return 2;
