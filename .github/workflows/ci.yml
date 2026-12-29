@@ -6,9 +6,13 @@ name: ci
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    # A draft runs only the cheap jobs; the rest starts with `ready_for_review`. `edited` is here for the Security
+    # review block in the body.
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
   push:
     branches: [main]
+    # Checked in the PR already, and nothing is built from them.
+    paths-ignore: ["docs/**", "*.md"]
   merge_group:
 
 permissions:
@@ -42,6 +46,7 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
           base="${PR_BASE:-${MG_BASE:-$PUSH_BEFORE}}"
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
@@ -65,6 +70,12 @@ jobs:
           flag ts '^(apps|packages|packs|tools|specs|evals|e2e)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.json|biome\.json|\.dependency-cruiser\.cjs|mise\.toml|\.github/)'
           # With the version of the node, which the app must have too (C-22).
           flag rust '^(crates|apps/desktop/(src-tauri|service/windows))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml|specs/(dist|fixtures)/|\.github/)|^apps/host/package\.json$'
+          if [ "$EVENT" = push ]; then
+            # The PR ran the long jobs, and the nightly runs the jail on main once a day. Here they only renew the Rust
+            # caches that every PR starts from (a PR can read the caches of main, not those of another PR).
+            for name in jail desktop installer; do flag "$name" '^(Cargo\.(toml|lock)|rust-toolchain\.toml)$'; done
+            exit 0
+          fi
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
           # The desktop app: its own crate, what its client and its tray rely on, and what every Rust build takes.
@@ -74,7 +85,7 @@ jobs:
 
   ts:
     needs: changes
-    if: needs.changes.outputs.ts == 'true'
+    if: needs.changes.outputs.ts == 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -112,7 +123,7 @@ jobs:
 
   rust:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -192,7 +203,7 @@ jobs:
 
   jail:
     needs: jail-matrix
-    if: needs.jail-matrix.outputs.run == 'true'
+    if: needs.jail-matrix.outputs.run == 'true' && !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
@@ -292,7 +303,7 @@ jobs:
   desktop:
     # Tauri comes with the feature `app`, which the `rust` job leaves out. cargo-deny looks at it there.
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.desktop == 'true' && !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
@@ -367,7 +378,7 @@ jobs:
     # Unsigned test builds, which stay in this run (WS10-P2-08). Of the same commit twice: the second one has the next
     # version number, for the test of an update.
     needs: changes
-    if: needs.changes.outputs.installer == 'true'
+    if: needs.changes.outputs.installer == 'true' && !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
@@ -422,7 +433,7 @@ jobs:
   installed:
     # On machines that have built nothing.
     needs: [changes, installers]
-    if: needs.changes.outputs.installer == 'true'
+    if: needs.changes.outputs.installer == 'true' && !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
@@ -480,7 +491,8 @@ jobs:
 
   ci-ok:
     # The single required check. Every job must pass. ts, rust, jail, desktop and the two for the installers may be
-    # skipped, but only when `changes` says that nothing they check has changed.
+    # skipped, but only when `changes` says that they have nothing to check. So a draft that skipped one of them for
+    # being a draft fails here, and passes only after `ready_for_review` has run them.
     if: always()
     needs: [changes, ts, rust, guard, jail-matrix, jail, desktop, installers, installed, secrets]
     runs-on: ubuntu-24.04

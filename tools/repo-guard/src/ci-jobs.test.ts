@@ -70,7 +70,10 @@ describe("changes", () => {
   const AS = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
 
   /** The outputs for a change to a small repo that holds FILES. */
-  function changed(change: (git: (...args: string[]) => string, dir: string) => void) {
+  function changed(
+    change: (git: (...args: string[]) => string, dir: string) => void,
+    event = "pull_request",
+  ) {
     const dir = mkdtempSync(join(tmpdir(), "hn-ci-repo-"));
     const git = (...args: string[]) =>
       execFileSync("git", [...AS, ...args], { cwd: dir, encoding: "utf8" }).trim();
@@ -85,7 +88,10 @@ describe("changes", () => {
       const base = git("rev-parse", "HEAD");
       change(git, dir);
       git("commit", "-qam", "change");
-      const env = { PR_BASE: base, MG_BASE: "", PUSH_BEFORE: "" };
+      const env =
+        event === "push"
+          ? { PR_BASE: "", MG_BASE: "", PUSH_BEFORE: base, EVENT: event }
+          : { PR_BASE: base, MG_BASE: "", PUSH_BEFORE: "", EVENT: event };
       const { status, outputs, text } = sh("changes", env, dir);
       assert.equal(status, 0, text);
       return outputs;
@@ -147,6 +153,23 @@ describe("changes", () => {
     );
     assert.deepEqual([other.desktop, other.installer], ["false", "false"]);
   });
+
+  // The PR ran the long jobs already.
+  for (const file of ["crates/hn-jail/src/linux.rs", "apps/desktop/src-tauri/src/main.rs"]) {
+    it(`on main ${file} calls for the short jobs only`, () => {
+      const out = changed((_, dir) => writeFileSync(join(dir, file), "changed\n"), "push");
+      const { rust, jail, desktop, installer } = out;
+      assert.deepEqual([rust, jail, desktop, installer], ["true", "false", "false", "false"]);
+    });
+  }
+
+  it("on main new Rust dependencies call for the long jobs, which renew the caches", () => {
+    const out = changed((git, dir) => {
+      writeFileSync(join(dir, "Cargo.lock"), "new\n");
+      git("add", ".");
+    }, "push");
+    assert.deepEqual([out.jail, out.desktop, out.installer], ["true", "true", "true"]);
+  });
 });
 
 describe("jail-matrix", () => {
@@ -166,10 +189,27 @@ describe("jail-matrix", () => {
 
   it("the jail job runs on Linux, macOS and Windows", () => {
     const jail = jobText("jail");
-    assert.match(jail, /^ {4}if: needs\.jail-matrix\.outputs\.run == 'true'$/m);
+    assert.match(jail, /^ {4}if: needs\.jail-matrix\.outputs\.run == 'true' && /m);
     assert.match(jail, /^ {8}os: \[macos-15, ubuntu-24\.04, ubuntu-24\.04-arm, windows-2025\]$/m);
     assert.match(jail, /^ {4}runs-on: \$\{\{ matrix\.os \}\}$/m);
     assert.doesNotMatch(jail, /continue-on-error/);
+  });
+});
+
+describe("a draft PR", () => {
+  // ci-ok is not told about drafts: a job skipped for that reason still had something to check, so ci-ok fails.
+  for (const name of ["ts", "rust", "jail", "desktop", "installers", "installed"]) {
+    it(`does not run ${name}`, () => {
+      assert.match(jobText(name), /^ {4}if: .+ == 'true' && !github\.event\.pull_request\.draft$/m);
+    });
+  }
+
+  it("runs them once it is ready for review", () => {
+    assert.match(ci, /^ {4}types: \[.*\bready_for_review\b.*\]$/m);
+  });
+
+  it("cannot pass ci-ok by being a draft", () => {
+    assert.doesNotMatch(script("ci-ok"), /draft/);
   });
 });
 
