@@ -113,8 +113,12 @@ function alive(pid: number) {
   } catch {
     return false;
   }
-  const stat = `/proc/${pid}/stat`;
-  return !(fs.existsSync(stat) && / Z /.test(fs.readFileSync(stat, "utf8")));
+  // One read, without a look first: it can be reaped at any moment, and the file goes with it.
+  try {
+    return !/ Z /.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return process.platform !== "linux"; // Elsewhere there is no /proc, and the signal above has told.
+  }
 }
 async function until(done: () => boolean) {
   for (let i = 0; i < 300 && !done(); i++) await Bun.sleep(10);
