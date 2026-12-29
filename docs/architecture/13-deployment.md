@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the node bundle, unsigned; on Linux the systemd unit and a starter without going back
+Status: target design (v1) · Implemented: the node bundle, unsigned; the systemd unit on Linux and the task on Windows, each with a starter that cannot go back yet; the Docker image, built from the repository
 
 # 13 — Deployment
 
@@ -23,7 +23,7 @@ All five are versioned and replaced together. `pnpm --filter @hn/desktop bundle`
 | macOS                     | launchd (per-user service) | Signed with Apple Developer ID, notarised                                                                                                                                                                                                                             |
 | Windows                   | Task at the user's logon   | For the current user, without an administrator ([ADR-0054](../adr/README.md#adr-0054); replaces the Windows Service). Microsoft Store MSIX, plus an OV or cloud-HSM certificate for direct download; children run as hostd's user, each in an AppContainer (ADR-0052) |
 | Linux                     | systemd (user unit)        | `.deb`, files owned by root; unit with `Delegate=`; children run as hostd's user (ADR-0041)                                                                                                                                                                           |
-| Docker (NAS, home server) | Container                  | Non-root `homenode` user; no local model on a Raspberry Pi                                                                                                                                                                                                            |
+| Docker (NAS, home server) | Container                  | Non-root `homenode` user, no capability, and three rights for the jail ([ops/docker.md](../ops/docker.md)); no local model on a Raspberry Pi                                                                                                                          |
 | Desktop app               | —                          | Tauri 2 tray: autostart, starts and supervises the service, keychain bridge, socket bridge, pairing QR, connector install cards                                                                                                                                       |
 
 Hardware: 8 GB RAM minimum, 16 GB recommended for local models. Nodes without local models (Pi, NAS) get no Gmail connector and rules-only triage, or an opt-in redacted cloud fallback.
@@ -77,7 +77,7 @@ A pack that fails validation at boot is disabled, never crashes the node.
 - Pull requests: Linux, affected packages only (Turbo `--affected`, Cargo alongside). CI jobs: `changes`, `ts`, `rust`, `guard`, `jail`, `secrets`, and the aggregator `ci-ok` (the only required check).
 - The `jail` job runs on Linux, macOS and Windows, on PRs touching `crates/hn-jail/**`, `apps/host/src/{launcher,egress,transport}/**` or anything else the jail tests use (the `jail` filter in `ci.yml`), or labelled `ci:full`; the six-target matrix runs nightly. Tests that need the real jail run only where `hn-jail` has a backend: Linux and Windows now, macOS from WS03-P1-03. There `hn-jail` refuses to start a child until then.
 - `ci-ok` accepts a skipped `ts`, `rust` or `jail` job only when `changes` says that nothing the job checks has changed. Every other job must pass.
-- Release (tags): signed and notarised installers for macOS (arm64, x64), Windows and Linux; Docker image; EAS builds; web export and relay Worker deploy from the same pipeline. Signing jobs are gated by a protected `release` environment.
+- Release (tags): signed and notarised installers for macOS (arm64, x64), Windows and Linux; Docker image (built nightly now, pushed nowhere); EAS builds; web export and relay Worker deploy from the same pipeline. Signing jobs are gated by a protected `release` environment.
 
 ## Local development
 

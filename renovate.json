@@ -11,7 +11,7 @@
   "minimumReleaseAge": "3 days",
   "prConcurrentLimit": 5,
   "labels": ["type:deps"],
-  "enabledManagers": ["npm", "cargo", "github-actions", "mise"],
+  "enabledManagers": ["npm", "cargo", "github-actions", "mise", "dockerfile"],
   "commitMessageTopic": "{{depName}}",
   "semanticCommitType": "build",
   "semanticCommitScope": "deps",
@@ -54,6 +54,13 @@
       "description": "Expo owns react / react-native / expo versions (P3). Renovate must not bump them.",
       "matchPackageNames": ["react", "react-native", "expo", "/^expo-/", "/^@expo\\//"],
       "enabled": false
+    },
+    {
+      "description": "The Ubuntu on which the bundle in the image is built: a new digest only.",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["ubuntu"],
+      "allowedVersions": "/^24\\.04$/",
+      "addLabels": ["risk:security"]
     },
     { "matchManagers": ["mise"], "matchPackageNames": ["node"], "allowedVersions": "/^24(\\.|$)/" }
   ]

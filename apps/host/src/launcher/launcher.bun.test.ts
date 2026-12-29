@@ -108,13 +108,18 @@ async function failure(run: Promise<unknown>, code: string) {
 }
 /** A killed process that nobody has reaped yet counts as gone. */
 function alive(pid: number) {
+  // 0 would be this process group: the fake has recorded no pid.
+  if (pid <= 0) throw new Error("no pid");
   try {
     process.kill(pid, 0);
-  } catch {
-    return false;
+    // One read, without a look first: it can be reaped at any moment, and the file goes with it.
+    return (
+      process.platform !== "linux" || !/ Z /.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8"))
+    );
+  } catch (error) {
+    if (["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) return false;
+    throw error;
   }
-  const stat = `/proc/${pid}/stat`;
-  return !(fs.existsSync(stat) && / Z /.test(fs.readFileSync(stat, "utf8")));
 }
 async function until(done: () => boolean) {
   for (let i = 0; i < 300 && !done(); i++) await Bun.sleep(10);

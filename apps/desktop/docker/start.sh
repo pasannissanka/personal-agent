@@ -1,0 +1,23 @@
+#!/bin/sh
+# What tini starts in the container: divides the container's cgroup and becomes hostd (ADR-0041).
+#
+# hostd must be alone in its cgroup. So all others go into `init`, where Docker then also puts what `docker exec`
+# starts, and hostd gets `node`. Whatever fails here, hostd starts, and says itself that no agent can (C-07).
+set -u
+top=/sys/fs/cgroup
+
+divide() {
+  mkdir -p "$top/init" "$top/node" && echo "$$" > "$top/node/cgroup.procs" || return
+  # Again, because a `docker exec` can come in between. The kernel divides only a group without processes.
+  for _ in 1 2 3 4 5; do
+    while read -r process; do
+      # 0 is a process of the host that is just entering. Written back, it would mean this shell.
+      [ "$process" = 0 ] || echo "$process" > "$top/init/cgroup.procs"
+    done < "$top/cgroup.procs"
+    echo "+memory +pids +cpu" > "$top/cgroup.subtree_control" && return
+    sleep 0.2
+  done
+}
+
+if [ -w "$top/cgroup.procs" ]; then divide 2> /dev/null; fi
+exec /usr/lib/homenode/hostd "$@"
