@@ -83,6 +83,9 @@
 # apps/desktop/service/** (C-06, C-07)
 /apps/desktop/service/** @OWNER
 
+# apps/desktop/docker/** (C-06, C-07, C-08, C-21)
+/apps/desktop/docker/** @OWNER
+
 # tools/egress-audit/** (C-03, C-04)
 /tools/egress-audit/** @OWNER
 

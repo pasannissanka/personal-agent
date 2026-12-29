@@ -6,8 +6,8 @@
   "version": "0.0.0",
   "scripts": {
     "bundle": "bash bundle/build.sh",
-    "typecheck": "tsc --noEmit -p bundle/tsconfig.json",
-    "test": "bun test bundle service",
+    "typecheck": "tsc --noEmit -p bundle/tsconfig.json && tsc --noEmit -p docker/tsconfig.json",
+    "test": "bun test bundle service docker",
     "lint": "biome check ."
   },
   "devDependencies": {

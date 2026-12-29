@@ -152,7 +152,6 @@ jobs:
         run: |
           docker version
           sudo apparmor_parser -r docker/apparmor
-          pnpm exec tsc --noEmit -p docker/tsconfig.json
           bun test ./docker
       - name: What AppArmor and the kernel refused
         if: failure()
