@@ -35,7 +35,11 @@ test("a hostd that serves is good, and a stop afterwards changes nothing", async
 });
 
 test("a hostd that cannot open its database says why", async () => {
-  fs.mkdirSync(join(dir, "node.db"));
+  await run([]);
+  for (const name of fs.readdirSync(dir))
+    if (/^node\.db(-|$)/.test(name)) fs.rmSync(join(dir, name));
+  fs.writeFileSync(join(dir, "node.db"), "no database ".repeat(1000));
+  fs.writeFileSync(join(dir, "version-marks"), "1.3.0 starts 1\n");
   const [code, marks] = await run([]);
   expect(code).toBe(1);
   expect(marks).toMatch(/^1\.3\.0 starts 1 [a-z]+\.[a-z_]+\n$/);

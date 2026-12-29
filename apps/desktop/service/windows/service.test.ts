@@ -259,6 +259,8 @@ describe.skipIf(!isOn)("the installed task", () => {
       const next = basename(failing ?? "");
       fs.cpSync(failing ?? "", join(shared, next), { recursive: true });
       await model({ answer: "The gym is at 15:30." });
+      // The task runs only for a user who is logged in. Alone, this test is the first to do that.
+      if (!(await session())) await logIn();
       await start();
       await agentsCanStart();
       const program = async () => (await named("hostd.exe")).map(({ path }) => path);
