@@ -1,10 +1,10 @@
 # Status
 
 Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A4
-Current task: the first cards of the two lanes of step A4, WS08-P3-01 and WS01-P3-02
+Current task: the cards after WS08-P3-01 and the lane 2 card WS01-P3-02
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -29,7 +29,7 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a4). Each l
 
 | Lane | Task       | Title                                                              | Needs                  | Security | Status |
 | ---- | ---------- | ------------------------------------------------------------------ | ---------------------- | -------- | ------ |
-| 1    | WS08-P3-01 | The Expo app in the window of the desktop app                      | —                      | yes      | todo   |
+| 1    | WS08-P3-01 | The Expo app in the window of the desktop app                      | —                      | yes      | done   |
 | 1    | WS10-P3-01 | Bridge: the page talks to hostd through the app                    | WS08-P3-01             | yes      | todo   |
 | 1    | WS08-P3-02 | Ask: a question, its progress and its answer                       | WS10-P3-01             | no       | todo   |
 | 1    | WS08-P3-03 | Approvals: what, why, and yes or no                                | WS08-P3-02             | yes      | todo   |
@@ -273,6 +273,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-30 | WS08-P3-01 done: the window of the desktop app shows the web export of the Expo app, with Today, Ask, Approvals and Settings, each still empty, in light and dark. The page is one script file of its own. The window allows no inline script, no `eval` and no address outside, and one empty style element by its hash, which react-native-web needs in WebKitGTK too. A test in the real web view checks the layout, tries what must be refused, and asks the app in vain. Expo's telemetry is off in the build. The installers hold the licence text of every package in the page.                                                                                                |
 | 2026-12-29 | Step A3 is done; the last card was [#202](https://github.com/pasannissanka/personal-agent/pull/202). The maintainer approved the 18 cards of step A4, for two lanes. To need fewer CI runs, a draft PR runs only the cheap jobs, `main` does not repeat the long jobs of a PR after its merge, and a merge that changes only docs starts no `ci` run.                                                                                                                                                                                                                                                                                                                                 |
 | 2026-12-29 | WS10-P2-10 done, the last card of lane 1: when a new version cannot start or its update of the database fails, the starter runs the version before it, with the restored database and nobody at the machine. hostd marks its version as good when it serves. `hn status` and the tray name the version that failed and its code. Old versions go only once nobody can need them. The nightly job `rollback` forces it on Linux and Windows. Not covered: a version that updated the database and then cannot serve, and a hostd that hangs.                                                                                                                                           |
 | 2026-12-29 | WS10-P2-09 done: the desktop app has Tauri's updater, off in every build until the maintainer has made the real key offline (WS10-P0-06). It takes only a newer version, over https, whose signature names the announced version, and only after a click in the tray menu. Only the app starts again; hostd and its agents go on. Tests with a throwaway key refuse a wrong signature, none, an older version and an old file announced as new, and no page can call it. The CI job `rust` fails when the plugin is older than 2.12.0 or a setting makes updates less safe (C-22).                                                                                                    |

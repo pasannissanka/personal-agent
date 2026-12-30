@@ -4,6 +4,8 @@ pub mod hostd;
 pub mod menu;
 pub mod service;
 pub mod update;
+#[cfg(feature = "app")]
+pub mod window;
 
 /// The entries of the tray menu that do something. Every action of the app is here: on Linux a click on the icon
 /// itself sends no event.

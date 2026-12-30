@@ -103,33 +103,93 @@ fn c_22_no_code_loosens_the_updater() {
 #[test]
 fn c_15_the_window_shows_files_of_the_app_only() {
     let config = config();
-    assert_eq!(config["build"], json!({ "frontendDist": "page" }));
-    // Windows are made in main.rs, which guards where they go.
+    // The web export of apps/client.
+    let build = json!({ "frontendDist": "../../client/dist/web" });
+    assert_eq!(config["build"], build);
+    // Windows are made in src/window.rs, which guards where they go.
     assert_eq!(config["app"]["windows"], json!([]));
-    let csp = config["app"]["security"]["csp"].as_str().unwrap();
-    assert!(csp.starts_with("default-src 'none';"));
-    for allowed in [
-        "http",
-        "unsafe",
-        "script-src",
-        "connect-src",
-        "*",
-        "data:",
-        "blob:",
-    ] {
-        assert!(!csp.contains(allowed), "{allowed}");
-    }
+    // All of it, so that nothing is added unseen: no inline script, no eval, and no address outside. react-native-web
+    // adds an empty style element and fills it by script: the hash is that of nothing.
+    let empty = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
+    let rules = [
+        "default-src 'none'",
+        "script-src 'self'",
+        &format!("style-src 'self' {empty}"),
+        "img-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+    ];
+    let security = config["app"]["security"].as_object().unwrap();
+    assert_eq!(security["csp"], json!(rules.join("; ")));
+    // The other settings of Tauri could loosen it, such as `devCsp`.
+    let names: Vec<_> = security.keys().collect();
+    assert_eq!(names, ["capabilities", "csp", "freezePrototype"]);
 }
 
+/// Every file of the web export, by its path in it. `pnpm --filter @hn/client build` makes it.
+#[cfg(feature = "app")]
+fn export() -> Vec<(String, String)> {
+    fn read(folder: &Path, inside: &str, files: &mut Vec<(String, String)>) {
+        for file in fs::read_dir(folder).unwrap() {
+            let file = file.unwrap();
+            let name = format!("{inside}/{}", file.file_name().to_str().unwrap());
+            if file.path().is_dir() {
+                read(&file.path(), &name, files);
+            } else {
+                files.push((name, fs::read_to_string(file.path()).unwrap()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    read(&root().join("../../client/dist/web"), "", &mut files);
+    files
+}
+
+#[cfg(feature = "app")]
 #[test]
-fn c_15_the_pages_have_no_script_and_no_address() {
-    for file in fs::read_dir(root().join("page")).unwrap() {
-        let path = file.unwrap().path();
-        let text = fs::read_to_string(&path)
-            .unwrap()
+fn c_15_the_pages_have_one_script_file_and_no_address() {
+    let is_script = |(name, _): &(String, String)| name.ends_with(".js");
+    let (scripts, others): (Vec<_>, Vec<_>) = export().into_iter().partition(is_script);
+    let [(name, script)] = &scripts[..] else {
+        panic!("{} scripts", scripts.len());
+    };
+    let element = format!("<script src=\"{name}\" defer></script>");
+
+    // The names of XML and a link in React's errors. The rules of the window let it load neither.
+    let known = ["http://www.w3.org/", "https://react.dev/errors/"];
+    for (at, _) in script.match_indices("://") {
+        let start = script[..at].rfind(|c: char| !c.is_ascii_alphabetic());
+        let address = &script[start.map_or(0, |start| start + 1)..];
+        let is_known = known.iter().any(|known| address.starts_with(known));
+        assert!(is_known, "{:?}", address.get(..60));
+    }
+
+    let mut names: Vec<_> = others.iter().map(|(name, _)| name.as_str()).collect();
+    names.sort_unstable();
+    let expected = [
+        "about.css",
+        "about.html",
+        "app.css",
+        "icon.svg",
+        "index.html",
+    ];
+    assert_eq!(names, expected.map(|name| format!("/{name}")));
+    for (name, text) in &others {
+        let count = usize::from(name == "/index.html");
+        assert_eq!(text.matches(&element).count(), count, "{name}");
+        let text = text
+            .replace(&element, "")
             .replace("xmlns=\"http://www.w3.org/2000/svg\"", "");
-        for unwanted in ["<script", "://", "javascript:", "style=", " onload="] {
-            assert!(!text.contains(unwanted), "{unwanted} in {}", path.display());
+        for unwanted in [
+            "<script",
+            "<style",
+            "://",
+            "javascript:",
+            "style=",
+            " onload=",
+        ] {
+            assert!(!text.contains(unwanted), "{unwanted} in {name}");
         }
     }
 }

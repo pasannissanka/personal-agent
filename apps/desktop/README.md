@@ -2,23 +2,24 @@
 
 The Tauri desktop app (a client of the node, not the node), the node bundle, and the installers that hold both.
 
-Zone: client · Workstream: WS10 · Status: the bundle and unsigned installers can be built, the app shows a tray icon and a local page, and its menu shows and controls hostd.
+Zone: client · Workstream: WS10 · Status: the bundle and unsigned installers can be built, the app shows a tray icon and the page of `apps/client`, and its menu shows and controls hostd.
 
 See [AGENTS.md](AGENTS.md) for boundaries and invariants.
 
 ## The app
 
 ```sh
+pnpm --filter @hn/client build            # the page, which becomes a part of the program
 cargo run -p hn-desktop --features app
 ```
 
-An icon in the tray with a menu, and a window with a page of the app itself. Quitting it never stops the node: what an agent does then goes on.
+An icon in the tray with a menu, and a window with the page of [apps/client](../client/README.md). Quitting it never stops the node: what an agent does then goes on.
 
 - Linux needs `libwebkit2gtk-4.1-dev` to build. The feature `app` is off by default, so all other Rust checks work without it.
 - The icon uses the StatusNotifier protocol. KDE shows it. GNOME needs the AppIndicator extension, which Ubuntu has on. Without a tray, start the app again to open its window.
 - Closing the window leaves the app in the tray. Without a session bus there is neither a tray nor a second start to bring the window back, so the app then ends with its window.
 - Only one instance runs for each user. A second start opens the window of the first.
-- The page has no script, and the app gives it no command. The window opens no other address, no second window and no download.
+- The page has one script file of its own, and the app gives it no command. The window runs no other script, loads nothing from outside, and opens no other address, no second window and no download. `tests/page.rs` tries the first two in the real web view.
 
 ### The menu
 
@@ -95,7 +96,7 @@ They are unsigned test builds, and their file name says so. Nothing is published
 
 - A newer version goes beside the old one, and hostd takes it at its next start. An older one is refused, because it could not open the database.
 - Removing it stops hostd and takes the programs away. The data directory stays, and it says where that is.
-- `installer/build.sh` packs with Tauri's bundler. `installer/stage.ts` prepares what goes in: it checks the bundle against its manifest and adds the licence texts of the app.
+- `installer/build.sh` packs with Tauri's bundler. `installer/stage.ts` prepares what goes in: it checks the bundle against its manifest and adds the licence texts of the app and of every package in its page.
 - The CI job `installers` builds both, and `installed` tests them on new machines, with `installer/linux.test.ts` and `installer/windows.test.ts`. They change the machine, so never set `HN_INSTALLERS` on your own.
 
 ## The node bundle

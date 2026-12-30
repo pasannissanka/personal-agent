@@ -84,10 +84,11 @@ jobs:
           fi
           # What the jailed tests are built from: the jail, both sides of its socket, and agentd's own packages.
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
-          # The desktop app: its own crate, what its client and its tray rely on, and what every Rust build takes.
-          flag desktop '^(apps/desktop/(bundle|service|src-tauri)|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
+          # The desktop app: its own crate, its page with what draws it, what its client and its tray rely on, and what
+          # every Rust build takes.
+          flag desktop '^(apps/desktop/(bundle|service|src-tauri)|apps/client|packages/(client-store|spec-renderer|tokens|ui-catalog)|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|pnpm-(lock|workspace)\.yaml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
           # The installers: the app, the bundle, how hostd is started, and what decides how all of it is built.
-          flag installer '^apps/desktop/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/(workflows|actions)/'
+          flag installer '^apps/(client|desktop)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/(workflows|actions)/'
 
   ts:
     needs: changes
@@ -330,8 +331,13 @@ jobs:
       - name: Toolchain (from rust-toolchain.toml)
         run: rustup show
       - uses: Swatinem/rust-cache@v2
+      - name: The page, which is a part of the app
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @hn/client build
       - run: cargo clippy -p hn-desktop --all-targets --features app --locked -- -D warnings
-      - name: The app starts, with a tray, a menu and one instance
+      - name: The app starts, with a tray, a menu and one instance, and its page is laid out
         shell: bash
         run: |
           screen=()
@@ -340,7 +346,6 @@ jobs:
       - name: The app's client talks to the real hostd
         shell: bash
         run: |
-          pnpm install --frozen-lockfile
           pnpm --filter @hn/host build
           name=hostd
           if [ "$RUNNER_OS" = Windows ]; then name=hostd.exe; fi
