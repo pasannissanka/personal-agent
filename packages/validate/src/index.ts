@@ -9,6 +9,8 @@ import {
   DATA_CLASS_KEY,
   DataClass,
   OUTPUT_SPECS,
+  QUERY_FIELDS,
+  type Query,
   type RegistryAuthor,
   type Surface,
   type SurfaceComponent,
@@ -148,6 +150,26 @@ export function validateAgent(
     issues.push({ code: "unknown_output_schema", path: ["outputSchema"] });
   }
   return issues;
+}
+
+/** What a query gives: one value, named fields, or rows. `lintSurface` of @hn/spec-runtime takes the same shape. */
+export type ResultShape =
+  "value" | { fields: Readonly<Record<string, ResultShape>> } | { rows: ResultShape };
+
+/** What a valid `query` body gives, read from the spec alone: no record and no store is needed. */
+export function resultShape({ type, rows, totals = {} }: Query): ResultShape {
+  const shapeOf = (field: string): ResultShape => {
+    const kind = QUERY_FIELDS.get(type)?.get(field);
+    if (kind === "ref") return { fields: { type: "value", id: "value" } };
+    return kind === "list" ? { rows: "value" } : "value";
+  };
+  const row = rows && Object.fromEntries(rows.fields.map((name) => [name, shapeOf(name)]));
+  return {
+    fields: {
+      ...(row && { rows: { rows: { fields: row } } }),
+      ...Object.fromEntries(Object.keys(totals).map((name) => [name, "value" as const])),
+    },
+  };
 }
 
 /** What is wrong with a surface. `component` is the id of the component to repair. */

@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: object states and events (`apps/host/src/registry`); body checks, shadow run and diff card from P4
+Status: target design (v1) · Implemented: object states and events (`apps/host/src/registry`), the `query` spec; body checks, shadow run and diff card from P4
 
 # 05 — Registry
 
@@ -30,6 +30,23 @@ The app ships **specifications**, not use cases: the core data model, registry o
 - **Event-sourced:** every change is an event; rollback re-activates the previous, `deprecated` version.
 - **Signed:** packs are signed user data on the node; a pack that fails validation is disabled and never crashes the node ([C-22](../../CONSTRAINTS.md#c-22)).
 - **User data never migrates through agent-written code:** only declarative lenses, shadow-run and shown as a diff first ([C-17](../../CONSTRAINTS.md#c-17)).
+
+## The body of a `query`
+
+The spec `query` holds names, literal values and numbers: no SQL, no expression and no code ([C-15](../../CONSTRAINTS.md#c-15)).
+
+| Part     | Says                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`   | One core type of record                                                                                                                                              |
+| `where`  | At most 8 conditions, all of which must hold, with the ops of the tool `query`. For a time the value can be `{ "today": n }`: the start of the day n days from today |
+| `rows`   | The fields to give, an order, and a limit of at most 500 records                                                                                                     |
+| `totals` | At most 16 named counts and sums, over every record that meets the conditions, also those above the limit                                                            |
+
+- A query has `rows`, `totals` or both. Its result is one object with the list `rows` and each total under its own name, so a surface points to `/tasks/rows` and `/tasks/count`.
+- `resultShape` in `@hn/validate` reads from the spec alone what a query gives. `lintSurface` takes that shape to check the pointers of a surface ([09](09-generated-ui.md)).
+- A day begins at midnight in the time zone of the node. "Today" is `start` before `{ "today": 1 }` and `end` after `{ "today": 0 }`, which also finds a night shift that began yesterday.
+- An amount of money has no sum yet, because the records can be in several currencies.
+- A query takes no arguments yet, and names no `entity_type` that a pack brings.
 
 ## Activation pipeline
 

@@ -1,0 +1,26 @@
+{
+  "type": "plan_block",
+  "where": [
+    {
+      "field": "start",
+      "op": "lt",
+      "value": {
+        "today": 1
+      }
+    },
+    {
+      "field": "end",
+      "op": "gt",
+      "value": {
+        "today": 0
+      }
+    }
+  ],
+  "rows": {
+    "fields": ["id", "block_type", "start", "end", "ref", "reason_codes"],
+    "order_by": {
+      "field": "start"
+    },
+    "limit": 50
+  }
+}

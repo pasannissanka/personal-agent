@@ -325,6 +325,14 @@ test("conversations are listed, read and deleted; a deleted one cannot be contin
   expect(await me.request("conversation.list", {})).toMatchObject({ items: [{ id: b.run_id }] });
 }, 30_000);
 
+test("no surface can be read before the registry can put one in force", async () => {
+  const me = await (await hostd()).client();
+  expect(await me.request("surface.read", { id: "today" })).toEqual({
+    status: "refused",
+    code: "not_found",
+  });
+}, 30_000);
+
 test("a conversation is busy while its run works; how it ended is read back", async () => {
   const node = await hostd({ script: { silent: "hold" } });
   const me = await node.client();

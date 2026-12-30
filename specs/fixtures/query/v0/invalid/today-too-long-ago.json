@@ -1,0 +1,29 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "due",
+      "op": "lt",
+      "value": {
+        "today": -367
+      }
+    }
+  ],
+  "rows": {
+    "fields": ["id", "title", "due", "effort_minutes"],
+    "order_by": {
+      "field": "priority",
+      "descending": true
+    },
+    "limit": 500
+  },
+  "totals": {
+    "count": {
+      "op": "count"
+    },
+    "minutes": {
+      "op": "sum",
+      "field": "effort_minutes"
+    }
+  }
+}

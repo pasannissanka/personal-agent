@@ -1,0 +1,76 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "done"
+    },
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "cancelled"
+    }
+  ],
+  "rows": {
+    "fields": ["id", "title", "due", "effort_minutes"],
+    "order_by": {
+      "field": "priority",
+      "descending": true
+    },
+    "limit": 500
+  },
+  "totals": {
+    "t0": {
+      "op": "count"
+    },
+    "t1": {
+      "op": "count"
+    },
+    "t2": {
+      "op": "count"
+    },
+    "t3": {
+      "op": "count"
+    },
+    "t4": {
+      "op": "count"
+    },
+    "t5": {
+      "op": "count"
+    },
+    "t6": {
+      "op": "count"
+    },
+    "t7": {
+      "op": "count"
+    },
+    "t8": {
+      "op": "count"
+    },
+    "t9": {
+      "op": "count"
+    },
+    "t10": {
+      "op": "count"
+    },
+    "t11": {
+      "op": "count"
+    },
+    "t12": {
+      "op": "count"
+    },
+    "t13": {
+      "op": "count"
+    },
+    "t14": {
+      "op": "count"
+    },
+    "t15": {
+      "op": "count"
+    },
+    "t16": {
+      "op": "count"
+    }
+  }
+}

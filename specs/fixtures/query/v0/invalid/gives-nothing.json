@@ -1,0 +1,15 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "done"
+    },
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "cancelled"
+    }
+  ]
+}
