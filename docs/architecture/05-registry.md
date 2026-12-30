@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: object states and events (`apps/host/src/registry`), the `query` spec; body checks, shadow run and diff card from P4
+Status: target design (v1) · Implemented: object states and events (`apps/host/src/registry`), queries and surfaces of the app itself; body checks of the other kinds, shadow run and diff card from P4
 
 # 05 — Registry
 
@@ -47,6 +47,15 @@ The spec `query` holds names, literal values and numbers: no SQL, no expression 
 - A day begins at midnight in the time zone of the node. "Today" is `start` before `{ "today": 1 }` and `end` after `{ "today": 0 }`, which also finds a night shift that began yesterday.
 - An amount of money has no sum yet, because the records can be in several currencies.
 - A query takes no arguments yet, and names no `entity_type` that a pack brings.
+- hostd reads all records of the type and compares them itself, so no name and no value of a query becomes SQL ([C-21](../../CONSTRAINTS.md#c-21)). A sum that is too large for a number is left out.
+- A result has the strictest data class of every record of the type and of every field that the query names. That a record is not in the result says something about it too ([C-04](../../CONSTRAINTS.md#c-04)).
+
+## Surfaces in hostd
+
+- Only the core pack of the app brings queries and surfaces for now. hostd refuses one of any other author or pack, and a local client can add only rules and agents ([ADR-0050](../adr/README.md#adr-0050)).
+- A surface comes into force only when `lintSurface` finds nothing against the queries in force. There is no command registry yet, so a surface with a Button is refused.
+- `surface.read` checks the surface again, runs its queries at one moment and gives their results to the user's own client. It writes nothing and starts no agent and no model.
+- An answer of more than 2 MiB is refused as `too_large`. It is never cut to fit.
 
 ## Activation pipeline
 

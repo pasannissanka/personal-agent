@@ -20,6 +20,7 @@ export {
   type Read,
   Records,
   type Refusal,
+  type Result,
   strictest,
 } from "./records";
 export type { Row, SqlValue, Store } from "./sqlite";
