@@ -1,0 +1,76 @@
+{
+  "version": "0.1.0",
+  "catalog": "homenode.core@1",
+  "title": "Today",
+  "root": "today",
+  "components": [
+    {
+      "component": "Stack",
+      "id": "today",
+      "children": ["plan", "events", "tasks"],
+      "gap": "l"
+    },
+    {
+      "component": "Section",
+      "id": "plan",
+      "title": "Plan",
+      "children": ["plan-agenda"]
+    },
+    {
+      "component": "Agenda",
+      "id": "plan-agenda",
+      "rows": {
+        "path": "/plan/rows"
+      },
+      "empty": "Nothing is planned."
+    },
+    {
+      "component": "Section",
+      "id": "events",
+      "title": "Shifts and appointments",
+      "children": ["events-agenda"]
+    },
+    {
+      "component": "Agenda",
+      "id": "events-agenda",
+      "rows": {
+        "path": "/events/rows"
+      },
+      "empty": "No shifts or appointments."
+    },
+    {
+      "component": "Section",
+      "id": "tasks",
+      "title": "Open tasks",
+      "children": ["task-list"]
+    },
+    {
+      "component": "List",
+      "id": "task-list",
+      "rows": {
+        "path": "/tasks/rows"
+      },
+      "item": "task",
+      "max_rows": 10,
+      "empty": "Nothing to do."
+    },
+    {
+      "component": "Text",
+      "id": "task",
+      "text": {
+        "path": "/title"
+      }
+    }
+  ],
+  "queries": {
+    "plan": {
+      "query": "plan-today"
+    },
+    "events": {
+      "query": "events-today"
+    },
+    "tasks": {
+      "query": "open-tasks"
+    }
+  }
+}

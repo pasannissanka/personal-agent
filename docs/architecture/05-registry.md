@@ -56,6 +56,8 @@ The spec `query` holds names, literal values and numbers: no SQL, no expression 
 - A surface comes into force only when `lintSurface` finds nothing against the queries in force. There is no command registry yet, so a surface with a Button is refused.
 - `surface.read` checks the surface again, runs its queries at one moment and gives their results to the user's own client. It writes nothing and starts no agent and no model.
 - An answer of more than 2 MiB is refused as `too_large`. It is never cut to fit.
+- The core pack brings one surface, `today`: the plan blocks of today, the shifts and appointments of today, and the open tasks by due date. It reads records, so whatever any pack or the user saved is there. Codegen fails when it does not pass `lintSurface` against the queries of the pack.
+- A record without an `end` is not in "today", because the conditions of a query cannot say "ends later or has no end".
 
 ## Activation pipeline
 

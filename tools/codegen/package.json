@@ -16,7 +16,9 @@
   "dependencies": {
     "@hn/pack-core": "workspace:*",
     "@hn/pack-format": "workspace:*",
+    "@hn/spec-runtime": "workspace:*",
     "@hn/spec-schema": "workspace:*",
+    "@hn/validate": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

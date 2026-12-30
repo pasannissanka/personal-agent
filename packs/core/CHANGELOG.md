@@ -11,6 +11,10 @@ Entry format:
 Semver: major = output schema or contract change · minor = behaviour or instruction change (needs a
 live eval run) · patch = wording only (still needs a replay re-record).
 
+## pack.json
+
+- 0.8.0 · 2026-12-30 · adds the surface `today` 0.1.0 and its queries `plan-today`, `events-today` and `open-tasks` 0.1.0; no prompt changes · why: the app shows the day from the records, whichever pack or person made them (WS05-P3-01) · eval: n/a (no prompt)
+
 ## agents/coordinator.md
 
 - 0.6.0 · 2026-12-28 · says where the earlier turns of the conversation stand, that they are only for understanding the message, that "tomorrow" in one counts from its `asked_at`, and that an earlier answer can be out of date · why: a question can now go on with a conversation (WS02-P4-07) · eval: n/a (draft), no live run

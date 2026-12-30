@@ -28,6 +28,8 @@ const paths = [
   "HOME.md",
   ...["coordinator", "pack-architect"].map((n) => `agents/${n}.md`),
   ...systemNames.map((n) => `system/${n}.md`),
+  ...["events-today", "open-tasks", "plan-today"].map((n) => `queries/${n}.json`),
+  "surfaces/today.json",
 ];
 const core: PackFiles = Object.fromEntries(paths.map((p) => [p, readRepoFile(`packs/core/${p}`)]));
 const body = (files: PackFiles, kind: string) =>
@@ -48,6 +50,10 @@ describe("compilePack", () => {
       "agent coordinator core draft",
       "agent pack-architect core draft",
       "memory home core draft",
+      "query events-today core draft",
+      "query open-tasks core draft",
+      "query plan-today core draft",
+      "surface today core draft",
     ]);
   });
 

@@ -327,7 +327,7 @@ test("conversations are listed, read and deleted; a deleted one cannot be contin
 
 test("a surface that is not in force is not found", async () => {
   const me = await (await hostd()).client();
-  expect(await me.request("surface.read", { id: "today" })).toEqual({
+  expect(await me.request("surface.read", { id: "nobody" })).toEqual({
     status: "refused",
     code: "not_found",
   });

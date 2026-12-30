@@ -26,6 +26,10 @@ describe("core pack compiler", () => {
       ["agent", "coordinator", "vendor"],
       ["agent", "pack-architect", "vendor"],
       ["memory", "home", "vendor"],
+      ["query", "events-today", "vendor"],
+      ["query", "open-tasks", "vendor"],
+      ["query", "plan-today", "vendor"],
+      ["surface", "today", "vendor"],
     ]);
     expect(renderCorePack(files())).toBe(text);
     expect(text.endsWith("]\n")).toBe(true);
@@ -39,6 +43,48 @@ describe("core pack compiler", () => {
     expect(lines).toContain('      "tools": ["catalog_search", "catalog_get", "validate_pack"],');
     expect(lines).toContain('      "tools": [');
     expect(lines).toContain('      "disallowedTools": [],');
+  });
+
+  it.each<[string, string, string, string, RegExp]>([
+    [
+      "a pointer to nothing",
+      "surfaces/today.json",
+      "/plan/rows",
+      "/plan/nothing",
+      /surfaces\/today\.json: unknown_field /,
+    ],
+    [
+      "a query that is not in the pack",
+      "surfaces/today.json",
+      '"open-tasks"',
+      '"nobody"',
+      /surfaces\/today\.json: unknown_query /,
+    ],
+    [
+      "a query without what it shows",
+      "queries/open-tasks.json",
+      '"title"',
+      '"due"',
+      /surfaces\/today\.json: unknown_field /,
+    ],
+    [
+      "a query on an unknown field",
+      "queries/plan-today.json",
+      '"block_type"',
+      '"nothing"',
+      /queries\/plan-today\.json: /,
+    ],
+    [
+      "a Button",
+      "surfaces/today.json",
+      '"component": "Text",\n      "id": "task",\n      "text": {\n        "path": "/title"\n      }',
+      '"component": "Button",\n      "id": "task",\n      "label": "Done",\n      "command": "complete-task"',
+      /surfaces\/today\.json: unknown_command /,
+    ],
+  ])("refuses %s, and names the file", (_what, path, from, to, message) => {
+    const text = files()[path] ?? "";
+    expect(text).toContain(from);
+    expect(() => renderCorePack({ ...files(), [path]: text.replace(from, to) })).toThrow(message);
   });
 
   it("changes when one character of a prompt changes", () => {

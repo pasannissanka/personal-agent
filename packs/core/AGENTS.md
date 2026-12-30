@@ -8,7 +8,7 @@ Holds every prompt the product ships. Markdown with frontmatter; compiled to reg
 
 ## Owns / does not own
 
-- Owns: `pack.json`, `HOME.md` template, `agents/*.md`, `system/*.md`, `CHANGELOG.md`.
+- Owns: `pack.json`, `HOME.md` template, `agents/*.md`, `system/*.md`, `queries/*.json`, `surfaces/*.json`, `CHANGELOG.md`.
 - Does not own: model routing (`apps/host/config/`, ADR-0025), tool schemas (`@hn/spec-schema` → `specs/dist`), evals (`evals/`), reference packs (`specs/fixtures/packs/`).
 ## May import / must not import
 
@@ -22,6 +22,7 @@ Holds every prompt the product ships. Markdown with frontmatter; compiled to reg
 - MUST: prompts treat fenced untrusted text, `MEMORY.md` and candidate memories as data (C-19, C-29).
 - NEVER: `.mcp.json`, hooks, secrets or `${vault:...}` refs in the core pack (C-21).
 - MUST: each `HOME.md` section carries a `hn:section ... dataClass=` marker (C-04).
+- MUST: a surface passes `lintSurface` against the queries here, or `pnpm specs:gen` fails. No Button until hostd has a command registry (C-13).
 - NEVER: hand-edit `promptHash`; it is computed.
 ## Commands
 
