@@ -1,0 +1,22 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    // The source of other packages goes in too, and turbo's cache would not see it change.
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/tokens/src/**",
+        "$TURBO_ROOT$/packages/ui-catalog/src/**"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "build.sh",
+        "$TURBO_ROOT$/packages/tokens/src/**",
+        "$TURBO_ROOT$/packages/ui-catalog/src/**"
+      ]
+    },
+    "build": { "cache": false }
+  }
+}

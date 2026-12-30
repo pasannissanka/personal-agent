@@ -8,13 +8,27 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "bash build.sh",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "lint": "biome check ."
   },
   "devDependencies": {
     "@hn/config": "workspace:*",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "expo": "catalog:",
+    "happy-dom": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "main": "src/main.tsx",
+  "dependencies": {
+    "@hn/tokens": "workspace:*",
+    "@hn/ui-catalog": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-native": "catalog:",
+    "react-native-web": "catalog:"
   }
 }

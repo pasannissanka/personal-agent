@@ -1,4 +1,4 @@
-//! The Home Node desktop app: an icon in the tray with a menu, and a window with a local page. It is a client of
+//! The Home Node desktop app: an icon in the tray with a menu, and a window with the page of apps/client. It is a client of
 //! the node, so the node goes on when the app ends (ADR-0020). The menu shows the state of hostd, and starts and stops
 //! it. No page can reach that connection.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -8,32 +8,16 @@ mod updates;
 
 use std::io::Write;
 
-use hn_desktop::{Action, event_line, is_own_page};
-use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use hn_desktop::{Action, event_line, window};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 /// Not `eprintln!`, which ends the app when nobody reads its output any more.
 fn log(event: &str) {
     let _ = writeln!(std::io::stderr(), "{}", event_line(event));
 }
 
-/// Shows the window of this name, and makes it first if there is none.
 fn show(app: &AppHandle, name: &str, page: &str, title: &str, size: (f64, f64)) {
-    let shown = match app.get_webview_window(name) {
-        Some(window) => window
-            .unminimize()
-            .and_then(|()| window.show())
-            .and_then(|()| window.set_focus()),
-        None => WebviewWindowBuilder::new(app, name, WebviewUrl::App(page.into()))
-            .title(title)
-            .inner_size(size.0, size.1)
-            .on_navigation(|url| is_own_page(url.scheme(), url.host_str(), url.port()))
-            .on_new_window(|_, _| NewWindowResponse::Deny)
-            .on_download(|_, _| false)
-            .build()
-            .map(|_| ()),
-    };
-    log(&match shown {
+    log(&match window::show(app, name, page, title, size) {
         Ok(()) => format!("window.{name}.shown"),
         Err(_) => format!("window.{name}.failed"),
     });

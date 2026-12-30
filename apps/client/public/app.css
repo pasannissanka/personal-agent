@@ -1,0 +1,16 @@
+/* A file and not a style element, because the window allows no inline style (C-15). react-native-web needs the heights. */
+:root {
+  color-scheme: light dark;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+#root {
+  display: flex;
+}

@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Home Node",
+    "slug": "home-node",
+    "version": "0.0.0",
+    "platforms": ["web"],
+    "userInterfaceStyle": "automatic",
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

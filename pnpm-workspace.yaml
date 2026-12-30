@@ -29,6 +29,7 @@ catalog:
   yaml: ^2.9.1
   # UI (C-24: client packages only). Exact, because Expo's SDK decides: these are the versions of SDK 58
   # (`bundledNativeModules.json` of expo 58.1.5). Change them only together with the SDK.
+  expo: 58.1.5
   react: 19.3.0
   react-dom: 19.3.0
   react-native: 0.88.2
