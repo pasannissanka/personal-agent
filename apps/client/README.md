@@ -10,6 +10,7 @@ cargo run -p hn-desktop --features app    # the app with this page; build the pa
 ```
 
 - `src/main.tsx` starts it, and `src/app.tsx` is the frame with the four places.
+- `src/bridge.ts` asks hostd through the app and hears the events of runs. `src/node.tsx` says what is wrong when there is no connection. In a browser there is no app, so there is no bridge.
 - `public/` holds the HTML and CSS files, and the page of the About window. The window allows no inline style, so Expo's own reset is the file `app.css` here.
 - React, React Native and Expo change together: Expo's SDK decides their versions (`pnpm-workspace.yaml`).
 

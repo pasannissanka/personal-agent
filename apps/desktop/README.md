@@ -19,7 +19,8 @@ An icon in the tray with a menu, and a window with the page of [apps/client](../
 - The icon uses the StatusNotifier protocol. KDE shows it. GNOME needs the AppIndicator extension, which Ubuntu has on. Without a tray, start the app again to open its window.
 - Closing the window leaves the app in the tray. Without a session bus there is neither a tray nor a second start to bring the window back, so the app then ends with its window.
 - Only one instance runs for each user. A second start opens the window of the first.
-- The page has one script file of its own, and the app gives it no command. The window runs no other script, loads nothing from outside, and opens no other address, no second window and no download. `tests/page.rs` tries the first two in the real web view.
+- The page has one script file of its own. The window runs no other script, and opens no other address, no second window and no download. The web view has no network: its proxy does not exist, or on Windows it finds no name and no address. `tests/page.rs` tries all of this in the real web view.
+- The app gives the page one command, `hostd`, and the About window none. See [the page and hostd](#the-page-and-hostd).
 
 ### The menu
 
@@ -37,7 +38,7 @@ An icon in the tray with a menu, and a window with the page of [apps/client](../
 
 ### How it talks to hostd
 
-`src-tauri/src/hostd` is a client of the local endpoint ([ADR-0046](../../docs/adr/README.md#adr-0046)): status, stop, and the lists of open approvals and questions. The app asks for the status and the lists every 5 seconds, shows them in the menu, and writes each new state to its log. The window does not show it yet, and no page can reach the client.
+`src-tauri/src/hostd` is a client of the local endpoint ([ADR-0046](../../docs/adr/README.md#adr-0046)): status, stop, and the lists of open approvals and questions. The app asks for the status and the lists every 5 seconds, shows them in the menu, and writes each new state to its log. The page has another connection.
 
 | In the log                                          | What it means                                                                          |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -55,6 +56,15 @@ It looks in `HN_DATA_DIR`, or in `.homenode` in your home. To test it with a rea
 pnpm --filter @hn/host build
 HN_HOSTD=$PWD/apps/host/dist/hostd cargo test -p hn-desktop --test hostd -- --ignored
 ```
+
+#### The page and hostd
+
+`src-tauri/src/hostd/bridge.rs` connects once the page listens, and again every 2 seconds while hostd is away. The page can ask for `status`, `ask`, `run.cancel`, `approval.list`, `approval.decide`, `question.list`, `question.answer`, `conversation.list` and `conversation.read`. For another request, change that list, its test and the [threat model](../../docs/security/threat-model.md) (TB10).
+
+- It needs version 1.3 of the contract, and the tray 1.1. So right after an update the tray still works, and the page says that the node has to start again.
+- 8 requests can be open. With 32 open runs the page can ask no new question, but still decide and answer; and a request has 512 KiB and 60 seconds. What does not fit the contract ends the connection.
+- The log says the state of this connection too, as `bridge.` and one of the codes above.
+- `tests/bridge.rs` uses a false hostd. `tests/window.rs` uses the real one, and also needs a screen: `HN_HOSTD=<path> dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --test window -- --ignored`
 
 `tests/control.rs` clicks through the menu, on Linux only. Its second test needs the installed service, and refuses to run when yours is on.
 

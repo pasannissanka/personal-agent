@@ -17,6 +17,7 @@ May import: spec-renderer, ui-catalog, tokens, widgets, client-store, capabiliti
 ## Invariants
 
 - NEVER talk to anything but the node (or relay, blind) (C-23).
+- `src/bridge.ts` is the only way to the node in the desktop window. A new request also needs the list in `apps/desktop/src-tauri/src/hostd/bridge.rs`.
 - NEVER execute downloaded code; render surface/1 data only (C-15).
 - One script file, no inline script or style, and no address outside: the window refuses them (C-15). `apps/desktop/src-tauri/tests/{config,page}.rs` check it. The files of `public/` go into the export as they are.
 - Colours and sizes come from `@hn/tokens`, and every control has a role, a name and a visible focus.

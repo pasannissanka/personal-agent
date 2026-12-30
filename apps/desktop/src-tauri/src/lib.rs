@@ -2,6 +2,8 @@
 
 pub mod hostd;
 pub mod menu;
+#[cfg(feature = "app")]
+pub mod page;
 pub mod service;
 pub mod update;
 #[cfg(feature = "app")]

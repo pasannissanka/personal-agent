@@ -194,11 +194,11 @@ fn c_22_the_updater_refuses_what_is_not_signed_and_newer_and_every_page() {
     // The settings of the app, with the key and the address that they lack.
     let mut context = tauri::generate_context!();
     // Nothing was merged over the file that tests/config.rs checks.
-    let file: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-    let merged = serde_json::to_value(context.config()).unwrap();
+    let file: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    // Both with the values that Tauri adds where the file has none.
+    let [merged, file] = [context.config(), &file].map(|config| json!(config));
     assert_eq!(merged["plugins"], file["plugins"]);
-    let security = |config: &serde_json::Value| config["app"]["security"]["capabilities"].clone();
-    assert_eq!(security(&merged), security(&file));
+    assert_eq!(merged["app"]["security"], file["app"]["security"]);
 
     let settings = context.config_mut().plugins.0.get_mut("updater").unwrap();
     settings["pubkey"] = json!(key.public());

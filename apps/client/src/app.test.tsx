@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, PLACES } from "./app";
+import type { Bridge, NodeState, Notice } from "./bridge";
+import { TROUBLE } from "./node";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -15,13 +17,21 @@ afterEach(() => {
   happyDOM.settings.device.prefersColorScheme = "light";
 });
 
-function draw({ width = 960, scheme = "light" } = {}) {
+function draw({
+  width = 960,
+  scheme = "light",
+  bridge,
+}: {
+  width?: number;
+  scheme?: string;
+  bridge?: Bridge;
+} = {}) {
   happyDOM.settings.device.prefersColorScheme = scheme;
   happyDOM.setViewport({ width, height: 640 });
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
-  act(() => root.render(<App />));
+  act(() => root.render(<App bridge={bridge} />));
   cleanUp = () => act(() => root.unmount());
   const all = (selector: string) => [...box.querySelectorAll<HTMLElement>(selector)];
   const one = (selector: string) => {
@@ -75,5 +85,28 @@ describe("the app", () => {
     const dark = box.innerHTML;
     cleanUp();
     expect(draw().box.innerHTML).not.toBe(dark);
+  });
+
+  it("says what is wrong with the node and what to do, in each place, until it runs", () => {
+    let hear = (_: Notice) => {};
+    const bridge: Bridge = {
+      request: () => Promise.reject("not_running"),
+      listen: (listener) => {
+        hear = listener;
+      },
+    };
+    const { one, tabs } = draw({ bridge });
+    const tell = (state: NodeState) => act(() => hear({ kind: "node", state }));
+    // Nothing before it is known.
+    expect(one("[role=status]").textContent).toBe("");
+    for (const [state, [title, next]] of Object.entries(TROUBLE)) {
+      tell(state as NodeState);
+      expect(one("[role=status]").textContent).toBe(title + next);
+    }
+    tell("too_old");
+    act(() => tabs()[1]?.click());
+    expect(one("[role=status]").textContent).toContain("has to start again");
+    tell("running");
+    expect(one("[role=status]").textContent).toBe("");
   });
 });

@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: tokens, the first 10 catalog entries as data, the `surface` schema with its check, the linter and resolver of `spec-runtime`, the renderer, and the web export in the desktop window with four empty places; no surface is shown there yet
+Status: target design (v1) · Implemented: tokens, the first 10 catalog entries as data, the `surface` schema with its check, the linter and resolver of `spec-runtime`, the renderer, and the web export in the desktop window with four empty places and a bridge to hostd; no surface is shown there yet
 
 # 09 — Generated UI
 
@@ -82,7 +82,7 @@ One Expo (React Native) app builds Android, iOS and web; its web export runs ins
 | `@hn/capabilities`  | client | Expo modules: notification listener, camera (health and location are v2)    |
 | `@hn/protocol`      | shared | Noise session, bundle verification, command outbox wire types               |
 
-`apps/client` is an Expo app with only its web export so far; the phones follow in step C. The export is one script file. The desktop window runs that and nothing else: no inline script, no `eval`, and no address outside. It allows one inline style, the empty element that react-native-web fills by script, by its hash ([C-15](../../CONSTRAINTS.md#c-15)). The stubs of the other client packages are plain TypeScript ([12](12-repo-and-boundaries.md)).
+`apps/client` is an Expo app with only its web export so far; the phones follow in step C. The export is one script file. The desktop window runs that and nothing else: no inline script, no `eval`, and no address outside. It allows one inline style, the empty element that react-native-web fills by script, by its hash ([C-15](../../CONSTRAINTS.md#c-15)). The page reaches hostd through one command of the app and one channel for events. The app lets only listed requests pass and checks both directions against the contract. The stubs of the other client packages are plain TypeScript ([12](12-repo-and-boundaries.md)).
 
 ## Device capabilities
 

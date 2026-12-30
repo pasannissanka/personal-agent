@@ -1,0 +1,6 @@
+# The one command of the app (src/page.rs). `tauri.conf.json` gives it to the main window (C-15). While the app has a
+# permission of its own, Tauri refuses every command and window that no capability names.
+[[permission]]
+identifier = "hostd"
+description = "Lets the page ask hostd for what src/hostd/bridge.rs lets pass."
+commands.allow = ["hostd"]
