@@ -1,0 +1,23 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "due",
+      "op": "gte",
+      "value": {
+        "today": -7
+      }
+    },
+    {
+      "field": "due",
+      "op": "lt",
+      "value": {
+        "today": 0
+      }
+    }
+  ],
+  "rows": {
+    "fields": ["title", "due"],
+    "limit": 20
+  }
+}

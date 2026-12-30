@@ -4563,6 +4563,8 @@ pub enum LocalResponseRefusedCode {
     NotYours,
     #[serde(rename = "changed")]
     Changed,
+    #[serde(rename = "too_large")]
+    TooLarge,
 }
 impl ::std::convert::TryFrom<&str> for LocalResponseRefusedCode {
     type Error = self::error::ConversionError;
@@ -4593,6 +4595,7 @@ impl ::std::fmt::Display for LocalResponseRefusedCode {
             Self::InvalidObject => f.write_str("invalid_object"),
             Self::NotYours => f.write_str("not_yours"),
             Self::Changed => f.write_str("changed"),
+            Self::TooLarge => f.write_str("too_large"),
         }
     }
 }
@@ -4612,6 +4615,7 @@ impl ::std::str::FromStr for LocalResponseRefusedCode {
             "invalid_object" => Ok(Self::InvalidObject),
             "not_yours" => Ok(Self::NotYours),
             "changed" => Ok(Self::Changed),
+            "too_large" => Ok(Self::TooLarge),
             _ => Err("invalid value".into()),
         }
     }
@@ -4709,6 +4713,12 @@ pub enum LocalResponseResult {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         conversation_id: ::std::option::Option<LocalResponseStartedConversationId>,
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        earlier_withheld: ::std::option::Option<bool>,
         run_id: LocalResponseStartedRunId,
     },
     ///LocalResponseApprovals
@@ -4734,6 +4744,17 @@ pub enum LocalResponseResult {
     Conversation {
         items: ::std::vec::Vec<LocalResponseConversationItemsItem>,
         more: bool,
+    },
+    ///LocalResponseSurface
+    #[serde(rename = "surface")]
+    Surface {
+        body: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+        id: LocalResponseSurfaceId,
+        results: ::std::collections::HashMap<
+            LocalResponseSurfaceResultsKey,
+            LocalResponseSurfaceResultsValue,
+        >,
+        version: LocalResponseSurfaceVersion,
     },
     ///LocalResponseChange
     #[serde(rename = "change")]
@@ -4885,6 +4906,356 @@ impl ::std::str::FromStr for LocalResponseStartedRunId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for LocalResponseStartedRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSurfaceId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSurfaceId(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSurfaceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSurfaceId> for ::std::string::String {
+    fn from(value: LocalResponseSurfaceId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSurfaceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalResponseSurfaceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSurfaceId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSurfaceId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSurfaceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSurfaceResultsKey`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSurfaceResultsKey(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSurfaceResultsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSurfaceResultsKey> for ::std::string::String {
+    fn from(value: LocalResponseSurfaceResultsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSurfaceResultsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z][a-z0-9_-]{0,63}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_-]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalResponseSurfaceResultsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSurfaceResultsKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSurfaceResultsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSurfaceResultsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSurfaceResultsValue`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct LocalResponseSurfaceResultsValue {
+    pub as_of: LocalResponseSurfaceResultsValueAsOf,
+    pub data: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub data_class: LocalResponseSurfaceResultsValueDataClass,
+}
+///`LocalResponseSurfaceResultsValueAsOf`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSurfaceResultsValueAsOf(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSurfaceResultsValueAsOf {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSurfaceResultsValueAsOf>
+for ::std::string::String {
+    fn from(value: LocalResponseSurfaceResultsValueAsOf) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSurfaceResultsValueAsOf {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSurfaceResultsValueAsOf {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSurfaceResultsValueAsOf {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSurfaceResultsValueAsOf {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSurfaceResultsValueAsOf {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSurfaceResultsValueDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSurfaceResultsValueDataClass {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSurfaceResultsValueDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSurfaceResultsValueDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSurfaceResultsValueDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSurfaceResultsValueDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSurfaceVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSurfaceVersion(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSurfaceVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSurfaceVersion> for ::std::string::String {
+    fn from(value: LocalResponseSurfaceVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSurfaceVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalResponseSurfaceVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSurfaceVersion {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSurfaceVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSurfaceVersion {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

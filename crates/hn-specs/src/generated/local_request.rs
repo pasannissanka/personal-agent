@@ -113,6 +113,13 @@ pub enum LocalRequest {
         jsonrpc: LocalRequestConversationDeleteJsonrpc,
         params: LocalRequestConversationDeleteParams,
     },
+    ///LocalRequestSurfaceRead
+    #[serde(rename = "surface.read")]
+    SurfaceRead {
+        id: i64,
+        jsonrpc: LocalRequestSurfaceReadJsonrpc,
+        params: LocalRequestSurfaceReadParams,
+    },
     ///LocalRequestStatus
     #[serde(rename = "status")]
     Status {
@@ -3167,6 +3174,146 @@ impl ::std::str::FromStr for LocalRequestStopJsonrpc {
 )]
 #[serde(deny_unknown_fields)]
 pub struct LocalRequestStopParams {}
+///`LocalRequestSurfaceReadJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestSurfaceReadJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSurfaceReadJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestSurfaceReadJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestSurfaceReadJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestSurfaceReadJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestSurfaceReadParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSurfaceReadParams {
+    pub id: LocalRequestSurfaceReadParamsId,
+}
+///`LocalRequestSurfaceReadParamsId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSurfaceReadParamsId(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSurfaceReadParamsId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSurfaceReadParamsId> for ::std::string::String {
+    fn from(value: LocalRequestSurfaceReadParamsId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSurfaceReadParamsId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestSurfaceReadParamsId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSurfaceReadParamsId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSurfaceReadParamsId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSurfaceReadParamsId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 /// Error types.
 pub mod error {
     /// Error from a `TryFrom` or `FromStr` implementation.

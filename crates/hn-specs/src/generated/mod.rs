@@ -29,6 +29,7 @@ pub mod local_response;
 pub mod log_event;
 pub mod model_routing;
 pub mod proposal;
+pub mod query;
 pub mod registry_object;
 pub mod risk_class;
 pub mod run_handle;
@@ -84,6 +85,7 @@ pub const SPEC_IDS: &[&str] = &[
     "log-event",
     "model-routing",
     "proposal",
+    "query",
     "registry-object",
     "risk-class",
     "run-handle",
@@ -150,6 +152,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "log-event" => ::serde_json::from_str::<log_event::LogEvent>(json).map(drop).map_err(ParseError::Json),
         "model-routing" => ::serde_json::from_str::<model_routing::ModelRouting>(json).map(drop).map_err(ParseError::Json),
         "proposal" => ::serde_json::from_str::<proposal::Proposal>(json).map(drop).map_err(ParseError::Json),
+        "query" => ::serde_json::from_str::<query::Query>(json).map(drop).map_err(ParseError::Json),
         "registry-object" => ::serde_json::from_str::<registry_object::RegistryObject>(json).map(drop).map_err(ParseError::Json),
         "risk-class" => ::serde_json::from_str::<risk_class::RiskClass>(json).map(drop).map_err(ParseError::Json),
         "run-handle" => ::serde_json::from_str::<run_handle::RunHandle>(json).map(drop).map_err(ParseError::Json),

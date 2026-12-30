@@ -259,6 +259,25 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "proposal/record-changed-twice",  // x-hn-refine proposal-changes
     "proposal/unknown-field",         // x-hn-refine proposal-fields
     "proposal/update-without-fields", // x-hn-refine proposal-changes
+    "query/field-twice",              // x-hn-refine query-gives
+    "query/gives-nothing",            // x-hn-refine query-gives
+    "query/empty-totals",             // x-hn-refine query-gives
+    "query/limit-too-high",           // integer maximum
+    "query/no-fields",                // minItems
+    "query/op-not-for-kind",          // x-hn-refine query-gives
+    "query/order-by-list",            // x-hn-refine query-gives
+    "query/sql-as-field",             // x-hn-refine query-gives
+    "query/sql-as-shown-field",       // x-hn-refine query-gives
+    "query/sum-of-a-text",            // x-hn-refine query-gives
+    "query/sum-of-money",             // x-hn-refine query-gives
+    "query/today-for-a-text",         // x-hn-refine query-gives
+    "query/today-too-far",            // integer maximum
+    "query/today-too-long-ago",       // integer minimum
+    "query/too-many-conditions",      // maxItems
+    "query/too-many-fields",          // maxItems
+    "query/too-many-totals",          // x-hn-refine query-gives
+    "query/total-called-rows",        // x-hn-refine query-gives
+    "query/trust-as-field",           // x-hn-refine query-gives
     "solve-request/fixed-block-after-the-horizon", // x-hn-refine solve-request-references
     "solve-request/gap-names-a-task-twice", // x-hn-refine solve-request-references
     "solve-request/gap-of-one-task",  // minItems

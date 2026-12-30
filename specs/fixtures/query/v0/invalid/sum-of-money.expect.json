@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["totals", "spent", "field"],
+  "refine": "query-gives"
+}

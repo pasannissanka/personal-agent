@@ -1,0 +1,29 @@
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "result": {
+    "status": "surface",
+    "id": "tasks",
+    "version": "1.0.0",
+    "body": {
+      "catalog": "homenode.core@1",
+      "title": "Tasks",
+      "root": "open",
+      "components": [
+        {
+          "component": "Stat",
+          "id": "open",
+          "label": "Open tasks",
+          "value": {
+            "path": "/tasks/count"
+          }
+        }
+      ],
+      "queries": {
+        "tasks": {
+          "query": "open-tasks"
+        }
+      }
+    }
+  }
+}

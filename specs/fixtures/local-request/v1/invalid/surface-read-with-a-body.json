@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "surface.read",
+  "params": {
+    "id": "today",
+    "body": {
+      "title": "Mine"
+    }
+  }
+}

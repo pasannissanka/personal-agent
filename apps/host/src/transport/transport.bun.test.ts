@@ -239,13 +239,14 @@ describe("a client", () => {
     }
   });
 
-  test("only a client of 1.2 is told the conversation of its question", async () => {
-    const node = await start(tempDir(), HOST, { conversation_id: RUN });
+  test("a client is told of its question only what its version knows", async () => {
+    const node = await start(tempDir(), HOST, { conversation_id: RUN, earlier_withheld: true });
     const plain = { status: "started", run_id: RUN };
     for (const [minor, result] of [
       [0, plain],
       [1, plain],
       [2, { ...plain, conversation_id: RUN }],
+      [3, { ...plain, conversation_id: RUN, earlier_withheld: true }],
     ] as const) {
       const it = await raw(node.dataDir);
       it.send(hello(LOCAL_VERSION.major, minor) + frame(1, "ask", { text: "hi", typed: true }));
@@ -266,6 +267,7 @@ describe("a client", () => {
         ["ask", { ...ask, conversation_id: RUN }],
       ],
     ],
+    [2, [["surface.read", { id: "today" }]]],
   ] as const)(
     "a hostd of version 1.%i is not sent a newer request, and serves the others",
     async (minor, newer) => {

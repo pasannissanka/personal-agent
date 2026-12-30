@@ -122,6 +122,10 @@
               "type": "string",
               "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "x-hn-data-class": "shareable"
+            },
+            "earlier_withheld": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
             }
           },
           "required": [
@@ -678,6 +682,87 @@
             "status",
             "items",
             "more"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "surface",
+              "x-hn-data-class": "shareable"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$",
+              "x-hn-data-class": "shareable"
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}$",
+              "x-hn-data-class": "shareable"
+            },
+            "body": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {},
+              "x-hn-data-class": "local_only"
+            },
+            "results": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "x-hn-data-class": "local_only"
+                  },
+                  "data_class": {
+                    "type": "string",
+                    "enum": [
+                      "local_only",
+                      "pseudonymizable",
+                      "shareable"
+                    ],
+                    "x-hn-data-class": "shareable"
+                  },
+                  "as_of": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "x-hn-data-class": "pseudonymizable"
+                  }
+                },
+                "required": [
+                  "data",
+                  "data_class",
+                  "as_of"
+                ],
+                "additionalProperties": false
+              },
+              "x-hn-data-class": "local_only"
+            }
+          },
+          "required": [
+            "status",
+            "id",
+            "version",
+            "body",
+            "results"
           ],
           "additionalProperties": false
         },
@@ -1298,7 +1383,8 @@
                 "stopping",
                 "invalid_object",
                 "not_yours",
-                "changed"
+                "changed",
+                "too_large"
               ],
               "x-hn-data-class": "shareable"
             },

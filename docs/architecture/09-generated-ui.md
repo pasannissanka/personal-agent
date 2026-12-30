@@ -14,16 +14,17 @@ Agents never write UI code. They write a **surface spec** (`surface/1`): signed 
 | Expressions | A fixed set of formatters, and comparators once a component needs them; no code ([C-15](../../CONSTRAINTS.md#c-15))                                                                                  |
 | Styling     | Intents only (tone, emphasis, variant, gap, density presets); no colours, no pixel values                                                                                                            |
 | Lint        | `spec-runtime` lint rejects violations and returns repair hints to the authoring agent                                                                                                               |
-| Signing     | Surfaces are signed; clients verify before rendering ([C-22](../../CONSTRAINTS.md#c-22))                                                                                                             |
+| Signing     | Surfaces are signed; clients verify before rendering. One built into hostd is covered by the node bundle ([C-22](../../CONSTRAINTS.md#c-22))                                                         |
 
 The body of a `surface` object is the spec `surface`: `catalog`, `title`, `root`, `components` and `queries`.
 
-- **Queries:** `queries` gives each registered query that the surface uses a name, and literal arguments if it takes any. A pointer starts with that name: `/tasks/rows` leads into the result of the query called `tasks`. Inside the `item` of a List it leads into the row instead.
+- **Queries:** `queries` gives each registered query that the surface uses a name, and literal arguments if it takes any (none does yet). What a query says and gives: [05](05-registry.md#the-body-of-a-query). A pointer starts with that name: `/tasks/rows` leads into the result of the query called `tasks`. Inside the `item` of a List it leads into the row instead.
 - **Formats:** `date`, `time`, `duration` (from minutes), `number` and `money` (the currency is the field `currency` beside the amount).
 - **Command arguments:** text, numbers, true or false, or pointers. They are what the surface asks for; hostd checks them like any other request, and the risk class comes from the command registry ([C-13](../../CONSTRAINTS.md#c-13)).
 - **`validateSurface`** in `@hn/validate` checks what the schema cannot say: one tree from the root with every component used exactly once, at most 16 levels, at most 32 queries, at most 16 arguments for each query and command, at most 2,000 components drawn when every list is full (a list without `max_rows` counts as 50 rows), and no pointer to a query that the surface does not name. Each finding about a component names it.
 - **`lintSurface`** in `@hn/spec-runtime` runs that check, and against the registry it finds an unknown query, command or format, and a pointer to a field that the query does not have. Each finding has a hint how to repair it, with the names that would be right.
 - **`resolveSurface`** turns a surface and the results of its queries into a tree of components with plain values, text and states. A surface with a finding is not resolved. It draws at most 50 rows of a list and 2,000 components, cuts a text at 2,000 characters, and gives the strictest data class of the results. A Button whose arguments are not all there is `disabled`.
+- **Reading a surface:** a local client sends `surface.read` with the id of a surface. hostd answers with its body and the result of each of its queries, with the data class of the result and the time it was read. A client cannot send a surface or a query, and reading starts no agent and no model.
 - **Fallbacks:** a component that the client does not know becomes the `fallback` of its catalog entry with the same content, as often as needed. An Agenda becomes a List with an item of time and title for each row. A Button becomes its words, which cannot be pressed.
 
 ## Catalog `homenode.core@1`

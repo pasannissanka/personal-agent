@@ -66,13 +66,13 @@ describe("local client contract fixtures", () => {
     [
       "local-request",
       "method",
-      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete status stop",
+      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete surface.read status stop",
     ],
     ["local-event", "method", "run.progress run.paused run.asked run.ended"],
     [
       "local-response",
       "status",
-      "welcome unsupported_version started approvals memory questions objects conversations conversation change host ack refused",
+      "welcome unsupported_version started approvals memory questions objects conversations conversation surface change host ack refused",
     ],
   ] as const)("%s has a valid fixture for every %s", (id, key, list) => {
     const seen = files(`${id}/v1/valid`).map((f) => {
@@ -82,12 +82,12 @@ describe("local client contract fixtures", () => {
     expect([...new Set(seen)].sort()).toEqual(list.split(" ").sort());
   });
 
-  it("specs maps the three ids to the exports, and the version is 1.2", () => {
+  it("specs maps the three ids to the exports, and the version is 1.3", () => {
     expect(LocalRequest).toBeDefined();
     expect(LocalEvent).toBeDefined();
     expect(LocalResponse).toBeDefined();
     expect(IDS.map((id) => specs[id])).toEqual([LocalRequest, LocalEvent, LocalResponse]);
-    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 2 });
+    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 3 });
   });
 
   it("a hello of another major parses and hostd can refuse it in a typed way", () => {
@@ -187,18 +187,46 @@ describe("local client contract rules", () => {
     }
   });
 
+  it("ADR-0010 a client names a surface, and can send neither a surface nor a query", () => {
+    for (const more of [{ body: {} }, { queries: {} }, { query: "open-tasks" }, { args: {} }]) {
+      expect(ok("local-request", patched("local-request", "surface-read", more))).toBe(false);
+    }
+  });
+
+  it("C-04 every result of a surface has a data class and a time", () => {
+    const { tasks } = valid("local-response", "surface").result.results as { tasks: Doc };
+    for (const [patch, want] of [
+      [{}, true],
+      [{ data_class: "local_only" }, true],
+      [{ data_class: undefined }, false],
+      [{ data_class: "public" }, false],
+      [{ as_of: undefined }, false],
+    ] as const) {
+      const results = { tasks: { ...tasks, ...patch } };
+      const doc = patched("local-response", "surface", { results });
+      expect({ patch, ok: ok("local-response", doc) }).toEqual({ patch, ok: want });
+    }
+  });
+
   it("LOCAL_SINCE names only what exists, and nothing newer than LOCAL_VERSION", () => {
     const names = ["local-request", "local-event"].flatMap((id) =>
       files(`${id}/v1/valid`).map((f) => readFixtureJson<Frame>(`${id}/v1/valid/${f}`).method),
     );
     // Fields, as `<method or status>.<field>`.
-    const fields = ["host.budget", "ask.conversation_id", "started.conversation_id"];
+    const fields = [
+      "host.budget",
+      "ask.conversation_id",
+      "started.conversation_id",
+      "started.earlier_withheld",
+    ];
     expect(LOCAL_SINCE).toMatchObject({
       "conversation.list": 2,
       "conversation.read": 2,
       "conversation.delete": 2,
       "ask.conversation_id": 2,
       "started.conversation_id": 2,
+      "surface.read": 3,
+      "started.earlier_withheld": 3,
     });
     for (const [name, minor] of Object.entries(LOCAL_SINCE)) {
       expect([...fields, ...names]).toContain(name);
@@ -239,7 +267,9 @@ describe("local client contract rules", () => {
       [
         "args",
         "body",
+        "body",
         "choices",
+        "data",
         "first_question",
         "reason",
         "text",
