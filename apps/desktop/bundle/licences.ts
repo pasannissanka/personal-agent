@@ -43,7 +43,36 @@ function textsIn(folder: string, name: string): string[] {
   return texts.sort().map((file) => join(folder, file));
 }
 
-/** The npm packages that `bun build` took files from, by its metafile. The paths in it start at `cwd`. */
+/** Packages under MIT that come without its text. It is the one of the project that they belong to. */
+const TEXT_OF: Record<string, string> = {
+  "@react-native/js-polyfills": "react-native.txt",
+  "@react-native/normalize-colors": "react-native.txt",
+};
+
+interface SourceMap {
+  sources?: string[];
+  sections?: { map: SourceMap }[];
+}
+
+/** The files in the page of the desktop app, by the source map of Expo's bundler, as `npmParts` takes them. */
+export function pageInputs(map: SourceMap): { inputs: Record<string, unknown> } {
+  const all = ({ sources = [], sections = [] }: SourceMap): string[] => [
+    ...sources,
+    ...sections.flatMap((section) => all(section.map)),
+  ];
+  // The bundler's own parts, which are no files.
+  const sources = all(map).filter((name) => name !== "__prelude__" && !name.startsWith("\0"));
+  // The others start with a slash at the root of the repository. Else a licence would be left out without a word.
+  const strange = sources.find((name) => !name.startsWith("/"));
+  if (strange) throw new Error(`the source map of the page names ${strange}, which is no file`);
+  const files = sources.map((name) => name.slice(1));
+  if (!files.some((file) => /(^|\/)node_modules\/react-dom\//.test(file))) {
+    throw new Error("the source map of the page names no react-dom");
+  }
+  return { inputs: Object.fromEntries(files.map((file) => [file, {}])) };
+}
+
+/** The npm packages that a bundler took files from, by a metafile as of `bun build`. The paths in it start at `cwd`. */
 export function npmParts(metafile: { inputs: Record<string, unknown> }, cwd: string): Part[] {
   const folders = new Set<string>();
   for (const input of Object.keys(metafile.inputs)) {
@@ -58,7 +87,10 @@ export function npmParts(metafile: { inputs: Record<string, unknown> }, cwd: str
     );
     if (typeof license !== "string") throw new Error(`${name} names no licence`);
     const source = `https://www.npmjs.com/package/${name}/v/${version}`;
-    return { name, version, licence: license, source, texts: textsIn(folder, name) };
+    const hasText = readdirSync(folder).some((file) => IS_TEXT.test(file));
+    const text = hasText || license !== "MIT" ? undefined : TEXT_OF[name];
+    const texts = text ? [join(TEXTS, text)] : textsIn(folder, name);
+    return { name, version, licence: license, source, texts };
   });
 }
 

@@ -1,15 +1,16 @@
 /**
  * Prepares what Tauri's bundler packs: the node bundle, the scripts and the settings of the package (ADR-0054).
- *   bun installer/stage.ts <node bundle> <folder with cargo.json and tree.txt> <new folder> <folder of the programs>
+ *   bun installer/stage.ts <node bundle> <folder with cargo.json, tree.txt and web.js.map> <new folder> <folder of the programs>
  * It writes `tauri.json` in the new folder. The app's own tauri.conf.json stays free of it, because a plain build of
  * the app has no node bundle.
  */
 import * as fs from "node:fs";
 import { join, resolve } from "node:path";
-import { cargoParts, writeLicences } from "../bundle/licences";
+import { cargoParts, npmParts, pageInputs, writeLicences } from "../bundle/licences";
 import { differences, MANIFEST, type Manifest } from "../bundle/manifest";
 
 const here = resolve(import.meta.dirname, "..");
+const repo = resolve(here, "../..");
 export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 /** The script with the parts that it takes in. A part is a file of this package. */
@@ -22,7 +23,7 @@ export function script(file: string, version: string): string {
   return text;
 }
 
-/** `built` tells which crates the app holds, as in bundle/build.sh. `programs` has the starter of Windows and its hn. */
+/** `built` tells which crates the app holds, as in bundle/build.sh, and which files its page. `programs` has the starter of Windows and its hn. */
 export function stage(bundle: string, built: string, out: string, programs: string) {
   const manifest: Manifest = JSON.parse(fs.readFileSync(join(bundle, MANIFEST), "utf8"));
   const { version } = manifest;
@@ -39,10 +40,10 @@ export function stage(bundle: string, built: string, out: string, programs: stri
     filter: (path) => !fs.lstatSync(path).isSymbolicLink(),
   });
   const read = (file: string) => fs.readFileSync(join(built, file), "utf8");
-  writeLicences(
-    join(out, "licences"),
-    cargoParts(JSON.parse(read("cargo.json")), read("tree.txt")),
-  );
+  writeLicences(join(out, "licences"), [
+    ...cargoParts(JSON.parse(read("cargo.json")), read("tree.txt")),
+    ...npmParts(pageInputs(JSON.parse(read("web.js.map"))), repo),
+  ]);
   const config = manifest.target.startsWith("win32")
     ? windows(out, programs)
     : linux(out, version, manifest);

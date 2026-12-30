@@ -24,6 +24,8 @@ function staged(version = "1.2.3", target = "linux-x64", harm = (_bundle: string
   fs.writeFileSync(join(bundle, MANIFEST), JSON.stringify({ format: 1, version, target, files }));
   fs.writeFileSync(join(built, "cargo.json"), JSON.stringify({ packages: [] }));
   fs.writeFileSync(join(built, "tree.txt"), "");
+  const map = { sources: ["/apps/client/node_modules/react-dom/index.js"] };
+  fs.writeFileSync(join(built, "web.js.map"), JSON.stringify({ sections: [{ map }] }));
   for (const name of ["hn-starter.exe", "hn.exe"]) fs.writeFileSync(join(programs, name), name);
   harm(bundle);
   stage(bundle, built, out, programs);
@@ -38,6 +40,8 @@ describe("the stage", () => {
     expect(Object.keys(config).sort()).toEqual(["bundle", "version"]);
     expect(config.bundle.longDescription).toContain("unsigned test build");
     const { files } = config.bundle.linux.deb;
+    const licences = fs.readdirSync(files["/usr/share/doc/home-node/licences"]);
+    expect(licences.some((name) => name.startsWith("react-dom_"))).toBe(true);
     expect(files["/usr/lib/homenode/package/1.2.3"]).toBe(join(out, "node", "1.2.3"));
     const sums = fs.readFileSync(files["/usr/lib/homenode/package/1.2.3.sha256"], "utf8");
     const names = sums.trim().split("\n");
@@ -64,13 +68,11 @@ describe("the stage", () => {
     },
   );
 
-  test("both first windows say that it is an unsigned test build", () => {
-    const read = (file: string) => fs.readFileSync(join(import.meta.dir, "..", file), "utf8");
-    const welcome = /^!define MUI_WELCOMEPAGE_TEXT "(.*)"$/m.exec(
-      read("installer/windows/hooks.nsh"),
-    );
+  // The window of the app says it too: apps/client tests that.
+  test("the first window of the setup.exe says that it is an unsigned test build", () => {
+    const hooks = fs.readFileSync(join(import.meta.dir, "windows/hooks.nsh"), "utf8");
+    const welcome = /^!define MUI_WELCOMEPAGE_TEXT "(.*)"$/m.exec(hooks);
     expect(welcome?.[1]).toContain("unsigned test build");
-    expect(read("src-tauri/page/index.html")).toContain("unsigned test build");
   });
 });
 

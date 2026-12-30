@@ -1,6 +1,6 @@
 # @hn/desktop — Tauri desktop wrapper (client of the node, not the node)
 
-Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle, unsigned installers; the app has a tray, a menu and a local page, and controls hostd
+Zone: client · Workstream: WS10 · Active from: P2 · Status: node bundle, unsigned installers; the app has a tray, a menu and the page of apps/client, and controls hostd
 
 ## Purpose
 
@@ -17,7 +17,7 @@ May import: `@hn/testkit` in tests and the `@hn/config` presets. The crate `hn-d
 ## Invariants
 
 - Tauri comes only with the feature `app`, so `cargo check --workspace` needs no WebKitGTK. CI job `desktop` builds with it.
-- Pages come from `src-tauri/page` only: no remote address, no script, no capability, no command (C-15). `tests/config.rs` checks it.
+- Pages come from the web export of `apps/client` only (`pnpm --filter @hn/client build` first): its one script file, no inline script, no `unsafe-*`, no remote address, no capability, no command (C-15). `tests/config.rs` checks the rules and the files, `tests/page.rs` the real web view.
 - `src-tauri/src/hostd` is the only way to hostd. It reads the key first, sends only `hello` until hostd has shown it, and opens nothing but the socket or the pipe of the data directory (ADR-0046, C-03; `clippy.toml` refuses other sockets).
 - The app is never the parent of hostd: it starts it through the service (`service/`) and stops only what the menu names. `menu.rs` decides what the menu says and has no Tauri in it. The menu approves nothing (C-13). Every action of the app is a menu item of the tray. The log holds codes only (C-26).
 - `bundle/` and `installer/` are TypeScript without processes, apart from their tests (C-06): what starts a program is in `build.sh`.

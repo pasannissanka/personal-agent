@@ -20,6 +20,8 @@ if [ "${HN_APP_BUILT:-}" != 1 ]; then
   export CARGO_ENCODED_RUSTFLAGS
   # Tauri would merge it over the settings of the app that the tests have checked (C-22).
   unset TAURI_CONFIG
+  # The page is a part of the program.
+  pnpm --filter @hn/client build >&2
   cargo build --release --locked -p hn-desktop --features app >&2
   cargo build --release --locked -p hn-starter >&2
 fi
@@ -41,6 +43,7 @@ trap 'rm -rf "$built"' EXIT
 cargo metadata --format-version 1 --locked > "$built/cargo.json"
 cargo tree --locked -p hn-desktop -p hn-starter --features hn-desktop/app -e normal,no-proc-macro \
   --prefix none -f '{p}' > "$built/tree.txt"
+cp apps/client/dist/web.js.map "$built"
 bun "$here/installer/stage.ts" "$(native "$bundle")" "$(native "$built")" "$(native "$work")" "$(native "$PWD/target/release")"
 
 packed="$PWD/target/release/bundle/$kind"

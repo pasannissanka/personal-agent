@@ -1,10 +1,10 @@
 # @hn/client — The Home Node mobile/web client shell
 
-Zone: client · Workstream: WS08 · Active from: P3 · Status: stub
+Zone: client · Workstream: WS08 · Active from: P3 · Status: web export for the desktop window, with four empty places; no phone build
 
 ## Purpose
 
-The Home Node mobile/web client shell. Stub is plain TS; Expo arrives in P3.
+The one Expo app for the desktop window, the web and the phones. Now only its web export, which `apps/desktop` builds in.
 
 ## Owns / does not own
 
@@ -18,14 +18,18 @@ May import: spec-renderer, ui-catalog, tokens, widgets, client-store, capabiliti
 
 - NEVER talk to anything but the node (or relay, blind) (C-23).
 - NEVER execute downloaded code; render surface/1 data only (C-15).
+- One script file, no inline script or style, and no address outside: the window refuses them (C-15). `apps/desktop/src-tauri/tests/{config,page}.rs` check it. The files of `public/` go into the export as they are.
+- Colours and sizes come from `@hn/tokens`, and every control has a role, a name and a visible focus.
+- `build.sh` is the only way to build: it turns off Expo's telemetry and `.env` files (C-20, C-21).
+- The code imports nothing from `expo`, which is only the build tool here. A new package needs a licence text (`apps/desktop/bundle/licences.ts`).
 
 ## Commands
 
-- `pnpm --filter @hn/client typecheck|test|lint`
+- `pnpm --filter @hn/client build|typecheck|test|lint`
 
 ## Tests
 
-Vitest, colocated `src/**/*.test.ts`. Stub test asserts PACKAGE_NAME only.
+Vitest with react-native-web and happy-dom, colocated `src/**/*.test.{ts,tsx}`. The layout in the real web views: `apps/desktop/src-tauri/tests/page.rs`.
 
 ## Read first
 

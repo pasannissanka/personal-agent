@@ -29,6 +29,10 @@ name = "app"
 required-features = ["app"]
 
 [[test]]
+name = "page"
+required-features = ["app"]
+
+[[test]]
 name = "update"
 required-features = ["app"]
 
