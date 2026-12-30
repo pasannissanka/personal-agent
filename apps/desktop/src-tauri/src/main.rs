@@ -1,6 +1,6 @@
 //! The Home Node desktop app: an icon in the tray with a menu, and a window with the page of apps/client. It is a client of
 //! the node, so the node goes on when the app ends (ADR-0020). The menu shows the state of hostd, and starts and stops
-//! it. No page can reach that connection.
+//! it. The page has a connection of its own, through one command that lets only some requests pass.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod tray;
@@ -8,7 +8,7 @@ mod updates;
 
 use std::io::Write;
 
-use hn_desktop::{Action, event_line, window};
+use hn_desktop::{Action, event_line, hostd, page, window};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 /// Not `eprintln!`, which ends the app when nobody reads its output any more.
@@ -51,7 +51,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             act_soon(app, Action::Open);
         }))
+        .invoke_handler(page::commands())
         .setup(|app| {
+            page::connect(app.handle(), hostd::data_dir(), log);
             let is_updating = updates::switch_on(app.handle());
             let menu = tray::add(app.handle(), is_updating);
             log(match menu {

@@ -2,6 +2,7 @@
 //! for hostd has a time limit. The few small files are read directly, so run it beside the window, not in its thread.
 //!
 //! `TooOld` and `TooNew` can come from someone who has not shown the key. Show them, and do nothing else on them.
+mod bridge;
 mod marks;
 mod places;
 
@@ -16,6 +17,7 @@ use response::{LocalResponse, LocalResponseResult};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::time::timeout;
 
+pub use bridge::{Bridge, MAX_REQUEST_BYTES, Sink};
 pub use marks::{FailedVersion, failed_version};
 pub use places::data_dir;
 pub use response::{
@@ -24,8 +26,8 @@ pub use response::{
     LocalResponseRefusedCode as Refusal,
 };
 
-/// The version of the contract that the app needs: `question.list` came with 1.1. hostd can know a later minor
-/// version, and sends nothing of it to this app.
+/// The version of the contract that the tray needs: `question.list` came with 1.1. hostd can know a later minor
+/// version, and sends nothing of it to this app. The page needs a later one (bridge.rs).
 const VERSION: request::LocalRequestHelloParamsVersion =
     request::LocalRequestHelloParamsVersion { major: 1, minor: 1 };
 
@@ -80,59 +82,16 @@ pub struct Overview {
 /// A connection to a hostd that has shown its key.
 pub struct Client {
     /// None after a failure or a request that was given up: a late answer would be taken for the next one.
-    stream: Option<BufReader<places::Stream>>,
+    lines: Option<Lines>,
     last_id: i64,
 }
 
 impl Client {
     /// Connects to the hostd of this data directory. Sends nothing but `hello` before hostd has shown its key.
     pub async fn connect(data_dir: &Path) -> Result<Client, Failure> {
-        let result = timeout(HELLO_LIMIT, Client::greet(data_dir)).await;
-        match result.unwrap_or(Err(Failure::NoAnswer)) {
-            Err(Failure::NotRunning) if places::is_taken(data_dir) => Err(Failure::Starting),
-            other => other,
-        }
-    }
-
-    async fn greet(data_dir: &Path) -> Result<Client, Failure> {
-        let (own_key, stream) = places::open(data_dir).await?;
-        let mut stream = BufReader::new(stream);
-        let id = 1;
-        let hello = LocalRequest::Hello {
-            id,
-            jsonrpc: request::LocalRequestHelloJsonrpc::X20,
-            params: request::LocalRequestHelloParams { version: VERSION },
-        };
-        send(&mut stream, &hello).await?;
-        let line = read_line(&mut stream, MAX_WELCOME_BYTES).await?;
-        match answer_to(id, &line)? {
-            LocalResponseResult::Welcome { key, version, .. } => {
-                if *key != own_key {
-                    return Err(Failure::WrongKey);
-                }
-                match version.major.cmp(&VERSION.major) {
-                    std::cmp::Ordering::Less => return Err(Failure::TooOld),
-                    std::cmp::Ordering::Greater => return Err(Failure::TooNew),
-                    std::cmp::Ordering::Equal => {}
-                }
-                if version.minor < VERSION.minor {
-                    return Err(Failure::TooOld);
-                }
-                let stream = Some(stream);
-                Ok(Client {
-                    stream,
-                    last_id: id,
-                })
-            }
-            LocalResponseResult::UnsupportedVersion { version } => {
-                match version.major.cmp(&VERSION.major) {
-                    std::cmp::Ordering::Less => Err(Failure::TooOld),
-                    std::cmp::Ordering::Greater => Err(Failure::TooNew),
-                    std::cmp::Ordering::Equal => Err(Failure::BadAnswer),
-                }
-            }
-            _ => Err(Failure::BadAnswer),
-        }
+        let lines = Some(connect(data_dir, VERSION).await?);
+        let last_id = HELLO_ID;
+        Ok(Client { lines, last_id })
     }
 
     /// Sends one request and waits for its answer. After a failure the connection is closed.
@@ -140,15 +99,15 @@ impl Client {
         &mut self,
         request: impl FnOnce(i64) -> LocalRequest,
     ) -> Result<LocalResponseResult, Failure> {
-        let mut stream = self.stream.take().ok_or(Failure::NoAnswer)?;
+        let mut lines = self.lines.take().ok_or(Failure::NoAnswer)?;
         self.last_id += 1;
         let id = self.last_id;
         let request = request(id);
         let exchange = async {
-            send(&mut stream, &request).await?;
+            lines.send(&request).await?;
             loop {
-                let line = read_line(&mut stream, MAX_MESSAGE_BYTES).await?;
-                // About a run of this connection. The app asks for none yet.
+                let line = lines.next(MAX_MESSAGE_BYTES).await?;
+                // About a run of this connection. The tray asks for none.
                 if serde_json::from_slice::<LocalEvent>(&line).is_err() {
                     return answer_to(id, &line);
                 }
@@ -157,7 +116,7 @@ impl Client {
         let result = timeout(REQUEST_LIMIT, exchange)
             .await
             .unwrap_or(Err(Failure::NoAnswer))?;
-        self.stream = Some(stream);
+        self.lines = Some(lines);
         match result {
             LocalResponseResult::Refused { code, .. } => Err(Failure::Refused(code)),
             result => Ok(result),
@@ -249,34 +208,103 @@ impl Client {
     }
 }
 
-async fn send(stream: &mut BufReader<places::Stream>, frame: &LocalRequest) -> Result<(), Failure> {
-    let mut line = serde_json::to_vec(frame).map_err(|_| Failure::BadAnswer)?;
-    line.push(b'\n');
-    stream
-        .write_all(&line)
-        .await
-        .map_err(|_| Failure::NoAnswer)?;
-    stream.flush().await.map_err(|_| Failure::NoAnswer)
+/// Every hostd starts the ids of a connection anew, so the first is always the one of `hello`.
+const HELLO_ID: i64 = 1;
+
+/// A connection to the hostd of this data directory that has shown its key and knows this version of the contract.
+async fn connect(
+    data_dir: &Path,
+    version: request::LocalRequestHelloParamsVersion,
+) -> Result<Lines, Failure> {
+    let result = timeout(HELLO_LIMIT, greet(data_dir, version)).await;
+    match result.unwrap_or(Err(Failure::NoAnswer)) {
+        Err(Failure::NotRunning) if places::is_taken(data_dir) => Err(Failure::Starting),
+        other => other,
+    }
 }
 
-/// One line without its end. A longer one than `max` is not kept.
-async fn read_line(stream: &mut BufReader<places::Stream>, max: usize) -> Result<Vec<u8>, Failure> {
-    let mut line = Vec::new();
-    loop {
-        let bytes = stream.fill_buf().await.map_err(|_| Failure::NoAnswer)?;
-        if bytes.is_empty() {
-            return Err(Failure::NoAnswer);
+async fn greet(
+    data_dir: &Path,
+    own: request::LocalRequestHelloParamsVersion,
+) -> Result<Lines, Failure> {
+    use std::cmp::Ordering;
+    let (own_key, stream) = places::open(data_dir).await?;
+    let mut lines = Lines::new(stream);
+    let hello = LocalRequest::Hello {
+        id: HELLO_ID,
+        jsonrpc: request::LocalRequestHelloJsonrpc::X20,
+        params: request::LocalRequestHelloParams { version: own },
+    };
+    lines.send(&hello).await?;
+    let line = lines.next(MAX_WELCOME_BYTES).await?;
+    match answer_to(HELLO_ID, &line)? {
+        LocalResponseResult::Welcome { key, version, .. } => {
+            if *key != own_key {
+                return Err(Failure::WrongKey);
+            }
+            match version.major.cmp(&own.major) {
+                Ordering::Less => Err(Failure::TooOld),
+                Ordering::Greater => Err(Failure::TooNew),
+                Ordering::Equal if version.minor < own.minor => Err(Failure::TooOld),
+                Ordering::Equal => Ok(lines),
+            }
         }
-        let end = bytes.iter().position(|&byte| byte == b'\n');
-        let part = &bytes[..end.unwrap_or(bytes.len())];
-        if line.len() + part.len() > max {
-            return Err(Failure::BadAnswer);
+        LocalResponseResult::UnsupportedVersion { version } => {
+            match version.major.cmp(&own.major) {
+                Ordering::Less => Err(Failure::TooOld),
+                Ordering::Greater => Err(Failure::TooNew),
+                Ordering::Equal => Err(Failure::BadAnswer),
+            }
         }
-        line.extend_from_slice(part);
-        let used = part.len() + usize::from(end.is_some());
-        stream.consume(used);
-        if end.is_some() {
-            return Ok(line);
+        _ => Err(Failure::BadAnswer),
+    }
+}
+
+/// Messages to and from hostd, one on each line.
+struct Lines {
+    stream: BufReader<places::Stream>,
+    /// The start of the next message.
+    part: Vec<u8>,
+}
+
+impl Lines {
+    fn new(stream: places::Stream) -> Lines {
+        let stream = BufReader::new(stream);
+        let part = Vec::new();
+        Lines { stream, part }
+    }
+
+    async fn send(&mut self, frame: &impl serde::Serialize) -> Result<(), Failure> {
+        let mut line = serde_json::to_vec(frame).map_err(|_| Failure::BadAnswer)?;
+        line.push(b'\n');
+        let gone = |_: std::io::Error| Failure::NoAnswer;
+        self.stream.write_all(&line).await.map_err(gone)?;
+        self.stream.flush().await.map_err(gone)
+    }
+
+    /// One line without its end. A longer one than `max` is not kept. When the caller gives up waiting, nothing of the
+    /// message is lost.
+    async fn next(&mut self, max: usize) -> Result<Vec<u8>, Failure> {
+        loop {
+            let bytes = self
+                .stream
+                .fill_buf()
+                .await
+                .map_err(|_| Failure::NoAnswer)?;
+            if bytes.is_empty() {
+                return Err(Failure::NoAnswer);
+            }
+            let end = bytes.iter().position(|&byte| byte == b'\n');
+            let part = &bytes[..end.unwrap_or(bytes.len())];
+            if self.part.len() + part.len() > max {
+                return Err(Failure::BadAnswer);
+            }
+            self.part.extend_from_slice(part);
+            let used = part.len() + usize::from(end.is_some());
+            self.stream.consume(used);
+            if end.is_some() {
+                return Ok(std::mem::take(&mut self.part));
+            }
         }
     }
 }
@@ -322,20 +350,29 @@ impl Watch {
     }
 }
 
-/// The state for the log: a code and nothing else (C-26).
-pub fn code_of(state: &Result<Overview, Failure>) -> &'static str {
-    match state {
-        Ok(_) => "node.running",
-        Err(Failure::NotRunning) => "node.not_running",
-        Err(Failure::Starting) => "node.starting",
-        Err(Failure::TooOld) => "node.too_old",
-        Err(Failure::TooNew) => "node.too_new",
-        Err(Failure::WrongKey) => "node.wrong_key",
-        Err(Failure::UnsafeDirectory) => "node.unsafe_directory",
-        Err(Failure::NoAnswer) => "node.no_answer",
-        Err(Failure::BadAnswer) => "node.bad_answer",
-        Err(Failure::Refused(_)) => "node.refused",
+impl Failure {
+    /// For the log and for the page: nothing else about it (C-26).
+    pub fn code(self) -> &'static str {
+        match self {
+            Failure::NotRunning => "not_running",
+            Failure::Starting => "starting",
+            Failure::TooOld => "too_old",
+            Failure::TooNew => "too_new",
+            Failure::WrongKey => "wrong_key",
+            Failure::UnsafeDirectory => "unsafe_directory",
+            Failure::NoAnswer => "no_answer",
+            Failure::BadAnswer => "bad_answer",
+            Failure::Refused(_) => "refused",
+        }
     }
+}
+
+/// The state for the log: a code and nothing else (C-26).
+pub fn code_of(state: &Result<Overview, Failure>) -> String {
+    let code = state
+        .as_ref()
+        .map_or_else(|failure| failure.code(), |_| "running");
+    format!("node.{code}")
 }
 
 #[cfg(test)]

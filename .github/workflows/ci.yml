@@ -353,6 +353,10 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then HN_HOSTD="$(cygpath -w "$HN_HOSTD")"; fi
           # Without the program this fails. It is ignored elsewhere, because it needs a built hostd.
           cargo test -p hn-desktop --features app --locked --test hostd -- --ignored
+          screen=()
+          if [ "$RUNNER_OS" = Linux ]; then screen=(dbus-run-session -- xvfb-run -a); fi
+          # The page in its window asks this hostd, and the next one after it.
+          "${screen[@]}" cargo test -p hn-desktop --features app --locked --test window -- --ignored
           if [ "$RUNNER_OS" = Linux ]; then
             dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --locked --test control -- \
               --ignored --exact the_menu_starts_and_stops_hostd | tee "$RUNNER_TEMP/control"

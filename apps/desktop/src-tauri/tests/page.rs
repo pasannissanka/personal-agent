@@ -1,48 +1,13 @@
 //! The page of apps/client in the real web view: WebKitGTK on Linux, WebView2 on Windows. Needs a screen, as
-//! tests/app.rs. The page can tell the app nothing (C-15), so the test asks it from the outside, as a debugger would.
-use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::{Duration, Instant};
+//! tests/app.rs. The page can ask the app for nothing but the requests of src/hostd/bridge.rs (C-15).
+mod node;
+mod web;
 
 use hn_desktop::window;
+use node::{Data, answer, false_hostd, key, welcome_of};
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager};
-
-const WAIT: Duration = Duration::from_secs(60);
-
-/// What this expression gives in the page of the window. Null too while the page still loads.
-fn ask(app: &AppHandle, window: &str, expression: &str) -> Value {
-    let (send, answer) = channel();
-    let window = app.get_webview_window(window).expect("a window");
-    // As text, because the web views differ in what else they give back. An error is an answer too.
-    let script = format!(
-        "(() => {{ try {{ return JSON.stringify({expression}) ?? 'null' }} \
-         catch (error) {{ return JSON.stringify(String(error)) }} }})()"
-    );
-    window
-        .eval_with_callback(script, move |answer| {
-            let _ = send.send(answer);
-        })
-        .expect("a script");
-    let answer = match answer.recv_timeout(WAIT) {
-        Err(RecvTimeoutError::Timeout) => panic!("no answer to {expression}"),
-        answer => answer.unwrap_or_default(),
-    };
-    let text: String = serde_json::from_str(&answer).unwrap_or(answer);
-    serde_json::from_str(&text).unwrap_or(Value::Null)
-}
-
-/// Asks until the answer is not null.
-fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
-    let until = Instant::now() + WAIT;
-    loop {
-        let answer = ask(app, window, expression);
-        if !answer.is_null() {
-            return answer;
-        }
-        assert!(Instant::now() < until, "{expression}");
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
+use tauri::AppHandle;
+use web::{ask, wait_for, with_page};
 
 /// Left, top, width and height of each element.
 fn boxes(app: &AppHandle, selector: &str) -> Vec<[f64; 4]> {
@@ -137,25 +102,76 @@ const TRIES: &str = r#"
   setTimeout(() => {
     try { tries.eval = String((0, eval)("'ran'")); } catch { tries.eval = "refused"; }
   });
+  tries.webrtc = typeof RTCPeerConnection + typeof webkitRTCPeerConnection === "undefinedundefined" ? "refused" : "there";
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  tries.frame = typeof frame.contentWindow.RTCPeerConnection === "undefined" ? "refused" : "there";
+  frame.remove();
+  tries.window = window.open("OUTSIDE/window") ? "opened" : "refused";
+  document.body.append(Object.assign(document.createElement("a"), { href: "OUTSIDE/file", download: "file", id: "download" }));
+  document.getElementById("download").click();
+  document.getElementById("download").remove();
   put("command", window.__TAURI_INTERNALS__.invoke("plugin:event|listen", { event: "a", target: { kind: "Any" }, handler: 0 }));
   return true;
 })()
 "#;
 
+/// A server on this machine that nobody may reach.
+#[allow(clippy::disallowed_types)] // the side of the server, not of the app
+struct Outside {
+    listener: std::net::TcpListener,
+    address: String,
+}
+
+impl Outside {
+    #[allow(clippy::disallowed_types)]
+    fn new() -> Outside {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        Outside { listener, address }
+    }
+
+    /// The start of the first request. Empty when somebody only connected.
+    fn heard(&self) -> Option<String> {
+        let (mut stream, _) = self.listener.accept().ok()?;
+        stream.set_nonblocking(true).unwrap();
+        let mut start = [0; 200];
+        let length = std::io::Read::read(&mut stream, &mut start).unwrap_or(0);
+        Some(String::from_utf8_lossy(&start[..length]).into_owned())
+    }
+}
+
 fn c_15_the_page_loads_and_runs_nothing_else(app: &AppHandle) {
     let own = "performance.getEntriesByType('resource').every(({ name }) => name.startsWith(location.origin + '/'))";
     assert_eq!(ask(app, "main", own), json!(true));
-    // It would hear of anything that gets out.
-    #[allow(clippy::disallowed_types)] // the side of the server, not of the app
-    let outside = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", outside.local_addr().unwrap());
-    let tries = TRIES.trim().replace("OUTSIDE", &address);
+    // They would hear of anything that gets out.
+    let elements = Outside::new();
+    let file = Outside::new();
+    let other = Outside::new();
+    let page = Outside::new();
+    let tries = TRIES
+        .trim()
+        .replace("OUTSIDE/file", &file.address)
+        .replace("OUTSIDE/window", &other.address)
+        .replace("OUTSIDE", &elements.address);
     assert_eq!(ask(app, "main", &tries), json!(true));
-    let done = "Object.keys(window.tries).length === 9 ? window.tries : null";
+    let done = "Object.keys(window.tries).length === 12 ? window.tries : null";
     let mut tries = wait_for(app, "main", done);
-    outside.set_nonblocking(true).unwrap();
-    assert!(outside.accept().is_err(), "a request got out");
-    // The page can still ask the app for nothing.
+    // This page stays, with all that it knows.
+    let leave = format!("(location.href = '{}', true)", page.address);
+    assert_eq!(ask(app, "main", &leave), json!(true));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(ask(app, "main", "window.tries").is_object());
+    for (name, outside) in [
+        ("element", elements),
+        ("file", file),
+        ("window", other),
+        ("page", page),
+    ] {
+        assert_eq!(outside.heard(), None, "{name}");
+    }
+    // A command of a plugin.
     let command = tries["command"].take();
     assert!(
         command.as_str().unwrap().contains("not allowed"),
@@ -176,34 +192,124 @@ fn about_is_laid_out(app: &AppHandle) {
     assert_eq!(ask(app, "about", display), json!("grid"));
 }
 
-// One test: a program has one Tauri app.
+/// A window of this app without the capability gets no answer.
+fn c_15_only_the_main_window_has_the_command(app: &AppHandle) {
+    let invoke = format!(
+        "(window.__TAURI_INTERNALS__.invoke('hostd', {{ request: {:?} }})\
+         .then(() => {{ window.got = 'an answer' }}, (error) => {{ window.got = String(error) }}), true)",
+        status()
+    );
+    assert_eq!(ask(app, "about", &invoke), json!(true));
+    let got = wait_for(app, "about", "window.got ?? null");
+    assert!(got.as_str().unwrap().contains("not allowed"), "{got}");
+}
+
+fn status() -> String {
+    json!({ "method": "status", "params": {} }).to_string()
+}
+
+/// What the command says to the page.
+fn hostd(app: &AppHandle, request: &str) -> Value {
+    let invoke = format!(
+        "(delete window.got, window.__TAURI_INTERNALS__.invoke('hostd', {{ request: {request:?} }})\
+         .then((result) => {{ window.got = {{ result }} }}, (error) => {{ window.got = {{ error }} }}), true)"
+    );
+    assert_eq!(ask(app, "main", &invoke), json!(true));
+    wait_for(app, "main", "window.got ?? null")
+}
+
+const NOTICE: &str = "document.querySelector('[role=status]').textContent";
+
+fn notice_is(app: &AppHandle, start: &str) {
+    wait_for(
+        app,
+        "main",
+        &format!("{NOTICE}.startsWith('{start}') || null"),
+    );
+}
+
+/// Tauri gives a long message to the page in another way than a short one.
+fn a_long_answer_and_long_events_arrive_whole(app: &AppHandle, long: &str) {
+    // In the place of the page, which shows no run yet.
+    let listen = "(window.heard = [], window.__TAURI_INTERNALS__.invoke('hostd', { events: '__CHANNEL__:' + \
+        window.__TAURI_INTERNALS__.transformCallback((got) => { window.heard.push(got) }) }), true)";
+    assert_eq!(ask(app, "main", listen), json!(true));
+    wait_for(app, "main", "window.heard[0] ?? null");
+    let ask_it =
+        json!({ "method": "ask", "params": { "text": "A synthetic question", "typed": true } });
+    let got = hostd(app, &ask_it.to_string());
+    assert_eq!(got["result"]["run_id"], RUN);
+    let heard = wait_for(
+        app,
+        "main",
+        "window.heard.length === 3 ? window.heard : null",
+    );
+    let mut heard: Vec<_> = heard.as_array().unwrap().iter().collect();
+    heard.sort_by_key(|message| message["index"].as_u64());
+    assert_eq!(
+        heard[0]["message"],
+        json!({ "kind": "node", "state": "running" })
+    );
+    assert!(heard[1]["message"]["event"]["params"]["end"]["text"] == *long);
+    assert_eq!(
+        heard[2]["message"]["event"]["params"]["end"],
+        json!({ "outcome": "cancelled" })
+    );
+    let listed = json!({ "method": "conversation.read", "params": { "conversation_id": RUN } });
+    let got = hostd(app, &listed.to_string());
+    assert!(got["result"]["items"][0]["question"]["text"] == *long);
+}
+
+fn c_15_the_page_cannot_stop_the_node(app: &AppHandle) {
+    for method in ["stop", "memory.list"] {
+        let request = json!({ "method": method, "params": {} }).to_string();
+        assert_eq!(hostd(app, &request), json!({ "error": "not_allowed" }));
+    }
+}
+
+const RUN: &str = "01JZ0000000000000000000000";
+
+fn serve(data: &Data, answers: Vec<String>) -> tokio::task::JoinHandle<Vec<Value>> {
+    let runtime = tauri::async_runtime::handle();
+    let _inside = runtime.inner().enter();
+    false_hostd(data, answers)
+}
+
 #[test]
 fn c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
-    let app = tauri::Builder::default()
-        .any_thread()
-        .build(tauri::generate_context!())
-        .unwrap();
-    window::show(
-        app.handle(),
-        "main",
-        "index.html",
-        "Home Node",
-        (960.0, 640.0),
-    )
-    .unwrap();
-    let handle = app.handle().clone();
-    let test = std::thread::spawn(move || {
-        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            is_laid_out(&handle);
-            opens_a_place(&handle);
-            c_15_the_page_loads_and_runs_nothing_else(&handle);
-            about_is_laid_out(&handle);
-        }));
-        handle.exit(0);
-        checked
+    let long = "a <b>long</b> text \u{2028}'\"\\ ".repeat(300);
+    let ended = |end: Value| {
+        let params = json!({ "run_id": RUN, "end": end });
+        json!({ "jsonrpc": "2.0", "method": "run.ended", "params": params }).to_string() + "\n"
+    };
+    let started = answer(2, json!({ "status": "started", "run_id": RUN }))
+        + &ended(json!({ "outcome": "completed", "text": long }))
+        + &ended(json!({ "outcome": "cancelled" }));
+    let file = include_str!("../../../../specs/fixtures/local-response/v1/valid/conversation.json");
+    let mut conversation = serde_json::from_str::<Value>(file).unwrap()["result"].take();
+    conversation["items"][0]["question"]["text"] = json!(long);
+
+    let data = Data::with_key();
+    let folder = data.0.clone();
+    let talk = vec![welcome_of(&key(), 1, 3), started, answer(3, conversation)];
+    let hostd = serve(&data, talk);
+    with_page(folder, move |app| {
+        is_laid_out(app);
+        opens_a_place(app);
+        c_15_the_page_loads_and_runs_nothing_else(app);
+        assert_eq!(ask(app, "main", NOTICE), json!(""));
+        a_long_answer_and_long_events_arrive_whole(app, &long);
+        c_15_the_page_cannot_stop_the_node(app);
+        about_is_laid_out(app);
+        c_15_only_the_main_window_has_the_command(app);
+        // Loaded again, the page listens again.
+        ask(app, "main", "(location.reload(), true)");
+        wait_for(app, "main", "window.heard ? null : true");
+        hostd.abort();
+        notice_is(app, "Your node is not running");
+        // As after an update.
+        let old = vec![welcome_of(&key(), 1, 2)];
+        let _old = serve(&data, old);
+        notice_is(app, "Your node has to start again");
     });
-    app.run_return(|_, _| {});
-    if let Err(panic) = test.join().unwrap() {
-        std::panic::resume_unwind(panic);
-    }
 }

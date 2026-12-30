@@ -33,6 +33,10 @@ impl App {
                     continue;
                 };
                 let event = line["event"].as_str().expect("an event").to_owned();
+                // The page has a connection of its own, which says the same at any time between the others.
+                if event.starts_with("bridge.") {
+                    continue;
+                }
                 if send.send(event).is_err() {
                     break;
                 }

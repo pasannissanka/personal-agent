@@ -12,13 +12,15 @@ fn config() -> Value {
 }
 
 #[test]
-fn c_15_no_page_may_call_the_app() {
+fn c_15_only_the_main_window_may_call_the_app_and_only_for_hostd() {
     let config = config();
-    assert_eq!(config["app"]["security"]["capabilities"], json!([]));
+    // No address: it holds for the pages of the app only.
+    let page = json!({ "identifier": "page", "windows": ["main"], "permissions": ["hostd"] });
+    assert_eq!(config["app"]["security"]["capabilities"], json!([page]));
     assert_eq!(config["app"]["withGlobalTauri"], json!(false));
-    // An empty list stands for every file in this folder.
+    // Tauri would read more of them there.
     assert!(!root().join("capabilities").exists());
-    // A plugin brings commands. Without a capability no page can call them, as tests/update.rs shows for this one.
+    // A plugin brings commands. No capability names them, so no page can call them, as tests/update.rs shows for this one.
     let plugins: Vec<_> = config["plugins"].as_object().unwrap().keys().collect();
     assert_eq!(plugins, ["updater"]);
 }

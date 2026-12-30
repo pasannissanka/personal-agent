@@ -172,7 +172,7 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
         let mut asked_at = Instant::now();
         let mut is_clicked = false;
         let mut clicked_at: Option<Instant> = None;
-        let mut code = "";
+        let mut code = String::new();
         let mut shown = None;
         loop {
             let state = match &mut watch {
@@ -195,7 +195,7 @@ pub fn follow_node(app: &AppHandle, entries: Option<Entries>) {
                 asked_at = Instant::now();
             }
             if now != code {
-                log(now);
+                log(&now);
                 code = now;
             }
             let failed = node.data_dir.as_deref().and_then(hostd::failed_version);
