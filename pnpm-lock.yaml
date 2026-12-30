@@ -136,6 +136,9 @@ importers:
 
   apps/client:
     dependencies:
+      '@hn/spec-schema':
+        specifier: workspace:*
+        version: link:../../packages/spec-schema
       '@hn/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

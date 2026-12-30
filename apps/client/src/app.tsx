@@ -10,6 +10,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import type { Bridge } from "./bridge";
+import { Trouble, useNodeState } from "./node";
 
 /** In the order of the navigation. Each says what it will hold until its own card fills it. */
 export const PLACES = [
@@ -37,7 +39,8 @@ const SIDE = 208;
 /** A line of text that is still easy to read. */
 const READABLE = 640;
 
-export function App() {
+export function App({ bridge }: { bridge?: Bridge | undefined }) {
+  const node = useNodeState(bridge);
   const name = useColorScheme() === "dark" ? "dark" : "light";
   const theme = themes[name];
   const isWide = useWindowDimensions().width >= WIDE;
@@ -91,6 +94,7 @@ export function App() {
         >
           <View style={{ gap: space.m, maxWidth: READABLE }}>
             <Text text={open.name} variant="title" />
+            <Trouble state={node} theme={theme} />
             <Text text={open.empty} />
           </View>
         </ScrollView>

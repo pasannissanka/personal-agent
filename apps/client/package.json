@@ -24,6 +24,7 @@
   },
   "main": "src/main.tsx",
   "dependencies": {
+    "@hn/spec-schema": "workspace:*",
     "@hn/tokens": "workspace:*",
     "@hn/ui-catalog": "workspace:*",
     "react": "catalog:",

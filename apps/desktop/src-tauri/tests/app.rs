@@ -5,21 +5,26 @@ mod support;
 use support::{App, WAIT};
 
 #[test]
-fn c_15_a_command_of_the_app_would_need_a_capability() {
+fn c_15_the_one_command_of_the_app_needs_a_capability() {
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/gen/schemas/acl-manifests.json"
     );
     let manifests: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(file).expect("the build writes it")).unwrap();
-    // Without this entry Tauri lets the pages call any command of the app.
+    // Without an entry Tauri lets the pages call any command of the app.
     let permissions = &manifests["__app-acl__"]["permissions"];
     let names: Vec<_> = permissions
         .as_object()
         .expect("the app's own")
         .keys()
         .collect();
-    assert_eq!(names, ["no-command"]);
+    assert_eq!(names, ["hostd"]);
+    let commands = &permissions["hostd"]["commands"];
+    assert_eq!(
+        commands,
+        &serde_json::json!({ "allow": ["hostd"], "deny": [] })
+    );
 }
 
 // One test: the app allows one instance for each user.

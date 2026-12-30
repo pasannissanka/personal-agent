@@ -70,7 +70,7 @@ Code-level zones (`trusted-host`, `runtime`, `client`, `shared`, `edge`, `dev`, 
 
 - Transport is a Unix domain socket (named pipe on Windows), newline-delimited JSON-RPC.
 - **One socket per child**, mode 0600, owned by the host user, peer credentials checked. Caller identity is _which socket_ the call arrived on, never a field in the message ([C-09](../../CONSTRAINTS.md#c-09)).
-- **Local clients** connect to a socket in the private data directory (a named pipe on Windows). Whoever can open it is the user; no jailed child can ([ADR-0046](../adr/README.md#adr-0046)).
+- **Local clients** connect to a socket in the private data directory (a named pipe on Windows). Whoever can open it is the user; no jailed child can ([ADR-0046](../adr/README.md#adr-0046)). The page of the desktop app cannot open it: the app does, on a connection beside that of the tray, and sends on only the requests of its list. The page never sees the key or the place of the endpoint.
 - **Run identity:** the host mints an opaque run-scope handle for each agent run (tools, data clearance, risk ceiling, budget, spawn depth) and checks it on every call. agentd presents handles; it cannot mint or widen them ([C-10](../../CONSTRAINTS.md#c-10), [C-11](../../CONSTRAINTS.md#c-11)).
 - Approval pause and resume state (the SDK's interruption state) is persisted by the host, so a run resumes hours later after an approval on the phone. agentd hands it over with `run.pause` and gets it back in `run.resume` ([ADR-0034](../adr/README.md#adr-0034)).
 

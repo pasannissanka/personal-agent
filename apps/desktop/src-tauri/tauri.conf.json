@@ -7,7 +7,7 @@
     "windows": [],
     "withGlobalTauri": false,
     "security": {
-      "capabilities": [],
+      "capabilities": [{ "identifier": "page", "windows": ["main"], "permissions": ["hostd"] }],
       "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "freezePrototype": true
     }
