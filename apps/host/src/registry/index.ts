@@ -23,6 +23,7 @@ import {
 
 export { RegistryError, type RegistryErrorCode } from "./errors";
 export { contentHash, registryProjector } from "./projector";
+export { readSurface } from "./surfaces";
 export { applyChange, type ObjectChange, previewChange } from "./user-objects";
 
 /**
