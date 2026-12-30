@@ -29,9 +29,10 @@ pub const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_TEXT: usize = 65536;
 /// Requests without an answer. hostd takes 16 of one connection.
 const MAX_OPEN_REQUESTS: usize = 8;
-/// Runs that have not ended.
+/// Runs that have not ended, before the page may ask for another one. A decision or an answer always passes, because
+/// it is what lets a run go on and end.
 const MAX_OPEN_RUNS: usize = 32;
-const ANSWER_LIMIT: Duration = Duration::from_secs(30);
+const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 const SEND_LIMIT: Duration = Duration::from_secs(10);
 /// Between two tries to connect.
 const PAUSE: Duration = Duration::from_secs(2);
@@ -308,7 +309,7 @@ impl Open {
         let waiting = self.waiting.values();
         let starting = waiting.filter(|other| other.expected == Expected::Started);
         let runs = self.runs.len() + starting.count();
-        let is_full = expected == Expected::Started && runs >= MAX_OPEN_RUNS;
+        let is_full = frame["method"] == "ask" && runs >= MAX_OPEN_RUNS;
         if is_full || self.waiting.len() >= MAX_OPEN_REQUESTS {
             let _ = reply.send(Err("busy"));
             return Ok(());

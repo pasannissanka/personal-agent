@@ -3,6 +3,7 @@ mod node;
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use hn_desktop::hostd::{Bridge, Client, MAX_REQUEST_BYTES};
@@ -336,8 +337,10 @@ async fn open_runs_have_a_limit_until_one_ends() {
     answers.extend((0..32).map(|at| started(at as i64 + 2, &run(at))));
     let ended = json!({ "jsonrpc": "2.0", "method": "run.ended",
         "params": { "run_id": run(7), "end": { "outcome": "cancelled" } } });
-    answers.push(format!("{ended}\n{}", host(34)));
-    answers.push(started(35, &run(32)));
+    // The decision that lets one of them go on.
+    answers.push(started(34, &run(7)));
+    answers.push(format!("{ended}\n{}", host(35)));
+    answers.push(started(36, &run(32)));
     let data = Data::with_key();
     let _hostd = false_hostd(&data, answers);
     let page = Page::connected(&data).await;
@@ -346,6 +349,9 @@ async fn open_runs_have_a_limit_until_one_ends() {
     }
     assert_eq!(page.asks(&ask()).await, Err("busy"));
     // Everything else goes on.
+    let decide = json!({ "method": "approval.decide",
+        "params": { "approval_id": RUN, "decision": "rejected" } });
+    assert!(page.asks(&decide.to_string()).await.is_ok());
     assert!(page.asks(&status()).await.is_ok());
     assert!(page.asks(&ask()).await.is_ok());
     assert_eq!(page.asks(&ask()).await, Err("busy"));
@@ -369,6 +375,37 @@ async fn it_tells_hostd_that_it_reads() {
     drop(page);
     let heard = hostd.await.unwrap();
     assert_eq!(methods(&heard), ["hello", "ask", "status", "status"]);
+}
+
+#[tokio::test]
+async fn c_26_the_log_gets_the_states_and_nothing_that_was_said() {
+    static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let canary = "a synthetic secret";
+    let bad = answer(3, json!({ "status": "other", "text": canary }));
+    let data = Data::with_key();
+    let first = false_hostd(&data, vec![welcome_1_3(), started(2, RUN), bad]);
+    let log = |code: &str| LOG.lock().unwrap().push(code.to_owned());
+    let (bridge, work) = Bridge::new(Some(data.0.clone()), log);
+    tokio::spawn(work);
+    let heard = Page::listen(&bridge).await;
+    let mut page = Page { bridge, heard };
+    page.expect_state("running").await;
+    let question = json!({ "method": "ask", "params": { "text": canary, "typed": true } });
+    assert!(page.asks(&question.to_string()).await.is_ok());
+    assert!(page.asks(&status()).await.is_err());
+    page.expect_state("bad_answer").await;
+    first.await.unwrap();
+    let _second = false_hostd(&data, vec![welcome_1_3()]);
+    loop {
+        if page.hears().await["state"] == "running" {
+            break;
+        }
+    }
+    let mut log = LOG.lock().unwrap().clone();
+    // It may have looked before the second was there.
+    log.retain(|code| code != "bridge.not_running");
+    let expected = ["bridge.running", "bridge.bad_answer", "bridge.running"];
+    assert_eq!(log, expected);
 }
 
 #[tokio::test]

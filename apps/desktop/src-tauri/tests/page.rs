@@ -276,7 +276,7 @@ fn serve(data: &Data, answers: Vec<String>) -> tokio::task::JoinHandle<Vec<Value
 }
 
 #[test]
-fn c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
+fn c_03_c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
     let long = "a <b>long</b> text \u{2028}'\"\\ ".repeat(300);
     let ended = |end: Value| {
         let params = json!({ "run_id": RUN, "end": end });

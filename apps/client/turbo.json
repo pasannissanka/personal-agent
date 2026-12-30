@@ -5,6 +5,7 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/spec-schema/src/**",
         "$TURBO_ROOT$/packages/tokens/src/**",
         "$TURBO_ROOT$/packages/ui-catalog/src/**"
       ]

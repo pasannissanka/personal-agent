@@ -12,8 +12,12 @@ const NO_WEBRTC: &str = "delete window.RTCPeerConnection; delete window.webkitRT
 const NO_NETWORK: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
                           --host-resolver-rules=\"MAP * ~NOTFOUND\"";
 /// A proxy that is not there: only the system could listen at this port.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 const NO_NETWORK: &str = "socks5://127.0.0.1:9";
+
+// On macOS wry ignores the proxy without a word, unless Tauri has the feature `macos-proxy`.
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!("the web view would reach the network here: close it and test that first (C-03)");
 
 /// Shows the window of this name, and makes it first if there is none.
 pub fn show(app: &AppHandle, name: &str, page: &str, title: &str, size: (f64, f64)) -> Result<()> {
@@ -33,7 +37,7 @@ pub fn show(app: &AppHandle, name: &str, page: &str, title: &str, size: (f64, f6
     // `on_download` hears of it only after the request, with all that the page put into the address (C-03).
     #[cfg(windows)]
     let builder = builder.additional_browser_args(NO_NETWORK);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let builder = builder.proxy_url(tauri::Url::parse(NO_NETWORK).expect("an address"));
     builder.build().map(|_| ())
 }
