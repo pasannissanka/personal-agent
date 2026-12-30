@@ -3,16 +3,22 @@ import type { Theme } from "@hn/tokens";
 import { Text } from "@hn/ui-catalog";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import type { Talk } from "./ask/talk";
 import type { Bridge, NodeState } from "./bridge";
 
-/** Undefined until it is known. */
-export function useNodeState(bridge: Bridge | undefined): NodeState | undefined {
+/** Undefined until it is known. `talk` hears everything too, because the bridge has only one listener. */
+export function useNodeState(
+  bridge: Bridge | undefined,
+  talk: Talk | undefined,
+): NodeState | undefined {
   const [state, setState] = useState<NodeState>();
   useEffect(() => {
     bridge?.listen((notice) => {
       if (notice.kind === "node") setState(notice.state);
+      talk?.hear(notice);
     });
-  }, [bridge]);
+    return () => talk?.close();
+  }, [bridge, talk]);
   return state;
 }
 
@@ -46,27 +52,32 @@ export const TROUBLE: Record<Exclude<NodeState, "running">, readonly [string, st
   ],
 };
 
-export function Trouble({ state, theme }: { state: NodeState | undefined; theme: Theme }) {
+/** What is wrong, and under it the next step. */
+export function Notice({ title, next, theme }: { title: string; next: string; theme: Theme }) {
   const { color, space, size, radius } = theme;
+  return (
+    <View
+      style={{
+        gap: space.xs,
+        padding: space.m,
+        borderRadius: radius.s,
+        borderColor: color.line.divider,
+        borderWidth: size.line,
+        backgroundColor: color.surface.well,
+      }}
+    >
+      <Text text={title} variant="label" />
+      <Text text={next} />
+    </View>
+  );
+}
+
+export function Trouble({ state, theme }: { state: NodeState | undefined; theme: Theme }) {
   const [title, next] = state && state !== "running" ? TROUBLE[state] : [];
   // Always there, because a screen reader hears only changes of an area that it knows.
   return (
     <View role="status">
-      {title && next ? (
-        <View
-          style={{
-            gap: space.xs,
-            padding: space.m,
-            borderRadius: radius.s,
-            borderColor: color.line.divider,
-            borderWidth: size.line,
-            backgroundColor: color.surface.well,
-          }}
-        >
-          <Text text={title} variant="label" />
-          <Text text={next} />
-        </View>
-      ) : null}
+      {title && next ? <Notice title={title} next={next} theme={theme} /> : null}
     </View>
   );
 }

@@ -5,21 +5,20 @@ import { useState } from "react";
 import {
   Text as NativeText,
   Pressable,
-  ScrollView,
   useColorScheme,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Ask } from "./ask/ask";
+import { Talk } from "./ask/talk";
 import type { Bridge } from "./bridge";
 import { Trouble, useNodeState } from "./node";
+import { Page } from "./page";
 
-/** In the order of the navigation. Each says what it will hold until its own card fills it. */
+/** In the order of the navigation. Each says what it will hold until its own card fills it. Ask is empty in a browser. */
 export const PLACES = [
   { name: "Today", empty: "Your plan for the day will be here." },
-  {
-    name: "Ask",
-    empty: "You will ask your agents here. Until then, use “hn ask” in a terminal.",
-  },
+  { name: "Ask", empty: "Ask opens in the window of the Home Node app." },
   {
     name: "Approvals",
     empty:
@@ -33,14 +32,15 @@ export const PLACES = [
 ] as const;
 type Place = (typeof PLACES)[number];
 
+const APPROVALS = PLACES[2];
+
 /** Below this width the places stand under the content instead of beside it. */
 const WIDE = 640;
 const SIDE = 208;
-/** A line of text that is still easy to read. */
-const READABLE = 640;
 
 export function App({ bridge }: { bridge?: Bridge | undefined }) {
-  const node = useNodeState(bridge);
+  const [talk] = useState(() => bridge && new Talk(bridge));
+  const node = useNodeState(bridge, talk);
   const name = useColorScheme() === "dark" ? "dark" : "light";
   const theme = themes[name];
   const isWide = useWindowDimensions().width >= WIDE;
@@ -85,19 +85,23 @@ export function App({ bridge }: { bridge?: Bridge | undefined }) {
             <Text text="Unsigned test build" variant="caption" />
           </View>
         </View>
-        <ScrollView
-          key={open.name}
-          role="main"
-          aria-label={open.name}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ padding: isWide ? space.xl : space.m }}
-        >
-          <View style={{ gap: space.m, maxWidth: READABLE }}>
-            <Text text={open.name} variant="title" />
-            <Trouble state={node} theme={theme} />
-            <Text text={open.empty} />
-          </View>
-        </ScrollView>
+        <View key={open.name} role="main" aria-label={open.name} style={{ flex: 1 }}>
+          {open.name === "Ask" && talk ? (
+            <Ask
+              talk={talk}
+              node={node}
+              theme={theme}
+              isWide={isWide}
+              onApprovals={() => setOpen(APPROVALS)}
+            />
+          ) : (
+            <Page isWide={isWide} theme={theme}>
+              <Text text={open.name} variant="title" />
+              <Trouble state={node} theme={theme} />
+              <Text text={open.empty} />
+            </Page>
+          )}
+        </View>
       </View>
     </Themed>
   );
