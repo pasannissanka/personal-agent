@@ -366,17 +366,17 @@ describe("today", () => {
     expect(on("2026-03-12T00:00:00+01:00")).toBe(0);
   });
 
-  // [zone, now, start of today, start of tomorrow]
+  // [zone, now, start of today, start of tomorrow]. Past days: a government can still change the rules for later ones.
   test.each([
     // 23 hours.
-    ["Europe/Berlin", "2026-03-29T12:00:00+02:00", "2026-03-28T23:00Z", "2026-03-29T22:00Z"],
+    ["Europe/Berlin", "2023-03-26T12:00:00+02:00", "2023-03-25T23:00Z", "2023-03-26T22:00Z"],
     // 25 hours.
-    ["Europe/Berlin", "2026-10-25T00:30:00+02:00", "2026-10-24T22:00Z", "2026-10-25T23:00Z"],
-    ["Asia/Colombo", "2026-06-01T20:00:00Z", "2026-06-01T18:30Z", "2026-06-02T18:30Z"],
+    ["Europe/Berlin", "2023-10-29T00:30:00+02:00", "2023-10-28T22:00Z", "2023-10-29T23:00Z"],
+    ["Asia/Colombo", "2023-06-01T20:00:00Z", "2023-06-01T18:30Z", "2023-06-02T18:30Z"],
     // The clock goes from 00:00 to 01:00, so the day begins at 01:00.
-    ["America/Santiago", "2026-09-06T12:00:00Z", "2026-09-06T04:00Z", "2026-09-07T03:00Z"],
+    ["America/Santiago", "2023-09-03T12:00:00Z", "2023-09-03T04:00Z", "2023-09-04T03:00Z"],
     // From 01:00 back to 00:00: midnight comes twice, and the day begins at the first.
-    ["America/Havana", "2026-11-01T12:00:00Z", "2026-11-01T04:00Z", "2026-11-02T05:00Z"],
+    ["America/Havana", "2023-11-05T12:00:00Z", "2023-11-05T04:00Z", "2023-11-06T05:00Z"],
   ])("in %s at %s it begins and ends by the clock of the machine", (tz, now, today, tomorrow) => {
     process.env.TZ = tz;
     try {
