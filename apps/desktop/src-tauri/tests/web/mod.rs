@@ -31,6 +31,10 @@ pub fn ask(app: &AppHandle, window: &str, expression: &str) -> Value {
     serde_json::from_str(&text).unwrap_or(Value::Null)
 }
 
+/// For a page that never came: its address and its text, in which a web view also says why it could not load.
+const WHAT_IT_HOLDS: &str = "[location.href, document.readyState, document.title, \
+                             document.documentElement?.outerHTML.length, document.body?.innerText.slice(0, 500)]";
+
 /// Asks until the answer is not null.
 pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
     let until = Instant::now() + WAIT;
@@ -39,7 +43,9 @@ pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
         if !answer.is_null() {
             return answer;
         }
-        assert!(Instant::now() < until, "{expression}");
+        if Instant::now() >= until {
+            panic!("{expression}: {}", ask(app, window, WHAT_IT_HOLDS));
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -50,6 +56,9 @@ pub fn with_page(data_dir: PathBuf, test: impl FnOnce(&AppHandle) + Send + 'stat
     let app = tauri::Builder::default()
         .any_thread()
         .invoke_handler(page::commands())
+        .on_page_load(|window, load| {
+            eprintln!("{}: {:?} {}", window.label(), load.event(), load.url());
+        })
         .build(tauri::generate_context!())
         .unwrap();
     page::connect(app.handle(), Some(data_dir), |code| eprintln!("{code}"));
