@@ -1,0 +1,31 @@
+{
+  "type": "calendar_event",
+  "where": [
+    {
+      "field": "kind",
+      "op": "eq",
+      "value": "shift"
+    },
+    {
+      "field": "start",
+      "op": "lt",
+      "value": {
+        "today": 1
+      }
+    },
+    {
+      "field": "end",
+      "op": "gt",
+      "value": {
+        "today": 0
+      }
+    }
+  ],
+  "rows": {
+    "fields": ["title", "start", "end"],
+    "order_by": {
+      "field": "start"
+    },
+    "limit": 20
+  }
+}

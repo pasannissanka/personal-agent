@@ -1,0 +1,9 @@
+{
+  "type": "transaction",
+  "totals": {
+    "spent": {
+      "op": "sum",
+      "field": "amount"
+    }
+  }
+}

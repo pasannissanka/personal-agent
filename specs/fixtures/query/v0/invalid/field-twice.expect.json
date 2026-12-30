@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["rows", "fields", 1],
+  "refine": "query-gives"
+}

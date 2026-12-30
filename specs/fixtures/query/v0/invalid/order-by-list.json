@@ -1,0 +1,11 @@
+{
+  "type": "plan_block",
+  "where": [],
+  "rows": {
+    "fields": ["start"],
+    "order_by": {
+      "field": "reason_codes"
+    },
+    "limit": 5
+  }
+}

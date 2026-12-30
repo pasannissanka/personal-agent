@@ -404,6 +404,8 @@ export const REFINEMENTS = {
     "An update has at least one field, and no record is updated or deleted by more than one change.",
   "tool-args-query-fields":
     "Each field of where and order_by is a comparable field of the type, the op and the value fit the kind of that field, and order_by names no ref and no list.",
+  "query-gives":
+    "There is rows or at least one total, and there are at most 16 totals, none of them called rows. where and rows.order_by follow tool-args-query-fields; a value {today} is only for a field that is a time. Each of rows.fields is a comparable field of the type, named once. A sum is of a field that is a number.",
   "tool-args-solve-references":
     "end is after start, at most 31 days. Each between span ends after it starts and overlaps that window. An id is only once in tasks and fixed together. A rule names tasks of this call, each once.",
 } as const;
@@ -975,7 +977,7 @@ export type IpcError = z.infer<typeof IpcError>;
  * Version of the three local specs together. Another major version is refused. A change that a peer of the same major
  * version would refuse needs a new minor version, and each side sends only what the lower minor version knows.
  */
-export const LOCAL_VERSION = { major: 1, minor: 2 } as const;
+export const LOCAL_VERSION = { major: 1, minor: 3 } as const;
 
 /**
  * The minor version that brought each later request, event and field. A field is `<method or status>.<name>`, and
@@ -994,6 +996,8 @@ export const LOCAL_SINCE = {
   "conversation.delete": 2,
   "ask.conversation_id": 2,
   "started.conversation_id": 2,
+  "surface.read": 3,
+  "started.earlier_withheld": 3,
 } as const;
 
 const localVersion = () =>
@@ -1028,6 +1032,8 @@ const objectId = () =>
       .regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/),
     S,
   );
+/** A name that the author of a surface chose, of a component or a query. */
+const uiName = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 /** The kinds that a local client may add and retire. No other kind, and never a vendor's object (ADR-0050). */
 const LocalObjectKind = z.enum(["permission", "agent"]);
 /** What the user wants to change. hostd sets the author, the state and the content hash itself. */
@@ -1122,6 +1128,9 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // One conversation, by its id. From then on hostd neither shows it nor gives it to a model. It is no promise that the
   // text is erased from the event log. `busy` while a run of it works; one that waits for the user ends with it.
   localRequest("conversation.delete", { conversation_id: conversationId }),
+  // Since 1.3. The surface with this id that is in force, and what its queries give now. `not_found` when there is none.
+  // A client names a surface and cannot send one, nor a query. hostd only reads for it (ADR-0010).
+  localRequest("surface.read", { id: objectId() }),
   localRequest("status", {}),
   // Stops hostd, and with it every run that is not paused.
   localRequest("stop", {}),
@@ -1275,6 +1284,18 @@ const localObject = z
   })
   .strict();
 
+/** What one query of a surface gave. */
+const surfaceResult = z
+  .object({
+    // As the `query` spec says: `rows` and totals. Text in it is data: clients show it as plain text (C-29).
+    data: opaque(),
+    // The strictest of all that the result depends on (C-04).
+    data_class: classed(DataClass, S),
+    // When hostd read it.
+    as_of: classed(Timestamp, P),
+  })
+  .strict();
+
 const ruleEffect = () => classed(z.enum(["allow", "ask", "deny"]), S);
 /**
  * Calls that get another answer. Every call that does is covered by an entry. Where entries overlap, the full name or
@@ -1380,6 +1401,9 @@ export const LocalResponse = z
             run_id: runId,
             // Since 1.2. The one that the run belongs to. Absent when hostd is older or keeps none.
             conversation_id: conversationId.optional(),
+            // Since 1.3. Whether hostd kept something said earlier in the conversation from the run, because its model
+            // may not see it (C-04). Only for the user: the model is not told. Absent when hostd cannot tell.
+            earlier_withheld: classed(z.boolean(), S).optional(),
           })
           .strict(),
         listOf("approvals", localApproval),
@@ -1389,6 +1413,18 @@ export const LocalResponse = z
         listOf("conversations", localConversation),
         // To `conversation.read`.
         listOf("conversation", localTurn),
+        // To `surface.read`.
+        z
+          .object({
+            status: classed(z.literal("surface"), S),
+            id: objectId(),
+            version: classed(z.string().max(64).regex(SEMVER), S),
+            // A client checks it with `validateSurface` before it draws it: hostd can know a later catalog.
+            body: opaque(),
+            // By the names in `queries` of the body, one for each.
+            results: classed(z.record(uiName, surfaceResult), L),
+          })
+          .strict(),
         // To `object.preview`.
         z
           .object({
@@ -1491,6 +1527,8 @@ export const LocalResponse = z
                 "not_yours",
                 // What hostd said about the change no longer holds: preview it again.
                 "changed",
+                // Since 1.3, only to `surface.read`: the results do not fit into one message.
+                "too_large",
               ]),
               S,
             ),
@@ -2247,6 +2285,34 @@ function fitsKind({ kind, field }: Comparable, value: string | number | boolean)
   return (kind === "ref" ? Ulid : field).safeParse(value).success;
 }
 
+type Refuse = (path: (string | number)[], message: string) => void;
+/** A time in a registered query that moves with the day. */
+type Today = { today: number };
+type Conditions = { field: string; op: QueryOp; value: string | number | boolean | Today }[];
+
+function checkWhere(type: EntityType, where: Conditions = [], refuse: Refuse): void {
+  for (const [n, { field, op, value }] of where.entries()) {
+    const known = COMPARABLE.get(type)?.get(field);
+    if (!known) refuse(["where", n, "field"], "not a field of this type that can be compared");
+    else if (!OPS_OF[known.kind].includes(op))
+      refuse(["where", n, "op"], "this op does not fit the field");
+    else if (typeof value === "object" ? known.kind !== "time" : !fitsKind(known, value))
+      refuse(["where", n, "value"], "this value does not fit the field");
+  }
+}
+
+function checkOrder(
+  type: EntityType,
+  field: string | undefined,
+  path: string[],
+  refuse: Refuse,
+): void {
+  if (field === undefined) return;
+  const kind = COMPARABLE.get(type)?.get(field)?.kind;
+  if (kind === undefined || kind === "ref" || kind === "list")
+    refuse(path, "not a field of this type that can be ordered by");
+}
+
 const WHERE_TEXT = [
   "All conditions must hold. A record without the field matches only ne. eq and ne compare the whole value. contains finds a part of a text; on a list, a part of any one item. Upper and lower case are the same. There are no patterns.",
   'Ops by kind. text: eq ne contains. list: contains. true|false, ref, id and a choice such as (a|b): eq ne. number, time, decimal: eq ne lt lte gt gte. Give a number or true|false as a JSON value, not as text. The value for a ref is the id alone. A time has seconds and an offset, such as 2026-03-02T09:00:00+01:00. A decimal is text, such as "-12.50".',
@@ -2309,22 +2375,10 @@ export const QueryToolArgs = z
     }),
   })
   .strict()
-  .superRefine(({ type, where = [], order_by }, ctx) => {
-    const refuse = (path: (string | number)[], message: string) =>
-      ctx.addIssue({ code: "custom", path, message });
-    const fields = COMPARABLE.get(type);
-    for (const [n, { field, op, value }] of where.entries()) {
-      const known = fields?.get(field);
-      if (!known) refuse(["where", n, "field"], "not a field of this type that can be compared");
-      else if (!OPS_OF[known.kind].includes(op))
-        refuse(["where", n, "op"], "this op does not fit the field");
-      else if (!fitsKind(known, value))
-        refuse(["where", n, "value"], "this value does not fit the field");
-    }
-    if (!order_by) return;
-    const kind = fields?.get(order_by.field)?.kind;
-    if (kind === undefined || kind === "ref" || kind === "list")
-      refuse(["order_by", "field"], "not a field of this type that can be ordered by");
+  .superRefine(({ type, where, order_by }, ctx) => {
+    const refuse: Refuse = (path, message) => ctx.addIssue({ code: "custom", path, message });
+    checkWhere(type, where, refuse);
+    checkOrder(type, order_by?.field, ["order_by", "field"], refuse);
   })
   .meta({
     "x-hn-refine": ["tool-args-query-fields"] satisfies RefinementId[],
@@ -2560,6 +2614,106 @@ export const AgentDefinition = z
   .strict();
 export type AgentDefinition = z.infer<typeof AgentDefinition>;
 
+// ==== Registered queries (docs/architecture/05-registry.md, ADR-0010) =============================
+
+/** A value that the author of a query or a surface wrote into it. Never one from a record. */
+const literal = z.union([z.string().max(512), z.number(), z.boolean()]);
+const argName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
+const MAX_TOTALS = 16;
+
+/**
+ * The fields that a query can give, compare and order by, with their kinds. What it gives for a kind: `ref` is
+ * `{type, id}`, `list` a list of texts, and any other kind one value.
+ */
+export const QUERY_FIELDS: ReadonlyMap<string, ReadonlyMap<string, FieldKind>> = new Map(
+  [...COMPARABLE].map(([type, fields]) => [
+    type,
+    new Map([...fields].map(([name, { kind }]) => [name, kind])),
+  ]),
+);
+
+/**
+ * The body of a `query` object: what hostd reads for a surface. It holds no SQL, no expression and no code (C-15), and
+ * takes no arguments yet. Its result is one object: `rows`, a list of records with the named fields that they have, and
+ * beside it each total under its own name. `resultShape` in @hn/validate says so for one query.
+ */
+export const Query = z
+  .object({
+    type: classed(z.enum(ENTITY_TYPES), S),
+    // All must hold. The ops mean the same as in the tool `query`.
+    where: classed(
+      z
+        .array(
+          z
+            .object({
+              field: fieldName(),
+              op: classed(z.enum(QUERY_OPS), S),
+              value: classed(
+                z.union([
+                  literal,
+                  // The start of a day in the time zone of the node: 0 is today, 1 tomorrow, -1 yesterday.
+                  z.object({ today: classed(z.int().min(-366).max(366), S) }).strict(),
+                ]),
+                L,
+              ),
+            })
+            .strict(),
+        )
+        .max(8),
+      L,
+    ).optional(),
+    rows: classed(
+      z
+        .object({
+          fields: classed(z.array(fieldName()).min(1).max(32), S),
+          // Without it the newest record comes first. Records without the field come last.
+          order_by: classed(
+            z
+              .object({ field: fieldName(), descending: classed(z.boolean(), S).optional() })
+              .strict(),
+            S,
+          ).optional(),
+          limit: classed(z.int().min(1).max(500), S),
+        })
+        .strict(),
+      S,
+    ).optional(),
+    // Over every record that meets the conditions, also those above the limit of `rows`.
+    totals: classed(
+      z.record(
+        argName,
+        z.discriminatedUnion("op", [
+          z.object({ op: classed(z.literal("count"), S) }).strict(),
+          // A record without the field adds nothing. Not for an amount of money, which can be in several currencies.
+          z.object({ op: classed(z.literal("sum"), S), field: fieldName() }).strict(),
+        ]),
+      ),
+      S,
+    ).optional(),
+  })
+  .strict()
+  .superRefine(({ type, where, rows, totals }, ctx) => {
+    const refuse: Refuse = (path, message) => ctx.addIssue({ code: "custom", path, message });
+    checkWhere(type, where, refuse);
+    checkOrder(type, rows?.order_by?.field, ["rows", "order_by", "field"], refuse);
+    const kindOfField = (field: string) => COMPARABLE.get(type)?.get(field)?.kind;
+    for (const [n, field] of (rows?.fields ?? []).entries()) {
+      const path = ["rows", "fields", n];
+      if (kindOfField(field) === undefined) refuse(path, "not a field of this type to show");
+      else if (rows?.fields.indexOf(field) !== n) refuse(path, "this field is named twice");
+    }
+    const named = Object.entries(totals ?? {});
+    if (!rows && named.length === 0) refuse([], "it gives nothing: add rows or totals");
+    if (named.length > MAX_TOTALS) refuse(["totals"], "too many totals");
+    for (const [name, total] of named) {
+      if (name === "rows") refuse(["totals", name], "this name is taken by the rows");
+      if (total.op === "sum" && kindOfField(total.field) !== "number")
+        refuse(["totals", name, "field"], "not a field of this type that is a number");
+    }
+  })
+  .meta({ "x-hn-refine": ["query-gives"] satisfies RefinementId[] });
+export type Query = z.infer<typeof Query>;
+
 // ==== UI catalog homenode.core@1 (docs/architecture/09-generated-ui.md, ADR-0010) ================
 // A surface/1 spec (`Surface`, below) is a flat list of these components.
 
@@ -2571,7 +2725,6 @@ export type UiGap = z.infer<typeof UiGap>;
 export const UiTextVariant = z.enum(["caption", "label", "body", "heading", "title"]);
 export type UiTextVariant = z.infer<typeof UiTextVariant>;
 
-const uiName = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const uiId = classed(uiName, P);
 const children = classed(z.array(uiId).min(1).max(32), P);
 /** Words of the surface's author. */
@@ -2605,9 +2758,6 @@ const shown = classed(
 );
 const wordsOrShown = classed(z.union([words(), shown]), P);
 
-/** A value that the author of a surface wrote into it. Never one from a record. */
-const literal = z.union([z.string().max(512), z.number(), z.boolean()]);
-const argName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 const tone = classed(UiTone, S).optional();
 const maxRows = classed(z.int().min(1).max(50), S).optional();
 
@@ -2766,6 +2916,7 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "agent-definition": AgentDefinition,
   proposal: Proposal,
   "turn-result": TurnResult,
+  query: Query,
   surface: Surface,
   "surface-component": SurfaceComponent,
   "ui-catalog-entry": UiCatalogEntry,

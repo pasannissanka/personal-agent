@@ -483,7 +483,7 @@ Known gaps, closed by review:
 
 ### C-22 — signed artifacts; updater ≥2.12.0 requireSignedVersion
 
-- **Rule:** Installers, the node bundle, updates, 48-hour plan bundles, surfaces and packs are signed and verified before use. The Tauri updater plugin is 2.12.0 or later with `requireSignedVersion` on; earlier versions allowed a forced downgrade to an older signed build (CVE-2026-95625). Until the maintainer has made the updater key offline (WS10-P0-06) the updater is off in every build. Signing secrets exist only in the `release` environment, which needs owner approval.
+- **Rule:** Installers, the node bundle, updates, 48-hour plan bundles, surfaces and packs are signed and verified before use. A surface that is built into hostd and unchanged is covered by the signature of the node bundle; any other surface, or a changed copy, needs its own. The Tauri updater plugin is 2.12.0 or later with `requireSignedVersion` on; earlier versions allowed a forced downgrade to an older signed build (CVE-2026-95625). Until the maintainer has made the updater key offline (WS10-P0-06) the updater is off in every build. Signing secrets exist only in the `release` environment, which needs owner approval.
 - **Why:** The update and bundle paths deliver code and plans to every node and device, so they are the highest-leverage targets for tampering.
 - **Enforced by:**
   - workflow `release.yml`

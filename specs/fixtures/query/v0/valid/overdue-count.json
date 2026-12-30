@@ -1,0 +1,17 @@
+{
+  "type": "task",
+  "where": [
+    {
+      "field": "due",
+      "op": "lt",
+      "value": {
+        "today": 0
+      }
+    }
+  ],
+  "totals": {
+    "count": {
+      "op": "count"
+    }
+  }
+}
