@@ -1,6 +1,6 @@
 /** What a run may read of the `entity` table (C-04, C-19): behind the tools `query` and `get_entity`. */
 import { createHmac, randomBytes } from "node:crypto";
-import { DataClass, type GetEntityToolArgs, type QueryToolArgs } from "@hn/spec-schema";
+import { DataClass, type GetEntityToolArgs, type Query, type QueryToolArgs } from "@hn/spec-schema";
 import { compareKeys, FIELDS, matcher } from "./record-values";
 import type { Row, Store } from "./sqlite";
 
@@ -20,6 +20,13 @@ export interface Read {
   dataClass: DataClass;
   /** Whether nothing in it comes from an untrusted source. */
   isTrusted: boolean;
+}
+/** What a registered query gives. */
+export interface Result {
+  /** `rows`, and beside it each total under its own name. */
+  data: Entity;
+  /** The most private class that it depends on. */
+  dataClass: DataClass;
 }
 /** A record as it is stored, for hostd itself. */
 export interface Found {
@@ -61,6 +68,15 @@ const refusal = (error: Refusal["error"], dataClass: DataClass = "shareable"): R
   dataClass,
 });
 
+/**
+ * The first moment of the day `days` from the one that `now` is in, by the time zone of this machine. `Date` counts days
+ * and not hours, so a day may have 23 or 25 of them. Where the clock skips midnight, it gives the moment of the change.
+ */
+export function startOfDay(now: number, days: number): Date {
+  const day = new Date(now);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + days);
+}
+
 const parse = ({ body }: Row) => JSON.parse(String(body)) as Entity;
 
 export const isVisibleField = (type: string, name: string, limit: DataClass): boolean =>
@@ -98,10 +114,7 @@ export class Records {
     // Decided by the spec alone, so the answer says nothing about the data.
     if (!used.every((c) => isVisible(c, limit))) return refusal("above_clearance");
 
-    const rows = this.#store
-      .all("SELECT body FROM entity WHERE type = ? AND body IS NOT NULL", type)
-      .map(parse)
-      .filter((row) => isVisible(rowClass(row), limit));
+    const rows = this.#all(type).filter((row) => isVisible(rowClass(row), limit));
     // That a record is not in the answer says something about it too, so each one that was compared counts.
     const compared = [...rows.map(rowClass), ...used];
     const found = inOrder(rows.filter(matchesAll(type, where)), type, order_by);
@@ -132,6 +145,49 @@ export class Records {
       dataClass: strictest([...compared, ...records.flatMap((record) => classesOf(type, record))]),
       isTrusted: page.slice(0, records.length).every(isTrusted),
     };
+  }
+
+  /**
+   * What a registered query gives (ADR-0010), for the user alone: nothing is held back, whatever its class. `query` must
+   * have passed the spec, which also limits the rows. `now` is the moment that "today" is meant for.
+   */
+  run({ type, where = [], rows, totals = {} }: Query, now: number): Result {
+    const conditions = where.map(({ value, ...rest }) => ({
+      ...rest,
+      value: typeof value === "object" ? startOfDay(now, value.today).toISOString() : value,
+    }));
+    const all = this.#all(type);
+    const found = inOrder(all.filter(matchesAll(type, conditions)), type, rows?.order_by);
+
+    const data: Entity = {};
+    for (const [name, total] of Object.entries(totals)) {
+      const value = total.op === "count" ? found.length : sum(found, total.field);
+      // Too large for a number: a client shows it as missing, not as a wrong value.
+      if (Number.isFinite(value)) data[name] = value;
+    }
+    if (rows) {
+      data.rows = found
+        .slice(0, rows.limit)
+        .map((row) =>
+          Object.fromEntries(
+            rows.fields.flatMap((name) => (row[name] === undefined ? [] : [[name, row[name]]])),
+          ),
+        );
+    }
+    const used = [
+      ...where.map(({ field }) => field),
+      ...(rows ? [...rows.fields, ...(rows.order_by ? [rows.order_by.field] : [])] : []),
+      ...Object.values(totals).flatMap((total) => (total.op === "sum" ? [total.field] : [])),
+    ];
+    // As in `query`: that a record or a field is not in the answer says something about it too.
+    const classes = [...all.map(rowClass), ...used.map((name) => fieldClass(type, name))];
+    return { data, dataClass: strictest(classes) };
+  }
+
+  #all(type: string): Entity[] {
+    return this.#store
+      .all("SELECT body FROM entity WHERE type = ? AND body IS NOT NULL", type)
+      .map(parse);
   }
 
   /** Every record with that id that a reader up to `limit` may see. Ids are unique, so there is at most one. */
@@ -174,6 +230,10 @@ function matchesAll(type: string, where: NonNullable<QueryToolArgs["where"]>) {
   });
   return (row: Entity) => conditions.every(({ name, matches }) => matches(row[name]));
 }
+
+/** A record without the field adds nothing. */
+const sum = (rows: readonly Entity[], field: string) =>
+  rows.reduce((all, row) => all + Number(row[field] ?? 0), 0);
 
 /** Newest id first, unless the caller asks for an order; then that only settles ties. */
 function inOrder(rows: Entity[], type: string, by: QueryToolArgs["order_by"]): Entity[] {

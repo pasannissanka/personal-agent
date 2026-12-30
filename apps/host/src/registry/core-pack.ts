@@ -14,6 +14,7 @@ import corePack from "./core-pack.json";
 import { RegistryError } from "./errors";
 import type { BodyCheck, Registry } from "./index";
 import { packOf, parseObject, promptClassOf, VENDOR_PACK } from "./projector";
+import { checkQuery, checkSurface } from "./surfaces";
 
 const VENDOR: RegistryAuthor = "vendor";
 /** The way to `active`. Nothing leads there from `retired`. */
@@ -56,6 +57,8 @@ export const coreChecks: Partial<Record<RegistryKind, BodyCheck>> = {
     return issue(isValid, "memory.invalid_body");
   },
   permission: (body) => issue(isRuleBody(body), "permission.invalid_body"),
+  query: checkQuery,
+  surface: checkSurface,
 };
 
 /** What `validateAgent` can find besides a body of the wrong shape. */
@@ -121,7 +124,10 @@ export function installPack(registry: Registry, objects: readonly unknown[] = co
     registry.changeState(ref, to, "system");
     changes++;
   };
-  const wanted = objects.map(parseObject);
+  // A surface is checked against the queries in force, so its queries come first.
+  const wanted = objects
+    .map(parseObject)
+    .sort((a, b) => Number(a.kind === "surface") - Number(b.kind === "surface"));
   // An id of the app's own agents is the app's. A user's agent that had it before stays in the registry, out of force.
   for (const { ref, object } of registry.inForce("agent")) {
     const isOurs = object.author === VENDOR && packOf(object) === VENDOR_PACK;

@@ -47,6 +47,19 @@ async function build(app: string, outfile: string) {
   expect((await runProgram(process.execPath, flags, { cwd })).code).toBe(0);
 }
 
+/** Windows can hold a program for a moment after it has ended, and then does not delete its folder. */
+async function removeSoon(dir: string): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "EBUSY" || tries >= 50) throw error;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
+}
+
 test("C-07 the shipped hostd takes no settings from the folder it is started in", async () => {
   const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "hn-env-")));
   try {
@@ -62,7 +75,7 @@ test("C-07 the shipped hostd takes no settings from the folder it is started in"
     const { code, err } = await runProgram(join(root, "hostd"), ["replay"], { cwd: root, env });
     expect([code, err]).toEqual([1, expect.stringContaining("cli.no_node")]);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    await removeSoon(root);
   }
 }, 60_000);
 

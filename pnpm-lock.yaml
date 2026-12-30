@@ -203,6 +203,9 @@ importers:
       '@hn/log':
         specifier: workspace:*
         version: link:../../packages/log
+      '@hn/spec-runtime':
+        specifier: workspace:*
+        version: link:../../packages/spec-runtime
       '@hn/spec-schema':
         specifier: workspace:*
         version: link:../../packages/spec-schema

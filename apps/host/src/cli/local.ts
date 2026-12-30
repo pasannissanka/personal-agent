@@ -7,6 +7,7 @@ import {
   type ObjectChange,
   previewChange,
   type RegistryError,
+  readSurface,
 } from "../registry/index";
 import type {
   LocalCall,
@@ -372,9 +373,10 @@ export function localHandler(
         return readConversation(node, call.params);
       case "conversation.delete":
         return deleteConversation(node, call.params.conversation_id);
-      case "surface.read":
-        // No surface can be in force yet: the registry cannot check one (WS02-P3-01).
-        return refused("not_found");
+      case "surface.read": {
+        const surface = readSurface(node.registry, node.store, call.params.id, Date.now());
+        return typeof surface === "string" ? refused(surface) : { result: surface };
+      }
       case "status":
         return status(node);
       case "stop":
