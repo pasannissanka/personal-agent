@@ -1,7 +1,7 @@
 ---
 id: ADR-0056
 title: Let codegen check the core pack with the validator and the lint of hostd
-status: Proposed
+status: Accepted
 date: 2026-12-30
 deciders: [maintainer]
 source: WS05-P3-01
