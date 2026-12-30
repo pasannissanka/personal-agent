@@ -169,7 +169,7 @@ describe("the Today surface", () => {
       }),
     );
     const read = readSurface(n.registry, n.store, "today", NOW);
-    if (read.status !== "surface") throw new Error(JSON.stringify(read));
+    if (typeof read === "string") throw new Error(read);
     return Object.fromEntries(Object.entries(read.results).map(([name, { data }]) => [name, data]));
   }
   const block = (start: string, end: string, block_type = "gym"): [string, Json] => [

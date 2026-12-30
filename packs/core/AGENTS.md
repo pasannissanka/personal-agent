@@ -1,10 +1,10 @@
-# @hn/pack-core — built-in core pack: main agent, pack-architect, HOME.md template, system prompts
+# @hn/pack-core — built-in core pack: main agent, pack-architect, HOME.md template, system prompts, Today surface
 
 Zone: data · Workstream: WS05 (agents/), WS04 (system/harness, compaction, session-summary), WS06 (system/reader) · Active from: P4 · Status: draft
 
 ## Purpose
 
-Holds every prompt the product ships. Markdown with frontmatter; compiled to registry JSON (ADR-0016).
+Holds every prompt the product ships, and the surfaces of the app itself with their queries. Markdown with frontmatter, and JSON; compiled to registry JSON (ADR-0016).
 
 ## Owns / does not own
 
@@ -23,6 +23,7 @@ Holds every prompt the product ships. Markdown with frontmatter; compiled to reg
 - NEVER: `.mcp.json`, hooks, secrets or `${vault:...}` refs in the core pack (C-21).
 - MUST: each `HOME.md` section carries a `hn:section ... dataClass=` marker (C-04).
 - MUST: a surface passes `lintSurface` against the queries here, or `pnpm specs:gen` fails. No Button until hostd has a command registry (C-13).
+- MUST: a change to a query or surface bumps its `version` and that of `pack.json`; hostd refuses to start on the same version with other content.
 - NEVER: hand-edit `promptHash`; it is computed.
 ## Commands
 

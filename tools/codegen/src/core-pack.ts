@@ -54,6 +54,10 @@ function checkSurfaces(objects: readonly RegistryObject[]): void {
     for (const { code, path, hint } of result.ok ? [] : result.findings) {
       problems.push(`surfaces/${id}.json: ${code} at ${path.join("/")}. ${hint}`);
     }
+    // hostd refuses them too: a query takes none yet.
+    if (result.ok && Object.values(result.value.queries).some(({ args }) => args !== undefined)) {
+      problems.push(`surfaces/${id}.json: query_args at queries. Leave out \`args\`.`);
+    }
   }
   if (problems.length > 0) throw new Error(problems.join("\n"));
 }

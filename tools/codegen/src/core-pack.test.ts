@@ -68,6 +68,13 @@ describe("core pack compiler", () => {
       /surfaces\/today\.json: unknown_field /,
     ],
     [
+      "arguments for a query",
+      "surfaces/today.json",
+      '"query": "open-tasks"',
+      '"query": "open-tasks", "args": { "status": "todo" }',
+      /surfaces\/today\.json: query_args /,
+    ],
+    [
       "a query on an unknown field",
       "queries/plan-today.json",
       '"block_type"',
@@ -75,7 +82,7 @@ describe("core pack compiler", () => {
       /queries\/plan-today\.json: /,
     ],
     [
-      "a Button",
+      "C-13 a Button",
       "surfaces/today.json",
       '"component": "Text",\n      "id": "task",\n      "text": {\n        "path": "/title"\n      }',
       '"component": "Button",\n      "id": "task",\n      "label": "Done",\n      "command": "complete-task"',
