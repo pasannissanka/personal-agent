@@ -3,6 +3,7 @@
  * when hostd does not. Nothing of a change goes to a log: no key, address, name of a model or amount (C-21, C-26).
  */
 import { createHash, randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Redacted } from "@hn/log";
 import type { ModelRouting } from "@hn/spec-schema";
 import { type Egress, isKeyFor, isSetupKey, keyRefFor, type Remote } from "../egress/index";
@@ -147,6 +148,7 @@ export class Setups {
     };
   }
 
+  /** Changes nothing, but first finishes a change that was decided before. */
   preview(change: SetupChange): SetupPreview | Refused {
     const plan = this.#plan(change);
     return "said" in plan ? plan.said : plan;
@@ -213,16 +215,18 @@ export class Setups {
       plan.keyRef && key ? { ref: plan.keyRef, secret: key } : undefined,
       plan.drop,
     );
+    // From here on it counts, so nothing may throw.
     this.#models = plan.models;
     this.#egress = this.#egress.with(plan.models);
+    onChange?.(this.#egress);
     try {
       this.#files.finish();
+      this.#changedAt = this.#files.changedAt();
     } catch (error) {
-      // It counts all the same: the next change or the next start finishes it.
+      // The next change or the next start finishes it.
+      this.#changedAt = Date.now();
       onFault(error);
     }
-    this.#changedAt = this.#files.changedAt();
-    onChange?.(this.#egress);
     if (!hasRun?.()) this.release();
     const unchecked = plan.checks.flatMap((it) => (it.call === "no_budget" ? [it.server] : []));
     return { status: "setup_applied", unchecked };
@@ -235,12 +239,16 @@ export class Setups {
     const { local, cloud } = change;
     const inForce = this.#models;
     const texts = this.#texts();
-    // What the user wrote by hand since the start counts, too: the change would replace it.
+    // What the files say, also when the user changed them since the start: that is what the change replaces.
     const disk = this.#load(() => {});
-    const before = disk.kind === "unreadable" ? disk : inForce;
 
     const old = cloud && disk.providers.get(cloud.provider);
-    const stored = old && old.url === cloud.url && this.#hasKey(old) ? old : undefined;
+    // Only a name that a setup gave says which address a key is for. Any other stays where it is in use (C-21).
+    const isSafe =
+      old &&
+      (isSetupKey(cloud.provider, old) ||
+        isDeepStrictEqual(old, inForce.providers.get(cloud.provider)));
+    const stored = old && old.url === cloud.url && isSafe && this.#hasKey(old) ? old : undefined;
     if (cloud && cloud.key !== "set" && !stored) return refused("key_mismatch", "setup.no_key");
     if (cloud?.key === "set" && stored) return refused("key_mismatch", "setup.key_exists");
     // Each key gets a name of its own, so that a run under way keeps the one that it began with.
@@ -259,25 +267,26 @@ export class Setups {
     }
     const refs = new Set([...providers.values()].map(({ secretRef }) => secretRef));
     // Nobody could say to the user what is lost with files that cannot be read.
-    const known = disk.kind === "unreadable" ? [] : [...disk.providers];
+    const known = disk.kind === "unreadable" ? [] : [...disk.providers, ...inForce.providers];
     const dropped = known.filter(
       ([name, remote]) => isSetupKey(name, remote) && !refs.has(remote.secretRef),
     );
 
-    const routing = routingFor(change, disk.routing);
+    // Damaged or missing files make no class looser (C-04).
+    const routing = routingFor(change, disk.routing ?? inForce.routing);
     const models = modelsFor(routing, providers, fixedPort ?? local?.port);
     const after = setupNow(models);
     // Such as a job of the user that no longer fits.
     if (after.kind !== "set") return refused("invalid_setup");
-    const checks = this.#checksOf(change, before, models);
+    const checks = this.#checksOf(change, inForce, models);
     const free = [cloud?.small, cloud?.large].flatMap((model) =>
       model && model.input_usd + model.output_usd === 0 ? [model.name] : [],
     );
     const said = {
       status: "setup_change" as const,
-      before: setupNow(before),
+      before: setupNow(disk),
       after,
-      main_agent: { before: mainTier(before), after: mainTier(models) },
+      main_agent: { before: mainTier(disk), after: mainTier(models) },
       deletes_key: cloud?.key !== "replace" && dropped.some(([, remote]) => this.#hasKey(remote)),
       free_models: [...new Set(free)],
       checks: checks.map(({ server, call }) => ({ server, call })),
@@ -299,7 +308,7 @@ export class Setups {
         routing,
       },
       keyRef,
-      drop: dropped.flatMap(([, { secretRef }]) => (secretRef ? [secretRef] : [])),
+      drop: [...new Set(dropped.flatMap(([, { secretRef }]) => secretRef ?? []))],
       checks,
     };
   }

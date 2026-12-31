@@ -57,6 +57,27 @@ const chat = (content = "ok") =>
     choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
     usage: { prompt_tokens: 1000, completion_tokens: 1000 },
   });
+const call = (tool: string, args: object) =>
+  Response.json({
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "c1",
+              type: "function",
+              function: { name: tool, arguments: JSON.stringify(args) },
+            },
+          ],
+        },
+        finish_reason: "tool_calls",
+      },
+    ],
+    usage: { prompt_tokens: 1000, completion_tokens: 1000 },
+  });
 type Cloud = NonNullable<SetupChange["cloud"]>;
 const cloud = (over: Partial<Cloud> = {}): SetupChange => ({
   local: null,
@@ -345,6 +366,22 @@ describe("a change while hostd runs", () => {
     });
   }, 30_000);
 
+  test("C-21 files that change during the check stop the change, and the new key is not stored", async () => {
+    const dataDir = tempDir();
+    const text = JSON.stringify(localRouting());
+    const node = await hostd({
+      dataDir,
+      answer: () => {
+        fs.writeFileSync(join(dataDir, ROUTING), text);
+        return chat();
+      },
+    });
+    expect(await apply(node.me, cloud(), KEY)).toMatchObject({ code: "changed" });
+    await node.end();
+    expect(filesOf(dataDir)).toEqual([undefined, undefined, text, undefined]);
+    expect(await vaultOf(dataDir)).toEqual({});
+  }, 30_000);
+
   test.each<[string, SetupChange]>([
     ["neither part", { local: null, cloud: null }],
     ["an IP address", cloud({ url: "https://192.0.2.1/v1" })],
@@ -455,6 +492,48 @@ describe("a run that is under way", () => {
     expect(Object.values(await vaultOf(node.dataDir))).toEqual([NEW_KEY]);
   }, 60_000);
 
+  test("C-03 stops at a budget that is lowered", async () => {
+    const held = Promise.withResolvers<void>();
+    const node = await hostd({
+      answer: async ({ body }) => {
+        if (new TextDecoder().decode(body).includes("Say OK.")) return chat();
+        await held.promise;
+        return call("memory", { action: "read" });
+      },
+    });
+    await apply(node.me, cloud(), KEY);
+    const run = await node.ask("hold this");
+    await until(() => node.calls.length === 2);
+    expect(await apply(node.me, cloud({ window_usd: 0, key: "keep" }))).toEqual(DONE);
+    held.resolve();
+    expect(await node.endOf(run)).toMatchObject({ outcome: "failed" });
+    expect(node.calls).toHaveLength(2);
+  }, 60_000);
+
+  test("C-21 one that waits for the user goes on with the new setup, and no old key is kept for it", async () => {
+    const node = await hostd({
+      answer: ({ url, body }) => {
+        const text = new TextDecoder().decode(body);
+        const isAsked = text.includes("Say OK.") || text.includes('"role":"tool"');
+        return isAsked
+          ? chat(`from ${url.hostname}`)
+          : call("ask_user", { question: "Which one?" });
+      },
+    });
+    await apply(node.me, cloud(), KEY);
+    const run = await node.ask("ask me");
+    const question = await until(() =>
+      node.events.flatMap((e) => (e.method === "run.asked" ? e.params.questions : [])).at(0),
+    );
+    await apply(node.me, cloud({ url: B }), NEW_KEY);
+    // At the latest when its agentd has ended.
+    await until(() => read(node.dataDir, REST) === undefined);
+    const answer = { kind: "text", text: "this one", typed: true } as const;
+    await node.me.request("question.answer", { question_id: question, answer });
+    expect(await node.endOf(run)).toMatchObject({ text: `from ${new URL(B).hostname}` });
+    expect(node.calls.filter((it) => authOf(it) === `Bearer ${KEY}`)).toHaveLength(2);
+  }, 60_000);
+
   test("C-21 a second change before the run has ended keeps the first key to be deleted", async () => {
     const node = await asking();
     await apply(node.me, cloud({ url: B }), NEW_KEY);
@@ -472,23 +551,21 @@ describe("a run that is under way", () => {
 describe("a change that is broken off", () => {
   const STEPS: SetupStep[] = ["announced", "key", "decided", "settings", "providers", "routing"];
 
-  /** The data directory as it was after each step of one change: what a power cut would have left. */
-  async function cuts() {
-    const node = await hostd();
-    await apply(node.me, cloud(), KEY);
-    await node.end();
-    const old = filesOf(node.dataDir);
-    const base = await openLog({ dataDir: node.dataDir, log, keys });
+  /** A stopped node with a setup, and what changes it, in this process. */
+  async function direct(onStep: (step: SetupStep, dataDir: string) => void) {
+    const { dataDir, me, end } = await hostd();
+    await apply(me, cloud(), KEY);
+    await end();
+    const old = filesOf(dataDir);
+    const base = await openLog({ dataDir, log, keys });
     const vault = await Vault.open(base.store, base.keys);
-    const copies = new Map<SetupStep, string>();
+    const faults: unknown[] = [];
     const setups = new Setups({
-      dataDir: node.dataDir,
+      dataDir,
       vault,
       settings: () => ({}),
       nodeKeyPlace: "file",
-      onFault: (error) => {
-        throw error;
-      },
+      onFault: (error) => void faults.push(error),
       gateway: (models) =>
         new Egress(
           {
@@ -502,19 +579,67 @@ describe("a change that is broken off", () => {
           },
           models,
         ),
-      onStep: (step) => {
-        const copy = tempDir();
-        fs.cpSync(node.dataDir, copy, { recursive: true });
-        copies.set(step, copy);
-      },
+      onStep: (step) => onStep(step, dataDir),
     });
-    const change = cloud({ url: B, window_usd: 7 });
-    const plan = setups.preview(change);
-    if (plan.status !== "setup_change") throw new Error("no plan");
-    expect(await setups.apply(change, plan.change_hash, redact(NEW_KEY))).toEqual(DONE);
-    base.close();
-    return { copies, old, next: filesOf(node.dataDir) };
+    const change = () => {
+      const plan = setups.preview(NEXT);
+      if (plan.status !== "setup_change") throw new Error("no plan");
+      return setups.apply(NEXT, plan.change_hash, redact(NEW_KEY));
+    };
+    return { dataDir, old, setups, change, faults, close: base.close };
   }
+  const NEXT = cloud({ url: B, window_usd: 7 });
+
+  /** The data directory as it was after each step of one change: what a power cut would have left. */
+  async function cuts() {
+    const copies = new Map<SetupStep, string>();
+    const node = await direct((step, dataDir) => {
+      const copy = tempDir();
+      fs.cpSync(dataDir, copy, { recursive: true });
+      copies.set(step, copy);
+    });
+    expect(await node.change()).toEqual(DONE);
+    node.close();
+    expect(node.faults).toEqual([]);
+    return { copies, old: node.old, next: filesOf(node.dataDir) };
+  }
+
+  test.each<SetupStep>(["announced", "key"])(
+    "C-21 an error after the step %s leaves the old setup, and no new key",
+    async (at) => {
+      const node = await direct((step) => {
+        if (step === at) throw new Error("scripted");
+      });
+      const before = node.setups.read();
+      await expect(node.change()).rejects.toThrow("scripted");
+      expect(node.setups.read()).toEqual(before);
+      node.close();
+      expect(filesOf(node.dataDir)).toEqual(node.old);
+      expect(Object.values(await vaultOf(node.dataDir))).toEqual([KEY]);
+    },
+    30_000,
+  );
+
+  test("C-21 a decided change counts when its files cannot be written yet, and shows a new time", async () => {
+    let isBroken = true;
+    const node = await direct((step) => {
+      if (isBroken && step === "settings") throw new Error("scripted");
+    });
+    const start = Date.now();
+    expect(await node.change()).toEqual(DONE);
+    expect(node.faults).toHaveLength(1);
+    expect(node.setups.read()).toMatchObject({ setup: { cloud: { url: B } }, key_stored: true });
+    expect(node.setups.changedAt).toBeGreaterThanOrEqual(start);
+    // The old key stays until the files no longer name it.
+    expect(json(node.dataDir, PROVIDERS).acme.url).toBe(A);
+    expect(() => node.setups.preview(NEXT)).toThrow(REST);
+    isBroken = false;
+    expect(node.setups.preview(NEXT)).toMatchObject({ detail: "setup.key_exists" });
+    node.setups.release();
+    node.close();
+    expect(json(node.dataDir, PROVIDERS).acme.url).toBe(B);
+    expect(Object.values(await vaultOf(node.dataDir))).toEqual([NEW_KEY]);
+  }, 30_000);
 
   test("C-21 a power cut at each step leaves the old setup or the new one, with its key alone", async () => {
     const { copies, old, next } = await cuts();
@@ -546,7 +671,12 @@ describe("a change that is broken off", () => {
 
   test("hostd does not start on a change that it cannot finish or read", async () => {
     const dataDir = tempDir();
-    for (const rest of ["{ nope", '{"drop":["notion/oauth"]}', '{"drop":[],"files":{}}']) {
+    for (const rest of [
+      "{ nope",
+      '{"drop":["notion/oauth"]}',
+      '{"drop":[["provider/x"]]}',
+      '{"drop":[],"files":{}}',
+    ]) {
       fs.writeFileSync(join(dataDir, REST), rest);
       const err: string[] = [];
       const stop = new AbortController().signal;
@@ -602,6 +732,90 @@ describe("what the user wrote by hand", () => {
     expect(jobs.pack_architect).toEqual(mine);
     expect(jobs.main_agent).toMatchObject({ tier: "small", maxDataClass: "shareable" });
   }, 60_000);
+
+  test("C-04 jobs that the user keeps on this machine stay there when only a budget changes", async () => {
+    const llm = await model();
+    const node = await hostd();
+    const both = { ...cloud(), local: local(llm.port).local };
+    await apply(node.me, both, KEY);
+    await node.end();
+    const routing = json(node.dataDir, ROUTING) as ModelRouting;
+    const { main_agent, subagent_default } = routing.jobs;
+    // Just what `hn setup` makes of them when there is no provider.
+    for (const job of [main_agent, subagent_default]) {
+      if (!job) throw new Error("no such job");
+      Object.assign(job, { tier: "local", fallback: ["queue"] });
+      delete job.offlineTier;
+    }
+    fs.writeFileSync(join(node.dataDir, ROUTING), JSON.stringify(routing));
+    const again = await hostd({ dataDir: node.dataDir });
+    const raised = { local: both.local, cloud: { ...cloud({ key: "keep" }).cloud, week_usd: 30 } };
+    const change = raised as SetupChange;
+    expect((await preview(again.me, change)).main_agent).toEqual({
+      before: "local",
+      after: "local",
+    });
+    expect(await apply(again.me, change)).toEqual(DONE);
+    const { jobs } = json(node.dataDir, ROUTING) as ModelRouting;
+    expect([jobs.main_agent, jobs.subagent_default] as unknown[]).toEqual([
+      main_agent,
+      subagent_default,
+    ]);
+    expect(jobs.pack_architect?.tier).toBe("large");
+  }, 60_000);
+
+  test("C-04 a stricter class survives a file that is damaged or deleted while hostd runs", async () => {
+    for (const text of ["{ nope", undefined]) {
+      const node = await byHand((routing) => {
+        routing.tiers.large.maxDataClass = "shareable";
+        for (const job of Object.values(routing.jobs)) {
+          if (job.tier !== "inherit" && job.tier !== "local") job.maxDataClass = "shareable";
+        }
+      });
+      const file = join(node.dataDir, ROUTING);
+      if (text === undefined) fs.rmSync(file);
+      else fs.writeFileSync(file, text);
+      expect(await apply(node.me, cloud({ week_usd: 30, key: "keep" }))).toEqual(DONE);
+      expect(json(node.dataDir, ROUTING).tiers.large.maxDataClass).toBe("shareable");
+    }
+  }, 60_000);
+
+  test("C-21 files changed since the start are what a change replaces; the key in use is deleted too", async () => {
+    const node = await hostd();
+    await apply(node.me, cloud(), KEY);
+    fs.writeFileSync(join(node.dataDir, PROVIDERS), "{}");
+    expect((await setupOf(node.me)).setup.kind).toBe("set");
+    const llm = await model();
+    expect(await preview(node.me, local(llm.port))).toMatchObject({
+      before: { kind: "by_hand", tiers: [] },
+      deletes_key: true,
+    });
+    await apply(node.me, local(llm.port));
+    await node.end();
+    expect(await vaultOf(node.dataDir)).toEqual({});
+  }, 30_000);
+
+  test("C-21 a key under a name of the user's own does not go to an address changed in the file", async () => {
+    const node = await hostd();
+    await node.end();
+    const base = await openLog({ dataDir: node.dataDir, log, keys });
+    (await Vault.open(base.store, base.keys)).set("provider/mine", redact(KEY));
+    base.close();
+    const write = (url: string) =>
+      fs.writeFileSync(
+        join(node.dataDir, PROVIDERS),
+        JSON.stringify({ acme: { url, secretRef: "provider/mine" } }),
+      );
+    write(A);
+    const again = await hostd({ dataDir: node.dataDir });
+    write(B);
+    const change = cloud({ url: B, key: "keep" });
+    expect(await again.me.request("setup.preview", { change })).toMatchObject({
+      detail: "setup.no_key",
+    });
+    write(A);
+    expect(await apply(again.me, cloud({ key: "keep" }))).toEqual(DONE);
+  }, 30_000);
 
   test("tiers of two providers are by hand; an unused one makes no difference and stays", async () => {
     const other = { url: B, secretRef: "provider/other" };

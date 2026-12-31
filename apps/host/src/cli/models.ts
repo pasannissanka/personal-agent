@@ -116,20 +116,17 @@ function shippedJobs(hasCloud: boolean, classes: Classes): Jobs {
   );
 }
 
-/** The jobs that the user has written: those that no setup makes. One for a model that is not asked for cannot stay. */
+/** The jobs that the user has written: those that a setup with these tiers does not make. Also one that it makes with others. One for a model that is not asked for cannot stay. */
 function jobsByHand(old: ModelRouting | undefined): Jobs {
   if (!old) return {};
   const bare = ({ note: _, source: __, ...job }: Jobs[string]) => job;
-  const made = [true, false].map((hasCloud) => shippedJobs(hasCloud, classesOf(old)));
+  const made = shippedJobs(old.tiers.small.provider !== NONE, classesOf(old));
   return Object.fromEntries(
-    Object.entries(old.jobs).filter(
-      ([name, job]) =>
-        (job.model ?? "text") === "text" &&
-        !made.some((jobs) => {
-          const same = Object.hasOwn(jobs, name) ? jobs[name] : undefined;
-          return same && isDeepStrictEqual(bare(same), bare(job));
-        }),
-    ),
+    Object.entries(old.jobs).filter(([name, job]) => {
+      const same = Object.hasOwn(made, name) ? made[name] : undefined;
+      const isMade = same !== undefined && isDeepStrictEqual(bare(same), bare(job));
+      return (job.model ?? "text") === "text" && !isMade;
+    }),
   );
 }
 

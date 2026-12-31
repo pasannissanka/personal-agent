@@ -161,7 +161,8 @@ describe("hn setup", () => {
     expect([maxBudget, maxWeeklyBudget]).toEqual([0, 0]);
     expect(llm.requests).toHaveLength(1);
     expect(said.calls).toEqual([]);
-    expect(said.out).toContain(`All data, also private, may go to the program on port ${llm.port}`);
+    expect(said.out).toContain(`on port ${llm.port} of this machine`);
+    expect(said.out).toContain(`all data, also private`);
     expect(said.out).toContain(`The setup is stored in ${dir}.`);
     expect(said.out).toMatch(LAST);
     expect(settingsOf(dir)).toEqual({ llamaServerPort: llm.port, nodeKeyPlace: "file" });

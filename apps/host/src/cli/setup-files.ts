@@ -64,6 +64,9 @@ function replace(file: string, content: unknown): void {
   }
 }
 
+const isProviderKey = (ref: unknown) =>
+  typeof ref === "string" && ref.length <= 128 && /^provider\/[a-z0-9_-]+$/.test(ref);
+
 const unfinished = () =>
   new CliError(
     "cli.bad_setting",
@@ -146,7 +149,9 @@ export class SetupFiles {
     key: { ref: string; secret: Redacted<string> } | undefined,
     drop: string[],
   ) {
-    const before = this.#read().drop;
+    const { files: other, drop: before } = this.#read();
+    // `finish` comes first. Someone else has put it there since.
+    if (other) throw unfinished();
     try {
       if (key) {
         this.#write({ drop: [...before, key.ref] });
@@ -178,7 +183,7 @@ export class SetupFiles {
     if (!existsSync(this.#rest)) return { drop: [] };
     try {
       const { files, drop } = JSON.parse(readFileSync(this.#rest, "utf8"));
-      if (!Array.isArray(drop) || !drop.every((ref) => /^provider\/[a-z0-9_-]+$/.test(ref))) {
+      if (!Array.isArray(drop) || !drop.every(isProviderKey)) {
         throw unfinished();
       }
       if (files === undefined) return { drop };

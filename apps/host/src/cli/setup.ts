@@ -227,51 +227,68 @@ async function askCloud(
 const pricesOf = ({ input_usd, output_usd }: Tiers[number]) =>
   `${input_usd ?? "?"} and ${output_usd ?? "?"} USD for a million tokens in and out`;
 
-/** What is in force before the change. */
+const DATA = {
+  local_only: "all data, also private",
+  pseudonymizable: "what you type and other personal data",
+  shareable: "only data that may be shared",
+} as const;
+
+/** The models, where they are, what may go there and what it may cost. */
 function describe(setup: SetupView["setup"]): string[] {
-  if (setup.kind === "none") return [];
+  if (setup.kind === "none") return ["  no models"];
   if (setup.kind === "unreadable") {
-    return ["The files of the setup are not valid, so nothing in them can be kept."];
+    return ["  The files are not valid, so nothing in them can be kept."];
   }
   const { window_usd, week_usd } = setup.kind === "set" ? (setup.cloud ?? {}) : setup;
-  const budget =
-    window_usd == null && week_usd == null
-      ? []
-      : [`  budgets: ${window_usd ?? 0} USD in 8 hours, ${week_usd ?? 0} USD in a week`];
+  const hasBudget = window_usd != null || week_usd != null;
   return [
-    ...setup.tiers.map((tier) => {
+    ...setup.tiers.flatMap((tier) => {
       const { to } = tier;
-      return to.kind === "port"
-        ? `  ${tier.tier}: ${tier.model}, on port ${to.port} of this machine`
-        : `  ${tier.tier}: ${tier.model}, at ${to.url}, ${pricesOf(tier)}`;
+      const where =
+        to.kind === "port" ? `port ${to.port} of this machine` : `${to.url}, ${pricesOf(tier)}`;
+      return [`  ${tier.tier}: ${tier.model}, on ${where}`, `    may get ${DATA[to.data_class]}`];
     }),
-    ...budget,
+    ...(hasBudget
+      ? [`  budgets: ${window_usd ?? 0} USD in 8 hours, ${week_usd ?? 0} USD in a week`]
+      : []),
   ];
 }
 
-function show({ before, after, free_models, deletes_key }: SetupPreview, { out }: SetupOptions) {
-  const old = describe(before);
-  if (before.kind === "unreadable") for (const line of old) out(line);
-  else if (old.length > 0) for (const line of ["Now:", ...old]) out(line);
+/** All that hostd says about the change, before the user agrees. */
+function show(plan: SetupPreview, { out }: SetupOptions) {
+  const { before, after, main_agent, free_models, deletes_key, checks } = plan;
+  if (before.kind !== "none") for (const line of ["Now:", ...describe(before)]) out(line);
   for (const line of ["New:", ...describe(after)]) out(line);
   if (after.kind !== "set") return;
-  const { local, cloud, tiers } = after;
-  for (const { to } of tiers) {
-    if (to.kind === "port") {
-      out(`All data, also private, may go to the program on port ${to.port} of this machine.`);
-    }
+  const { cloud, tiers } = after;
+  const answers = tiers.find(({ tier }) => tier === main_agent.after);
+  if (!answers) out("No model can answer your questions with it.");
+  else {
+    const { to } = answers;
+    const where = to.kind === "port" ? `port ${to.port} of this machine` : cloud?.provider;
+    out(`What you type to the main agent, and what it may see, goes to ${where}.`);
+  }
+  if (main_agent.before && main_agent.before !== main_agent.after) {
+    out(`Until now the ${main_agent.before} model answered you.`);
+  }
+  for (const name of free_models) {
+    out(`${name} has no price, so it is free here: no budget limits it.`);
   }
   if (cloud) {
-    out(`What you type to the main agent, and what it may see, goes to ${cloud.provider}.`);
-    for (const name of free_models)
-      out(`${name} has no price, so it is free here: no budget limits it.`);
-    const { small, large, window_usd, week_usd } = cloud;
-    const isPriced = [small, large].some((it) => it.input_usd + it.output_usd > 0);
-    if (isPriced && (window_usd === 0 || week_usd === 0)) {
+    const isPriced = [cloud.small, cloud.large].some((it) => it.input_usd + it.output_usd > 0);
+    if (isPriced && (cloud.window_usd === 0 || cloud.week_usd === 0)) {
       out("Calls to a model with a price are off, because a budget is missing.");
     }
-  } else if (local) out("No cloud provider is used.");
+  } else out("No cloud provider is used.");
   if (deletes_key) out("The key for the provider or address before is deleted.");
+  for (const { server, call } of checks) {
+    const who = server === "local" ? "The model server on this machine" : cloud?.provider;
+    out(
+      call === "no_budget"
+        ? `${who} stays unchecked, because no budget allows a call.`
+        : `${who} is checked first, with one small ${call} call.`,
+    );
+  }
 }
 
 /** Why the one small call failed. What the server said could hold anything, so only the code came here. */
@@ -389,8 +406,15 @@ export async function setup(options: SetupOptions): Promise<number> {
       );
       return 1;
     }
+    // The files can say something else than what hostd uses.
+    const [inUse, onDisk] = [now.setup, plan.before];
+    if (!isDeepStrictEqual(inUse, onDisk)) {
+      out("The files were changed since hostd started. What they say is not in use yet:");
+    }
     show(plan, options);
-    const isNew = plan.before.kind === "none" || isDeepStrictEqual(plan.before, plan.after);
+    const isFirst = inUse.kind === "none" && onDisk.kind === "none";
+    const isSame = [inUse, onDisk].every((it) => isDeepStrictEqual(it, plan.after));
+    const isNew = isFirst || isSame;
     if (!isNew) {
       const answer = await answerTo(options, "Replace the setup with the new one? [y/N]");
       if (!/^y(es)?$/i.test(answer)) throw new Ended();
@@ -416,11 +440,13 @@ export async function setup(options: SetupOptions): Promise<number> {
           ? whyRefused(done, change, local?.port)
           : "hostd gave an unexpected answer.",
       );
-      err("Nothing was changed. Run `hn setup` again.");
+      // For any other reason hostd may already have it, for example when the disk is full.
+      if (done.status === "refused" && done.code !== "unsupported") {
+        err("Nothing was changed. Run `hn setup` again.");
+      }
       return 1;
     }
     if (plan.checks.some(({ call }) => call !== "no_budget")) out("The model answered.");
-    if (done.unchecked.length > 0) out("The provider was not checked.");
     if (key) out(`The key of ${change.cloud?.provider} is in the vault of this node.`);
     out(`The setup is stored in ${dataDir}.`);
     if (target.isRunning) {
