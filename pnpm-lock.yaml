@@ -136,6 +136,9 @@ importers:
 
   apps/client:
     dependencies:
+      '@hn/spec-runtime':
+        specifier: workspace:*
+        version: link:../../packages/spec-runtime
       '@hn/spec-schema':
         specifier: workspace:*
         version: link:../../packages/spec-schema

@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@hn/log";
+import type { ShownRecord } from "@hn/spec-runtime";
 import type { DataClass } from "@hn/spec-schema";
 import {
   createRng,
@@ -15,6 +16,7 @@ import {
   ulid,
 } from "@hn/testkit";
 import type { RunRecord } from "../harness/dispatch/index";
+import type { ShownRecord as Told } from "../harness/proposals/index";
 import { LaunchError } from "../launcher/index";
 import { coreChecks } from "../registry/core-pack";
 import { contentHash, Registry } from "../registry/index";
@@ -1001,6 +1003,9 @@ test("C-13 hn approvals shows a Proposal in plain words, hn approve writes it, m
   expect(paused.method).toBe("run.paused");
 
   const { items } = await me.approvals();
+  // What hostd tells is what hn and the app read. The compiler checks it.
+  const told: Told = { type: "task", name: "", old: { title: '"Synthetic old title"' } };
+  const read: ShownRecord = told;
   expect(items).toMatchObject([
     {
       run_id: run,
@@ -1008,7 +1013,7 @@ test("C-13 hn approvals shows a Proposal in plain words, hn approve writes it, m
       risk: "reversible",
       args: {
         ...RENAME,
-        records: { [TASK]: { type: "task", old: { title: '"Synthetic old title"' } } },
+        records: { [TASK]: { type: read.type, old: read.old } },
       },
     },
   ]);

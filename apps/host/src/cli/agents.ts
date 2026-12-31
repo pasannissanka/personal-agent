@@ -1,9 +1,10 @@
 /** `hn agents`: the agents of the node and the user's own ones, through the running hostd (ADR-0050). */
 import { readFileSync, statSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { visible } from "@hn/spec-runtime";
 import { type AgentDefinition, type DataClass, RegistryObject } from "@hn/spec-schema";
 import { validate } from "@hn/validate";
-import { reject, type Terminal, visible, withHost } from "./client";
+import { reject, type Terminal, withHost } from "./client";
 import {
   type AskingTerminal,
   type LocalObject,

@@ -1,6 +1,7 @@
 /** `hn rules`: the permission rules of the user, through the running hostd (ADR-0050). */
+import { visible } from "@hn/spec-runtime";
 import { RegistryObject, RiskClass } from "@hn/spec-schema";
-import { reject, type Terminal, visible, withHost } from "./client";
+import { reject, type Terminal, withHost } from "./client";
 import {
   type AskingTerminal,
   makeChange,

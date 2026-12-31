@@ -3,6 +3,7 @@
  * from hostd, so a closed window, a lost connection or an answer from a terminal leaves nothing out.
  */
 import type { Bridge, Notice, Result } from "../bridge";
+import { all } from "../lists";
 import { SAID, type Say, type Step, whyBudget, whyNotSent, whyRefused } from "./words";
 
 type ItemOf<S extends Result["status"]> = Extract<
@@ -93,19 +94,6 @@ export function isWaiting(state: TalkState): boolean {
 /** A new conversation would hide a run that works, and hostd takes no other question meanwhile. */
 export const canStartNew = (state: TalkState) =>
   !state.sending && state.turns.length > 0 && (!openTurn(state) || isWaiting(state));
-
-/** Every page of a list. */
-async function all<T extends { id: string }>(
-  read: (from: { after?: string }) => Promise<{ items: T[]; more: boolean } | undefined>,
-): Promise<T[]> {
-  const items: T[] = [];
-  for (;;) {
-    const after = items.at(-1)?.id;
-    const page = await read(after === undefined ? {} : { after });
-    items.push(...(page?.items ?? []));
-    if (!page?.more || page.items.length === 0) return items;
-  }
-}
 
 export class Talk {
   #state = NOTHING;
@@ -264,6 +252,16 @@ export class Talk {
     this.#unsure = undefined;
     this.#leave();
     void this.look();
+  }
+
+  /** The user has decided about a call, and this conversation goes on. hostd works on one question at a time. */
+  goTo(conversation: string | undefined): void {
+    if (conversation !== undefined && conversation !== this.#state.conversation) {
+      this.#unsure = undefined;
+      this.#leave();
+      this.#set({ conversation });
+    }
+    if (this.#isOpen) void this.look();
   }
 
   async readEarlier(): Promise<void> {

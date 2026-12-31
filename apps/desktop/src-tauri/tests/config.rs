@@ -182,8 +182,15 @@ fn c_15_the_pages_have_one_script_file_and_no_address() {
     };
     let element = format!("<script src=\"{name}\" defer></script>");
 
-    // The names of XML and a link in React's errors. The rules of the window let it load neither.
-    let known = ["http://www.w3.org/", "https://react.dev/errors/"];
+    // The names of XML and JSON Schema, a link in React's errors, and what Zod puts around an IPv6 address to check it.
+    // The rules of the window let it load none of them.
+    let known = [
+        "http://www.w3.org/",
+        "http://json-schema.org/draft-",
+        "https://json-schema.org/draft/",
+        "https://react.dev/errors/",
+        "http://[${",
+    ];
     for (at, _) in script.match_indices("://") {
         let start = script[..at].rfind(|c: char| !c.is_ascii_alphabetic());
         let address = &script[start.map_or(0, |start| start + 1)..];
