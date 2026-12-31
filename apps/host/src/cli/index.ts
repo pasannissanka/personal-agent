@@ -6,11 +6,11 @@
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { Ulid } from "@hn/spec-schema";
 import type { Dial } from "../egress/index";
-import { LaunchError, launch, runEngined } from "../launcher/index";
+import { LaunchError, launch, programsOf, runEngined } from "../launcher/index";
 import { listenLocal } from "../transport/index";
 import type { StartMarks } from "../update/index";
 import { addAgent, agents, removeAgent } from "./agents";
@@ -56,6 +56,7 @@ const BAD_SETTING = 78;
 /** What only a change by the user can mend: a setting, or the choice of the data directory. */
 const SETTING_CODES: ReadonlySet<string | undefined> = new Set([
   "cli.bad_setting",
+  "launcher.program_variable",
   "transport.unsafe_directory",
   "transport.visible_to_children",
   "transport.path_too_long",
@@ -101,35 +102,13 @@ function settingsOf({ env }: Io, dataDir: string): Settings {
   return settings;
 }
 
-/**
- * The programs that hostd starts: those in its own folder. The variables are for a checkout. A built hostd refuses them,
- * else a line in a shell profile could put another program in the place of the jail (C-07).
- */
-function programsOf({ env, isBuilt = Bun.isStandaloneExecutable }: Io) {
-  const programOf = (name: string, variable: string) => {
-    const other = env[variable];
-    if (other && isBuilt) {
-      throw new CliError(
-        "cli.bad_setting",
-        `${variable} is set, but an installed hostd starts only the programs in its own folder`,
-      );
-    }
-    return other || join(dirname(process.execPath), name);
-  };
-  return {
-    jail: programOf("hn-jail", "HN_JAIL_BIN"),
-    agentd: programOf("agentd", "HN_AGENTD_BIN"),
-    engined: programOf("engined", "HN_ENGINED_BIN"),
-  };
-}
-
 const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".homenode"));
 
 /** Exported for tests. */
 export function optionsOf(io: Io): NodeOptions {
   const { env, err } = io;
   const dataDir = dataDirOf(io);
-  const { jail, agentd, engined } = programsOf(io);
+  const { jail, agentd, engined } = programsOf(env, io.isBuilt);
   const cgroup = env.HN_CGROUP;
   const place = { jail, dataDir, ...(cgroup && { cgroup }) };
   const { llamaServerPort, nodeKeyPlace } = settingsOf(io, dataDir);
