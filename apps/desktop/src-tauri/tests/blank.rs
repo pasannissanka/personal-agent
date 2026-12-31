@@ -3,12 +3,15 @@
 mod web;
 
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use hn_desktop::{page, window};
-use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri::AppHandle;
 use web::ask;
 
+const FOLDER: &str = "org.homenode.desktop";
 const DRAWN: &str = "document.querySelector('main h1')?.textContent";
 const HOLDS: &str = "[location.href, document.readyState, document.title, performance.now(), \
                      document.documentElement?.outerHTML.slice(0, 300), document.body?.innerText.slice(0, 700)]";
@@ -63,26 +66,14 @@ fn one() {
         .build(tauri::generate_context!())
         .unwrap();
     page::connect(app.handle(), Some(data.clone()), |code| eprintln!("{code}"));
-    if std::env::var("HN_BLANK").as_deref() == Ok("plain") {
-        // The same window without our browser arguments and the script, in a folder of its own.
-        WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
-            .data_directory(std::env::temp_dir().join("hn-blank-plain"))
-            .on_navigation(move |url| {
-                eprintln!("{} ms goes to {url}", start.elapsed().as_millis());
-                true
-            })
-            .build()
-            .unwrap();
-    } else {
-        window::show(
-            app.handle(),
-            "main",
-            "index.html",
-            "Home Node",
-            (960.0, 640.0),
-        )
-        .unwrap();
-    }
+    window::show(
+        app.handle(),
+        "main",
+        "index.html",
+        "Home Node",
+        (960.0, 640.0),
+    )
+    .unwrap();
     eprintln!("{} ms window made", start.elapsed().as_millis());
     let handle = app.handle().clone();
     let test = std::thread::spawn(move || {
@@ -93,25 +84,60 @@ fn one() {
     test.join().unwrap();
 }
 
+fn browsers() -> bool {
+    let list = Command::new("tasklist")
+        .args(["/fi", "imagename eq msedgewebview2.exe", "/nh"])
+        .output();
+    list.is_ok_and(|list| String::from_utf8_lossy(&list.stdout).contains("msedgewebview2"))
+}
+
+/// Ends the open browser processes of the last window by waiting: the next window then starts a new one.
+fn wait_for_the_end() -> Duration {
+    let start = Instant::now();
+    while browsers() && start.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    start.elapsed()
+}
+
+/// All cores have more to do than they can.
+fn load(stop: &Arc<AtomicBool>) {
+    for _ in 0..2 * std::thread::available_parallelism().unwrap().get() {
+        let stop = stop.clone();
+        std::thread::spawn(move || while !stop.load(Ordering::Relaxed) {});
+    }
+}
+
 #[test]
 fn many() {
-    let times = std::env::var("HN_BLANK_TIMES").map_or(240, |times| times.parse().unwrap());
     let mut report = Vec::new();
-    for kind in ["ours", "plain"] {
-        let (mut blank, mut slowest, mut done) = (0, 0, 0);
+    // Each a new browser: with the folder that is there, with a new folder, and on a busy machine.
+    for kind in ["cold", "new", "busy"] {
+        let stop = Arc::new(AtomicBool::new(false));
+        if kind == "busy" {
+            load(&stop);
+        }
+        let (mut blank, mut slowest, mut done, mut ending) = (0, 0, 0, 0);
         let start = Instant::now();
-        for nth in 0..times {
-            // The job has 30 minutes for everything.
-            if start.elapsed() > Duration::from_secs(420) {
-                break;
+        // The job has 30 minutes for everything.
+        while start.elapsed() < Duration::from_secs(limit()) {
+            ending = ending.max(wait_for_the_end().as_millis());
+            if kind == "new" && cfg!(windows) {
+                let folder = std::env::var("LOCALAPPDATA").unwrap() + "/" + FOLDER;
+                let removed = std::fs::remove_dir_all(folder + "/EBWebView");
+                if done == 1 {
+                    eprintln!("the folder: {removed:?}");
+                }
             }
             done += 1;
             let out = Command::new(std::env::current_exe().unwrap())
                 .args(["one", "--exact", "--ignored", "--nocapture"])
-                .env("HN_BLANK", kind)
                 .output()
                 .unwrap();
             let said = String::from_utf8_lossy(&out.stderr);
+            if done == 2 {
+                eprintln!("--- a usual one, {kind}\n{said}");
+            }
             match said.split_once("RESULT drawn ") {
                 Some((_, time)) => {
                     let time: u32 = time.lines().next().unwrap().trim().parse().unwrap();
@@ -119,13 +145,18 @@ fn many() {
                 }
                 None => {
                     blank += 1;
-                    eprintln!("--- {kind} {nth} {}\n{said}", out.status);
+                    eprintln!("--- {kind} {done} {}\n{said}", out.status);
                 }
             }
         }
+        stop.store(true, Ordering::Relaxed);
         report.push(format!(
-            "{kind}: {blank} of {done} blank, slowest other {slowest} ms"
+            "{kind}: {blank} of {done} blank, slowest other {slowest} ms, longest end {ending} ms"
         ));
     }
     panic!("{report:#?}");
+}
+
+fn limit() -> u64 {
+    std::env::var("HN_BLANK_SECONDS").map_or(330, |seconds| seconds.parse().unwrap())
 }
