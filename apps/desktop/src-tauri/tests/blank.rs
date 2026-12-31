@@ -98,8 +98,14 @@ fn many() {
     let times = std::env::var("HN_BLANK_TIMES").map_or(240, |times| times.parse().unwrap());
     let mut report = Vec::new();
     for kind in ["ours", "plain"] {
-        let (mut blank, mut slowest) = (0, 0);
+        let (mut blank, mut slowest, mut done) = (0, 0, 0);
+        let start = Instant::now();
         for nth in 0..times {
+            // The job has 30 minutes for everything.
+            if start.elapsed() > Duration::from_secs(420) {
+                break;
+            }
+            done += 1;
             let out = Command::new(std::env::current_exe().unwrap())
                 .args(["one", "--exact", "--ignored", "--nocapture"])
                 .env("HN_BLANK", kind)
@@ -118,7 +124,7 @@ fn many() {
             }
         }
         report.push(format!(
-            "{kind}: {blank} of {times} blank, slowest other {slowest} ms"
+            "{kind}: {blank} of {done} blank, slowest other {slowest} ms"
         ));
     }
     panic!("{report:#?}");
