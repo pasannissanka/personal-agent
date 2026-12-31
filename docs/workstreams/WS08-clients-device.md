@@ -135,7 +135,7 @@ WS07 (renderer, catalog), WS09 (relay, pairing), WS02 (bundle builder, P3).
 | WS08-P3     | Desktop UI: Today, Ask, Approvals, Settings (step A4). Android shell (fixed tabs, 5 max; route `/p/[pack]/[surface]`), outbox, QR pairing; web read and approve | `P3-GATE-01`                            |
 | WS08-P4     | Approval inbox                                                                                                                                                  | M4 demo: approval card on the phone     |
 | WS08-P5     | Android notification listener capability behind a rules gate (plan change T17)                                                                                  | M5 demo: work to-dos from notifications |
-| WS08-P6     | iOS app, app-review notes, beta (scope valve 1 makes iOS v1.0.x)                                                                                                | `P6-GATE-04` on Android                 |
+| WS08-P6     | iOS app, app-review notes, beta, [onboarding](../plan/accelerated-plan.md#onboarding-in-step-e) (scope valve 1 makes iOS v1.0.x)                                | `P6-GATE-04` on Android                 |
 
 ## Constraints touched
 
