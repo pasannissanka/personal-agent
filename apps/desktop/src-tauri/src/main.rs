@@ -79,7 +79,7 @@ fn main() {
                 log("window.main.hidden");
             }
         })
-        .build(tauri::generate_context!());
+        .build(hn_desktop::context());
     let Ok(app) = app else {
         log("app.failed");
         std::process::exit(1);

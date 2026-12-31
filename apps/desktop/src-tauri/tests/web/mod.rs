@@ -65,7 +65,7 @@ pub fn with_page(data_dir: PathBuf, test: impl FnOnce(&AppHandle) + Send + 'stat
     let app = tauri::Builder::default()
         .any_thread()
         .invoke_handler(page::commands())
-        .build(tauri::generate_context!())
+        .build(hn_desktop::context())
         .unwrap();
     page::connect(app.handle(), Some(data_dir), |code| eprintln!("{code}"));
     let size = (960.0, 640.0);

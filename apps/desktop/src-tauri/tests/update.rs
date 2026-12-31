@@ -192,7 +192,7 @@ fn c_22_the_updater_refuses_what_is_not_signed_and_newer_and_every_page() {
     let address = serve(files.clone());
 
     // The settings of the app, with the key and the address that they lack.
-    let mut context = tauri::generate_context!();
+    let mut context = hn_desktop::context();
     // Nothing was merged over the file that tests/config.rs checks.
     let file: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     // Both with the values that Tauri adds where the file has none.
