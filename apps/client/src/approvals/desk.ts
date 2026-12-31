@@ -17,6 +17,8 @@ export interface Entry {
   state: "waits" | "deciding" | "kept" | "over";
   decision?: Decision | undefined;
   says?: Say | undefined;
+  /** hostd may have a decision from here. Only a list in which the call still waits ends the doubt. */
+  isUnsure?: boolean;
 }
 export interface DeskState {
   isRead: boolean;
@@ -114,7 +116,7 @@ export class Desk {
       const items = await this.#read();
       if (turn === this.#turn) this.#take(items);
     } catch {
-      // The notice about the node says why.
+      // Most often the notice about the node says why. The next look comes by itself.
     }
     clearTimeout(this.#timer);
     if (this.#isUp) {
@@ -134,17 +136,17 @@ export class Desk {
     this.#change(id, { state: "deciding", decision, says: undefined });
     const { approval } = entry;
     // Such a call may be gone because hostd has a decision from here.
-    const gone = isAgain ? SAID.taken : entry.says === SAID.maybe ? SAID.unsure : SAID.gone;
-    let isSent = false;
+    const gone = isAgain ? SAID.taken : entry.isUnsure ? SAID.unsure : SAID.gone;
+    let mayHaveIt = (_code: unknown) => entry.isUnsure === true;
     let goesOn: { conversation: string | undefined } | undefined;
     try {
       // The yes is for what the user has read, and not for what became of it since.
       const now = isAgain ? approval : (await this.#read()).find((one) => one.id === id);
       if (!now) this.#change(id, { state: "over", says: gone });
       else if (decision === "approved" && JSON.stringify(now) !== JSON.stringify(approval)) {
-        this.#change(id, { approval: now, state: "waits", says: SAID.changed });
+        this.#change(id, { approval: now, state: "waits", says: SAID.changed, isUnsure: false });
       } else {
-        isSent = true;
+        mayHaveIt = (code) => !NOT_SENT.has(code);
         const result = await this.#bridge.request("approval.decide", {
           approval_id: id,
           decision,
@@ -161,14 +163,15 @@ export class Desk {
           this.#change(id, { state: "over", says: gone });
         } else if (result.code === "stopping" && !isAgain) {
           // It says so before it takes a decision, and after.
-          this.#change(id, { state: "waits", says: SAID.maybe });
+          this.#change(id, { state: "waits", says: SAID.maybe, isUnsure: true });
         } else {
           const state = isAgain ? "kept" : "waits";
-          this.#change(id, { state, says: isAgain ? SAID.kept : whyNotDecided(result) });
+          const says = isAgain ? SAID.kept : whyNotDecided(result);
+          this.#change(id, { state, says, isUnsure: false });
         }
       }
     } catch (code) {
-      await this.#afterFailure(id, isAgain, isSent && !NOT_SENT.has(code));
+      await this.#afterFailure(id, isAgain, mayHaveIt(code));
     }
     this.#turn += 1;
     if (goesOn) this.#onGoesOn(goesOn.conversation);
@@ -178,12 +181,13 @@ export class Desk {
   /** `mayHaveIt`: hostd may have the decision. Its list says whether the call still waits. */
   async #afterFailure(id: string, wasKept: boolean, mayHaveIt: boolean): Promise<void> {
     if (wasKept) return this.#change(id, { state: "kept", says: SAID.kept });
-    if (!mayHaveIt) return this.#change(id, { state: "waits", says: SAID.notSent });
+    if (!mayHaveIt)
+      return this.#change(id, { state: "waits", says: SAID.notSent, isUnsure: false });
     const items = await this.#read().catch(() => undefined);
     const waits = items?.some((one) => one.id === id) ?? true;
     // Without a list it stays here, and the next look finds out.
     const says = items ? (waits ? SAID.notHeard : SAID.unsure) : SAID.maybe;
-    this.#change(id, { state: waits ? "waits" : "over", says });
+    this.#change(id, { state: waits ? "waits" : "over", says, isUnsure: !items });
   }
 
   #read(): Promise<Approval[]> {
@@ -199,18 +203,19 @@ export class Desk {
     const entries = this.#state.entries.map((entry): Entry => {
       const approval = now.get(entry.approval.id);
       now.delete(entry.approval.id);
+      // hostd says the same when it could not store the decision.
+      if (entry.state === "kept" && approval) {
+        return { approval, state: "waits", says: SAID.notHeard };
+      }
       if (entry.state !== "waits") return entry;
       if (!approval) {
-        return {
-          ...entry,
-          state: "over",
-          says: entry.says === SAID.maybe ? SAID.unsure : SAID.gone,
-        };
+        return { ...entry, state: "over", says: entry.isUnsure ? SAID.unsure : SAID.gone };
       }
       const isSame = JSON.stringify(approval) === JSON.stringify(entry.approval);
       // It still waits, so hostd has no decision.
-      if (isSame) return entry.says === SAID.maybe ? { ...entry, says: SAID.notHeard } : entry;
-      return { ...entry, approval, says: this.#isShown ? SAID.changed : undefined };
+      if (isSame && !entry.isUnsure) return entry;
+      if (isSame) return { approval, state: "waits", says: SAID.notHeard };
+      return { approval, state: "waits", says: this.#isShown ? SAID.changed : undefined };
     });
     for (const approval of now.values()) entries.push({ approval, state: "waits" });
     const kept = this.#isShown ? entries : entries.filter(({ state }) => state !== "over");

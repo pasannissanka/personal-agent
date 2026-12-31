@@ -38,7 +38,7 @@ export const SAID = {
     "Try again. If that does not help, choose Stop and then Start in the menu of the tray icon: the run then goes on with your decision.",
   ],
   restarted: [
-    "Your node has your decision and has started again",
+    "Your node is back, and it has your decision",
     "The run goes on with it by itself. If Ask shows nothing new, try again.",
   ],
   taken: [

@@ -344,13 +344,47 @@ describe("when nothing was done", () => {
     expect(text(0)).toContain("Your decision was not sent");
   });
 
+  it("C-13 a second press does not end the doubt about the first", async () => {
+    const { node, press, text } = await open(({ node }) => {
+      node.waitsForApproval(PAGE);
+    });
+    const stopping: Result = { status: "refused", code: "stopping" };
+    const list: Result = { status: "approvals", items: [...node.approvals], more: false };
+    node.next["approval.decide"] = [stopping];
+    node.next["approval.list"] = [list, stopping, stopping, stopping, stopping];
+    node.approvals = [];
+    await press("Yes");
+    await pass(500);
+    await press("No");
+    expect(text(0)).toContain("did not say whether it has your decision");
+    expect(text(0)).not.toContain("Nothing was");
+    await pass(15_000);
+    expect(text(0)).toContain("it probably has");
+    expect(node.asked("approval.decide")).toHaveLength(1);
+  });
+
+  it("C-13 a call that still waits after its decision was not kept, and can be decided again", async () => {
+    const { node, press, text, nav } = await open(({ node }) => {
+      node.waitsForApproval(PAGE);
+    });
+    node.next["approval.decide"] = [{ status: "refused", code: "agents_unavailable" }];
+    await press("Yes");
+    expect(text(0)).toContain("Nothing was decided");
+    expect(nav()).toContain("Approvals1");
+    await pass(500);
+    await press("No");
+    expect(text(0)).toContain("You said no");
+  });
+
   it("C-13 a decision that the node kept over a restart is not called undone", async () => {
     const { node, press, text } = await open(({ node }) => {
       node.waitsForApproval(PAGE);
     });
     node.next["approval.decide"] = [{ status: "refused", code: "agents_unavailable" }];
-    await press("Yes");
+    const list: Result = { status: "approvals", items: [...node.approvals], more: false };
+    node.next["approval.list"] = [list];
     node.approvals = [];
+    await press("Yes");
     act(() => node.tell({ kind: "node", state: "not_running" }));
     act(() => node.tell({ kind: "node", state: "running" }));
     await pass(1000);
@@ -379,8 +413,10 @@ describe("when nothing was done", () => {
     const [waits] = node.approvals;
     node.next["approval.decide"] = [{ status: "refused", code: "agents_unavailable" }];
     // hostd has it, so it does not wait any more.
-    await press("Yes");
+    const list: Result = { status: "approvals", items: [...node.approvals], more: false };
+    node.next["approval.list"] = [list];
     node.approvals = [];
+    await press("Yes");
     await pass(5000);
     expect(text(0)).toContain("no agent could start");
     expect(button("No")).toBeUndefined();
