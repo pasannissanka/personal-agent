@@ -46,8 +46,7 @@ pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
             return answer;
         }
         if Instant::now() >= until {
-            // On Windows the page has stayed away twice, and nobody knows why.
-            // Each line at once, because `ask` itself gives up when the web view does not answer.
+            // What the window holds tells a page that is cut from one that is slow. Each line at once, because `ask` itself gives up when the web view does not answer.
             eprintln!("never came: {expression}");
             eprintln!("the page: {}", ask(app, window, WHAT_IT_HOLDS));
             ask(app, window, "(location.reload(), true)");
