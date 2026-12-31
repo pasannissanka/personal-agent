@@ -87,7 +87,7 @@ export class Day {
     };
   }
 
-  /** Nothing is read for a screen that nobody sees: `show` reads it. */
+  /** Nothing is read while another place is open: `show` reads it. */
   async look(): Promise<void> {
     this.#isAsked = true;
     if (this.#isReading) return;
@@ -108,7 +108,11 @@ export class Day {
     try {
       const result = await this.#bridge.request("surface.read", { id: TODAY });
       if (result.status === "surface") {
-        this.#set({ seen: { answer: result, at }, isOld: !this.#isUp, says: undefined });
+        this.#set({
+          seen: { answer: result, at },
+          isOld: !this.#isUp || !isSameDay(at, Date.now()),
+          says: undefined,
+        });
       } else {
         this.#pause = REFUSED;
         const code = result.status === "refused" ? result.code : undefined;
