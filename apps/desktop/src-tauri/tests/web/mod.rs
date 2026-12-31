@@ -47,11 +47,13 @@ pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
         }
         if Instant::now() >= until {
             // On Windows the page has stayed away twice, and nobody knows why.
-            let holds = ask(app, window, WHAT_IT_HOLDS);
+            // Each line at once, because `ask` itself gives up when the web view does not answer.
+            eprintln!("never came: {expression}");
+            eprintln!("the page: {}", ask(app, window, WHAT_IT_HOLDS));
             ask(app, window, "(location.reload(), true)");
             std::thread::sleep(Duration::from_secs(5));
-            let after = ask(app, window, WHAT_IT_HOLDS);
-            panic!("{expression}\nthe page: {holds}\nafter a reload: {after}");
+            eprintln!("after a reload: {}", ask(app, window, WHAT_IT_HOLDS));
+            panic!("{expression}");
         }
         std::thread::sleep(Duration::from_millis(100));
     }
