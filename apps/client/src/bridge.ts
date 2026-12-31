@@ -14,7 +14,8 @@ export type Method =
   | "question.list"
   | "question.answer"
   | "conversation.list"
-  | "conversation.read";
+  | "conversation.read"
+  | "surface.read";
 type Params<M extends Method> = Extract<LocalRequest, { method: M }>["params"];
 export type Result = LocalResponse["result"];
 

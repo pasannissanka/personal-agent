@@ -5,6 +5,7 @@ import type { Question, Turn } from "./talk";
 import type { Refusal, Step } from "./words";
 
 type Approval = Extract<Result, { status: "approvals" }>["items"][number];
+type Surface = Extract<Result, { status: "surface" }>;
 type Host = Extract<Result, { status: "host" }>;
 
 export function falseNode() {
@@ -19,6 +20,8 @@ export function falseNode() {
     approvals: [] as Approval[],
     /** The next answers of a method instead of its own: a result, or the code that the bridge throws. */
     next: {} as Partial<Record<Method, (Result | string | Promise<Result>)[]>>,
+    /** Without one, hostd has none. */
+    surface: undefined as Surface | undefined,
     budget: undefined as Host["budget"],
     /** How many turns one page has. */
     page: 50,
@@ -132,6 +135,8 @@ export function falseNode() {
         node.questions = node.questions.filter((question) => question !== asked);
         return started(asked.run_id);
       }
+      case "surface.read":
+        return node.surface ? structuredClone(node.surface) : refused("not_found");
       case "status":
         return {
           status: "host",

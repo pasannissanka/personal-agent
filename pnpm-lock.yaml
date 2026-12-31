@@ -136,6 +136,9 @@ importers:
 
   apps/client:
     dependencies:
+      '@hn/spec-renderer':
+        specifier: workspace:*
+        version: link:../../packages/spec-renderer
       '@hn/spec-runtime':
         specifier: workspace:*
         version: link:../../packages/spec-runtime
@@ -148,6 +151,9 @@ importers:
       '@hn/ui-catalog':
         specifier: workspace:*
         version: link:../../packages/ui-catalog
+      '@hn/validate':
+        specifier: workspace:*
+        version: link:../../packages/validate
       react:
         specifier: 'catalog:'
         version: 19.3.0

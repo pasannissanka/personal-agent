@@ -16,10 +16,12 @@ import { Talk } from "./ask/talk";
 import type { Bridge } from "./bridge";
 import { Trouble, useNodeState } from "./node";
 import { Page } from "./page";
+import { Day } from "./today/day";
+import { Today } from "./today/today";
 
 /** In the order of the navigation. Each says what it will hold until its own card fills it, or in a browser. */
 export const PLACES = [
-  { name: "Today", empty: "Your plan for the day will be here." },
+  { name: "Today", empty: "Your plan for the day is in the window of the Home Node app." },
   { name: "Ask", empty: "Ask opens in the window of the Home Node app." },
   {
     name: "Approvals",
@@ -33,13 +35,14 @@ export const PLACES = [
 ] as const;
 type Place = (typeof PLACES)[number];
 
-const [, ASK, APPROVALS] = PLACES;
+const [TODAY, ASK, APPROVALS] = PLACES;
 
 /** What the page knows from its node. Nothing in a browser. */
 function openScreens(bridge: Bridge) {
   const talk = new Talk(bridge);
   const desk = new Desk(bridge, (conversation) => talk.goTo(conversation));
-  return { talk, desk, all: [talk, desk] };
+  const day = new Day(bridge);
+  return { talk, desk, day, all: [talk, desk, day] };
 }
 const NONE: [] = [];
 
@@ -53,7 +56,7 @@ export function App({ bridge }: { bridge?: Bridge | undefined }) {
   const name = useColorScheme() === "dark" ? "dark" : "light";
   const theme = themes[name];
   const isWide = useWindowDimensions().width >= WIDE;
-  const [open, setOpen] = useState<Place>(PLACES[0]);
+  const [open, setOpen] = useState<Place>(TODAY);
   const { color, space, size } = theme;
   return (
     <Themed name={name}>
@@ -96,7 +99,16 @@ export function App({ bridge }: { bridge?: Bridge | undefined }) {
           </View>
         </View>
         <View key={open.name} role="main" aria-label={open.name} style={{ flex: 1 }}>
-          {open === ASK && screens ? (
+          {open === TODAY && screens ? (
+            <Today
+              day={screens.day}
+              node={node}
+              theme={theme}
+              name={name}
+              isWide={isWide}
+              onAsk={() => setOpen(ASK)}
+            />
+          ) : open === ASK && screens ? (
             <Ask
               talk={screens.talk}
               node={node}

@@ -63,7 +63,7 @@ tasks:
     title: "Today"
     phase: P3
     depends_on: [WS05-P3-01, WS08-P3-03]
-    paths: ["apps/client/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/src/hostd/bridge.rs", "apps/desktop/src-tauri/tests/**"]
     acceptance:
       - "The screen draws the Today surface that hostd serves, through `resolveSurface` and `SurfaceView`. It has no layout of its own for the plan"
       - "It asks again after an approval, at the end of a run, when the window comes to the front and at midnight. While hostd is away it keeps what it had and says from when that is"
@@ -72,7 +72,8 @@ tasks:
       - "The screen writes nothing: records change only through a Proposal and its approval"
     gate: P3-GATE-02
     size: S
-    security: false
+    security: true
+    labels: ["risk:security"]
   - id: WS08-P3-05
     title: "Settings: the state of the node, and memory"
     phase: P3
