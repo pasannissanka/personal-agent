@@ -3,9 +3,9 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { LogCode, Logger } from "@hn/log";
+import type { Logger } from "@hn/log";
 import type { LocalEvent, LogEvent } from "@hn/spec-schema";
-import { Egress, loadProviders } from "../egress/index";
+import { type Dial, Egress } from "../egress/index";
 import { Approvals, approvalProjector } from "../harness/approvals/index";
 import type { AgentConnection, RunEnd, RunRequest } from "../harness/dispatch/index";
 import { Memory, memoryProjector } from "../harness/memory/index";
@@ -26,6 +26,12 @@ import { Registry, registryProjector } from "../registry/index";
 import { type Firing, Scheduler, scheduleProjector } from "../scheduler/index";
 import { EventLog, entityProjector, openStore, type Store, StoreError } from "../store/index";
 import { loadNodeKeys, type NodeKeyOptions, type NodeKeys, Vault } from "../vault/index";
+import { CliError, codeOf } from "./errors";
+import { routingFile } from "./models";
+import { readSettings } from "./settings";
+import { Setups } from "./setups";
+
+export { CliError, codeOf } from "./errors";
 
 const MAIN_AGENT = "coordinator";
 /** An event of a kind that has no projector is refused, so all of them are here. */
@@ -45,28 +51,6 @@ const CANCEL_MS = 3000;
 const MAX_TRIES = 3;
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-type CliErrorCode =
-  | "cli.node_in_use"
-  | "cli.no_routing"
-  | "cli.no_agent"
-  | "cli.busy"
-  | "cli.not_found"
-  | "cli.not_pending"
-  | "cli.stopping"
-  | "cli.no_node"
-  | "cli.bad_setting";
-
-/** Messages are for the owner's terminal and hold nothing from a run (C-26). */
-export class CliError extends Error {
-  override readonly name = "CliError";
-  readonly code: CliErrorCode;
-
-  constructor(code: CliErrorCode, detail: string) {
-    super(`${code}: ${detail}`);
-    this.code = code;
-  }
-}
-
 export interface LogOptions {
   /** Holds the database, its key file, the model routing and the model providers. Created when missing. */
   dataDir: string;
@@ -75,8 +59,12 @@ export interface LogOptions {
 }
 
 export interface NodeOptions extends LogOptions {
-  /** The port of a llama-server on this machine. */
+  /** The port of a llama-server on this machine. The one in the settings file wins, unless this one is fixed. */
   llamaServerPort?: number;
+  /** A variable has set the port. */
+  isPortFixed?: boolean;
+  /** For tests. */
+  dialRemote?: Dial;
   /** Starts an agentd in its jail. */
   launch: () => Promise<Pick<LaunchedChild, "socket" | "stop"> & { exited: Promise<unknown> }>;
   /** Has one engined in its jail answer a request. Without it no agent can use `solve`. */
@@ -130,6 +118,8 @@ interface Work {
   readonly conversation: string | undefined;
   readonly watcher: Watcher;
   unwatch: () => void;
+  /** The gateway with the setup that it began with. */
+  egress: Egress;
   child?: Child | undefined;
   connection?: AgentConnection | undefined;
   isAccepted: boolean;
@@ -176,12 +166,6 @@ function stamper(store: Store): () => Pick<LogEvent, "id" | "clock"> {
     physical = Math.max(now, physical);
     return { id: ulid(physical), clock: { physical, logical, node } };
   };
-}
-
-/** The code of one of our typed errors, such as `store.closed`, and not of a system error, such as `EACCES`. */
-export function codeOf(error: unknown): LogCode | undefined {
-  const code = error instanceof Error && "code" in error ? error.code : undefined;
-  return typeof code === "string" && /^[a-z]+\.[a-z_]+$/.test(code) ? (code as LogCode) : undefined;
 }
 
 /** For the user: hn-jail's own code when it refused, such as `jail.userns_blocked`, because that names the cause. */
@@ -244,7 +228,7 @@ export async function openNode(options: NodeOptions) {
 }
 
 async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openLog>>) {
-  const { log: logger, dataDir, llamaServerPort } = options;
+  const { log: logger, dataDir, llamaServerPort, isPortFixed, dialRemote } = options;
   const { store, log } = base;
   const vault = await Vault.open(store, base.keys);
   const stamp = stamper(store);
@@ -265,28 +249,38 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   const registry = new Registry({ ...on, checks: nodeChecks(() => new Set(tools.keys())) });
   installPack(registry);
   const secret = (ref: string) => vault.get(ref);
-  let providers: ReturnType<typeof loadProviders> = new Map();
-  try {
-    providers = loadProviders(join(dataDir, "model-providers.json"));
-  } catch (error) {
-    // The local tier needs none.
-    onFault(error);
-  }
-  const egress = new Egress({
-    store,
-    routingFile: join(dataDir, "model-routing.json"),
-    providers,
-    // They have no configuration yet.
-    mcpServers: new Map(),
-    ...(llamaServerPort !== undefined && { llamaServerPort }),
-    secret,
-    now: Date.now,
-    onFault,
-  });
-
   let isClosed = false;
   /** The one question that is open. Every run that works now belongs to it. */
   let work: Work | undefined;
+  const setups = new Setups({
+    dataDir,
+    vault,
+    fixedPort: isPortFixed ? llamaServerPort : undefined,
+    defaultPort: llamaServerPort,
+    settings: () => readSettings(dataDir),
+    nodeKeyPlace: base.keys.source === "credential" ? undefined : base.keys.source,
+    gateway: (models) => {
+      const gateway = {
+        store,
+        routingFile: routingFile(dataDir),
+        providers: models.providers,
+        // They have no configuration yet.
+        mcpServers: new Map(),
+        secret,
+        now: Date.now,
+        ...(dialRemote && { dialRemote }),
+        onFault,
+      };
+      return new Egress(gateway, models);
+    },
+    onFault,
+    onChange: (egress) => {
+      if (work) work.egress = work.egress.within(egress);
+    },
+    hasRun: () => work !== undefined,
+  });
+  /** A question goes on with the setup that it began with, also in its subagents (ADR-0055). */
+  const egressNow = () => work?.egress ?? setups.egress;
   /** Who hears of a question, by its run. */
   const watchers = new Map<string, Map<object, Watcher>>();
   /** Gives what takes this watcher away again. */
@@ -342,13 +336,13 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       ),
       egress: {
         get routing() {
-          return egress.routing;
+          return egressNow().routing;
         },
         llm: (request, runs) => {
           const run = runs.run(request.headers.get("x-hn-run") ?? "");
           const agent = run && sessions.dispatch.record(run.id)?.agent;
           if (run && agent) tellStep(run.id, { agent, step: { kind: "model" } });
-          return egress.llm(request, runs);
+          return egressNow().llm(request, runs);
         },
       },
       secret,
@@ -502,6 +496,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       conversation,
       watcher,
       unwatch,
+      egress: setups.egress,
       isAccepted: false,
       isCancelled: false,
       accepted: Promise.withResolvers(),
@@ -518,11 +513,13 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
       .then(
         (answer) => {
           work = undefined;
+          setups.release();
           if (now.root) tell(now.root, answer);
           return answer;
         },
         (error: unknown) => {
           work = undefined;
+          setups.release();
           now.accepted.reject(error);
           // Who asked for this hears of the error itself.
           if (!now.isAccepted) now.unwatch();
@@ -543,7 +540,7 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
   }
 
   function needRouting(): void {
-    if (egress.routing?.status === "active") return;
+    if (setups.egress.routing?.status === "active") return;
     throw new CliError("cli.no_routing", "no active model-routing.json in the data directory");
   }
 
@@ -611,16 +608,19 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     proposals,
     scheduler,
     sessions,
+    setups,
+    /** Logs the code of an error, and nothing else of it (C-26). */
+    fault: onFault,
 
-    /** The model routing in force, as the file says. */
+    /** The model routing in force. */
     get routing() {
-      return egress.routing;
+      return setups.egress.routing;
     },
 
     /** What paid model calls may cost and have cost. Undefined when the sums cannot be read. */
     budget() {
       try {
-        return egress.budget();
+        return setups.egress.budget();
       } catch (error) {
         onFault(error);
         return undefined;
@@ -769,11 +769,13 @@ async function build(options: NodeOptions, base: Awaited<ReturnType<typeof openL
     async close(): Promise<void> {
       isClosed = true;
       const solved = solver?.close();
+      const changed = setups.close();
       try {
         await work?.child?.stop();
         await work?.done.catch(() => {});
         await trial;
         await solved;
+        await changed;
       } finally {
         base.close();
       }

@@ -142,7 +142,10 @@ async function setup({ file, tier = "small", mark = "shareable", reply, ...over 
 
 it("C-03 the entry gives no way to send without the audit log", async () => {
   const names = Object.keys(await import("./index")).sort();
-  expect(names).toEqual(["Egress", "EgressError", "MAX_BODY_BYTES", "loadProviders"]);
+  const aboutNames = ["isKeyFor", "isProviderAddress", "isSetupKey", "keyRefFor"];
+  const readers = ["isMorePrivate", "loadProviders", "providersIn", "routeOf"];
+  const all = ["Egress", "EgressError", "MAX_BODY_BYTES", ...aboutNames, ...readers];
+  expect(names).toEqual(all.sort());
 });
 
 describe("Egress.routing", () => {

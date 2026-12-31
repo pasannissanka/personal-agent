@@ -19,7 +19,7 @@ function left(limit: number, spent: number): string {
 }
 
 /** On the clock and in the time zone of who reads it. In two parts, because each OS joins them in its own way. */
-function localTime(at: string): string {
+export function localTime(at: string): string {
   const time = new Date(at);
   const day = time.toLocaleDateString("en-GB", {
     weekday: "short",

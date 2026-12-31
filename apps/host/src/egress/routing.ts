@@ -25,7 +25,7 @@ export interface Route {
   price: { input: number; output: number };
 }
 
-const isMorePrivate = (a: DataClass, b: DataClass): boolean =>
+export const isMorePrivate = (a: DataClass, b: DataClass): boolean =>
   DataClass.options.indexOf(a) < DataClass.options.indexOf(b);
 
 /**
