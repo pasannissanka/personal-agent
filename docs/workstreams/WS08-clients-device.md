@@ -63,7 +63,7 @@ tasks:
     title: "Today"
     phase: P3
     depends_on: [WS05-P3-01, WS08-P3-03]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/src/hostd/bridge.rs", "apps/desktop/src-tauri/tests/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/src/hostd/bridge.rs", "apps/desktop/src-tauri/tests/**", "apps/desktop/README.md", "docs/security/threat-model.md", "docs/architecture/09-generated-ui.md", ".github/workflows/ci.yml"]
     acceptance:
       - "The screen draws the Today surface that hostd serves, through `resolveSurface` and `SurfaceView`. It has no layout of its own for the plan"
       - "It asks again after an approval, at the end of a run, when the window comes to the front and at midnight. While hostd is away it keeps what it had and says from when that is"
