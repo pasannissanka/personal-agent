@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0",
+  "type": "plan_block",
+  "where": [
+    {
+      "field": "start",
+      "op": "lt",
+      "value": {
+        "today": 1
+      }
+    },
+    {
+      "field": "end",
+      "op": "gt",
+      "value": {
+        "today": 0
+      }
+    }
+  ],
+  "rows": {
+    "fields": ["block_type", "start", "end"],
+    "order_by": {
+      "field": "start"
+    },
+    "limit": 100
+  }
+}

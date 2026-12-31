@@ -10,6 +10,8 @@ JSON by the host build (ADR-0016). Same on-disk layout as a Claude Code plugin.
 | `agents/coordinator.md`    | The main agent (`role: coordinator`)                        | `agent` (AgentDefinition)               |
 | `agents/pack-architect.md` | Pack drafting agent                                         | `agent` (AgentDefinition)               |
 | `system/*.md`              | L0 harness, quarantined reader, compaction, session summary | system prompts (not AgentDefinitions)   |
+| `queries/*.json`           | What a surface reads: records of one type, with conditions  | `query`                                 |
+| `surfaces/*.json`          | What the app shows without a model: Today                   | `surface`                               |
 | `CHANGELOG.md`             | Per-prompt history with eval scores                         |                                         |
 
 Authoring conventions:

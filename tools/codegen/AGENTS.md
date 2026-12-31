@@ -12,12 +12,13 @@ Owns: this CLI. Does not own: the inputs it checks.
 
 ## May import / must not import
 
-May import: spec-schema, specs, pack-format, pack-core (C-24). .dependency-cruiser.cjs is authoritative.
+May import: spec-schema, specs, pack-format, pack-core, and validate and spec-runtime to check the core pack (C-24, ADR-0056). .dependency-cruiser.cjs is authoritative.
 
 ## Invariants
 
 - specs/dist is generated only (C-18).
 - The host has no pack parser, so the core pack reaches it only as `apps/host/src/registry/core-pack.json`, written here (C-30, ADR-0016).
+- A query or surface of the core pack that hostd would refuse fails here (ADR-0056).
 - Rust output committed; no build.rs (ADR-0009).
 
 ## Commands
