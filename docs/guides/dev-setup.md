@@ -71,9 +71,15 @@ hn setup
 ```
 
 It asks for a model server on this machine, such as `llama-server`, or for a cloud provider with its address, models, prices, budgets for 8 hours
-and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both budgets paid calls stay off. It writes `model-routing.json` and
-`model-providers.json`, asks before it replaces one, writes `settings.json`, and makes one small call. The key is not shown and goes to the vault, never into a file or an argument (C-21).
+and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both budgets paid calls stay off. It shows what the new setup does, asks before it
+replaces another one, and makes one small call to each server. Only when they answer does it store the setup: in `model-routing.json`, `model-providers.json` and
+`settings.json`, all of them or none. The key is not shown and goes to the vault, never into a file or an argument (C-21).
 In a script, give the answers as lines on stdin, in the order of the questions. A wrong answer then ends it.
+
+It works while hostd runs, too: hostd makes the change, checks only what is new, and uses it at once ([ADR-0055](../adr/README.md#adr-0055)). A question that is being answered
+ends with the setup that it began with, or stops at a lower budget; one that waits for you goes on with the new setup. What you change by hand in the files
+counts from the next start, or from the next change. A tier's stricter `maxDataClass` and jobs of your own stay after a change (a job that is just like the shipped one follows the tiers that are set up), and a key serves only the address that you gave it for.
+A file `setup-change.json` is a change that is not finished; hostd finishes it at its next start.
 
 **4. Start hostd**, now and at each login:
 
@@ -226,7 +232,7 @@ Then in PowerShell, as yourself and not as an administrator:
 ```powershell
 powershell -ExecutionPolicy Bypass -File apps\desktop\service\windows\install.ps1 apps\desktop\dist\0.0.0
 Set-Alias hn "$env:LOCALAPPDATA\Programs\Home Node\hn.exe"
-hn setup                                         # choose the models, while hostd is stopped
+hn setup                                         # choose the models
 Start-ScheduledTask "Home Node $env:USERNAME"    # from now on it starts at each logon
 hn status
 ```

@@ -1,5 +1,5 @@
 import type { Redacted } from "@hn/log";
-import type { DataClass, ModelTier } from "@hn/spec-schema";
+import type { DataClass, ModelRouting, ModelTier } from "@hn/spec-schema";
 import type { Store } from "../store/index";
 
 export type EgressErrorCode =
@@ -60,6 +60,16 @@ export interface Outbound {
 
 /** Sends one request. Redirects are not followed. Rejects with an EgressError when there is no response. */
 export type Dial = (request: Outbound) => Promise<Response>;
+
+/** Which models there are, who serves them and what they may cost. A gateway keeps the one that it was made with. */
+export interface ModelSetup {
+  /** Undefined when there is no valid one. Then nothing can be routed. */
+  readonly routing: ModelRouting | undefined;
+  /** Model providers by the name that the routing gives them. */
+  readonly providers: ReadonlyMap<string, Remote>;
+  /** The port of the model server on this machine. */
+  readonly llamaServerPort?: number;
+}
 
 export interface EgressOptions {
   store: Store;

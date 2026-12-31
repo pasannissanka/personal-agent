@@ -398,3 +398,30 @@ describe("both limits", () => {
     expect(node.faults).toHaveLength(1);
   });
 });
+
+describe("a gateway with another setup", () => {
+  const ONE = { input: 1, output: 1 };
+  const setupWith = (maxBudget: number, maxWeeklyBudget: number) => ({
+    routing: priced(ONE, maxBudget, maxWeeklyBudget),
+    providers: new Map([["example-cloud", { url: "https://api.example.com/v1" }]]),
+  });
+
+  it("C-03 counts on in the same log: higher budgets forget nothing that is spent", async () => {
+    const node = await gateway({ routing: priced(ONE, 1, 1) });
+    expect(await node.spend(1)).toBe(200);
+    expect(await node.spend(1)).toBe(402);
+    const higher = node.egress.with(setupWith(3, 3));
+    expect(higher.budget()).toMatchObject({ window: { limit: 3, spent: 1 }, week: { spent: 1 } });
+    expect(await statusOf(ask(higher))).toBe(200);
+  });
+
+  it("C-03 the run under way stops at a lower budget and gets nothing of a higher one", async () => {
+    const node = await gateway({ routing: priced(ONE, 2, 2) });
+    expect(await node.spend(1)).toBe(200);
+    const raised = node.egress.within(node.egress.with(setupWith(9, 9)));
+    expect(raised.budget()).toMatchObject({ window: { limit: 2 }, week: { limit: 2 } });
+    const lowered = node.egress.within(node.egress.with(setupWith(1, 9)));
+    expect(await statusOf(ask(lowered))).toBe(402);
+    expect(node.dialled).toHaveLength(1);
+  });
+});
