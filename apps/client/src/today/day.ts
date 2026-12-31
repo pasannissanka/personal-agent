@@ -13,6 +13,8 @@ export interface DayState {
 
 const TODAY = "today";
 const TRY_AGAIN = 5_000;
+/** What hostd refuses does not pass so soon, and it does the work each time. */
+const REFUSED = 60_000;
 /** A computer that slept, or whose clock was set, notices a new day this late. */
 const CLOCK_CHECK = 60_000;
 
@@ -39,6 +41,8 @@ export class Day {
   /** The app sends on one request for a surface at a time. */
   #isReading = false;
   #isAsked = false;
+  /** After a read that gave nothing. */
+  #pause = TRY_AGAIN;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(bridge: Bridge) {
@@ -88,6 +92,8 @@ export class Day {
     this.#isAsked = true;
     if (this.#isReading) return;
     this.#isReading = true;
+    // Another day is not today, however soon the answer comes.
+    if (this.#isOver()) this.#set({ isOld: true });
     // Again when something has happened since, because that answer may be from before.
     while (this.#isAsked && this.#isUp && this.#isShown) {
       this.#isAsked = false;
@@ -104,27 +110,34 @@ export class Day {
       if (result.status === "surface") {
         this.#set({ seen: { answer: result, at }, isOld: !this.#isUp, says: undefined });
       } else {
+        this.#pause = REFUSED;
         const code = result.status === "refused" ? result.code : undefined;
         const says = code === "too_large" ? TOO_LARGE : code === "not_found" ? NOT_FOUND : FAILED;
         this.#set({ isOld: true, says });
       }
-    } catch {
-      // Without a connection, the notice about the node says why.
-      this.#set({ isOld: true, says: this.#isUp ? FAILED : undefined });
+    } catch (code) {
+      this.#pause = TRY_AGAIN;
+      // Without a connection, the notice about the node says why. `busy`: a page before this one still reads.
+      this.#set({ isOld: true, says: this.#isUp && code !== "busy" ? FAILED : undefined });
     }
   }
 
   /** Until the next try, or until the day is over. */
   #wait(): void {
     clearTimeout(this.#timer);
-    if (!this.#isUp || !this.#isShown) return;
+    // A window that comes back into view looks by itself.
+    if (!this.#isUp || !this.#isShown || document.hidden) return;
     const now = Date.now();
-    const next = this.#state.isOld ? TRY_AGAIN : Math.min(untilMidnight(now), CLOCK_CHECK);
+    const next = this.#state.isOld ? this.#pause : Math.min(untilMidnight(now), CLOCK_CHECK);
     this.#timer = setTimeout(() => {
-      const { isOld, seen } = this.#state;
-      if (isOld || !seen || !isSameDay(seen.at, Date.now())) void this.look();
+      if (this.#state.isOld || this.#isOver()) void this.look();
       else this.#wait();
     }, next);
+  }
+
+  #isOver(): boolean {
+    const { seen } = this.#state;
+    return seen !== undefined && !isSameDay(seen.at, Date.now());
   }
 
   #set(change: Partial<DayState>): void {

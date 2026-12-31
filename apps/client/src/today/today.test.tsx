@@ -48,6 +48,10 @@ function today(plan: object[], more: { body?: unknown; tasks?: object[] } = {}):
 async function open(surface: SurfaceAnswer | undefined = today([BLOCK])) {
   const { node, bridge } = falseNode();
   node.surface = surface;
+  return draw(node, bridge);
+}
+type Made = ReturnType<typeof falseNode>;
+async function draw(node: Made["node"], bridge: Made["bridge"]) {
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box, { onCaughtError: () => {} });
@@ -206,7 +210,6 @@ describe("Today", () => {
 
   it.each([
     ["failed", "Today could not be read"],
-    ["busy", "Today could not be read"],
     [{ status: "refused", code: "too_large" }, "There is too much for one page"],
     [{ status: "refused", code: "not_found" }, "Your node has no page for today"],
   ] as const)("keeps what it had after %j, and tries again", async (next, says) => {
@@ -217,9 +220,42 @@ describe("Today", () => {
     expect(text()).toContain("Write the report");
     expect(text()).toContain("This is from");
     expect(text()).toContain(says);
-    await pass(5_000);
+    await pass(typeof next === "string" ? 5_000 : 60_000);
     expect(text()).not.toContain(says);
     expect(text()).not.toContain("This is from");
+  });
+
+  it("says that yesterday's plan is old until the new one is there", async () => {
+    const { node, text } = await open();
+    vi.setSystemTime(new Date(2026, 2, 3, 7, 0));
+    node.next["surface.read"] = [new Promise(() => {})];
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await pass();
+    expect(text()).toContain("Write the report");
+    expect(text()).toMatch(/This is from Mon,? 2 Mar/);
+  });
+
+  it("waits without a notice for the read of a page before it", async () => {
+    const { node, bridge } = falseNode();
+    node.surface = today([BLOCK]);
+    node.next["surface.read"] = ["busy"];
+    const { text } = await draw(node, bridge);
+    expect(text()).toBe("Today");
+    await pass(5_000);
+    expect(text()).toContain("Write the report");
+  });
+
+  it("does not try again by itself while the window is hidden", async () => {
+    const { node, reads } = await open();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    node.next["surface.read"] = ["failed"];
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await pass(600_000);
+    expect(reads()).toBe(2);
+    hidden.mockRestore();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await pass();
+    expect(reads()).toBe(3);
   });
 
   it("has one request open at a time, and asks once more for what happened meanwhile", async () => {
@@ -243,7 +279,7 @@ describe("Today", () => {
     expect(text()).toContain("The later one");
   });
 
-  it("only reads", async () => {
+  it("C-13 only reads", async () => {
     const { node, press } = await open(today([]));
     await press("Open Ask");
     await press("Today");
