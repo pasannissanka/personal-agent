@@ -5,6 +5,16 @@
  */
 export const PACKAGE_NAME = "@hn/spec-runtime" as const;
 
+export {
+  proposalLines,
+  proposalOf,
+  type ReadProposal,
+  readProposal,
+  type ShownProposal,
+  type ShownRecord,
+  STALE,
+  visible,
+} from "./approval";
 export { formatValue, type Region, readText } from "./format";
 export {
   type Finding,

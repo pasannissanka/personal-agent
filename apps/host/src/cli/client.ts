@@ -1,4 +1,5 @@
 /** The commands of `hn` that are local clients of the running hostd (ADR-0046). They never open the node themselves. */
+import { proposalLines, proposalOf, visible } from "@hn/spec-runtime";
 import {
   connectLocal,
   type LocalConnection,
@@ -8,7 +9,6 @@ import {
 } from "../transport/index";
 import { failedVersion } from "../update/index";
 import { budgetLines, localTime } from "./budget";
-import { isShownProposal, proposalLines } from "./proposal-view";
 
 export interface Terminal {
   dataDir: string;
@@ -40,20 +40,6 @@ const HOW_TO_START =
 /** A model wrote the text. A terminal acts on control characters, and overrides of the direction hide what it says. */
 export const printable = (text: string) =>
   text.replace(/(?![\n\t])[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "");
-
-/**
- * For what the user decides about: a character that a terminal acts on or does not show is written as its code, so that
- * the user sees that it is there.
- */
-export const visible = (text: string) =>
-  text.replace(
-    /(?![\n ])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Zs}\u2800]/gu,
-    (char) =>
-      Array.from(
-        { length: char.length },
-        (_, at) => `\\u${char.charCodeAt(at).toString(16).padStart(4, "0")}`,
-      ).join(""),
-  );
 
 const isNotRunning = (error: unknown) =>
   error instanceof TransportError && error.code === "transport.not_running";
@@ -265,19 +251,21 @@ export async function all<T extends { id: string; ref?: string }>(
 const allApprovals = ({ request }: LocalConnection) =>
   all<Approval>((from) => request("approval.list", from));
 
-const showApproval = ({ id, tool, agent, risk, reason, args }: Approval) =>
-  visible(
+function showApproval({ id, tool, agent, risk, reason, args }: Approval): string {
+  const proposal = proposalOf(tool, args);
+  return visible(
     [
       id,
       `  tool: ${tool}`,
       `  agent: ${agent}`,
       `  risk: ${risk}`,
       ...(reason === undefined ? [] : [`  reason: ${reason}`]),
-      ...(tool === "propose" && isShownProposal(args)
-        ? proposalLines(args).map((line) => `  ${line}`)
+      ...(proposal
+        ? proposalLines(proposal).map((line) => `  ${line}`)
         : [`  arguments: ${JSON.stringify(args, null, 2).replaceAll("\n", "\n  ")}`]),
     ].join("\n"),
   );
+}
 
 async function showPause(
   connection: LocalConnection,

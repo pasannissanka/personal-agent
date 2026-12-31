@@ -47,7 +47,7 @@ tasks:
     title: "Approvals: what, why, and yes or no"
     phase: P3
     depends_on: [WS08-P3-02]
-    paths: ["apps/client/**", "packages/spec-runtime/**", "apps/host/src/cli/**"]
+    paths: ["apps/client/**", "packages/spec-runtime/**", "apps/host/src/cli/**", "apps/desktop/src-tauri/tests/page.rs", "apps/desktop/src-tauri/tests/config.rs", "apps/host/src/harness/permissions/rules.test.ts"]
     acceptance:
       - "The list shows what waits, from hostd and never from a surface: the agent, the tool, the risk and the reason. The number that waits stands beside the name of the screen"
       - "A Proposal is shown change by change in plain words: what it was, what it becomes and why. The words of the model are marked as such. `hn approvals` and the screen use the same code, which moves from the host to `@hn/spec-runtime`"

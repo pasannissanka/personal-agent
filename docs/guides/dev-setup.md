@@ -119,7 +119,7 @@ hn ask "gym is at 15:30 on weekdays"
 For paid models, `hn status` shows what is spent and left of the 8-hour window and of the week, and when each resets, in your time zone.
 A window opens with the first paid call. Without a budget for both, it says that paid calls are off.
 
-The window of the desktop app does the same under Ask: it shows which agent works and for how long, takes your answers to its questions, and goes on with the last conversation until you choose New conversation.
+The window of the desktop app does the same under Ask: it shows which agent works and for how long, takes your answers to its questions, and goes on with the last conversation until you choose New conversation. Approvals there shows what `hn approvals` shows, with a yes and a no for each call.
 
 **6. Approvals and memory.** A call that needs your approval pauses its run, also over a restart of hostd:
 
