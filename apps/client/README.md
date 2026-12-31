@@ -1,6 +1,6 @@
 # @hn/client
 
-The Home Node client: one Expo app for the desktop window, the web and the phones. Now it is the page in the window of `apps/desktop`: Ask and Approvals, and Today and Settings, which are still empty.
+The Home Node client: one Expo app for the desktop window, the web and the phones. Now it is the page in the window of `apps/desktop`: Today, Ask and Approvals, and Settings, which is still empty.
 
 Zone: client · Workstream: WS08 · Status: web export only, no phone build.
 
@@ -11,6 +11,7 @@ cargo run -p hn-desktop --features app    # the app with this page; build the pa
 
 - `src/main.tsx` starts it, and `src/app.tsx` is the frame with the four places.
 - `src/bridge.ts` asks hostd through the app and hears the events of runs. `src/node.tsx` says what is wrong when there is no connection. In a browser there is no app, so there is no bridge.
+- `src/today/` is the screen Today. `day.ts` holds the surface that hostd gave last, and knows when to read it again. `today.tsx` checks it and gives it to `@hn/spec-renderer`; it has no layout of its own.
 - `src/ask/` is the screen Ask. `talk.ts` holds the conversation, and reads it from hostd again after each event, so nothing is lost with the window or the connection. `words.ts` has what the screen says, with a next step for each trouble. `false-node.ts` is a node for the tests.
 - `src/approvals/` is the screen Approvals. `desk.ts` holds what waits and sends each yes or no. It reads the list again before a yes, keeps every call in its place while the user looks, and takes no press right after something moved. `lists.ts` reads a list of hostd to its end.
 - `public/` holds the HTML and CSS files, and the page of the About window. The window allows no inline style, so Expo's own reset is the file `app.css` here.

@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: tokens, the first 10 catalog entries as data, the `surface` schema with its check, the linter and resolver of `spec-runtime`, the renderer, and the web export in the desktop window with four empty places and a bridge to hostd; no surface is shown there yet
+Status: target design (v1) · Implemented: tokens, the first 10 catalog entries as data, the `surface` schema with its check, the linter and resolver of `spec-runtime`, the renderer, and the web export in the desktop window, which shows the Today surface of hostd
 
 # 09 — Generated UI
 

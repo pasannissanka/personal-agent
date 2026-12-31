@@ -57,6 +57,24 @@ fn is_laid_out(app: &AppHandle) {
     assert_eq!(ask(app, "main", heading), json!("28px"));
 }
 
+/// What hostd serves, and nothing of a record is more than text. The check of the page needs no code from text (C-15).
+fn c_29_today_is_the_surface_of_hostd(app: &AppHandle) {
+    let shown = "document.querySelector('main').textContent.includes('Synthetic task') || null";
+    wait_for(app, "main", shown);
+    let texts = "[...document.querySelectorAll('main h1, main [role=listitem]')].map((one) => one.textContent)";
+    assert_eq!(
+        ask(app, "main", texts),
+        json!([
+            "Today",
+            "Plan",
+            "Shifts and appointments",
+            "Open tasks",
+            TASK
+        ])
+    );
+    assert_eq!(boxes(app, "main img").len(), 0);
+}
+
 fn opens_a_place(app: &AppHandle) {
     ask(
         app,
@@ -304,6 +322,7 @@ async fn talk(stream: impl AsyncRead + AsyncWrite + Unpin, started: String, conv
         let run = json!({ "status": "started", "run_id": RUN });
         let answers = match request["method"].as_str().unwrap() {
             "hello" => welcome_of(&key(), 1, 3),
+            "surface.read" => answer(id, today()),
             "approval.list" => answer(id, waits.clone()),
             "approval.decide" if request["params"] == yes => {
                 waits["items"] = json!([]);
@@ -316,6 +335,28 @@ async fn talk(stream: impl AsyncRead + AsyncWrite + Unpin, started: String, conv
         // The page may have left on purpose.
         let _ = stream.write_all(answers.as_bytes()).await;
     }
+}
+
+const TASK: &str = "Synthetic task <img src=x>";
+
+/// The surface that ships, with one task.
+fn today() -> Value {
+    let mut body: Value =
+        serde_json::from_str(include_str!("../../../../packs/core/surfaces/today.json")).unwrap();
+    // hostd keeps it beside the body.
+    body.as_object_mut().unwrap().remove("version");
+    let result = |rows: Value| json!({ "data": { "rows": rows }, "data_class": "local_only", "as_of": "2026-03-02T08:00:00Z" });
+    json!({
+        "status": "surface",
+        "id": "today",
+        "version": "1.0.0",
+        "body": body,
+        "results": {
+            "plan": result(json!([])),
+            "events": result(json!([])),
+            "tasks": result(json!([{ "title": TASK }])),
+        }
+    })
 }
 
 const RUN: &str = "01JZ0000000000000000000000";
@@ -367,6 +408,7 @@ fn c_03_c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
     let hostd = serve(&data, started, conversation);
     with_page(folder, move |app| {
         is_laid_out(app);
+        c_29_today_is_the_surface_of_hostd(app);
         opens_a_place(app);
         c_13_a_yes_is_for_the_call_on_the_screen(app);
         c_15_the_page_loads_and_runs_nothing_else(app);

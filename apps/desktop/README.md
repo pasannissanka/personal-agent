@@ -59,10 +59,10 @@ HN_HOSTD=$PWD/apps/host/dist/hostd cargo test -p hn-desktop --test hostd -- --ig
 
 #### The page and hostd
 
-`src-tauri/src/hostd/bridge.rs` connects once the page listens, and again every 2 seconds while hostd is away. The page can ask for `status`, `ask`, `run.cancel`, `approval.list`, `approval.decide`, `question.list`, `question.answer`, `conversation.list` and `conversation.read`. For another request, change that list, its test and the [threat model](../../docs/security/threat-model.md) (TB10).
+`src-tauri/src/hostd/bridge.rs` connects once the page listens, and again every 2 seconds while hostd is away. The page can ask for `status`, `ask`, `run.cancel`, `approval.list`, `approval.decide`, `question.list`, `question.answer`, `conversation.list`, `conversation.read` and `surface.read`. For another request, change that list, its test and the [threat model](../../docs/security/threat-model.md) (TB10).
 
 - It needs version 1.3 of the contract, and the tray 1.1. So right after an update the tray still works, and the page says that the node has to start again.
-- 8 requests can be open. With 32 open runs the page can ask no new question, but still decide and answer; and a request has 512 KiB and 60 seconds. What does not fit the contract ends the connection.
+- 8 requests can be open, and one of them for a surface, because its answer can have 2 MiB. With 32 open runs the page can ask no new question, but still decide and answer; and a request has 512 KiB and 60 seconds. What does not fit the contract ends the connection.
 - The log says the state of this connection too, as `bridge.` and one of the codes above.
 - `tests/bridge.rs` uses a false hostd. `tests/window.rs` uses the real one, and also needs a screen: `HN_HOSTD=<path> dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --test window -- --ignored`
 
