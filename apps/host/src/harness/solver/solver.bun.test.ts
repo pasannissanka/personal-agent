@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { DataClass, LogEvent, SolveRequest, SolveToolArgs } from "@hn/spec-schema";
 import { createRng, type Rng } from "@hn/testkit";
 import { validate } from "@hn/validate";
-import { LaunchError } from "../../launcher/index";
+import { Beside, LaunchError } from "../../launcher/index";
 import { EventLog, entityProjector } from "../../store/index";
 import { type Json, stamp, tempStore } from "../dispatch/setup.bun.test";
 
@@ -30,7 +30,7 @@ const BODY: Record<string, Json> = {
   transaction: { kind: "budget", amount: "-1.00", currency: "EUR", start: at("09:00") },
 };
 
-async function node(engine: Engine = (r) => plan(r)) {
+async function node(engine: Engine = (r) => plan(r), beside?: Beside) {
   // Not a static import, so that each test fails on its own while the module is missing.
   const { Solver } = await import("./index");
   const store = await tempStore();
@@ -40,6 +40,7 @@ async function node(engine: Engine = (r) => plan(r)) {
   const signals: AbortSignal[] = [];
   const solver = new Solver({
     store,
+    beside,
     onFault: (e) => faults.push(e),
     run: async (text, signal) => {
       requests.push(text);
@@ -633,6 +634,37 @@ function mutate(rng: Rng, r: SolveRequest, answer: Plan): Plan {
   if (how === 3) Object.assign(target, { start: Math.max(0, beside), reasons: [] });
   return next;
 }
+
+test("C-04 C-19 the children beside engined have its marks before it starts, and only then", async () => {
+  const beside = new Beside();
+  const heard: unknown[] = [];
+  const CLEAN = { mark: "shareable", untrusted: false } as const;
+  const leave = beside.enter(CLEAN, () => heard.push(beside.marks));
+  const release = Promise.withResolvers<void>();
+  const seen: unknown[] = [];
+  const n = await node(async (r) => {
+    seen.push(beside.marks);
+    await release.promise;
+    return plan(r);
+  }, beside);
+  n.put(1, "task", { effort_minutes: 30 });
+  n.put(2, "task", { effort_minutes: 30 }, { trust: "untrusted", data_class: "local_only" });
+  // It names a record that does not exist, so nothing goes to engined.
+  await n.solve({ tasks: [task(2), task(9)] });
+  expect([heard, n.requests]).toEqual([[], []]);
+
+  const first = n.solve({ tasks: [task(1)] });
+  const second = n.solve({ tasks: [task(2)] });
+  await pause();
+  // The second one waits for its turn.
+  const FIRST = { mark: "pseudonymizable", untrusted: false };
+  expect([seen, heard]).toEqual([[FIRST], [FIRST]]);
+  release.resolve();
+  await Promise.all([first, second]);
+  expect(seen).toEqual([FIRST, { mark: "local_only", untrusted: true }]);
+  leave();
+  expect(beside.marks).toEqual(CLEAN);
+});
 
 test("C-08 random plans: honest ones are accepted, changed ones only when still right", async () => {
   const seen = { accepted: 0, refused: 0 };

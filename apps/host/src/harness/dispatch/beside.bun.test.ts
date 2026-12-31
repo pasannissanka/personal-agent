@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Egress } from "../../egress/index";
 import { Beside, childrenUp } from "../../launcher/index";
 import { IS_WINDOWS } from "../../launcher/windows";
+import { Solver } from "../solver/index";
 import { Dispatch } from "./index";
 import {
   type Host,
@@ -12,6 +13,7 @@ import {
   request,
   type SetupOptions,
   setup,
+  stamp,
   tempStore,
   type Wire,
   WRITE,
@@ -29,6 +31,23 @@ const CLEAN = { mark: "shareable", untrusted: false };
 const SEEN = { mark: "local_only", untrusted: true };
 const typed = { briefTrusted: true } as const;
 
+/** A gateway to a cloud model that always answers. */
+async function cloud(onDial = () => {}) {
+  const store = await tempStore();
+  const egress = new Egress({
+    store,
+    routingFile: ROUTING,
+    providers: new Map([["example-cloud", { url: "https://api.example.com/v1" }]]),
+    mcpServers: new Map(),
+    secret: () => undefined,
+    now: () => 0,
+    dialRemote: async () => {
+      onDial();
+      return new Response("synthetic");
+    },
+  });
+  return { store, egress };
+}
 /** A node where WRITE returns untrusted local_only data. */
 async function node(options: SetupOptions = {}, host: Host = {}) {
   const beside = new Beside();
@@ -52,19 +71,7 @@ describe("runs that are up together", () => {
     ["kept apart", false, 200, 2],
   ])("C-04 one of two runs %s reads local_only data", async (_, isShared, status, dialled) => {
     let dials = 0;
-    const store = await tempStore();
-    const egress = new Egress({
-      store,
-      routingFile: ROUTING,
-      providers: new Map([["example-cloud", { url: "https://api.example.com/v1" }]]),
-      mcpServers: new Map(),
-      secret: () => undefined,
-      now: () => 0,
-      dialRemote: async () => {
-        dials++;
-        return new Response("synthetic");
-      },
-    });
+    const { store, egress } = await cloud(() => dials++);
     const { n } = await node({ egress, ...(!isShared && { beside: undefined }) }, { store });
     n.agent("day_planner");
     const [a, b] = [await n.running(), await n.running()];
@@ -73,6 +80,64 @@ describe("runs that are up together", () => {
     expect(await askModel(b.wire, b.handle)).toMatchObject({ http_status: status });
     expect(dials).toBe(dialled);
   });
+
+  test.each([
+    ["beside it", 403, true],
+    ["kept apart", 200, false],
+  ])(
+    "C-04 while engined works on local_only records, a cloud call of another run %s gets %d",
+    async (_, status, isShared) => {
+      const { store, egress } = await cloud();
+      const beside = isShared ? new Beside() : undefined;
+      const engined = Promise.withResolvers<string>();
+      const started = Promise.withResolvers<void>();
+      const solver = new Solver({
+        store,
+        beside,
+        run: () => {
+          started.resolve();
+          return engined.promise;
+        },
+      });
+      const id = newId();
+      const args = {
+        engine: "schedule",
+        start: "2026-03-02T09:00:00Z",
+        end: "2026-03-02T17:00:00Z",
+      } as const;
+      const run = async () => {
+        const { dataClass } = await solver.solve(
+          { ...args, tasks: [{ id }] },
+          { limit: "local_only" },
+        );
+        return { status: "ok", trusted: true, content: 1, dataClass };
+      };
+      const n = await setup(
+        { egress, beside, tools: { [WRITE]: { risk: "read", run } } },
+        { store },
+      );
+      n.log.append([
+        {
+          ...stamp(),
+          source: "test",
+          kind: "task.created",
+          entity_ref: { type: "task", id },
+          payload: { kind: "task", title: "Synthetic task", status: "todo", effort_minutes: 30 },
+          provenance: { source: "testkit" },
+          trust: "user",
+          data_class: "local_only",
+        },
+      ]);
+      n.agent("day_planner");
+      const [a, b] = [await n.running({}, typed), await n.running({}, typed)];
+      expect(await askModel(b.wire, b.handle)).toMatchObject({ http_status: 200 });
+      const call = a.wire.call(a.handle, WRITE);
+      await started.promise;
+      expect(await askModel(b.wire, b.handle)).toMatchObject({ http_status: status });
+      engined.resolve("");
+      await call;
+    },
+  );
 
   test("C-04 C-19 the others have the marks before the data goes to the child", async () => {
     const { n } = await node();
