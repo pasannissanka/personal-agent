@@ -133,6 +133,21 @@ describe.skipIf(!bundle)("the bundle", () => {
     });
   }, 60_000);
 
+  test.each(["HN_JAIL_BIN", "HN_AGENTD_BIN", "HN_ENGINED_BIN"])(
+    "C-07 hostd does not start with %s, and names it",
+    async (name) => {
+      const data = join(root, `data-${name}`);
+      fs.mkdirSync(data, { mode: 0o700 });
+      const program = join(node, isWindows ? "hostd.exe" : "hostd");
+      // Its own program: the variable alone is enough.
+      const more = { HN_DATA_DIR: data, [name]: join(node, "hn-jail") };
+      const { code, err } = await runProgram(program, [], { cwd: root, env: { ...env, ...more } });
+      expect([code, err.trim()]).toEqual([78, expect.stringContaining(name)]);
+      expect(fs.readdirSync(data)).toEqual([]);
+    },
+    60_000,
+  );
+
   test.skipIf(!cgroup)(
     "C-07 an agent answers from the jail of the bundle",
     async () => {
