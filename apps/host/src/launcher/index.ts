@@ -5,7 +5,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync, promises } from "node:fs";
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
 import { DataClass } from "@hn/spec-schema";
 import { childrenUp, type Marks } from "./beside";
@@ -35,6 +35,7 @@ export type ChildKind = "agentd" | "engined";
 
 export type LaunchErrorCode =
   | "launcher.unknown_child"
+  | "launcher.program_variable"
   | "launcher.relative_path"
   | "launcher.unsafe_directory"
   | "launcher.no_limits"
@@ -64,6 +65,30 @@ export class LaunchError extends Error {
     this.jailCode = jailCode;
     this.jailReason = jailReason;
   }
+}
+
+/**
+ * The programs that hostd starts: those in its own folder. The variables are for a checkout. A built hostd refuses them,
+ * else a line in a shell profile could put another program in the place of the jail (C-07).
+ */
+export function programsOf(
+  env: Readonly<Record<string, string | undefined>>,
+  // Only a clear no makes it a checkout.
+  isBuilt = Bun.isStandaloneExecutable !== false,
+) {
+  const programOf = (name: string, variable: string) => {
+    const other = env[variable];
+    if (other && isBuilt) {
+      const why = "is set, but an installed hostd starts only the programs in its own folder";
+      throw new LaunchError("launcher.program_variable", `${variable} ${why}`);
+    }
+    return other || join(dirname(process.execPath), name);
+  };
+  return {
+    jail: programOf("hn-jail", "HN_JAIL_BIN"),
+    agentd: programOf("agentd", "HN_AGENTD_BIN"),
+    engined: programOf("engined", "HN_ENGINED_BIN"),
+  };
 }
 
 interface CommonOptions {
