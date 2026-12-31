@@ -303,14 +303,14 @@ describe("what waits for the user", () => {
 });
 
 describe("a window that opens again", () => {
-  it("asks hostd for nothing before the user opens Ask", async () => {
+  it("asks hostd only for what waits before the user opens Ask", async () => {
     const { bridge, node } = falseNode();
     const box = document.createElement("div");
     const root = createRoot(box);
     act(() => root.render(<App bridge={bridge} />));
     act(() => node.tell({ kind: "node", state: "running" }));
     await pass(10_000);
-    expect(node.calls).toEqual([]);
+    expect(node.calls).toEqual([{ method: "approval.list", params: {} }]);
     act(() => root.unmount());
   });
 

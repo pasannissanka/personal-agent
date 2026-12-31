@@ -59,12 +59,13 @@ export function falseNode() {
       hear({ kind: "run", event: { method: "run.asked", params: { run_id, questions: [id] } } });
       return id;
     },
-    waitsForApproval() {
+    waitsForApproval(more: Partial<Approval> = {}) {
       const run_id = node.run()?.run_id ?? newId();
       const id = newId();
       const call = { agent: "coordinator", tool: "propose", args: {}, risk: "reversible" } as const;
-      node.approvals.push({ id, run_id, ...call });
+      node.approvals.push({ id, run_id, ...call, ...more });
       hear({ kind: "run", event: { method: "run.paused", params: { run_id, approvals: [id] } } });
+      return id;
     },
   };
 
@@ -80,6 +81,11 @@ export function falseNode() {
     };
   }
   const refused = (code: Refusal["code"]): Result => ({ status: "refused", code });
+
+  const started = (run_id: string): Result => {
+    const of = conversations.find(({ turns }) => turns.some((turn) => turn.run_id === run_id));
+    return { status: "started", run_id, conversation_id: of?.id ?? newId() };
+  };
 
   function answer(method: Method, params: Record<string, unknown>): Result {
     switch (method) {
@@ -114,12 +120,17 @@ export function falseNode() {
         return { status: "questions", items: [...node.questions], more: false };
       case "approval.list":
         return { status: "approvals", items: [...node.approvals], more: false };
+      case "approval.decide": {
+        const waits = node.approvals.find(({ id }) => id === params.approval_id);
+        if (!waits) return refused("not_pending");
+        node.approvals = node.approvals.filter((one) => one !== waits);
+        return started(waits.run_id);
+      }
       case "question.answer": {
         const asked = node.questions.find(({ id }) => id === params.question_id);
         if (!asked) return refused("not_pending");
         node.questions = node.questions.filter((question) => question !== asked);
-        const of = conversations.find(({ turns }) => turns.some((t) => t.run_id === asked.run_id));
-        return { status: "started", run_id: asked.run_id, conversation_id: of?.id ?? newId() };
+        return started(asked.run_id);
       }
       case "status":
         return {
