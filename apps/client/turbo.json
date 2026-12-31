@@ -6,16 +6,24 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/spec-schema/src/**",
+        "$TURBO_ROOT$/packages/spec-renderer/src/**",
+        "$TURBO_ROOT$/packages/spec-runtime/src/**",
         "$TURBO_ROOT$/packages/tokens/src/**",
-        "$TURBO_ROOT$/packages/ui-catalog/src/**"
+        "$TURBO_ROOT$/packages/ui-catalog/src/**",
+        "$TURBO_ROOT$/packages/validate/src/**"
       ]
     },
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
         "build.sh",
+        "$TURBO_ROOT$/packages/spec-schema/src/**",
+        "$TURBO_ROOT$/packages/spec-renderer/src/**",
+        "$TURBO_ROOT$/packages/spec-runtime/src/**",
         "$TURBO_ROOT$/packages/tokens/src/**",
-        "$TURBO_ROOT$/packages/ui-catalog/src/**"
+        "$TURBO_ROOT$/packages/ui-catalog/src/**",
+        "$TURBO_ROOT$/packages/validate/src/**",
+        "$TURBO_ROOT$/packs/core/surfaces/**"
       ]
     },
     "build": { "cache": false }

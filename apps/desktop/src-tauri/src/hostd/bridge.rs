@@ -18,8 +18,8 @@ use tokio::time::{Instant, sleep_until, timeout};
 
 use super::{Failure, HELLO_ID, Lines, MAX_MESSAGE_BYTES, connect};
 
-/// Later than the one of the tray, which works with an older hostd too: 1.2 brought the conversations, and 1.3 says when
-/// something of one was held back.
+/// Later than the one of the tray, which works with an older hostd too: 1.2 brought the conversations, and 1.3 the
+/// surfaces, and it says when something of a conversation was held back.
 const VERSION: request::LocalRequestHelloParamsVersion =
     request::LocalRequestHelloParamsVersion { major: 1, minor: 3 };
 
@@ -29,6 +29,8 @@ pub const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_TEXT: usize = 65536;
 /// Requests without an answer. hostd takes 16 of one connection.
 const MAX_OPEN_REQUESTS: usize = 8;
+/// Requests for a surface without an answer. One can be 2 MiB, and hostd drops a client at 4 MiB that it has not read.
+const MAX_OPEN_SURFACES: usize = 1;
 /// Runs that have not ended, before the page may ask for another one. A decision or an answer always passes, because
 /// it is what lets a run go on and end.
 const MAX_OPEN_RUNS: usize = 32;
@@ -53,6 +55,7 @@ enum Expected {
     Questions,
     Conversations,
     Conversation,
+    Surface,
 }
 
 /// The list of what the page may ask. All else is refused, also what the contract gets later.
@@ -67,6 +70,7 @@ fn expected_for(request: &LocalRequest) -> Option<Expected> {
         LocalRequest::QuestionList { .. } => Some(Expected::Questions),
         LocalRequest::ConversationList { .. } => Some(Expected::Conversations),
         LocalRequest::ConversationRead { .. } => Some(Expected::Conversation),
+        LocalRequest::SurfaceRead { .. } => Some(Expected::Surface),
         _ => None,
     }
 }
@@ -83,6 +87,7 @@ impl Expected {
                 | (Expected::Questions, Answer::Questions { .. })
                 | (Expected::Conversations, Answer::Conversations { .. })
                 | (Expected::Conversation, Answer::Conversation { .. })
+                | (Expected::Surface, Answer::Surface { .. })
         )
     }
 }
@@ -306,10 +311,13 @@ impl Open {
 
     async fn ask(&mut self, request: Checked, reply: Reply) -> Result<(), Failure> {
         let Checked { frame, expected } = request;
-        let waiting = self.waiting.values();
-        let starting = waiting.filter(|other| other.expected == Expected::Started);
-        let runs = self.runs.len() + starting.count();
-        let is_full = frame["method"] == "ask" && runs >= MAX_OPEN_RUNS;
+        let open = |kind: Expected| {
+            let waiting = self.waiting.values();
+            waiting.filter(|other| other.expected == kind).count()
+        };
+        let runs = self.runs.len() + open(Expected::Started);
+        let is_full = (frame["method"] == "ask" && runs >= MAX_OPEN_RUNS)
+            || (expected == Expected::Surface && open(expected) >= MAX_OPEN_SURFACES);
         if is_full || self.waiting.len() >= MAX_OPEN_REQUESTS {
             let _ = reply.send(Err("busy"));
             return Ok(());

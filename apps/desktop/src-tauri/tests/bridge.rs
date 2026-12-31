@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 /// All that the page may ask. Another one is a decision about the page: say so in the threat model (TB10).
-const ALLOWED: [&str; 9] = [
+const ALLOWED: [&str; 10] = [
     "approval.decide",
     "approval.list",
     "ask",
@@ -22,6 +22,7 @@ const ALLOWED: [&str; 9] = [
     "question.list",
     "run.cancel",
     "status",
+    "surface.read",
 ];
 const RUN: &str = "01JZ0000000000000000000000";
 
@@ -319,6 +320,41 @@ async fn open_requests_have_a_limit_and_all_hear_of_the_end() {
         assert_eq!(request.await.unwrap(), Err("no_answer"));
     }
     page.expect_state("no_answer").await;
+}
+
+/// Each can be 2 MiB, and hostd drops a client that has too much to read.
+#[tokio::test]
+async fn one_surface_is_asked_for_at_a_time() {
+    let read = json!({ "method": "surface.read", "params": { "id": "today" } }).to_string();
+    let data = Data::with_key();
+    let surface = result_named("surface");
+    // It answers the first one only when it has heard the status too.
+    let answers = answer(2, surface.clone()) + &refused(3);
+    let hostd = false_hostd(
+        &data,
+        vec![
+            welcome_1_3(),
+            String::new(),
+            answers,
+            answer(4, surface.clone()),
+        ],
+    );
+    let page = Page::connected(&data).await;
+    let first = tokio::spawn({
+        let (bridge, read) = (page.bridge.clone(), read.clone());
+        async move { bridge.request(&read).await }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(page.asks(&read).await, Err("busy"));
+    // Others still pass.
+    assert_eq!(page.asks(&status()).await.unwrap()["status"], "refused");
+    assert_eq!(first.await.unwrap(), Ok(surface.clone()));
+    assert_eq!(page.asks(&read).await, Ok(surface));
+    drop(page);
+    assert_eq!(
+        methods(&hostd.await.unwrap()),
+        ["hello", "surface.read", "status", "surface.read"]
+    );
 }
 
 #[tokio::test(start_paused = true)]
