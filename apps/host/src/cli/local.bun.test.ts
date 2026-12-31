@@ -333,6 +333,18 @@ test("a surface that is not in force is not found", async () => {
   });
 }, 30_000);
 
+test("C-21 hostd does not take a setup yet, and repeats nothing of it", async () => {
+  const me = await (await hostd()).client();
+  const change = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
+  const change_hash = `sha256:${"0".repeat(64)}`;
+  const none = { status: "refused", code: "unsupported" } as const;
+  expect(await me.request("setup.read", {})).toEqual(none);
+  expect(await me.request("setup.preview", { change })).toEqual(none);
+  expect(await me.request("setup.apply", { change, change_hash, key: "synthetic-key" })).toEqual(
+    none,
+  );
+}, 30_000);
+
 test("a conversation is busy while its run works; how it ended is read back", async () => {
   const node = await hostd({ script: { silent: "hold" } });
   const me = await node.client();

@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "setup_applied",
+    "unchecked": [],
+    "key": "synthetic-key-not-real"
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "setup_change",
+    "change_hash": "sha256:abababababababababababababababababababababababababababababababab",
+    "before": {
+      "kind": "set",
+      "local": {
+        "model": "synthetic-local",
+        "port": 8080
+      },
+      "cloud": null,
+      "tiers": [
+        {
+          "tier": "local",
+          "model": "synthetic-local",
+          "input_usd": 0,
+          "output_usd": 0,
+          "to": {
+            "kind": "port",
+            "port": 8080,
+            "data_class": "local_only"
+          }
+        }
+      ]
+    },
+    "after": {
+      "kind": "set",
+      "local": {
+        "model": "synthetic-local",
+        "port": 8080
+      },
+      "cloud": {
+        "provider": "example-cloud",
+        "url": "https://api.example.com/v1",
+        "small": {
+          "name": "synthetic-small",
+          "input_usd": 1,
+          "output_usd": 5
+        },
+        "large": {
+          "name": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15
+        },
+        "window_usd": 1,
+        "week_usd": 5
+      },
+      "tiers": [
+        {
+          "tier": "local",
+          "model": "synthetic-local",
+          "input_usd": 0,
+          "output_usd": 0,
+          "to": {
+            "kind": "port",
+            "port": 8080,
+            "data_class": "local_only"
+          }
+        },
+        {
+          "tier": "small",
+          "model": "synthetic-small",
+          "input_usd": 1,
+          "output_usd": 5,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "pseudonymizable"
+          }
+        },
+        {
+          "tier": "large",
+          "model": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "shareable"
+          }
+        }
+      ]
+    },
+    "deletes_key": false,
+    "free_models": [],
+    "checks": [
+      {
+        "server": "cloud",
+        "call": "paid"
+      }
+    ]
+  }
+}

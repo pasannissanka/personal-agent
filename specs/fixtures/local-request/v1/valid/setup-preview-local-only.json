@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "setup.preview",
+  "params": {
+    "change": {
+      "local": {
+        "model": "synthetic-local",
+        "port": 8080
+      },
+      "cloud": null
+    }
+  }
+}

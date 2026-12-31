@@ -1,0 +1,4 @@
+{
+  "code": "invalid_value",
+  "path": ["result", "after", "tiers", 0, "tier"]
+}

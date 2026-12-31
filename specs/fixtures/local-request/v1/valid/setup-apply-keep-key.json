@@ -1,0 +1,28 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "setup.apply",
+  "params": {
+    "change": {
+      "local": null,
+      "cloud": {
+        "provider": "example-cloud",
+        "url": "https://api.example.com/v1",
+        "small": {
+          "name": "synthetic-small",
+          "input_usd": 1,
+          "output_usd": 5
+        },
+        "large": {
+          "name": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15
+        },
+        "window_usd": 1,
+        "week_usd": 5,
+        "key": "keep"
+      }
+    },
+    "change_hash": "sha256:abababababababababababababababababababababababababababababababab"
+  }
+}
