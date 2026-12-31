@@ -44,7 +44,15 @@ pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
             return answer;
         }
         if Instant::now() >= until {
-            panic!("{expression}: {}", ask(app, window, WHAT_IT_HOLDS));
+            let holds = ask(app, window, WHAT_IT_HOLDS);
+            // TEMPORARY, for tests/blank.rs.
+            if std::env::var_os("HN_BLANK").is_some() {
+                eprintln!("RESULT blank {holds}");
+                ask(app, window, "(location.reload(), true)");
+                std::thread::sleep(Duration::from_secs(5));
+                eprintln!("after a reload {}", ask(app, window, WHAT_IT_HOLDS));
+            }
+            panic!("{expression}: {holds}");
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -56,9 +64,6 @@ pub fn with_page(data_dir: PathBuf, test: impl FnOnce(&AppHandle) + Send + 'stat
     let app = tauri::Builder::default()
         .any_thread()
         .invoke_handler(page::commands())
-        .on_page_load(|window, load| {
-            eprintln!("{}: {:?} {}", window.label(), load.event(), load.url());
-        })
         .build(tauri::generate_context!())
         .unwrap();
     page::connect(app.handle(), Some(data_dir), |code| eprintln!("{code}"));
