@@ -69,6 +69,8 @@ impl Drop for App {
 }
 
 #[cfg(target_os = "linux")]
+pub mod service;
+#[cfg(target_os = "linux")]
 pub mod tray {
     use std::cell::OnceCell;
     use std::collections::HashMap;

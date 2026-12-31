@@ -202,8 +202,22 @@ hn approve <id>    # the times come from engined, not from the model
 hn ask "What is planned for 2 March 2026?"
 ```
 
-Give the date and the offset: no agent is told what day it is yet. `llama-server` needs a context of at least 16,384 tokens
+Without a date and an offset, an agent takes today and the time zone of your machine. `llama-server` needs a context of at least 16,384 tokens
 for this (`-c 16384`), because the tools alone take about 6,000. `pnpm specs:gen` writes the JSON file from the pack, so change the pack and not the file.
+
+**10. The same in the window of the app.** Steps 1 to 4 give you a hostd with a model. The window cannot add an agent or choose a model yet, so step 9's first line, `hn agents add …`, stays in the terminal. Then:
+
+1. Open the app ([how to build it](../../apps/desktop/README.md#the-app)). Today says that nothing is planned. When it says that your node is not running, choose Start in the menu of the tray.
+2. Under Ask, write your shifts and what you have to do: "I work today from 9 to 15 and tomorrow from 14 to 22. I have to water the plants, 30 minutes, and sort the papers, an hour."
+3. The answer says that it waits for you. Approvals shows each record with its values. Choose Yes when they are right; nothing is stored before. After a No, tell Ask what to change.
+4. Ask "Plan my days around my shifts". The day planner reads the shifts and tasks, and engined finds the times. The plan waits under Approvals too.
+5. After your Yes, Today shows the blocks of today between your shifts. A block shows its kind, such as "task", and not yet the name of the task. Tomorrow's blocks show tomorrow.
+
+`apps/desktop/src-tauri/tests/path.rs` does all of this with the installed service and a script for a model (`e2e/src/plan-my-days.ts`). After step 2 and `pnpm --filter @hn/client build`, with your own service stopped and not enabled:
+
+```sh
+bash e2e/plan-my-days.sh    # needs xvfb and dbus-run-session; uses a data directory of its own
+```
 
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |
@@ -239,7 +253,7 @@ hn status
 ```
 
 `hn stop` ends hostd. Do that before you install another build of the same version. `-Start` also starts hostd after the first install. `install.ps1 -Remove` takes the programs and the task away, but not your data. The log and what a failure means: [hostd on Windows](../ops/windows-service.md).
-Steps 5 to 9 above work in the same way.
+Steps 5 to 10 above work in the same way; the test at the end of step 10 is for Linux only.
 
 ## engined with CP-SAT (Linux)
 
