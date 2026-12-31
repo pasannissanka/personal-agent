@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import type { DataClass, LogEvent, SolveRequest, SolveToolArgs } from "@hn/spec-schema";
 import { createRng, type Rng } from "@hn/testkit";
 import { validate } from "@hn/validate";
-import { Beside, LaunchError } from "../../launcher/index";
+import { Beside, childrenUp, LaunchError } from "../../launcher/index";
+import { IS_WINDOWS } from "../../launcher/windows";
 import { EventLog, entityProjector } from "../../store/index";
 import { type Json, stamp, tempStore } from "../dispatch/setup.bun.test";
 
@@ -30,7 +31,7 @@ const BODY: Record<string, Json> = {
   transaction: { kind: "budget", amount: "-1.00", currency: "EUR", start: at("09:00") },
 };
 
-async function node(engine: Engine = (r) => plan(r), beside?: Beside) {
+async function node(engine: Engine = (r) => plan(r), more: { beside?: Beside } = {}) {
   // Not a static import, so that each test fails on its own while the module is missing.
   const { Solver } = await import("./index");
   const store = await tempStore();
@@ -40,7 +41,7 @@ async function node(engine: Engine = (r) => plan(r), beside?: Beside) {
   const signals: AbortSignal[] = [];
   const solver = new Solver({
     store,
-    beside,
+    ...more,
     onFault: (e) => faults.push(e),
     run: async (text, signal) => {
       requests.push(text);
@@ -642,11 +643,14 @@ test("C-04 C-19 the children beside engined have its marks before it starts, and
   const leave = beside.enter(CLEAN, () => heard.push(beside.marks));
   const release = Promise.withResolvers<void>();
   const seen: unknown[] = [];
-  const n = await node(async (r) => {
-    seen.push(beside.marks);
-    await release.promise;
-    return plan(r);
-  }, beside);
+  const n = await node(
+    async (r) => {
+      seen.push(beside.marks);
+      await release.promise;
+      return plan(r);
+    },
+    { beside },
+  );
   n.put(1, "task", { effort_minutes: 30 });
   n.put(2, "task", { effort_minutes: 30 }, { trust: "untrusted", data_class: "local_only" });
   // It names a record that does not exist, so nothing goes to engined.
@@ -664,6 +668,19 @@ test("C-04 C-19 the children beside engined have its marks before it starts, and
   expect(seen).toEqual([FIRST, { mark: "local_only", untrusted: true }]);
   leave();
   expect(beside.marks).toEqual(CLEAN);
+});
+
+test("C-04 C-19 without a word about it, engined counts for the launcher's children on Windows", async () => {
+  const leave = childrenUp?.enter();
+  let seen: unknown;
+  const n = await node((r) => {
+    seen = childrenUp?.marks;
+    return plan(r);
+  });
+  n.put(1, "task", { effort_minutes: 30 }, { data_class: "local_only" });
+  await n.solve({ tasks: [task(1)] });
+  leave?.();
+  expect(seen).toEqual(IS_WINDOWS ? { mark: "local_only", untrusted: false } : undefined);
 });
 
 test("C-08 random plans: honest ones are accepted, changed ones only when still right", async () => {
