@@ -5,12 +5,13 @@
 import { proposalOf, type ReadProposal, readProposal, STALE, visible } from "@hn/spec-runtime";
 import type { Theme } from "@hn/tokens";
 import { Badge, Button, Card, Text } from "@hn/ui-catalog";
-import { type ReactNode, useEffect, useSyncExternalStore } from "react";
-import { Text as NativeText, View } from "react-native";
+import { useEffect, useSyncExternalStore } from "react";
+import { View } from "react-native";
 import { agentName, clock } from "../ask/words";
 import type { NodeState } from "../bridge";
 import { Notice, Trouble } from "../node";
 import { Page, READABLE } from "../page";
+import { Exact, Fact, Labelled } from "../shown";
 import type { Desk, Entry } from "./desk";
 import { RISKS, wants } from "./words";
 
@@ -117,44 +118,6 @@ function Call(props: {
         </View>
       </Card>
     </View>
-  );
-}
-
-function Labelled({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <View>
-      <Text text={name} variant="caption" />
-      {children}
-    </View>
-  );
-}
-
-/** Each value is a block of its own, so that text from right to left cannot change places with words of ours. */
-const Fact = ({ name, children }: { name: string; children: string }) => (
-  <Labelled name={name}>
-    <Text text={visible(children)} />
-  </Labelled>
-);
-
-/** JSON as it is. Letters from right to left keep their own order inside a line. */
-function Exact({ text, theme }: { text: string; theme: Theme }) {
-  const { type, color, space, radius } = theme;
-  return (
-    <NativeText
-      style={{
-        // WebView2 does not know the first one, and would take a serif font.
-        fontFamily: `${type.family.mono}, monospace`,
-        fontSize: type.style.label.size,
-        lineHeight: type.style.label.line,
-        color: color.text.primary,
-        backgroundColor: color.surface.well,
-        borderRadius: radius.s,
-        padding: space.s,
-        writingDirection: "ltr",
-      }}
-    >
-      {visible(text)}
-    </NativeText>
   );
 }
 

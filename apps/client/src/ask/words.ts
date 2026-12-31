@@ -14,11 +14,15 @@ const KEPT = "Your text is still in the field.";
 const NO_AGENTS: Readonly<Record<string, string>> = {
   "jail.userns_blocked":
     "This system does not let Home Node lock its agents in. On Ubuntu that takes the AppArmor profile that the installer brings: install Home Node again.",
-  "jail.bwrap_missing": "Install the package bubblewrap, and send your question again.",
+  "jail.bwrap_missing": "Install the package bubblewrap, and try again.",
   "jail.landlock_too_old": "Agents need Linux 6.7 or later. Update your system.",
   "launcher.no_limits":
     "The node was not started as a service. Stop it where it runs, and choose Start in the menu of the tray icon.",
 };
+
+/** What to do when no agent can start, by the code of hostd. */
+export const whyNoAgents = (code: string | undefined) =>
+  `${NO_AGENTS[code ?? ""] ?? RESTART}${code ? ` The code is ${code}.` : ""}`;
 
 export function whyRefused({ code, detail }: Refusal): Say {
   switch (code) {
@@ -28,17 +32,11 @@ export function whyRefused({ code, detail }: Refusal): Say {
         `Send yours again when that one is done. ${KEPT}`,
       ];
     case "no_routing":
-      return [
-        "No model is set up",
-        `Choose Stop in the menu of the tray icon, run “hn setup” in a terminal, and choose Start. ${KEPT}`,
-      ];
+      return ["No model is set up", `Run “hn setup” in a terminal. ${KEPT}`];
     case "no_agent":
       return ["The main agent is missing", `Install Home Node again. ${KEPT}`];
     case "agents_unavailable":
-      return [
-        "No agent can start on this computer",
-        `${NO_AGENTS[detail ?? ""] ?? RESTART} ${KEPT}${detail ? ` The code is ${detail}.` : ""}`,
-      ];
+      return ["No agent can start on this computer", `${whyNoAgents(detail)} ${KEPT}`];
     case "stopping":
       return ["Your node is stopping", `Send your question again when it runs. ${KEPT}`];
     case "not_found":
@@ -104,7 +102,7 @@ export function whyBudget(budget: Budget): Say | undefined {
   if (!window.limit_usd || !week.limit_usd) {
     return [
       "Paid models are off",
-      "They need a budget for 8 hours and one for the week. Stop your node, and set both with “hn setup” in a terminal.",
+      "They need a budget for 8 hours and one for the week. Set both with “hn setup” in a terminal.",
     ];
   }
   const spent = [week, window].find((part) => part.spent_usd >= (part.limit_usd ?? 0));

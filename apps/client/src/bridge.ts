@@ -15,7 +15,11 @@ export type Method =
   | "question.answer"
   | "conversation.list"
   | "conversation.read"
-  | "surface.read";
+  | "surface.read"
+  | "memory.list"
+  | "memory.promote"
+  | "memory.discard"
+  | "object.list";
 type Params<M extends Method> = Extract<LocalRequest, { method: M }>["params"];
 export type Result = LocalResponse["result"];
 
@@ -49,6 +53,23 @@ export interface Bridge {
   /** Only the last one that listens hears anything. */
   listen(hear: (notice: Notice) => void): void;
 }
+
+/** With these codes, and without a connection, hostd never got the request. After any other it may have the decision. */
+export const NOT_SENT: ReadonlySet<unknown> = new Set([
+  "invalid",
+  "too_large",
+  "not_allowed",
+  "busy",
+  "not_running",
+  "starting",
+  "too_old",
+  "too_new",
+  "wrong_key",
+  "unsafe_directory",
+]);
+
+/** So long after the page has moved, a press may be meant for what stood there before. In milliseconds. */
+export const SETTLE = 500;
 
 /** What Tauri gives its pages. `@tauri-apps/api` is a wrapper around these two. */
 interface Internals {

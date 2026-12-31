@@ -7,6 +7,8 @@ import type { Refusal, Step } from "./words";
 type Approval = Extract<Result, { status: "approvals" }>["items"][number];
 type Surface = Extract<Result, { status: "surface" }>;
 type Host = Extract<Result, { status: "host" }>;
+type Note = Extract<Result, { status: "memory" }>["items"][number];
+type LocalObject = Extract<Result, { status: "objects" }>["items"][number];
 
 export function falseNode() {
   let count = 0;
@@ -23,7 +25,11 @@ export function falseNode() {
     /** Without one, hostd has none. */
     surface: undefined as Surface | undefined,
     budget: undefined as Host["budget"],
-    /** How many turns one page has. */
+    /** Instead of parts of its own `status`. */
+    host: {} as Partial<Host>,
+    notes: [] as Note[],
+    objects: [] as LocalObject[],
+    /** How many turns, notes or objects one page has. */
     page: 50,
     calls: [] as { method: Method; params: Record<string, unknown> }[],
     asked: (method: Method) => node.calls.filter((call) => call.method === method),
@@ -62,6 +68,13 @@ export function falseNode() {
       hear({ kind: "run", event: { method: "run.asked", params: { run_id, questions: [id] } } });
       return id;
     },
+    note(more: Partial<Note> = {}) {
+      const id = newId();
+      const text = "Synthetic: likes short answers.";
+      const rest = { owner: "coordinator", state: "candidate", data_class: "local_only" } as const;
+      node.notes.push({ id, text, ...rest, ...more });
+      return id;
+    },
     waitsForApproval(more: Partial<Approval> = {}) {
       const run_id = node.run()?.run_id ?? newId();
       const id = newId();
@@ -89,6 +102,13 @@ export function falseNode() {
     const of = conversations.find(({ turns }) => turns.some((turn) => turn.run_id === run_id));
     return { status: "started", run_id, conversation_id: of?.id ?? newId() };
   };
+
+  /** One page of what comes in the order of its keys. */
+  function pageOf<T>(list: readonly T[], keyOf: (item: T) => string, after: unknown) {
+    const rest = after === undefined ? list : list.filter((item) => keyOf(item) > String(after));
+    const items = structuredClone(rest.slice(0, node.page));
+    return { items, more: items.length < rest.length };
+  }
 
   function answer(method: Method, params: Record<string, unknown>): Result {
     switch (method) {
@@ -144,7 +164,22 @@ export function falseNode() {
           agents: { status: "ready" },
           routing: null,
           ...(node.budget && { budget: node.budget }),
+          ...node.host,
         };
+      case "memory.list":
+        return { status: "memory", ...pageOf(node.notes, ({ id }) => id, params.after) };
+      case "memory.promote":
+      case "memory.discard": {
+        const note = node.notes.find(({ id }) => id === params.id);
+        if (!note) return refused("not_found");
+        if (method === "memory.promote") note.state = "active";
+        else node.notes = node.notes.filter((one) => one !== note);
+        return { status: "ack" };
+      }
+      case "object.list": {
+        const ofKind = node.objects.filter(({ kind }) => kind === params.kind);
+        return { status: "objects", ...pageOf(ofKind, ({ ref }) => ref, params.after) };
+      }
       default:
         throw new Error(`no answer for ${method}`);
     }
