@@ -2,7 +2,7 @@
 //! in the real jail. Only the model is a script (e2e/src/plan-my-days.ts). Needs a screen, as tests/app.rs.
 //!
 //! The test drives the page from inside this program. The app itself has no port and no switch for that (C-03, C-15).
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", feature = "app"))]
 mod support;
 mod web;
 

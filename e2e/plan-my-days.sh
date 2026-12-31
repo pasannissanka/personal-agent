@@ -6,7 +6,19 @@ cd "$(dirname "$0")/.."
 
 XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export XDG_RUNTIME_DIR
+# The test clears up itself, but not when it is stopped with Ctrl+C.
+clear_up() {
+  local left="$XDG_RUNTIME_DIR/systemd/user/homenode.service.d/tray-test.conf"
+  if [ -e "$left" ]; then
+    systemctl --user stop homenode
+    rm "$left"
+    systemctl --user daemon-reload
+  fi
+}
+trap clear_up EXIT
 systemctl --user daemon-reload
+# The plan is for today, so the day must not end meanwhile.
+case "$(date +%H:%M)" in 23:5[5-9]) sleep 300 ;; esac
 said="$(mktemp)"
 dbus-run-session -- xvfb-run -a cargo test -p hn-desktop --features app --locked --test path -- --ignored --nocapture |
   tee "$said" || {

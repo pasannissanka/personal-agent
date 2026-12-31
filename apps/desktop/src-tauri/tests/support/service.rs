@@ -38,13 +38,18 @@ impl Service {
         let data = private_dir("service");
         prepare(&data);
 
-        let units = std::env::home_dir().unwrap().join(".config/systemd/user");
-        let drop_in = units.join("homenode.service.d/tray-test.conf");
+        // Not in ~/.config: what a killed test leaves here is gone after the session.
+        let units = std::env::var_os("XDG_RUNTIME_DIR").expect("a user session");
+        let drop_in = Path::new(&units).join("systemd/user/homenode.service.d/tray-test.conf");
         std::fs::create_dir_all(drop_in.parent().unwrap()).unwrap();
         let text = format!("[Service]\nEnvironment=HN_DATA_DIR={}\n", data.display());
         std::fs::write(&drop_in, text).unwrap();
+        let service = Service { data, drop_in };
         systemctl(&["daemon-reload"]);
-        Service { data, drop_in }
+        let set = systemctl(&["show", "--property", "Environment", "homenode"]);
+        let own = format!("HN_DATA_DIR={}", service.data.display());
+        assert!(set.contains(&own), "this test would start your own node");
+        service
     }
 }
 
