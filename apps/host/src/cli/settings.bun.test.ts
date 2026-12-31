@@ -145,6 +145,27 @@ describe("settings.json", () => {
   });
 });
 
+describe("the programs that hostd starts", () => {
+  const VARIABLES = ["HN_JAIL_BIN", "HN_AGENTD_BIN", "HN_ENGINED_BIN"];
+
+  test.each(VARIABLES)("C-07 a built hostd does not start with %s, and names it", async (name) => {
+    const dir = dataDir();
+    const env = { HN_DATA_DIR: dir, HN_NODE_KEY_PLACE: "file" };
+    const own = io({ ...env, [name]: `/tmp/${CANARY}` }, { isBuilt: true });
+    expect(await runCli([], own)).toBe(78);
+    expect(own.said.join("\n")).toContain(name);
+    expect(own.said.join("\n")).not.toContain(CANARY);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test("a hostd from a checkout takes the variables, and a built one an empty one", () => {
+    const set = (value: string) => Object.fromEntries(VARIABLES.map((name) => [name, value]));
+    const dir = { HN_DATA_DIR: dataDir() };
+    expect(() => optionsOf(io({ ...dir, ...set("/tmp/other") }))).not.toThrow();
+    expect(() => optionsOf(io({ ...dir, ...set("") }, { isBuilt: true }))).not.toThrow();
+  });
+});
+
 describe("exit codes", () => {
   test("a bad HN_LLAMA_PORT is 78", async () => {
     expect((await startAndStop(dataDir(), { HN_LLAMA_PORT: "none" })).code).toBe(78);

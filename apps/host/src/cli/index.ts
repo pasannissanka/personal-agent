@@ -6,11 +6,11 @@
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { Ulid } from "@hn/spec-schema";
 import type { Dial } from "../egress/index";
-import { LaunchError, launch, runEngined } from "../launcher/index";
+import { LaunchError, launch, programsOf, runEngined } from "../launcher/index";
 import { listenLocal } from "../transport/index";
 import type { StartMarks } from "../update/index";
 import { addAgent, agents, removeAgent } from "./agents";
@@ -47,6 +47,7 @@ export interface Io {
   launch?: NodeOptions["launch"];
   prompt?: Prompt;
   dialRemote?: Dial;
+  isBuilt?: boolean;
 }
 
 const TICK_MS = 30_000;
@@ -55,6 +56,7 @@ const BAD_SETTING = 78;
 /** What only a change by the user can mend: a setting, or the choice of the data directory. */
 const SETTING_CODES: ReadonlySet<string | undefined> = new Set([
   "cli.bad_setting",
+  "launcher.program_variable",
   "transport.unsafe_directory",
   "transport.visible_to_children",
   "transport.path_too_long",
@@ -106,14 +108,11 @@ const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".
 export function optionsOf(io: Io): NodeOptions {
   const { env, err } = io;
   const dataDir = dataDirOf(io);
-  const beside = (name: string) => join(dirname(process.execPath), name);
-  const jail = env.HN_JAIL_BIN || beside("hn-jail");
-  const exe = env.HN_AGENTD_BIN || beside("agentd");
-  const engined = env.HN_ENGINED_BIN || beside("engined");
+  const { jail, agentd, engined } = programsOf(env, io.isBuilt);
   const cgroup = env.HN_CGROUP;
   const place = { jail, dataDir, ...(cgroup && { cgroup }) };
   const { llamaServerPort, nodeKeyPlace } = settingsOf(io, dataDir);
-  const start = io.launch ?? (() => launch({ kind: "agentd", exe, ...place }));
+  const start = io.launch ?? (() => launch({ kind: "agentd", exe: agentd, ...place }));
   /** A client gets only the code. This names what is missing on the machine. */
   const explained = async <T>(work: Promise<T>): Promise<T> => {
     try {
