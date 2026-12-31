@@ -327,7 +327,7 @@ describe("when nothing was done", () => {
       node.next["approval.list"] = [list, "no_answer", "no_answer"];
       node.approvals = [];
       await press("Yes");
-      expect(text(0)).toContain("did not say whether it has your decision");
+      expect(text(0)).toContain("did not say whether it has your yes");
       expect(text(0)).not.toContain("Nothing was");
       await pass(15_000);
       expect(text(0)).toContain("it probably has");
@@ -356,7 +356,7 @@ describe("when nothing was done", () => {
     await press("Yes");
     await pass(500);
     await press("No");
-    expect(text(0)).toContain("did not say whether it has your decision");
+    expect(text(0)).toContain("did not say whether it has your yes");
     expect(text(0)).not.toContain("Nothing was");
     await pass(15_000);
     expect(text(0)).toContain("it probably has");

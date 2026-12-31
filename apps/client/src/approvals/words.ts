@@ -1,7 +1,7 @@
 /** What Approvals says. Each trouble says whether something was done, and has a next step. */
 import type { CoreToolName } from "@hn/spec-schema";
 import type { Refusal, Say } from "../ask/words";
-import type { Approval } from "./desk";
+import type { Approval, Decision } from "./desk";
 
 /** What the call is about, after the name of the agent. The exact name of the tool stands below it. */
 export function wants(tool: string): string {
@@ -47,14 +47,6 @@ export const SAID = {
   ],
   notSent: ["Your decision was not sent", "Nothing was done. Decide again when your node runs."],
   notHeard: ["Your node did not take your decision", "Nothing was decided. Decide again."],
-  unsure: [
-    "Your node did not say that it has your decision",
-    "This does not wait any more, so it probably has. Look in Ask how the run goes on.",
-  ],
-  maybe: [
-    "Your node did not say whether it has your decision",
-    "This page finds out by itself when your node answers again.",
-  ],
   yes: ["You said yes", "The run goes on. Its answer will be in Ask."],
   staleYes: [
     "You said yes, but nothing was changed",
@@ -65,6 +57,17 @@ export const SAID = {
     "This will not be done. The run goes on without it, and its answer will be in Ask.",
   ],
 } as const satisfies Record<string, Say>;
+
+/** hostd may have this decision, and no list has shown it yet. */
+export const maybe = (sent: Decision): Say => [
+  `Your node did not say whether it has your ${WORD[sent]}`,
+  "This page finds out by itself when your node answers again.",
+];
+export const probably = (sent: Decision): Say => [
+  `Your node did not say that it has your ${WORD[sent]}`,
+  "This does not wait any more, so it probably has. Look in Ask how the run goes on.",
+];
+const WORD: Record<Decision, string> = { approved: "yes", rejected: "no" };
 
 export function whyNotDecided({ code, detail }: Refusal): Say {
   switch (code) {

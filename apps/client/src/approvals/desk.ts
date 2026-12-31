@@ -6,7 +6,7 @@
 import type { Say } from "../ask/words";
 import type { Bridge, Notice, Result } from "../bridge";
 import { all } from "../lists";
-import { SAID, whyNotDecided } from "./words";
+import { maybe, probably, SAID, whyNotDecided } from "./words";
 
 export type Approval = Extract<Result, { status: "approvals" }>["items"][number];
 export type Decision = "approved" | "rejected";
@@ -17,8 +17,8 @@ export interface Entry {
   state: "waits" | "deciding" | "kept" | "over";
   decision?: Decision | undefined;
   says?: Say | undefined;
-  /** hostd may have a decision from here. Only a list in which the call still waits ends the doubt. */
-  isUnsure?: boolean;
+  /** The decision that hostd may have. Only a list in which the call still waits ends the doubt. */
+  unsure?: Decision | undefined;
 }
 export interface DeskState {
   isRead: boolean;
@@ -136,17 +136,17 @@ export class Desk {
     this.#change(id, { state: "deciding", decision, says: undefined });
     const { approval } = entry;
     // Such a call may be gone because hostd has a decision from here.
-    const gone = isAgain ? SAID.taken : entry.isUnsure ? SAID.unsure : SAID.gone;
-    let mayHaveIt = (_code: unknown) => entry.isUnsure === true;
+    const gone = isAgain ? SAID.taken : entry.unsure ? probably(entry.unsure) : SAID.gone;
+    let mayHave = (_code: unknown) => entry.unsure;
     let goesOn: { conversation: string | undefined } | undefined;
     try {
       // The yes is for what the user has read, and not for what became of it since.
       const now = isAgain ? approval : (await this.#read()).find((one) => one.id === id);
       if (!now) this.#change(id, { state: "over", says: gone });
       else if (decision === "approved" && JSON.stringify(now) !== JSON.stringify(approval)) {
-        this.#change(id, { approval: now, state: "waits", says: SAID.changed, isUnsure: false });
+        this.#change(id, { approval: now, state: "waits", says: SAID.changed, unsure: undefined });
       } else {
-        mayHaveIt = (code) => !NOT_SENT.has(code);
+        mayHave = (code) => (NOT_SENT.has(code) ? undefined : decision);
         const result = await this.#bridge.request("approval.decide", {
           approval_id: id,
           decision,
@@ -163,31 +163,30 @@ export class Desk {
           this.#change(id, { state: "over", says: gone });
         } else if (result.code === "stopping" && !isAgain) {
           // It says so before it takes a decision, and after.
-          this.#change(id, { state: "waits", says: SAID.maybe, isUnsure: true });
+          this.#change(id, { state: "waits", says: maybe(decision), unsure: decision });
         } else {
           const state = isAgain ? "kept" : "waits";
           const says = isAgain ? SAID.kept : whyNotDecided(result);
-          this.#change(id, { state, says, isUnsure: false });
+          this.#change(id, { state, says, unsure: undefined });
         }
       }
     } catch (code) {
-      await this.#afterFailure(id, isAgain, mayHaveIt(code));
+      await this.#afterFailure(id, isAgain, mayHave(code));
     }
     this.#turn += 1;
     if (goesOn) this.#onGoesOn(goesOn.conversation);
     await this.look();
   }
 
-  /** `mayHaveIt`: hostd may have the decision. Its list says whether the call still waits. */
-  async #afterFailure(id: string, wasKept: boolean, mayHaveIt: boolean): Promise<void> {
+  /** `sent`: the decision that hostd may have. Its list says whether the call still waits. */
+  async #afterFailure(id: string, wasKept: boolean, sent: Decision | undefined): Promise<void> {
     if (wasKept) return this.#change(id, { state: "kept", says: SAID.kept });
-    if (!mayHaveIt)
-      return this.#change(id, { state: "waits", says: SAID.notSent, isUnsure: false });
+    if (!sent) return this.#change(id, { state: "waits", says: SAID.notSent, unsure: undefined });
     const items = await this.#read().catch(() => undefined);
     const waits = items?.some((one) => one.id === id) ?? true;
     // Without a list it stays here, and the next look finds out.
-    const says = items ? (waits ? SAID.notHeard : SAID.unsure) : SAID.maybe;
-    this.#change(id, { state: waits ? "waits" : "over", says, isUnsure: !items });
+    const says = items ? (waits ? SAID.notHeard : probably(sent)) : maybe(sent);
+    this.#change(id, { state: waits ? "waits" : "over", says, unsure: items ? undefined : sent });
   }
 
   #read(): Promise<Approval[]> {
@@ -209,11 +208,11 @@ export class Desk {
       }
       if (entry.state !== "waits") return entry;
       if (!approval) {
-        return { ...entry, state: "over", says: entry.isUnsure ? SAID.unsure : SAID.gone };
+        return { ...entry, state: "over", says: entry.unsure ? probably(entry.unsure) : SAID.gone };
       }
       const isSame = JSON.stringify(approval) === JSON.stringify(entry.approval);
       // It still waits, so hostd has no decision.
-      if (isSame && !entry.isUnsure) return entry;
+      if (isSame && !entry.unsure) return entry;
       if (isSame) return { approval, state: "waits", says: SAID.notHeard };
       return { approval, state: "waits", says: this.#isShown ? SAID.changed : undefined };
     });
