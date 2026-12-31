@@ -30,7 +30,7 @@ export function Approvals(props: {
     <View style={{ flex: 1 }}>
       <Page theme={theme} isWide={isWide}>
         <Text text="Approvals" variant="title" />
-        {isRead && entries.length === 0 ? (
+        {isRead && entries.length === 0 && node === "running" ? (
           <Text text="Nothing waits for your yes or no. When an agent wants to do something that needs it, it is here." />
         ) : null}
         <View style={{ gap: space.l }}>
@@ -129,13 +129,14 @@ function Labelled({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** Each value is a block of its own, so that text from right to left cannot change places with ours. */
+/** Each value is a block of its own, so that text from right to left cannot change places with words of ours. */
 const Fact = ({ name, children }: { name: string; children: string }) => (
   <Labelled name={name}>
     <Text text={visible(children)} />
   </Labelled>
 );
 
+/** JSON as it is. Letters from right to left keep their own order inside a line. */
 function Exact({ text, theme }: { text: string; theme: Theme }) {
   const { type, color, space, radius } = theme;
   return (
@@ -149,6 +150,7 @@ function Exact({ text, theme }: { text: string; theme: Theme }) {
         backgroundColor: color.surface.well,
         borderRadius: radius.s,
         padding: space.s,
+        writingDirection: "ltr",
       }}
     >
       {visible(text)}

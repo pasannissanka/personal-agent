@@ -30,6 +30,20 @@ const LOOK_AWAY = 15_000;
 /** So long after the page has moved, a press may be meant for what stood there before. */
 export const SETTLE = 500;
 
+/** With these codes, and without a connection, hostd never got the request. After any other it may have the decision. */
+const NOT_SENT: ReadonlySet<unknown> = new Set([
+  "invalid",
+  "too_large",
+  "not_allowed",
+  "busy",
+  "not_running",
+  "starting",
+  "too_old",
+  "too_new",
+  "wrong_key",
+  "unsafe_directory",
+]);
+
 const isOpen = ({ state }: Entry) => state === "waits" || state === "deciding";
 export const waiting = ({ entries }: DeskState) => entries.filter(isOpen).length;
 
@@ -59,9 +73,18 @@ export class Desk {
 
   hear(notice: Notice): void {
     if (notice.kind === "node") {
+      const wasUp = this.#isUp;
       this.#isUp = notice.state === "running";
+      // A hostd that starts goes on with the decisions that it has.
+      if (this.#isUp && !wasUp) {
+        this.#set(
+          this.#state.entries.map((entry) =>
+            entry.state === "kept" ? { ...entry, says: SAID.restarted } : entry,
+          ),
+        );
+      }
       // The notice about the node comes or goes.
-      this.#movedAt = Date.now();
+      this.#movedAt = performance.now();
       if (this.#isUp) void this.look();
       else clearTimeout(this.#timer);
     } else if (notice.event.method !== "run.progress") void this.look();
@@ -75,7 +98,7 @@ export class Desk {
   /** The user looks at the screen. Gives back what to do when they leave. */
   show(): () => void {
     this.#isShown = true;
-    this.#movedAt = Date.now();
+    this.#movedAt = performance.now();
     void this.look();
     return () => {
       this.#isShown = false;
@@ -106,18 +129,22 @@ export class Desk {
     const isAgain = entry?.state === "kept" && entry.decision === decision;
     if (!entry || !(entry.state === "waits" || isAgain)) return;
     if (this.#state.entries.some(({ state }) => state === "deciding")) return;
-    if (Date.now() - this.#movedAt < SETTLE) return;
+    if (performance.now() - this.#movedAt < SETTLE) return;
     this.#turn += 1;
     this.#change(id, { state: "deciding", decision, says: undefined });
     const { approval } = entry;
+    // Such a call may be gone because hostd has a decision from here.
+    const gone = isAgain ? SAID.taken : entry.says === SAID.maybe ? SAID.unsure : SAID.gone;
+    let isSent = false;
     let goesOn: { conversation: string | undefined } | undefined;
     try {
       // The yes is for what the user has read, and not for what became of it since.
       const now = isAgain ? approval : (await this.#read()).find((one) => one.id === id);
-      if (!now) this.#change(id, { state: "over", says: SAID.gone });
+      if (!now) this.#change(id, { state: "over", says: gone });
       else if (decision === "approved" && JSON.stringify(now) !== JSON.stringify(approval)) {
         this.#change(id, { approval: now, state: "waits", says: SAID.changed });
       } else {
+        isSent = true;
         const result = await this.#bridge.request("approval.decide", {
           approval_id: id,
           decision,
@@ -131,26 +158,27 @@ export class Desk {
         else if (result.code === "agents_unavailable") {
           this.#change(id, { state: "kept", says: SAID.kept });
         } else if (result.code === "not_pending" || result.code === "not_found") {
-          this.#change(id, { state: "over", says: SAID.gone });
+          this.#change(id, { state: "over", says: gone });
+        } else if (result.code === "stopping" && !isAgain) {
+          // It says so before it takes a decision, and after.
+          this.#change(id, { state: "waits", says: SAID.maybe });
         } else {
           const state = isAgain ? "kept" : "waits";
           this.#change(id, { state, says: isAgain ? SAID.kept : whyNotDecided(result) });
         }
       }
     } catch (code) {
-      await this.#afterFailure(id, isAgain, code);
+      await this.#afterFailure(id, isAgain, isSent && !NOT_SENT.has(code));
     }
     this.#turn += 1;
     if (goesOn) this.#onGoesOn(goesOn.conversation);
     await this.look();
   }
 
-  /** Without an answer hostd may have the decision. Its list says whether the call still waits. */
-  async #afterFailure(id: string, wasKept: boolean, code: unknown): Promise<void> {
+  /** `mayHaveIt`: hostd may have the decision. Its list says whether the call still waits. */
+  async #afterFailure(id: string, wasKept: boolean, mayHaveIt: boolean): Promise<void> {
     if (wasKept) return this.#change(id, { state: "kept", says: SAID.kept });
-    if (code !== "no_answer" && code !== "bad_answer") {
-      return this.#change(id, { state: "waits", says: SAID.notSent });
-    }
+    if (!mayHaveIt) return this.#change(id, { state: "waits", says: SAID.notSent });
     const items = await this.#read().catch(() => undefined);
     const waits = items?.some((one) => one.id === id) ?? true;
     // Without a list it stays here, and the next look finds out.
@@ -180,23 +208,23 @@ export class Desk {
         };
       }
       const isSame = JSON.stringify(approval) === JSON.stringify(entry.approval);
-      return isSame
-        ? entry
-        : { ...entry, approval, says: this.#isShown ? SAID.changed : undefined };
+      // It still waits, so hostd has no decision.
+      if (isSame) return entry.says === SAID.maybe ? { ...entry, says: SAID.notHeard } : entry;
+      return { ...entry, approval, says: this.#isShown ? SAID.changed : undefined };
     });
     for (const approval of now.values()) entries.push({ approval, state: "waits" });
     const kept = this.#isShown ? entries : entries.filter(({ state }) => state !== "over");
     const { isRead, entries: before } = this.#state;
     const isSame = kept.length === before.length && kept.every((entry, n) => entry === before[n]);
     if (isRead && isSame) return;
-    this.#movedAt = Date.now();
+    this.#movedAt = performance.now();
     this.#set(kept, true);
   }
 
   #find = (id: string) => this.#state.entries.find(({ approval }) => approval.id === id);
 
   #change(id: string, change: Partial<Entry>): void {
-    this.#movedAt = Date.now();
+    this.#movedAt = performance.now();
     this.#set(
       this.#state.entries.map((entry) =>
         entry.approval.id === id ? { ...entry, ...change } : entry,

@@ -37,8 +37,16 @@ export const SAID = {
     "Your node has your decision, but no agent could start",
     "Try again. If that does not help, choose Stop and then Start in the menu of the tray icon: the run then goes on with your decision.",
   ],
+  restarted: [
+    "Your node has your decision and has started again",
+    "The run goes on with it by itself. If Ask shows nothing new, try again.",
+  ],
+  taken: [
+    "Your node had your decision already",
+    "The run has gone on with it, or has ended. Look in Ask.",
+  ],
   notSent: ["Your decision was not sent", "Nothing was done. Decide again when your node runs."],
-  notHeard: ["Your node did not answer", "Nothing was decided. Decide again."],
+  notHeard: ["Your node did not take your decision", "Nothing was decided. Decide again."],
   unsure: [
     "Your node did not say that it has your decision",
     "This does not wait any more, so it probably has. Look in Ask how the run goes on.",
@@ -70,8 +78,6 @@ export function whyNotDecided({ code, detail }: Refusal): Say {
         "No model is set up",
         "Nothing was decided. Choose Stop in the menu of the tray icon, run “hn setup” in a terminal, and choose Start.",
       ];
-    case "stopping":
-      return ["Your node is stopping", "Nothing was decided. Decide again when it runs."];
     default:
       return [
         "Your node refused the decision",

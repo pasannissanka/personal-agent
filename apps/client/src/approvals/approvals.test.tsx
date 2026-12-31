@@ -294,9 +294,10 @@ describe("when nothing was done", () => {
 
   it.each<[string, Result | string, string]>([
     ["works on another question", { status: "refused", code: "busy" }, "Nothing was decided"],
-    ["is stopping", { status: "refused", code: "stopping" }, "Nothing was decided"],
     ["has no model", { status: "refused", code: "no_routing" }, "hn setup"],
     ["is not there", "not_running", "Nothing was done"],
+    ["is stopping", { status: "refused", code: "stopping" }, "Nothing was decided"],
+    ["fails", "failed", "Nothing was decided"],
     ["does not answer", "no_answer", "Nothing was decided"],
   ])("a node that %s leaves the decision open", async (_name, next, says) => {
     const { node, press, text, nav } = await open(({ node }) => {
@@ -309,6 +310,54 @@ describe("when nothing was done", () => {
     await pass(500);
     await press("No");
     expect(text(0)).toContain("You said no");
+  });
+
+  it.each<[string, Result | string]>([
+    ["stops", { status: "refused", code: "stopping" }],
+    ["fails", "failed"],
+    ["does not answer", "no_answer"],
+  ])(
+    "C-13 a node that %s may have the decision, and nothing says that it was not made",
+    async (_name, next) => {
+      const { node, press, text } = await open(({ node }) => {
+        node.waitsForApproval(PAGE);
+      });
+      node.next["approval.decide"] = [next];
+      const list: Result = { status: "approvals", items: [...node.approvals], more: false };
+      node.next["approval.list"] = [list, "no_answer", "no_answer"];
+      node.approvals = [];
+      await press("Yes");
+      expect(text(0)).toContain("did not say whether it has your decision");
+      expect(text(0)).not.toContain("Nothing was");
+      await pass(15_000);
+      expect(text(0)).toContain("it probably has");
+    },
+  );
+
+  it("C-13 without the list that comes before a yes, nothing was sent", async () => {
+    const { node, press, text } = await open(({ node }) => {
+      node.waitsForApproval(PAGE);
+    });
+    node.next["approval.list"] = ["no_answer"];
+    await press("Yes");
+    expect(node.asked("approval.decide")).toEqual([]);
+    expect(text(0)).toContain("Your decision was not sent");
+  });
+
+  it("C-13 a decision that the node kept over a restart is not called undone", async () => {
+    const { node, press, text } = await open(({ node }) => {
+      node.waitsForApproval(PAGE);
+    });
+    node.next["approval.decide"] = [{ status: "refused", code: "agents_unavailable" }];
+    await press("Yes");
+    node.approvals = [];
+    act(() => node.tell({ kind: "node", state: "not_running" }));
+    act(() => node.tell({ kind: "node", state: "running" }));
+    await pass(1000);
+    expect(text(0)).toContain("goes on with it by itself");
+    await press("Try again");
+    expect(text(0)).toContain("had your decision already");
+    expect(text(0)).not.toContain("Nothing was done");
   });
 
   it("without an answer, a call that waits no more probably has the decision", async () => {
