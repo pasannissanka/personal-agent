@@ -253,7 +253,21 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1))
 
-  e2e: {}
+  e2e:
+    dependencies:
+      '@hn/testkit':
+        specifier: workspace:*
+        version: link:../packages/testkit
+    devDependencies:
+      '@hn/config':
+        specifier: workspace:*
+        version: link:../packages/config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
 
   evals:
     dependencies:
