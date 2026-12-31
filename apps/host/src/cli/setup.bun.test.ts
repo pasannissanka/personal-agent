@@ -120,11 +120,18 @@ async function opened<T>(dir: string, look: (base: Awaited<ReturnType<typeof ope
     base.close();
   }
 }
-/** The name of the key: it holds the address that the key was given for. */
+/** The name of a key: it holds the address that the key was given for. */
 const refOf = (url: string) =>
   `provider/acme-${createHash("sha256").update(url).digest("hex").slice(0, 16)}`;
+const NAME = (url = URL1) => expect.stringMatching(new RegExp(`^${refOf(url)}-[0-9a-f]{8}$`));
+/** The only key in the vault, if it is for this address. */
 const stored = (dir: string, url = URL1) =>
-  opened(dir, async ({ store, keys }) => (await Vault.open(store, keys)).get(refOf(url))?.reveal());
+  opened(dir, async ({ store, keys }) => {
+    const refs = store.all("SELECT ref FROM vault").map(({ ref }) => String(ref));
+    if (refs.length > 1) throw new Error("more than one key");
+    const ref = refs.find((name) => name.startsWith(refOf(url)));
+    return ref && (await Vault.open(store, keys)).get(ref)?.reveal();
+  });
 
 const settingsOf = (dir: string) => JSON.parse(read(dir, SETTINGS) ?? "null");
 /** The files of a finished setup: the given ones and the settings, private, valid and active, and no draft beside them. */
@@ -154,9 +161,9 @@ describe("hn setup", () => {
     expect([maxBudget, maxWeeklyBudget]).toEqual([0, 0]);
     expect(llm.requests).toHaveLength(1);
     expect(said.calls).toEqual([]);
-    expect(said.out).toContain(ROUTING);
+    expect(said.out).toContain(`All data, also private, may go to the program on port ${llm.port}`);
+    expect(said.out).toContain(`The setup is stored in ${dir}.`);
     expect(said.out).toMatch(LAST);
-    expect(said.out).toContain(`Wrote ${join(dir, SETTINGS)}`);
     expect(settingsOf(dir)).toEqual({ llamaServerPort: llm.port, nodeKeyPlace: "file" });
     expect(read(dir, SETTINGS)?.endsWith("\n")).toBe(true);
   });
@@ -168,20 +175,19 @@ describe("hn setup", () => {
   });
 
   test("an empty port without HN_LLAMA_PORT means 8080", async () => {
-    const dir = dataDir();
-    const said = await setup(dir, ["local", "qwen-example", ""]);
-    expect(said.all).toContain("8080");
-    expect(routingOf(dir).status).toBe("active");
+    const said = await setup(dataDir(), ["local", "qwen-example", ""]);
+    expect(said.asked[2]?.question).toContain("[8080]");
+    expect(said.out).toContain("port 8080 of this machine");
   });
 
-  test("local: no server on the port exits 1, names the port and keeps the file", async () => {
+  test("local: no server on the port exits 1, names the port and stores nothing", async () => {
     const gone = await serveModel();
     await gone.stop();
     const dir = dataDir();
     const said = await setup(dir, ["local", "qwen-example", String(gone.port)]);
     expect(said.code).toBe(1);
     expect(said.err).toContain(String(gone.port));
-    expectFiles(dir, [ROUTING]);
+    expect([...files(dir), read(dir, SETTINGS)]).toEqual([undefined, undefined, undefined]);
   });
 
   test("C-26 local: a server's error body is not repeated", async () => {
@@ -204,18 +210,19 @@ describe("hn setup", () => {
     expect(tiers.small.pricePerMtokUsd).toEqual({ input: 1, output: 2 });
     expect(tiers.large.pricePerMtokUsd).toEqual({ input: 3, output: 4 });
     expect([jobs.main_agent?.tier, maxBudget, maxWeeklyBudget]).toEqual(["small", 5, 20]);
-    expect(providersOf(dir)).toEqual({ acme: { url: URL1, secretRef: refOf(URL1) } });
+    expect(providersOf(dir)).toEqual({ acme: { url: URL1, secretRef: NAME() } });
     expect(await stored(dir)).toBe(KEY);
     expect(said.calls.map((c) => [c.url.href, c.headers.authorization])).toEqual([
       [`${URL1}/chat/completions`, `Bearer ${KEY}`],
     ]);
     expect(JSON.parse(new TextDecoder().decode(said.calls[0]?.body)).model).toBe("small-x");
-    for (const word of [ROUTING, PROVIDERS, "vault", "Start"]) expect(said.out).toContain(word);
+    for (const word of [dir, "vault", "Start"]) expect(said.out).toContain(word);
   });
 
   test("cloud: no large model means the small one and its prices; a private model is local", async () => {
     const dir = dataDir();
-    const answers = [...CLOUD.slice(0, 6), "", "5", "20", "private-x", "9001", KEY];
+    const llm = await model();
+    const answers = [...CLOUD.slice(0, 6), "", "5", "20", "private-x", String(llm.port), KEY];
     const said = await setup(dir, answers);
     expect([said.code, said.asked.length]).toEqual([0, answers.length]);
     const { tiers } = routingOf(dir);
@@ -223,7 +230,9 @@ describe("hn setup", () => {
     expect(tiers.large.pricePerMtokUsd).toEqual({ input: 1, output: 2 });
     expect(tiers.local.models.text).toBe("local:private-x");
     expect(said.out).toMatch(LAST);
-    expect(settingsOf(dir)).toEqual({ llamaServerPort: 9001, nodeKeyPlace: "file" });
+    expect(settingsOf(dir)).toEqual({ llamaServerPort: llm.port, nodeKeyPlace: "file" });
+    // Each of the two servers.
+    expect([llm.requests.length, said.calls.length]).toEqual([1, 1]);
   });
 
   test.each([
@@ -253,14 +262,18 @@ describe("hn setup", () => {
     ["no chat answer", () => Response.json({ hello: SAID }), [/answer/i]],
     ["unreachable", thrown("egress.unreachable"), [/reach|connect/i]],
     ["refused address", thrown("egress.address_refused"), [/address/i]],
-  ] as const)("C-26 cloud check, %s: exit 1, files stay, explained", async (_, answer, words) => {
-    const dir = dataDir();
-    const said = await setup(dir, CLOUD, { answer });
-    expect([said.code, said.calls.length]).toEqual([1, 1]);
-    for (const word of words) expect(said.err).toMatch(word);
-    expect(said.all).not.toContain(SAID);
-    expectFiles(dir, [ROUTING, PROVIDERS]);
-  });
+  ] as const)(
+    "C-26 cloud check, %s: exit 1, nothing is stored, explained",
+    async (_, answer, words) => {
+      const dir = dataDir();
+      const said = await setup(dir, CLOUD, { answer });
+      expect([said.code, said.calls.length]).toEqual([1, 1]);
+      for (const word of words) expect(said.err).toMatch(word);
+      expect(said.all).not.toContain(SAID);
+      expect([...files(dir), read(dir, SETTINGS)]).toEqual([undefined, undefined, undefined]);
+      expect(await stored(dir)).toBeUndefined();
+    },
+  );
 
   test.each([
     ["the kind", 0, "maybe"],
@@ -307,11 +320,6 @@ describe("hn setup", () => {
   test.each([
     ["another model", { 3: "other-x", 12: NEW_KEY }, ["n"]],
     ["another address", { 2: "https://api.example.test/v1", 12: NEW_KEY }, [""]],
-    [
-      "both files, the second one",
-      { 2: "https://api.example.test/v1", 3: "other-x", 12: NEW_KEY },
-      ["y", "n"],
-    ],
   ] as const)(
     "C-21 a replacement that is not confirmed (%s) changes nothing",
     async (_, change, replies) => {
@@ -330,7 +338,7 @@ describe("hn setup", () => {
     },
   );
 
-  test.each(["y", "yes"])("%s replaces a file that would change", async (reply) => {
+  test.each(["y", "yes"])("%s replaces a setup that would change", async (reply) => {
     const dir = dataDir();
     await setup(dir, CLOUD);
     const said = await setup(dir, [...cloud({ 3: "other-x" }), reply]);
@@ -357,26 +365,27 @@ describe("hn setup", () => {
     expect(await stored(dir, other)).toBe(NEW_KEY);
     // The key for the address before is gone.
     expect(await stored(dir)).toBeUndefined();
+    expect(said.out).toContain("is deleted");
   });
 
-  test("C-21 a write that fails leaves no key for another address, and is explained", async () => {
+  test("C-21 a change that cannot be written leaves no key for another address, and is explained", async () => {
     const dir = dataDir();
     await setup(dir, CLOUD);
     const [routing, providers] = files(dir);
     const other = "https://api.example.test/v1";
     // A directory in the place of the file: the rename onto it fails.
     const inTheWay = (question: string) => {
-      if (!question.includes(PROVIDERS)) return;
+      if (!question.includes("Replace the setup")) return;
       fs.rmSync(join(dir, PROVIDERS));
       fs.mkdirSync(join(dir, PROVIDERS));
     };
     const said = await setup(dir, [...cloud({ 2: other, 12: NEW_KEY }), "y"], { onAsk: inTheWay });
-    expect([said.code, said.calls.length]).toEqual([1, 0]);
-    expect(said.err).toMatch(/not everything could be written/i);
+    expect([said.code, said.calls.length]).toEqual([78, 0]);
+    expect(said.err).toContain(PROVIDERS);
     expect(read(dir, ROUTING)).toBe(routing);
     // What the old file names is still the old key.
-    expect(JSON.parse(providers ?? "").acme.secretRef).toBe(refOf(URL1));
-    expect([await stored(dir), await stored(dir, other)]).toEqual([KEY, NEW_KEY]);
+    expect(JSON.parse(providers ?? "").acme.secretRef).toEqual(NAME());
+    expect(await stored(dir)).toBe(KEY);
     expect(fs.readdirSync(dir).filter((name) => name.startsWith(`${PROVIDERS}.`))).toEqual([]);
   });
 
@@ -404,24 +413,25 @@ describe("hn setup", () => {
     },
   );
 
-  test.each([
-    ["local", ["local", "qwen-example", "9"]],
-    ["cloud", CLOUD],
-  ])("C-04 %s: no tier or job may see more than in the shipped routing", async (_, answers) => {
-    const dir = dataDir();
-    await setup(dir, answers);
-    const { tiers, jobs } = routingOf(dir);
-    for (const tier of ["local", "small", "large"] as const) {
-      expect(tiers[tier].maxDataClass).toBe(shipped.tiers[tier].maxDataClass as "shareable");
-    }
-    const limits = shipped.jobs as Record<string, { maxDataClass?: string }>;
-    for (const [name, job] of Object.entries(jobs)) {
-      expect([name, job.maxDataClass as string | undefined]).toEqual([
-        name,
-        limits[name]?.maxDataClass,
-      ]);
-    }
-  });
+  test.each(["local", "cloud"])(
+    "C-04 %s: no tier or job may see more than in the shipped routing",
+    async (kind) => {
+      const dir = dataDir();
+      const local = ["local", "qwen-example", String((await model()).port)];
+      await setup(dir, kind === "local" ? local : CLOUD);
+      const { tiers, jobs } = routingOf(dir);
+      for (const tier of ["local", "small", "large"] as const) {
+        expect(tiers[tier].maxDataClass).toBe(shipped.tiers[tier].maxDataClass as "shareable");
+      }
+      const limits = shipped.jobs as Record<string, { maxDataClass?: string }>;
+      for (const [name, job] of Object.entries(jobs)) {
+        expect([name, job.maxDataClass as string | undefined]).toEqual([
+          name,
+          limits[name]?.maxDataClass,
+        ]);
+      }
+    },
+  );
 
   test("a wrong answer from a pipe ends it: the lines after it would be taken for other questions", async () => {
     const dir = dataDir();
@@ -434,7 +444,7 @@ describe("hn setup", () => {
     const dir = dataDir();
     await setup(dir, CLOUD);
     const before = files(dir);
-    for (const at of ["short name", "Replace it?"]) {
+    for (const at of ["short name", "Replace the setup"]) {
       const stop = new AbortController();
       const onAsk = (question: string) => void (question.includes(at) && stop.abort());
       const said = await setup(dir, cloud({ 3: "other-x" }), { stop: stop.signal, onAsk });
@@ -451,18 +461,24 @@ describe("hn setup", () => {
     expect(said.err).toContain("not like a model");
   });
 
-  const other = { url: "https://api.example.test/v1", secretRef: "provider/other" };
-  test.each([
-    ["other providers", JSON.stringify({ other }), { other }],
-    ["a file that is not JSON", "{ nope", {}],
-  ])("asks before it replaces a providers file with %s", async (_, text, kept) => {
+  test("keeps a provider that the user wrote by hand", async () => {
     const dir = dataDir();
+    const other = { url: "https://api.example.test/v1", secretRef: "provider/other" };
+    fs.writeFileSync(join(dir, PROVIDERS), JSON.stringify({ other }));
+    const said = await setup(dir, CLOUD);
+    expect([said.code, said.asked.length]).toEqual([0, CLOUD.length]);
+    expect(providersOf(dir)).toEqual({ other, acme: { url: URL1, secretRef: NAME() } });
+  });
+
+  test("asks before it replaces files that are not valid", async () => {
+    const dir = dataDir();
+    const text = "{ nope";
     fs.writeFileSync(join(dir, PROVIDERS), text);
     const no = await setup(dir, [...CLOUD, "n"]);
     expect([no.code, ...files(dir), await stored(dir)]).toEqual([1, undefined, text, undefined]);
-    const yes = await setup(dir, [...CLOUD, "y"]);
-    expect(yes.code).toBe(0);
-    expect(providersOf(dir)).toEqual({ ...kept, acme: { url: URL1, secretRef: refOf(URL1) } });
+    expect(no.out).toContain("not valid");
+    expect((await setup(dir, [...CLOUD, "y"])).code).toBe(0);
+    expect(providersOf(dir)).toEqual({ acme: { url: URL1, secretRef: NAME() } });
   });
 
   test("C-21 the key is in no output, question, file, event or egress log", async () => {
@@ -523,9 +539,10 @@ describe("hn setup", () => {
 
   test("the settings name the place where the node key is, not the one that was asked for", async () => {
     const dir = dataDir();
-    await setup(dir, ["local", "qwen-example", "9"]);
+    const answers = ["local", "qwen-example", String((await model()).port)];
+    await setup(dir, answers);
     fs.rmSync(join(dir, SETTINGS), { force: true });
-    await setup(dir, ["local", "qwen-example", "9"], { place: "" });
+    await setup(dir, [...answers, "y"], { place: "" });
     expect(settingsOf(dir)?.nodeKeyPlace).toBe("file");
   });
 
@@ -552,7 +569,7 @@ describe("hn setup", () => {
     const dir = dataDir();
     await setup(dir, ["local"]);
     expect(read(dir, SETTINGS)).toBeUndefined();
-    await setup(dir, ["local", "qwen-example", "9"]);
+    await setup(dir, ["local", "qwen-example", String((await model()).port)]);
     const before = read(dir, SETTINGS);
     expect(before).toBeDefined();
     await setup(dir, ["local", "other-example"]);

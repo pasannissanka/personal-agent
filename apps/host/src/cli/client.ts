@@ -7,7 +7,7 @@ import {
   TransportError,
 } from "../transport/index";
 import { failedVersion } from "../update/index";
-import { budgetLines } from "./budget";
+import { budgetLines, localTime } from "./budget";
 import { isShownProposal, proposalLines } from "./proposal-view";
 
 export interface Terminal {
@@ -502,13 +502,17 @@ export async function status(terminal: Terminal): Promise<number> {
       for (const { id, agent } of questions) out(visible(`  ${id}, from ${agent}`));
     }
     if (!routing) {
-      out("models: no usable model-routing.json; stop hostd and run `hn setup`");
+      out("models: no usable model-routing.json; run `hn setup`");
       return 0;
     }
     out(`models: routing ${routing.version}, ${routing.status}`);
     for (const { tier, provider, model } of routing.tiers)
       out(printable(`  ${tier}: ${provider}, ${model}`));
     for (const line of budgetLines(host.budget)) out(line);
+    // So that the user notices a change that another program made (ADR-0055).
+    if (host.setup_changed_at) {
+      out(`models last changed: ${localTime(host.setup_changed_at)}`);
+    }
     return 0;
   } finally {
     connection.close();

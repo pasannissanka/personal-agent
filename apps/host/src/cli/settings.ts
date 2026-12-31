@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CliError } from "./node";
+import { CliError } from "./errors";
 
 export interface Settings {
   /** The port of a llama-server on this machine. */
@@ -41,6 +41,10 @@ export function readSettings(dataDir: string): Settings {
     // The parser's own message quotes the file.
     throw refused("is not JSON");
   }
+  return settingsIn(entries);
+}
+
+export function settingsIn(entries: unknown): Settings {
   if (typeof entries !== "object" || entries === null || Array.isArray(entries)) {
     throw refused("is not a JSON object");
   }

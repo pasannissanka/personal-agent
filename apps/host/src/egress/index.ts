@@ -6,6 +6,7 @@ import type { ModelRouting } from "@hn/spec-schema";
 import { type EgressEntry, EgressLog, type Outcome, weekEnd, weekStart, windowEnd } from "./audit";
 import { chatBody } from "./chat";
 import { localDial, remoteDial } from "./dial";
+import { isKeyFor } from "./providers";
 import { loadRouting, routeOf } from "./routing";
 import {
   type Budget,
@@ -15,12 +16,21 @@ import {
   type EgressErrorCode,
   type EgressOptions,
   MAX_BODY_BYTES,
+  type ModelSetup,
   type Outbound,
   type Remote,
 } from "./types";
 import { costOf, UsageReader } from "./usage";
 
-export { loadProviders } from "./providers";
+export {
+  isKeyFor,
+  isProviderAddress,
+  isSetupKey,
+  keyRefFor,
+  loadProviders,
+  providersIn,
+} from "./providers";
+export { isMorePrivate, routeOf } from "./routing";
 export * from "./types";
 
 type LimitCode = Extract<EgressErrorCode, `${string}_limit`>;
@@ -65,23 +75,46 @@ async function readBody(request: Request): Promise<Uint8Array | undefined> {
 
 export class Egress {
   readonly #options: EgressOptions;
-  readonly #routing: ModelRouting | undefined;
+  readonly #models: ModelSetup;
   readonly #log: EgressLog;
   readonly #dialRemote: Dial;
   /** The start of the last window and week whose limit has been told. */
   readonly #reported = new Map<LimitCode, number>();
 
-  /** Reads the routing file once. */
-  constructor(options: EgressOptions) {
+  /** Without `models` it reads the routing file, once. */
+  constructor(options: EgressOptions, models?: ModelSetup) {
     this.#options = options;
-    this.#routing = loadRouting(options.routingFile);
+    const { routingFile, providers, llamaServerPort } = options;
+    this.#models = models ?? {
+      routing: loadRouting(routingFile),
+      providers,
+      ...(llamaServerPort !== undefined && { llamaServerPort }),
+    };
     this.#log = new EgressLog(options.store, options.now);
     this.#dialRemote = options.dialRemote ?? remoteDial();
   }
 
-  /** What the routing file says. Undefined when it is missing or invalid. A draft is not fit for use. */
+  /**
+   * A gateway with another setup, which counts on in the same log, so nothing that is spent is forgotten (ADR-0047).
+   * This one stays as it is, for the run that began with it (ADR-0055).
+   */
+  with(models: ModelSetup, secret = this.#options.secret): Egress {
+    return new Egress({ ...this.#options, secret }, models);
+  }
+
+  /** This gateway, but it stops at the budgets of the other one where those are lower. */
+  within(other: Egress): Egress {
+    const { routing } = this.#models;
+    if (!routing) return this;
+    const [maxBudget, maxWeeklyBudget] = (["maxBudget", "maxWeeklyBudget"] as const).map((name) =>
+      Math.min(routing[name] ?? 0, other.routing?.[name] ?? 0),
+    );
+    return this.with({ ...this.#models, routing: { ...routing, maxBudget, maxWeeklyBudget } });
+  }
+
+  /** What the routing says. Undefined when it is missing or invalid. A draft is not fit for use. */
   get routing(): ModelRouting | undefined {
-    return this.#routing;
+    return this.#models.routing;
   }
 
   /** What paid calls may cost and have cost. Only reads: it opens no window (ADR-0047). */
@@ -112,7 +145,7 @@ export class Egress {
       // the request is on its way (C-04, C-10).
       const run = child.run(handle);
       if (!run) return fail(403);
-      const route = routeOf(this.#routing, headers.get("x-hn-job"), headers.get("x-hn-tier"), run);
+      const route = routeOf(this.routing, headers.get("x-hn-job"), headers.get("x-hn-tier"), run);
       if (!route) return fail(403);
       const chat = chatBody(given, route.model);
       if (!chat) return fail(400);
@@ -138,12 +171,12 @@ export class Egress {
         });
       };
       if (route.isLocal) {
-        const { llamaServerPort: port } = this.#options;
+        const { llamaServerPort: port } = this.#models;
         if (port === undefined) return fail(503);
         const url = new URL(`http://127.0.0.1:${port}/v1/chat/completions`);
         return send(localDial(port), { url, headers: sent });
       }
-      const remote = this.#options.providers.get(route.provider);
+      const remote = this.#models.providers.get(route.provider);
       const authorized = remote && this.#authorize(remote, out.headers);
       if (!authorized) return fail(403);
       const url = new URL(`${remote.url.replace(/\/$/, "")}/chat/completions`);
@@ -183,7 +216,7 @@ export class Egress {
 
   /** The sums that the limits hold against. `budget` shows the same ones. */
   #spending(now: number) {
-    const { maxBudget, maxWeeklyBudget } = this.#routing ?? {};
+    const { maxBudget, maxWeeklyBudget } = this.routing ?? {};
     const window = this.#log.windowStart(now);
     const week = weekStart(now);
     return {
@@ -214,12 +247,11 @@ export class Egress {
     }
   }
 
-  /** Adds the server's own token. Undefined when it should have one and there is none. */
-  #authorize(
-    { secretRef }: Remote,
-    headers: Record<string, string>,
-  ): Record<string, string> | undefined {
+  /** Adds the server's own token. Undefined when it should have one and there is none for this address. */
+  #authorize(remote: Remote, headers: Record<string, string>): Record<string, string> | undefined {
+    const { secretRef } = remote;
     if (secretRef === undefined) return headers;
+    if (!isKeyFor(remote)) return undefined;
     const secret = this.#options.secret(secretRef);
     return secret && { ...headers, authorization: `Bearer ${secret.reveal()}` };
   }

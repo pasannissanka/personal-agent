@@ -128,6 +128,7 @@ test("status says what is in force; stop is acknowledged and ends hostd", async 
       window: { limit_usd: 5, spent_usd: 0, resets_at: null },
       week: { limit_usd: null, spent_usd: 0, resets_at: expect.any(String) },
     },
+    setup_changed_at: expect.any(String),
   });
   expect(await me.request("stop", {})).toEqual({ status: "ack" });
   expect(await node.code).toBe(0);
@@ -331,18 +332,6 @@ test("a surface that is not in force is not found", async () => {
     status: "refused",
     code: "not_found",
   });
-}, 30_000);
-
-test("C-21 hostd does not take a setup yet, and repeats nothing of it", async () => {
-  const me = await (await hostd()).client();
-  const change = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
-  const change_hash = `sha256:${"0".repeat(64)}`;
-  const none = { status: "refused", code: "unsupported" } as const;
-  expect(await me.request("setup.read", {})).toEqual(none);
-  expect(await me.request("setup.preview", { change })).toEqual(none);
-  expect(await me.request("setup.apply", { change, change_hash, key: "synthetic-key" })).toEqual(
-    none,
-  );
 }, 30_000);
 
 test("a conversation is busy while its run works; how it ended is read back", async () => {
@@ -606,6 +595,7 @@ test("hn status says what hostd has in force", async () => {
       "  small: example-cloud, cloud:example-small",
       "  large: example-cloud, cloud:example-large",
       "budget: none is set for the week, so paid calls are off",
+      expect.stringMatching(/^models last changed: .*\d\d:\d\d/),
     ],
   ]);
 }, 30_000);
@@ -621,7 +611,7 @@ test("hn status says why agents cannot start, and that there is no routing", asy
     [
       `hostd: running, version ${HOST_VERSION}`,
       "agents: cannot start here (launcher.refused)",
-      "models: no usable model-routing.json; stop hostd and run `hn setup`",
+      "models: no usable model-routing.json; run `hn setup`",
     ],
   ]);
 }, 30_000);

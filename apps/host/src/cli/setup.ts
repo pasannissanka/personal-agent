@@ -1,20 +1,18 @@
 /**
- * `hn setup`: asks which models to use, writes the routing, the providers and the settings, and stores the provider's key (ADR-0047).
- * It opens the vault itself, so hostd must be stopped. That also keeps the key out of the local contract (C-21).
+ * `hn setup`: asks which models to use, shows what a change does, and has it made (ADR-0055). When hostd runs, it makes the
+ * change and goes on. Else this opens the vault itself. The code that changes the setup is the same.
  */
-import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { type Redacted, redact } from "@hn/log";
-import type { ModelRouting } from "@hn/spec-schema";
-import { validate } from "@hn/validate";
-import shipped from "../../config/model-routing.default.json";
-import { type Dial, Egress, loadProviders, type Remote } from "../egress/index";
-import type { Store } from "../store/index";
+import { type Dial, Egress, isProviderAddress } from "../egress/index";
+import { connectLocal, type LocalCall, type LocalResult, TransportError } from "../transport/index";
 import { Vault } from "../vault/index";
-import { CliError, codeOf, type LogOptions, openLog } from "./node";
+import { CliError, codeOf } from "./errors";
+import { routingFile, type SetupChange, type SetupPreview, type SetupView } from "./models";
+import { type LogOptions, openLog } from "./node";
 import type { Prompt } from "./prompt";
-import { type Settings, settingsFile } from "./settings";
+import { readSettings } from "./settings";
+import { Setups } from "./setups";
 
 export interface SetupOptions extends LogOptions {
   /** The port to offer for a model server. */
@@ -30,34 +28,18 @@ export interface SetupOptions extends LogOptions {
   dialRemote?: Dial;
 }
 
-const DEFAULTS = shipped as ModelRouting;
-const CHECK_MS = 120_000;
-const MAX_ANSWER = 1_000_000;
-/** Stands for a model that is not set up. No provider has this name, and the local tier has no server then. */
-const NONE = "none";
+type Refused = Extract<LocalResult, { status: "refused" }>;
+type Cloud = NonNullable<SetupChange["cloud"]>;
+type Model = Cloud["small"];
+type Tiers = Extract<SetupView["setup"], { kind: "set" }>["tiers"];
 
-interface Local {
-  model: string;
-  port: number;
-}
-interface Model {
-  name: string;
-  input: number;
-  output: number;
-}
-interface Cloud {
-  provider: string;
-  url: string;
-  small: Model;
-  large: Model;
-  window: number;
-  week: number;
-  /** Undefined to keep the one that is stored. */
-  key: Redacted<string> | undefined;
-}
-interface Choice {
-  local?: Local;
-  cloud?: Cloud;
+/** Who makes the change: the running hostd, or this process. */
+interface Target {
+  isRunning: boolean;
+  read(): Promise<LocalResult>;
+  preview(change: SetupChange): Promise<LocalResult>;
+  apply(change: SetupChange, hash: string, key?: Redacted<string>): Promise<LocalResult>;
+  close(): Promise<void>;
 }
 
 /** The input ended, or the user pressed Ctrl+C. */
@@ -114,81 +96,107 @@ function questions(options: SetupOptions) {
     ask(`Port of the model server on this machine [${defaultPort}]:`, optional(port, defaultPort));
   const askPrices = async (model: string): Promise<Model> => ({
     name: model,
-    input: await ask(`${model}: USD for a million input tokens:`, usd),
-    output: await ask(`${model}: USD for a million output tokens:`, usd),
+    input_usd: await ask(`${model}: USD for a million input tokens:`, usd),
+    output_usd: await ask(`${model}: USD for a million output tokens:`, usd),
   });
   return { ask, name, optional, usd, askPort, askPrices };
 }
 
-/** Writes beside `file` and hands the draft to `use`, which may rename it. */
-function withDraft<T>(file: string, content: unknown, use: (draft: string) => T): T {
-  const draft = `${file}.${randomBytes(8).toString("hex")}`;
+/** Undefined when no hostd runs. */
+async function runningHost(dataDir: string): Promise<Target | undefined> {
   try {
-    writeFileSync(draft, `${JSON.stringify(content, null, 2)}\n`, {
-      flag: "wx",
-      mode: 0o600,
-      flush: true,
+    const { request, close } = await connectLocal({ dataDir });
+    return {
+      isRunning: true,
+      read: () => request("setup.read", {}),
+      preview: (change) => request("setup.preview", { change }),
+      apply: (change, change_hash, key) => {
+        const params: Extract<LocalCall, { method: "setup.apply" }>["params"] = {
+          change,
+          change_hash,
+          // To hostd alone: it has shown the key of the data directory (ADR-0046).
+          ...(key && { key: key.reveal() }),
+        };
+        return request("setup.apply", params);
+      },
+      close: async () => close(),
+    };
+  } catch (error) {
+    if (error instanceof TransportError && error.code === "transport.not_running") return undefined;
+    throw error;
+  }
+}
+
+async function ownNode(options: SetupOptions): Promise<Target> {
+  const { dataDir, log, dialRemote } = options;
+  const base = await openLog(options);
+  try {
+    const vault = await Vault.open(base.store, base.keys);
+    const onFault = (error: unknown) =>
+      log.error("host.fault", { error_code: codeOf(error) ?? "host.internal" });
+    const setups = new Setups({
+      dataDir,
+      vault,
+      settings: () => readSettings(dataDir),
+      nodeKeyPlace: base.keys.source === "credential" ? undefined : base.keys.source,
+      isAllNew: true,
+      gateway: (models) => {
+        const gateway = {
+          store: base.store,
+          routingFile: routingFile(dataDir),
+          providers: models.providers,
+          mcpServers: new Map(),
+          secret: (ref: string) => vault.get(ref),
+          now: Date.now,
+          ...(dialRemote && { dialRemote }),
+          onFault,
+        };
+        return new Egress(gateway, models);
+      },
+      onFault,
     });
-    return use(draft);
-  } finally {
-    rmSync(draft, { force: true });
+    return {
+      isRunning: false,
+      read: async () => setups.read(),
+      preview: async (change) => setups.preview(change),
+      apply: (change, hash, key) => setups.apply(change, hash, key),
+      async close() {
+        await setups.close();
+        base.close();
+      },
+    };
+  } catch (error) {
+    base.close();
+    throw error;
   }
 }
 
-/** The key's name holds the address it was given for, so a half-finished setup sends no key elsewhere (C-21). */
-function entryOf(provider: string, url: string) {
-  const address = createHash("sha256").update(url).digest("hex").slice(0, 16);
-  return { url, secretRef: `provider/${provider}-${address}` };
-}
-
-/** As the gateway reads them. Undefined when it would refuse the file. */
-function readProviders(file: string): Map<string, Remote> | undefined {
-  try {
-    return loadProviders(file);
-  } catch {
-    return undefined;
-  }
-}
-
-/** False for a damaged one too: the new key then takes its place. */
-function hasKey(vault: Vault, ref: string): boolean {
-  try {
-    return vault.get(ref) !== undefined;
-  } catch {
-    return false;
-  }
-}
-
-async function askLocal(options: SetupOptions): Promise<Choice> {
-  const { ask, name, askPort } = questions(options);
-  const model = await ask("Name of the model, as the server knows it:", name);
-  return { local: { model, port: await askPort() } };
-}
-
-async function askCloud(options: SetupOptions, files: Files, vault: Vault): Promise<Choice> {
+async function askCloud(
+  options: SetupOptions,
+  now: SetupView,
+): Promise<{ change: SetupChange; key: Redacted<string> | undefined }> {
   const { ask, name, optional, usd, askPort, askPrices } = questions(options);
   const provider = await ask("A short name for the provider, such as example-cloud:", (text) =>
-    /^[a-z0-9_-]{1,64}$/.test(text) && !/todo/.test(text) && text !== NONE
+    /^[a-z0-9_-]{1,64}$/.test(text) && !/todo/.test(text) && text !== "none"
       ? { value: text }
       : "Use up to 64 of a-z, 0-9, - and _.",
   );
-  const url = await ask("Its address, such as https://api.example.com/v1:", (text) => {
-    const draft = { [provider]: entryOf(provider, text) };
-    return withDraft(files.providers, draft, readProviders)
+  const url = await ask("Its address, such as https://api.example.com/v1:", (text) =>
+    text.length <= 2048 && isProviderAddress(text)
       ? { value: text }
-      : "Give an address that begins with https://, has a host name, and has no user, ? or #.";
-  });
+      : "Give an address that begins with https://, has a host name, and has no user, ? or #.",
+  );
   const small = await askPrices(await ask("Name of the model for everyday questions:", name));
   const largeName = await ask(
     "Name of a stronger model for hard work (empty: the same):",
     optional(name, small.name),
   );
   const large = largeName === small.name ? small : await askPrices(largeName);
-  const window = await ask(
+  const window_usd = await ask(
     "USD that may be spent in 8 hours (empty: no paid calls):",
     optional(usd, 0),
   );
-  const week = await ask(
+  const week_usd = await ask(
     "USD that may be spent in a week (empty: no paid calls):",
     optional(usd, 0),
   );
@@ -196,9 +204,11 @@ async function askCloud(options: SetupOptions, files: Files, vault: Vault): Prom
     "Name of a model on a server on this machine, for private text (empty: none):",
     optional(name, undefined),
   );
-  const local = localName === undefined ? undefined : { model: localName, port: await askPort() };
+  const local = localName === undefined ? null : { model: localName, port: await askPort() };
 
-  const canKeep = hasKey(vault, entryOf(provider, url).secretRef);
+  const { setup, key_stored } = now;
+  const old = setup.kind === "set" ? setup.cloud : null;
+  const canKeep = key_stored && old?.provider === provider && old.url === url;
   const key = await ask(
     `The key of ${provider}, which is not shown${canKeep ? " (empty: keep the stored one)" : ""}:`,
     (text) => {
@@ -209,257 +219,234 @@ async function askCloud(options: SetupOptions, files: Files, vault: Vault): Prom
     },
     true,
   );
-  const cloud = { provider, url, small, large, window, week, key };
-  return { cloud, ...(local && { local }) };
+  const use = key === undefined ? "keep" : canKeep ? "replace" : "set";
+  const cloud: Cloud = { provider, url, small, large, window_usd, week_usd, key: use };
+  return { change: { local, cloud }, key };
 }
 
-/** The shipped jobs, on the tiers that are set up. */
-function routingOf({ local, cloud }: Choice): ModelRouting {
-  const { tiers, jobs, fallbackOrder, fallbackRules } = DEFAULTS;
-  // No model for pictures or for search is asked for. Nothing uses those jobs yet.
-  const kept = Object.entries(jobs).filter(([, job]) => (job.model ?? "text") === "text");
-  const onThisNode = kept.map(([name, { offlineTier: _, ...job }]) => {
-    const tier = job.tier === "inherit" ? job.tier : ("local" as const);
-    return [name, { ...job, tier, fallback: ["queue" as const] }] as const;
-  });
-  const tierOf = (tier: "small" | "large", model: Model | undefined) => ({
-    provider: cloud?.provider ?? NONE,
-    models: { text: `cloud:${model?.name ?? NONE}` },
-    maxDataClass: tiers[tier].maxDataClass,
-    // Not free, so that no budget would let a call through.
-    pricePerMtokUsd: { input: model?.input ?? 1, output: model?.output ?? 1 },
-  });
-  return {
-    version: "1.0.0",
-    status: "active",
-    maxBudget: cloud?.window ?? 0,
-    maxWeeklyBudget: cloud?.week ?? 0,
-    tiers: {
-      local: {
-        provider: "local",
-        models: { text: `local:${local?.model ?? NONE}` },
-        maxDataClass: tiers.local.maxDataClass,
-        pricePerMtokUsd: { input: 0, output: 0 },
-      },
-      small: tierOf("small", cloud?.small),
-      large: tierOf("large", cloud?.large),
-    },
-    jobs: Object.fromEntries(cloud ? kept : onThisNode),
-    fallbackOrder,
-    fallbackRules,
-  };
-}
+const pricesOf = ({ input_usd, output_usd }: Tiers[number]) =>
+  `${input_usd ?? "?"} and ${output_usd ?? "?"} USD for a million tokens in and out`;
 
-interface Files {
-  routing: string;
-  providers: string;
-}
-
-/** The text of a file, or undefined when there is none. */
-const textOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
-
-/** Asks before it replaces a file. False when the user does not want that. */
-async function mayWrite(file: string, content: unknown, options: SetupOptions): Promise<boolean> {
-  const old = textOf(file);
-  if (old === undefined || old === `${JSON.stringify(content, null, 2)}\n`) return true;
-  return /^y(es)?$/i.test(await answerTo(options, `${file} exists. Replace it? [y/N]`));
-}
-
-/** Why the one small call failed, by its status. What the server said could hold anything, so it is not shown. */
-function whyFailed(status: number, { local, cloud }: Choice): string {
-  if (!cloud) {
-    const where = `port ${local?.port}`;
-    if (status === 502) return `Nothing can be reached on ${where}. Is the model server running?`;
-    if (status === 404)
-      return `The server on ${where} does not know the model, or is no model server.`;
-    return `The server on ${where} answered with an error (${status}). Its own output can say why.`;
+/** What is in force before the change. */
+function describe(setup: SetupView["setup"]): string[] {
+  if (setup.kind === "none") return [];
+  if (setup.kind === "unreadable") {
+    return ["The files of the setup are not valid, so nothing in them can be kept."];
   }
-  const { provider } = cloud;
-  if (status === 401) return `${provider} does not accept the key.`;
-  if (status === 403) {
-    return `${provider} refuses the call: the key may not use this model, or the address is not on the public internet.`;
-  }
-  if (status === 402) return `${provider} wants to be paid first, or the budget is spent.`;
-  // Anthropic, for one, answers 400 when the credit is used up, at a spend limit and for a key without a workspace.
-  if (status === 400) {
-    return `${provider} refuses the request (400). Check there that you have credit, that no spend limit is reached and that the key belongs to one workspace. Then check the model name.`;
-  }
-  if (status === 404) return `${provider} does not know the model, or the address is wrong.`;
-  if (status === 429)
-    return `${provider} has a limit that is reached, or your credit there is used up.`;
-  if (status === 502) return `${provider} cannot be reached. Check the address and your network.`;
-  return `The provider ${provider} has trouble (${status}). Try again later.`;
+  const { window_usd, week_usd } = setup.kind === "set" ? (setup.cloud ?? {}) : setup;
+  const budget =
+    window_usd == null && week_usd == null
+      ? []
+      : [`  budgets: ${window_usd ?? 0} USD in 8 hours, ${week_usd ?? 0} USD in a week`];
+  return [
+    ...setup.tiers.map((tier) => {
+      const { to } = tier;
+      return to.kind === "port"
+        ? `  ${tier.tier}: ${tier.model}, on port ${to.port} of this machine`
+        : `  ${tier.tier}: ${tier.model}, at ${to.url}, ${pricesOf(tier)}`;
+    }),
+    ...budget,
+  ];
 }
 
-/** An answer of a model, and not, for example, the page of another web server. */
-async function isChat(response: Response): Promise<boolean> {
-  try {
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body ?? []) {
-      size += chunk.byteLength;
-      if (size > MAX_ANSWER) return false;
-      chunks.push(chunk);
+function show({ before, after, free_models, deletes_key }: SetupPreview, { out }: SetupOptions) {
+  const old = describe(before);
+  if (before.kind === "unreadable") for (const line of old) out(line);
+  else if (old.length > 0) for (const line of ["Now:", ...old]) out(line);
+  for (const line of ["New:", ...describe(after)]) out(line);
+  if (after.kind !== "set") return;
+  const { local, cloud, tiers } = after;
+  for (const { to } of tiers) {
+    if (to.kind === "port") {
+      out(`All data, also private, may go to the program on port ${to.port} of this machine.`);
     }
-    const answer: unknown = JSON.parse(Buffer.concat(chunks).toString());
-    const choices = (answer as { choices?: unknown } | null)?.choices;
-    return Array.isArray(choices) && choices.length > 0;
-  } catch {
-    return false;
+  }
+  if (cloud) {
+    out(`What you type to the main agent, and what it may see, goes to ${cloud.provider}.`);
+    for (const name of free_models)
+      out(`${name} has no price, so it is free here: no budget limits it.`);
+    const { small, large, window_usd, week_usd } = cloud;
+    const isPriced = [small, large].some((it) => it.input_usd + it.output_usd > 0);
+    if (isPriced && (window_usd === 0 || week_usd === 0)) {
+      out("Calls to a model with a price are off, because a budget is missing.");
+    }
+  } else if (local) out("No cloud provider is used.");
+  if (deletes_key) out("The key for the provider or address before is deleted.");
+}
+
+/** Why the one small call failed. What the server said could hold anything, so only the code came here. */
+function whyFailed(
+  detail: string,
+  { local, cloud }: SetupChange,
+  port: number | undefined,
+): string {
+  const [, server, reason] = /^setup\.(local|cloud)_([a-z_]+)$/.exec(detail) ?? [];
+  if (reason === "no_model") {
+    return "Something answered, but not like a model. Check the address or the port.";
+  }
+  if (server === "local") {
+    const where = `port ${port ?? local?.port}`;
+    switch (reason) {
+      case "unreachable":
+        return `Nothing can be reached on ${where}. Is the model server running?`;
+      case "not_found":
+        return `The server on ${where} does not know the model, or is no model server.`;
+      case "timeout":
+        return `The server on ${where} took too long to answer.`;
+      default:
+        return `The server on ${where} answered with an error. Its own output can say why.`;
+    }
+  }
+  const provider = cloud?.provider ?? "The provider";
+  switch (reason) {
+    case "unauthorized":
+      return `${provider} does not accept the key.`;
+    case "forbidden":
+      return `${provider} refuses the call: the key may not use this model, or the address is not on the public internet.`;
+    case "unpaid":
+      return `${provider} wants to be paid first, or the budget is spent.`;
+    case "refused":
+      // Anthropic, for one, answers 400 when the credit is used up, at a spend limit and for a key without a workspace.
+      return `${provider} refuses the request. Check there that you have credit, that no spend limit is reached and that the key belongs to one workspace. Then check the model name.`;
+    case "not_found":
+      return `${provider} does not know the model, or the address is wrong.`;
+    case "limited":
+      return `${provider} has a limit that is reached, or your credit there is used up.`;
+    case "unreachable":
+      return `${provider} cannot be reached. Check the address and your network.`;
+    case "timeout":
+      return `${provider} took too long to answer. Try again later.`;
+    default:
+      return `The provider ${provider} has trouble. Try again later.`;
   }
 }
 
-/** One small call to the main agent's model, through the gateway: logged, and within the budgets. */
-async function check(
-  options: SetupOptions,
-  choice: Choice,
-  files: Files,
-  on: { store: Store; vault: Vault },
-): Promise<string | undefined> {
-  const { stop, dialRemote } = options;
-  const egress = new Egress({
-    store: on.store,
-    routingFile: files.routing,
-    providers: loadProviders(files.providers),
-    mcpServers: new Map(),
-    ...(choice.local && { llamaServerPort: choice.local.port }),
-    secret: (ref) => on.vault.get(ref),
-    now: Date.now,
-    ...(dialRemote && { dialRemote }),
-    onFault: (error) =>
-      options.log.error("host.fault", { error_code: codeOf(error) ?? "host.internal" }),
-  });
-  const tier = choice.cloud ? "small" : "local";
-  const request = new Request("http://hostd/llm/v1/chat/completions", {
-    method: "POST",
-    headers: { "x-hn-run": "setup", "x-hn-job": "main_agent", "x-hn-tier": tier },
-    body: JSON.stringify({ messages: [{ role: "user", content: "Say OK." }] }),
-    signal: AbortSignal.any([stop, AbortSignal.timeout(CHECK_MS)]),
-  });
-  const run = { id: "setup", tier, mark: "shareable", begin: () => () => {} } as const;
-  const response = await egress.llm(request, { run: () => run });
-  if (!response.ok) {
-    await response.body?.cancel();
-    if (stop.aborted) return "You stopped the check.";
-    return whyFailed(response.status, choice);
+function whyRefused(
+  { code, detail }: Refused,
+  change: SetupChange | undefined,
+  port?: number,
+): string {
+  switch (code) {
+    case "check_failed":
+      return change && detail
+        ? whyFailed(detail, change, port)
+        : "The new models could not be checked.";
+    case "changed":
+    case "key_mismatch":
+      return "The setup was changed meanwhile. Run `hn setup` again.";
+    case "busy":
+      return "Another change of the setup is under way. Try again when it is done.";
+    case "stopping":
+      return "hostd is stopping.";
+    case "invalid_setup":
+      return "These answers make no valid setup. A job that you wrote in model-routing.json could be in the way.";
+    default:
+      return "The setup cannot be read or written. The output of hostd can say more.";
   }
-  if (await isChat(response)) return undefined;
-  if (stop.aborted) return "You stopped the check.";
-  return "Something answered, but not like a model. Check the address or the port.";
 }
+
+/** Resolves when `stop` is aborted. The change then ends by itself, or hostd finishes it. */
+const stopped = (stop: AbortSignal) =>
+  new Promise<undefined>((resolve) => {
+    if (stop.aborted) resolve(undefined);
+    else stop.addEventListener("abort", () => resolve(undefined), { once: true });
+  });
 
 export async function setup(options: SetupOptions): Promise<number> {
-  const { dataDir, prompt, out, err } = options;
-  const base = await openLog(options).catch((error) => {
-    if (error instanceof CliError && error.code === "cli.node_in_use") {
-      err("hostd runs on this data directory. Stop it, then run `hn setup` again.");
-    }
-    throw error;
-  });
-  const files: Files = {
-    routing: join(dataDir, "model-routing.json"),
-    providers: join(dataDir, "model-providers.json"),
-  };
+  const { dataDir, prompt, out, err, stop } = options;
+  let target: Target | undefined;
   try {
-    const vault = await Vault.open(base.store, base.keys);
-    const known = readProviders(files.providers);
-    const { ask } = questions(options);
+    target = (await runningHost(dataDir)) ?? (await ownNode(options));
+    const now = await target.read();
+    if (now.status !== "setup") {
+      err(
+        now.status === "refused" ? whyRefused(now, undefined) : "hostd gave an unexpected answer.",
+      );
+      return 1;
+    }
+    const known = now.setup.kind === "set" ? now.setup.local?.port : undefined;
+    const isVariable = options.hasPortVariable && !target.isRunning;
+    const asked = {
+      ...options,
+      defaultPort: isVariable ? options.defaultPort : (known ?? options.defaultPort),
+    };
+    const { ask, name, askPort } = questions(asked);
     const kind = await ask(
       "Which models: a server on this machine (local) or a provider (cloud)?",
       (text) => (text === "local" || text === "cloud" ? { value: text } : "Answer local or cloud."),
     );
-    if (kind === "cloud" && !known) {
-      err(`${files.providers} is not valid, so nothing in it can be kept.`);
-    }
-    const providers = known ?? new Map<string, Remote>();
-    const choice =
-      kind === "local" ? await askLocal(options) : await askCloud(options, files, vault);
-    const { local, cloud } = choice;
+    let change: SetupChange;
+    let key: Redacted<string> | undefined;
+    if (kind === "local") {
+      const model = await ask("Name of the model, as the server knows it:", name);
+      change = { local: { model, port: await askPort() }, cloud: null };
+    } else ({ change, key } = await askCloud(asked, now));
 
-    const routing = routingOf(choice);
-    if (!validate("model-routing", routing).ok) {
-      throw new CliError("cli.bad_setting", "these answers make no valid model-routing.json");
-    }
-    const writes: [string, unknown][] = [[files.routing, routing]];
-    const entry = cloud && entryOf(cloud.provider, cloud.url);
-    if (cloud) {
-      writes.unshift([
-        files.providers,
-        { ...Object.fromEntries(providers), [cloud.provider]: entry },
-      ]);
-    }
-    for (const [file, content] of writes) {
-      if (!(await mayWrite(file, content, options))) throw new Ended();
-    }
-
-    // Without a question: the file holds only what the user has just chosen.
-    const settings: Settings = {
-      ...(local && { llamaServerPort: local.port }),
-      ...(base.keys.source !== "credential" && { nodeKeyPlace: base.keys.source }),
-    };
-    writes.unshift([settingsFile(dataDir), settings]);
-
-    try {
-      // The routing last: it puts the others in use.
-      if (cloud?.key && entry) {
-        vault.set(entry.secretRef, cloud.key);
-        out(`The key of ${cloud.provider} is in the vault of this node.`);
-      }
-      for (const [file, content] of writes) {
-        withDraft(file, content, (draft) => renameSync(draft, file));
-        out(`Wrote ${file}`);
-      }
-      // The key for the address before has no use now. One that the user named by hand stays.
-      const old = cloud && providers.get(cloud.provider);
-      if (cloud && old && old.secretRef === entryOf(cloud.provider, old.url).secretRef) {
-        providers.set(cloud.provider, entryOf(cloud.provider, cloud.url));
-        const isUsed = [...providers.values()].some((p) => p.secretRef === old.secretRef);
-        if (!isUsed) vault.delete(old.secretRef);
-      }
-    } catch (error) {
-      err("Not everything could be written. Only what is listed above was. Run `hn setup` again.");
-      throw error;
-    }
-    const free = new Set(
-      [cloud?.small, cloud?.large].flatMap((m) => (m && m.input + m.output === 0 ? [m.name] : [])),
-    );
-    if (cloud) {
-      out(`What you type to the main agent, and what it may see, goes to ${cloud.provider}.`);
-      for (const name of free)
-        out(`${name} has no price, so it is free here: no budget limits it.`);
-    }
-    if (local && !cloud) out("No cloud provider is used.");
-    if (local && options.hasPortVariable && local.port !== options.defaultPort) {
-      out(
-        `HN_LLAMA_PORT is set to ${options.defaultPort} and wins. Unset it to use ${local.port}.`,
+    const plan = await target.preview(change);
+    if (plan.status !== "setup_change") {
+      err(
+        plan.status === "refused" ? whyRefused(plan, change) : "hostd gave an unexpected answer.",
       );
+      return 1;
     }
-
-    const hasNoBudget = cloud !== undefined && (cloud.window === 0 || cloud.week === 0);
-    const off = "Calls to a model with a price are off, because a budget is missing.";
-    if (hasNoBudget && !free.has(cloud.small.name)) {
-      out(`${off} The provider was not checked.`);
-    } else {
-      if (hasNoBudget && !free.has(cloud.large.name)) out(off);
-      // From here on Ctrl+C is a signal again.
-      prompt.close();
-      out("Checking with one small call…");
-      const failure = await check(options, choice, files, { store: base.store, vault });
-      if (failure !== undefined) {
-        err(failure);
-        err("The files stay as they are. Run `hn setup` again to change them.");
-        return 1;
-      }
-      out("The model answered.");
+    show(plan, options);
+    const isNew = plan.before.kind === "none" || isDeepStrictEqual(plan.before, plan.after);
+    if (!isNew) {
+      const answer = await answerTo(options, "Replace the setup with the new one? [y/N]");
+      if (!/^y(es)?$/i.test(answer)) throw new Ended();
+    }
+    // From here on Ctrl+C is a signal again.
+    prompt.close();
+    for (const { call } of plan.checks) {
+      if (call !== "no_budget") out("Checking with one small call…");
+    }
+    const done = await Promise.race([target.apply(change, plan.change_hash, key), stopped(stop)]);
+    if (!done) {
+      err(
+        target.isRunning
+          ? "You stopped waiting. hostd goes on; `hn status` shows the models in use."
+          : "You stopped the check, and nothing was changed.",
+      );
+      return 1;
+    }
+    if (done.status !== "setup_applied") {
+      const local = plan.after.kind === "set" ? plan.after.local : null;
+      err(
+        done.status === "refused"
+          ? whyRefused(done, change, local?.port)
+          : "hostd gave an unexpected answer.",
+      );
+      err("Nothing was changed. Run `hn setup` again.");
+      return 1;
+    }
+    if (plan.checks.some(({ call }) => call !== "no_budget")) out("The model answered.");
+    if (done.unchecked.length > 0) out("The provider was not checked.");
+    if (key) out(`The key of ${change.cloud?.provider} is in the vault of this node.`);
+    out(`The setup is stored in ${dataDir}.`);
+    if (target.isRunning) {
+      out("hostd uses it from now on.");
+      return 0;
+    }
+    if (isVariable && change.local && change.local.port !== options.defaultPort) {
+      out(
+        `HN_LLAMA_PORT is set to ${options.defaultPort} and wins. Unset it to use ${change.local.port}.`,
+      );
     }
     out("Start hostd with: hn");
     return 0;
   } catch (error) {
-    if (!(error instanceof Ended)) throw error;
-    err("Setup ended, and nothing was changed.");
-    return 1;
+    if (error instanceof Ended) {
+      err("Setup ended, and nothing was changed.");
+      return 1;
+    }
+    if (error instanceof CliError && error.code === "cli.node_in_use") {
+      err(
+        "hostd uses this data directory but does not answer. Stop it, then run `hn setup` again.",
+      );
+    }
+    throw error;
   } finally {
     prompt.close();
-    base.close();
+    await target?.close();
   }
 }

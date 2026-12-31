@@ -1,6 +1,7 @@
 /**
  * hostd module `cli`: hostd itself and `hn`. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
- * `hn replay` and `hn setup` open the node themselves, so hostd must be stopped. The others talk to the running hostd.
+ * `hn replay` opens the node itself, so hostd must be stopped. `hn setup` does it when no hostd runs. The others talk to the
+ * running hostd.
  * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
  */
 import { existsSync } from "node:fs";
@@ -128,6 +129,8 @@ export function optionsOf(io: Io): NodeOptions {
     // Weaker than the keychain, so only on request (ADR-0037).
     ...(nodeKeyPlace === "file" && { keys: { newKey: "file" } }),
     ...(llamaServerPort !== undefined && { llamaServerPort }),
+    ...(env.HN_LLAMA_PORT && { isPortFixed: true }),
+    ...(io.dialRemote && { dialRemote: io.dialRemote }),
     launch: () => explained(start()),
     solve: (request, signal) => explained(runEngined({ exe: engined, signal, ...place }, request)),
   };
