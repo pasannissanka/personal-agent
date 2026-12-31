@@ -31,9 +31,11 @@ pub fn ask(app: &AppHandle, window: &str, expression: &str) -> Value {
     serde_json::from_str(&text).unwrap_or(Value::Null)
 }
 
-/// For a page that never came: its address and its text, in which a web view also says why it could not load.
+/// The address and the text, in which a web view also says why it could not load. Then whether the scripts of Tauri and
+/// of the page have run.
 const WHAT_IT_HOLDS: &str = "[location.href, document.readyState, document.title, \
-                             document.documentElement?.outerHTML.length, document.body?.innerText.slice(0, 500)]";
+     document.body?.innerText.slice(0, 500), typeof window.__TAURI_INTERNALS__, \
+     document.getElementById('root')?.childElementCount]";
 
 /// Asks until the answer is not null.
 pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
@@ -44,15 +46,12 @@ pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
             return answer;
         }
         if Instant::now() >= until {
+            // On Windows the page has stayed away twice, and nobody knows why.
             let holds = ask(app, window, WHAT_IT_HOLDS);
-            // TEMPORARY, for tests/blank.rs.
-            if std::env::var_os("HN_BLANK").is_some() {
-                eprintln!("RESULT blank {holds}");
-                ask(app, window, "(location.reload(), true)");
-                std::thread::sleep(Duration::from_secs(5));
-                eprintln!("after a reload {}", ask(app, window, WHAT_IT_HOLDS));
-            }
-            panic!("{expression}: {holds}");
+            ask(app, window, "(location.reload(), true)");
+            std::thread::sleep(Duration::from_secs(5));
+            let after = ask(app, window, WHAT_IT_HOLDS);
+            panic!("{expression}\nthe page: {holds}\nafter a reload: {after}");
         }
         std::thread::sleep(Duration::from_millis(100));
     }

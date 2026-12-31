@@ -40,10 +40,6 @@ required-features = ["app"]
 name = "update"
 required-features = ["app"]
 
-[[test]]
-name = "blank"
-required-features = ["app"]
-
 [build-dependencies]
 tauri-build = { version = "2.8.1", default-features = false, optional = true, features = [] }
 
