@@ -1213,7 +1213,7 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // Changes nothing. The answer says what the change would do, and gives the hash that `setup.apply` needs.
   localRequest("setup.preview", { change: setupChange }),
   // `changed` when hostd would now give another hash. The answer can take minutes: hostd first makes a small call to
-  // each server with a new address, port or model, and stores nothing before that has passed. `busy` while another
+  // each server with a new address, port, model or key, and stores nothing before that has passed. `busy` while another
   // change runs.
   // `key` when the change sets or replaces one, and only then.
   localRequest("setup.apply", {
@@ -1635,7 +1635,8 @@ export const LocalResponse = z
             before: setupNow(),
             // As it would be in force: the port is another one than in the change when a variable of hostd sets it.
             after: setupNow(),
-            // The tier that answers the user's questions, whose text goes there. Null when none can.
+            // The tier that answers the user's questions, whose text goes there. Null when none can, or when hostd
+            // cannot tell because `before` is `unreadable`.
             main_agent: classed(
               z
                 .object({
@@ -1646,10 +1647,11 @@ export const LocalResponse = z
               S,
             ),
             // A key is in the vault now and will not be, because its provider or address is no longer used.
+            // False for `unreadable` files: a key that they named stays, unused.
             deletes_key: classed(z.boolean(), S),
             // These have no price, so no budget limits them.
             free_models: classed(z.array(setupModelName()).max(2), P),
-            // The servers with a new address, port or model, and the small call to each that `setup.apply` makes first.
+            // The servers with a new address, port, model or key, and the small call to each that `setup.apply` makes first.
             // `no_budget`: the call would cost money and no budget allows it, so the server stays unchecked.
             checks: classed(
               z
