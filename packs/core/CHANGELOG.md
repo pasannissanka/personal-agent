@@ -1,15 +1,19 @@
 # Core pack prompt changelog
 
-One section per prompt file. Newest entry first. Every change to a prompt, its frontmatter, or a tool
+One section per prompt file, and one for `pack.json` with its queries and surfaces. Newest entry first. Every change to a prompt, its frontmatter, or a tool
 description it resolves needs an entry here, a semver bump in that file and re-recorded cassettes
 (C-27). `repo-guard prompt-guard` checks the prompt files; tool descriptions are left to review. See
 `docs/guides/change-a-prompt.md`.
 
 Entry format:
-`- <version> · <YYYY-MM-DD> · <what changed> · why: <reason> · eval: <suite>@<score> (baseline <sha>) | eval: n/a (draft)`
+`- <version> · <YYYY-MM-DD> · <what changed> · why: <reason> · eval: <suite>@<score> (baseline <sha>) | eval: n/a (draft) | eval: n/a (no prompt)`
 
 Semver: major = output schema or contract change · minor = behaviour or instruction change (needs a
 live eval run) · patch = wording only (still needs a replay re-record).
+
+## pack.json
+
+- 0.8.0 · 2026-12-30 · adds the surface `today` 0.1.0 and its queries `plan-today`, `events-today` and `open-tasks` 0.1.0; no prompt changes · why: the app shows the day from the records, whichever pack or person made them (WS05-P3-01) · eval: n/a (no prompt)
 
 ## agents/coordinator.md
 

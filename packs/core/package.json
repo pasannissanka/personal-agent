@@ -2,13 +2,15 @@
   "name": "@hn/pack-core",
   "version": "0.2.0",
   "private": true,
-  "description": "Built-in core pack: the main agent, the pack-architect, the HOME.md template and the system prompts. Data only, no code.",
+  "description": "Built-in core pack: the main agent, the pack-architect, the HOME.md template, the system prompts, and the Today surface with its queries. Data only, no code.",
   "license": "Apache-2.0",
   "files": [
     "pack.json",
     "HOME.md",
     "agents",
     "system",
+    "queries",
+    "surfaces",
     "CHANGELOG.md",
     "README.md"
   ]

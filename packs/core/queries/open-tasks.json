@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "type": "task",
+  "where": [
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "done"
+    },
+    {
+      "field": "status",
+      "op": "ne",
+      "value": "cancelled"
+    }
+  ],
+  "rows": {
+    "fields": ["title"],
+    "order_by": {
+      "field": "due"
+    },
+    "limit": 500
+  }
+}

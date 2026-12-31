@@ -2,15 +2,15 @@
   {
     "kind": "pack",
     "id": "core",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "state": "draft",
     "author": "vendor",
-    "content_hash": "sha256:972b7b3dc16a8c38f2b6c481adc559704091d165bca790ac32357c3263134019",
+    "content_hash": "sha256:801121f267ccf4d6e06e50c780d635ca53df371ee06b0ac7583932d7d466b418",
     "body": {
       "manifest": {
         "name": "core",
-        "version": "0.7.0",
-        "description": "Built-in core pack. Ships the main agent, the pack-architect, the HOME.md template and the system prompts (L0 harness, quarantined reader, compaction, session summary). Ships no MCP servers, hooks, pack tools or surfaces.",
+        "version": "0.8.0",
+        "description": "Built-in core pack. Ships the main agent, the pack-architect, the HOME.md template and the system prompts (L0 harness, quarantined reader, compaction, session summary) and the Today surface with its queries. Ships no MCP servers, hooks or pack tools.",
         "license": "Apache-2.0",
         "keywords": ["homenode", "core", "builtin"],
         "homenode": {
@@ -130,10 +130,10 @@
     "kind": "memory",
     "id": "home",
     "pack": "core",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "state": "draft",
     "author": "vendor",
-    "content_hash": "sha256:75cbeaa01399c0cc19ecc3d9f71eb5fe1bd47740f7d59f939e53e705945c4ca1",
+    "content_hash": "sha256:bf9497f731e8271549a431733bb4dcaea6b453374cfedc69f8011bd579d96362",
     "body": {
       "scope": "global",
       "sections": [
@@ -174,6 +174,191 @@
           "text": "- {{private_note}} (example: \"Only local models may read this section\")"
         }
       ]
+    }
+  },
+  {
+    "kind": "query",
+    "id": "events-today",
+    "pack": "core",
+    "version": "0.1.0",
+    "state": "draft",
+    "author": "vendor",
+    "content_hash": "sha256:efc39c087cd348adb29f2309e1f704551edad14a7f25ab50b0244a08ccee85b9",
+    "body": {
+      "type": "calendar_event",
+      "where": [
+        {
+          "field": "start",
+          "op": "lt",
+          "value": {
+            "today": 1
+          }
+        },
+        {
+          "field": "end",
+          "op": "gt",
+          "value": {
+            "today": 0
+          }
+        }
+      ],
+      "rows": {
+        "fields": ["title", "start", "end"],
+        "order_by": {
+          "field": "start"
+        },
+        "limit": 100
+      }
+    }
+  },
+  {
+    "kind": "query",
+    "id": "open-tasks",
+    "pack": "core",
+    "version": "0.1.0",
+    "state": "draft",
+    "author": "vendor",
+    "content_hash": "sha256:efc825a5b78e3f19bf988b7e75961ef820af6bcaa0cff8fb277a87739f9f86c8",
+    "body": {
+      "type": "task",
+      "where": [
+        {
+          "field": "status",
+          "op": "ne",
+          "value": "done"
+        },
+        {
+          "field": "status",
+          "op": "ne",
+          "value": "cancelled"
+        }
+      ],
+      "rows": {
+        "fields": ["title"],
+        "order_by": {
+          "field": "due"
+        },
+        "limit": 500
+      }
+    }
+  },
+  {
+    "kind": "query",
+    "id": "plan-today",
+    "pack": "core",
+    "version": "0.1.0",
+    "state": "draft",
+    "author": "vendor",
+    "content_hash": "sha256:eb46689fe2cbc115b17b83a9b3961d039c000d6f706b451784ceb988860dba98",
+    "body": {
+      "type": "plan_block",
+      "where": [
+        {
+          "field": "start",
+          "op": "lt",
+          "value": {
+            "today": 1
+          }
+        },
+        {
+          "field": "end",
+          "op": "gt",
+          "value": {
+            "today": 0
+          }
+        }
+      ],
+      "rows": {
+        "fields": ["block_type", "start", "end"],
+        "order_by": {
+          "field": "start"
+        },
+        "limit": 100
+      }
+    }
+  },
+  {
+    "kind": "surface",
+    "id": "today",
+    "pack": "core",
+    "version": "0.1.0",
+    "state": "draft",
+    "author": "vendor",
+    "content_hash": "sha256:68f7e7d8c643a1cb19f489b0f8ae75ba53a616a40d9fe83152f5832d3255023e",
+    "body": {
+      "catalog": "homenode.core@1",
+      "title": "Today",
+      "root": "today",
+      "components": [
+        {
+          "component": "Stack",
+          "id": "today",
+          "children": ["plan", "events", "tasks"],
+          "gap": "l"
+        },
+        {
+          "component": "Section",
+          "id": "plan",
+          "title": "Plan",
+          "children": ["plan-agenda"]
+        },
+        {
+          "component": "Agenda",
+          "id": "plan-agenda",
+          "rows": {
+            "path": "/plan/rows"
+          },
+          "empty": "Nothing is planned."
+        },
+        {
+          "component": "Section",
+          "id": "events",
+          "title": "Shifts and appointments",
+          "children": ["events-agenda"]
+        },
+        {
+          "component": "Agenda",
+          "id": "events-agenda",
+          "rows": {
+            "path": "/events/rows"
+          },
+          "empty": "No shifts or appointments."
+        },
+        {
+          "component": "Section",
+          "id": "tasks",
+          "title": "Open tasks",
+          "children": ["task-list"]
+        },
+        {
+          "component": "List",
+          "id": "task-list",
+          "rows": {
+            "path": "/tasks/rows"
+          },
+          "item": "task",
+          "max_rows": 10,
+          "empty": "Nothing to do."
+        },
+        {
+          "component": "Text",
+          "id": "task",
+          "text": {
+            "path": "/title"
+          }
+        }
+      ],
+      "queries": {
+        "plan": {
+          "query": "plan-today"
+        },
+        "events": {
+          "query": "events-today"
+        },
+        "tasks": {
+          "query": "open-tasks"
+        }
+      }
     }
   }
 ]
