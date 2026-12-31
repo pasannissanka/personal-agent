@@ -595,7 +595,9 @@ describe("a change that is broken off", () => {
     const copies = new Map<SetupStep, string>();
     const node = await direct((step, dataDir) => {
       const copy = tempDir();
-      fs.cpSync(dataDir, copy, { recursive: true });
+      // Windows lets nobody copy a -shm file in use. SQLite makes it anew from the log, as after a power cut.
+      const filter = (from: string) => !from.endsWith("-shm");
+      fs.cpSync(dataDir, copy, { recursive: true, filter });
       copies.set(step, copy);
     });
     expect(await node.change()).toEqual(DONE);
