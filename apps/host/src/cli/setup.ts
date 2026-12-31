@@ -255,9 +255,14 @@ function describe(setup: SetupView["setup"]): string[] {
 }
 
 /** All that hostd says about the change, before the user agrees. */
-function show(plan: SetupPreview, { out }: SetupOptions) {
+function show(plan: SetupPreview, inUse: SetupView["setup"], { out }: SetupOptions) {
   const { before, after, main_agent, free_models, deletes_key, checks } = plan;
-  if (before.kind !== "none") for (const line of ["Now:", ...describe(before)]) out(line);
+  const isAsWritten = isDeepStrictEqual(inUse, before);
+  if (inUse.kind !== "none") for (const line of ["Now:", ...describe(inUse)]) out(line);
+  if (!isAsWritten) {
+    out("The files were changed since hostd started. They say, but it is not in use:");
+    for (const line of describe(before)) out(line);
+  }
   for (const line of ["New:", ...describe(after)]) out(line);
   if (after.kind !== "set") return;
   const { cloud, tiers } = after;
@@ -268,7 +273,7 @@ function show(plan: SetupPreview, { out }: SetupOptions) {
     const where = to.kind === "port" ? `port ${to.port} of this machine` : cloud?.provider;
     out(`What you type to the main agent, and what it may see, goes to ${where}.`);
   }
-  if (main_agent.before && main_agent.before !== main_agent.after) {
+  if (isAsWritten && main_agent.before && main_agent.before !== main_agent.after) {
     out(`Until now the ${main_agent.before} model answered you.`);
   }
   for (const name of free_models) {
@@ -348,8 +353,12 @@ function whyRefused(
       return change && detail
         ? whyFailed(detail, change, port)
         : "The new models could not be checked.";
-    case "changed":
     case "key_mismatch":
+      if (detail === "setup.no_key") {
+        return "No key is stored for this address any more. Run `hn setup` again and type the key.";
+      }
+      return "The setup was changed meanwhile. Run `hn setup` again.";
+    case "changed":
       return "The setup was changed meanwhile. Run `hn setup` again.";
     case "busy":
       return "Another change of the setup is under way. Try again when it is done.";
@@ -399,7 +408,13 @@ export async function setup(options: SetupOptions): Promise<number> {
       change = { local: { model, port: await askPort() }, cloud: null };
     } else ({ change, key } = await askCloud(asked, now));
 
-    const plan = await target.preview(change);
+    let plan = await target.preview(change);
+    if (plan.status === "refused" && plan.code === "key_mismatch" && change.cloud && key) {
+      // The files no longer say what `now` says. The key that was typed is right for both.
+      const use = plan.detail === "setup.no_key" ? "set" : "replace";
+      change = { ...change, cloud: { ...change.cloud, key: use } };
+      plan = await target.preview(change);
+    }
     if (plan.status !== "setup_change") {
       err(
         plan.status === "refused" ? whyRefused(plan, change) : "hostd gave an unexpected answer.",
@@ -408,10 +423,7 @@ export async function setup(options: SetupOptions): Promise<number> {
     }
     // The files can say something else than what hostd uses.
     const [inUse, onDisk] = [now.setup, plan.before];
-    if (!isDeepStrictEqual(inUse, onDisk)) {
-      out("The files were changed since hostd started. What they say is not in use yet:");
-    }
-    show(plan, options);
+    show(plan, inUse, options);
     const isFirst = inUse.kind === "none" && onDisk.kind === "none";
     const isSame = [inUse, onDisk].every((it) => isDeepStrictEqual(it, plan.after));
     const isNew = isFirst || isSame;

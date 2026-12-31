@@ -78,7 +78,7 @@ In a script, give the answers as lines on stdin, in the order of the questions. 
 
 It works while hostd runs, too: hostd makes the change, checks only what is new, and uses it at once ([ADR-0055](../adr/README.md#adr-0055)). A question that is being answered
 ends with the setup that it began with, or stops at a lower budget; one that waits for you goes on with the new setup. What you change by hand in the files
-counts from the next start, or from the next change. A tier's stricter `maxDataClass` and jobs of your own stay after a change, and a key serves only the address that you gave it for.
+counts from the next start, or from the next change. A tier's stricter `maxDataClass` and jobs of your own stay after a change (a job that is just like the shipped one follows the tiers that are set up), and a key serves only the address that you gave it for.
 A file `setup-change.json` is a change that is not finished; hostd finishes it at its next start.
 
 **4. Start hostd**, now and at each login:

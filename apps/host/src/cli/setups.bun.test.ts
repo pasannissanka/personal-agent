@@ -876,6 +876,14 @@ describe("hn setup with a running hostd", () => {
     lines[10] = "";
     expect(await run([...lines, "y"])).toBe(0);
     expect((await setupOf(node.me)).setup).toMatchObject({ cloud: { week_usd: 30 } });
-    expect(out.join("\n")).not.toContain(KEY);
+    // The file is gone, so hostd has no key to keep or replace: the typed one is a new one.
+    fs.rmSync(join(node.dataDir, PROVIDERS));
+    lines[10] = NEW_KEY;
+    out.length = 0;
+    expect(await run([...lines, "y"])).toBe(0);
+    expect(out.join("\n")).toContain("The files were changed since hostd started.");
+    expect(out.join("\n")).not.toMatch(/sk-canary/);
+    await node.end();
+    expect(Object.values(await vaultOf(node.dataDir))).toEqual([NEW_KEY]);
   }, 30_000);
 });

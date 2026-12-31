@@ -287,7 +287,10 @@ export class Setups {
       before: setupNow(disk),
       after,
       main_agent: { before: mainTier(disk), after: mainTier(models) },
-      deletes_key: cloud?.key !== "replace" && dropped.some(([, remote]) => this.#hasKey(remote)),
+      // Not a replaced one: there is still a key for that address.
+      deletes_key: dropped.some(
+        ([, remote]) => remote.secretRef !== stored?.secretRef && this.#hasKey(remote),
+      ),
       free_models: [...new Set(free)],
       checks: checks.map(({ server, call }) => ({ server, call })),
     };
