@@ -74,6 +74,7 @@ async function start(dataDir = tempDir(), host: object = HOST, started: object =
     peers.push(peer);
     if (call.method === "approval.list") return new Promise<never>(() => {});
     if (call.method === "stop") throw new Error(`handler broke: ${CANARY} ${dataDir}`);
+    if (call.method === "setup.apply") throw new Error(`handler broke: ${call.params.key}`);
     if (call.method === "memory.list") return { result: { status: "bogus" } as never };
     if (call.method === "ask")
       return {
@@ -255,7 +256,22 @@ describe("a client", () => {
     }
   });
 
+  test("only a client of 1.4 is told when the setup changed", async () => {
+    const setup_changed_at = "2026-01-05T08:00:00Z";
+    const node = await start(tempDir(), { ...HOST, setup_changed_at });
+    for (const [minor, result] of [
+      [3, HOST],
+      [4, { ...HOST, setup_changed_at }],
+    ] as const) {
+      const it = await raw(node.dataDir);
+      it.send(hello(LOCAL_VERSION.major, minor) + frame(1, "status"));
+      await until(() => it.got().length === 2);
+      expect({ minor, result: it.got()[1].result }).toEqual({ minor, result });
+    }
+  });
+
   const ask = { text: "hi", typed: true };
+  const SETUP = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
   test.skipIf(WIN).each([
     [0, [["question.list", {}]]],
     [
@@ -268,6 +284,17 @@ describe("a client", () => {
       ],
     ],
     [2, [["surface.read", { id: "today" }]]],
+    [
+      3,
+      [
+        ["setup.read", {}],
+        ["setup.preview", { change: SETUP }],
+        [
+          "setup.apply",
+          { change: SETUP, change_hash: `sha256:${"0".repeat(64)}`, key: "synthetic-key" },
+        ],
+      ],
+    ],
   ] as const)(
     "a hostd of version 1.%i is not sent a newer request, and serves the others",
     async (minor, newer) => {
@@ -378,6 +405,30 @@ describe("a client", () => {
     const logged = node.lines.join("\n");
     for (const secret of [CANARY, node.dataDir, readKey(node.dataDir)])
       expect(logged).not.toContain(secret);
+  });
+
+  test("C-21 a provider's key is in no answer and no log, also when its request is refused", async () => {
+    const node = await start();
+    const change = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
+    const change_hash = `sha256:${"0".repeat(64)}`;
+    const good = { change, change_hash, key: CANARY };
+    for (const [method, params, count] of [
+      ["setup.apply", good, 1],
+      ["setup.apply", { ...good, stray: 1 }, 0],
+      ["setup.apply", { ...good, key: { value: CANARY } }, 0],
+      ["setup.preview", { change, key: CANARY }, 0],
+      ["setup.preview", { change: { ...change, cloud: CANARY } }, 0],
+    ] as const) {
+      const before = node.calls.length;
+      const it = await greeted(node.dataDir);
+      it.send(frame(1, method, params));
+      await until(() => it.got().length === 2);
+      expect(it.got()[1].error).toBeDefined();
+      expect(JSON.stringify(it.got())).not.toContain(CANARY);
+      expect(node.calls.length - before).toBe(count);
+    }
+    expect(node.lines.length).toBeGreaterThan(0);
+    expect(node.lines.join("\n")).not.toContain(CANARY);
   });
 });
 

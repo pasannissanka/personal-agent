@@ -377,6 +377,11 @@ export function localHandler(
         const surface = readSurface(node.registry, node.store, call.params.id, Date.now());
         return typeof surface === "string" ? refused(surface) : { result: surface };
       }
+      case "setup.read":
+      case "setup.preview":
+      case "setup.apply":
+        // Not built yet (WS02-P3-02): `hn setup` changes the setup while hostd is stopped.
+        return refused("unsupported");
       case "status":
         return status(node);
       case "stop":

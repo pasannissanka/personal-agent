@@ -1,0 +1,67 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "setup_change",
+    "change_hash": "sha256:abababababababababababababababababababababababababababababababab",
+    "before": {
+      "kind": "none"
+    },
+    "after": {
+      "kind": "set",
+      "local": null,
+      "cloud": {
+        "provider": "example-cloud",
+        "url": "https://api.example.com/v1",
+        "small": {
+          "name": "synthetic-free",
+          "input_usd": 0,
+          "output_usd": 0
+        },
+        "large": {
+          "name": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15
+        },
+        "window_usd": 1,
+        "week_usd": 0
+      },
+      "tiers": [
+        {
+          "tier": "small",
+          "model": "synthetic-free",
+          "input_usd": 0,
+          "output_usd": 0,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "pseudonymizable"
+          }
+        },
+        {
+          "tier": "large",
+          "model": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "shareable"
+          }
+        }
+      ]
+    },
+    "main_agent": {
+      "before": null,
+      "after": "small"
+    },
+    "deletes_key": false,
+    "free_models": ["synthetic-free"],
+    "checks": [
+      {
+        "server": "cloud",
+        "call": "free"
+      }
+    ]
+  }
+}

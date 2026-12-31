@@ -322,3 +322,33 @@ fn fails_when_the_specs_dir_has_no_schemas() {
         "empty specs dir exited 0 (would wipe generated output)"
     );
 }
+
+#[test]
+fn c_21_a_write_only_field_that_cannot_be_hidden_is_an_error() {
+    let specs = TempDir::new("secret-specs");
+    let out = TempDir::new("secret-out");
+    let schema = |field: &str| {
+        format!(
+            r#"{{"type":"object","properties":{{"key":{field}}},"required":["key"],"additionalProperties":false}}"#
+        )
+    };
+    let file = specs.path().join("probe.schema.json");
+    fs::write(
+        &file,
+        schema(r#"{"type":"string","pattern":"^a+$","writeOnly":true}"#),
+    )
+    .expect("write schema");
+    generate(specs.path(), out.path());
+    let text = fs::read_to_string(out.path().join("probe.rs")).expect("probe.rs written");
+    assert!(text.contains("[redacted]"), "{text}");
+    for field in [
+        r#"{"type":"string","writeOnly":true}"#,
+        r#"{"anyOf":[{"type":"string","pattern":"^a+$","writeOnly":true},{"type":"null"}]}"#,
+        r#"{"type":"array","items":{"type":"string","pattern":"^a+$","writeOnly":true}}"#,
+    ] {
+        fs::write(&file, schema(field)).expect("write schema");
+        let o = run(&[specs.path(), out.path()], false);
+        assert!(!o.status.success(), "{field}");
+        assert!(combined(&o).contains("writeOnly"), "{}", combined(&o));
+    }
+}
