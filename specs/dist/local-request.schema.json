@@ -1068,7 +1068,7 @@
                         "url": {
                           "type": "string",
                           "maxLength": 2048,
-                          "pattern": "^https:\\/\\/[^\\s@?#]+$",
+                          "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
                           "x-hn-data-class": "local_only"
                         },
                         "small": {
@@ -1259,7 +1259,7 @@
                         "url": {
                           "type": "string",
                           "maxLength": 2048,
-                          "pattern": "^https:\\/\\/[^\\s@?#]+$",
+                          "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
                           "x-hn-data-class": "local_only"
                         },
                         "small": {

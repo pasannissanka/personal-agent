@@ -4,6 +4,6 @@
   "result": {
     "status": "refused",
     "code": "check_failed",
-    "detail": "setup.unauthorized"
+    "detail": "setup.cloud_unauthorized"
   }
 }

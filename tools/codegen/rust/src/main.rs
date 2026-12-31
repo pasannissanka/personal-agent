@@ -128,6 +128,11 @@ fn render_one(id: &str, text: &str) -> Result<String, String> {
     drop_patterned_formats(&mut schema);
     let mut secrets = Vec::new();
     title_secrets(&mut schema, &title, &mut secrets);
+    if count_secrets(&schema) != secrets.len() {
+        return Err(format!(
+            "{id}: writeOnly stands where the type cannot be hidden: put it on the property itself"
+        ));
+    }
     let root: schemars::schema::RootSchema =
         serde_json::from_value(schema).map_err(|e| format!("{id}: {e}"))?;
     let mut space = typify::TypeSpace::new(&typify::TypeSpaceSettings::default());
@@ -240,6 +245,17 @@ fn title_secrets(v: &mut Value, parent: &str, found: &mut Vec<String>) {
             .iter_mut()
             .for_each(|x| title_secrets(x, parent, found)),
         _ => {}
+    }
+}
+
+fn count_secrets(v: &Value) -> usize {
+    match v {
+        Value::Object(map) => {
+            usize::from(map.get("writeOnly") == Some(&Value::Bool(true)))
+                + map.values().map(count_secrets).sum::<usize>()
+        }
+        Value::Array(items) => items.iter().map(count_secrets).sum(),
+        _ => 0,
     }
 }
 

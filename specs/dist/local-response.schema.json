@@ -1203,7 +1203,7 @@
                             "url": {
                               "type": "string",
                               "maxLength": 2048,
-                              "pattern": "^https:\\/\\/[^\\s@?#]+$",
+                              "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
                               "x-hn-data-class": "local_only"
                             },
                             "small": {
@@ -1292,12 +1292,136 @@
                         }
                       ],
                       "x-hn-data-class": "local_only"
+                    },
+                    "tiers": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "small",
+                              "large"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "input_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "output_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "port",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535,
+                                    "x-hn-data-class": "pseudonymizable"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "port",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "address",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "x-hn-data-class": "local_only"
+                          }
+                        },
+                        "required": [
+                          "tier",
+                          "model",
+                          "input_usd",
+                          "output_usd",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "local_only"
                     }
                   },
                   "required": [
                     "kind",
                     "local",
-                    "cloud"
+                    "cloud",
+                    "tiers"
                   ],
                   "additionalProperties": false
                 },
@@ -1307,6 +1431,170 @@
                     "kind": {
                       "type": "string",
                       "const": "by_hand",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "window_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "week_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "tiers": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "small",
+                              "large"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "input_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "output_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "port",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535,
+                                    "x-hn-data-class": "pseudonymizable"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "port",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "address",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "x-hn-data-class": "local_only"
+                          }
+                        },
+                        "required": [
+                          "tier",
+                          "model",
+                          "input_usd",
+                          "output_usd",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "local_only"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "window_usd",
+                    "week_usd",
+                    "tiers"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "unreadable",
                       "x-hn-data-class": "shareable"
                     }
                   },
@@ -1423,7 +1711,7 @@
                             "url": {
                               "type": "string",
                               "maxLength": 2048,
-                              "pattern": "^https:\\/\\/[^\\s@?#]+$",
+                              "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
                               "x-hn-data-class": "local_only"
                             },
                             "small": {
@@ -1512,12 +1800,136 @@
                         }
                       ],
                       "x-hn-data-class": "local_only"
+                    },
+                    "tiers": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "small",
+                              "large"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "input_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "output_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "port",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535,
+                                    "x-hn-data-class": "pseudonymizable"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "port",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "address",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "x-hn-data-class": "local_only"
+                          }
+                        },
+                        "required": [
+                          "tier",
+                          "model",
+                          "input_usd",
+                          "output_usd",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "local_only"
                     }
                   },
                   "required": [
                     "kind",
                     "local",
-                    "cloud"
+                    "cloud",
+                    "tiers"
                   ],
                   "additionalProperties": false
                 },
@@ -1527,6 +1939,170 @@
                     "kind": {
                       "type": "string",
                       "const": "by_hand",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "window_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "week_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "tiers": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "small",
+                              "large"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "input_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "output_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "port",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535,
+                                    "x-hn-data-class": "pseudonymizable"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "port",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "address",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "x-hn-data-class": "local_only"
+                          }
+                        },
+                        "required": [
+                          "tier",
+                          "model",
+                          "input_usd",
+                          "output_usd",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "local_only"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "window_usd",
+                    "week_usd",
+                    "tiers"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "unreadable",
                       "x-hn-data-class": "shareable"
                     }
                   },
@@ -1604,7 +2180,7 @@
                             "url": {
                               "type": "string",
                               "maxLength": 2048,
-                              "pattern": "^https:\\/\\/[^\\s@?#]+$",
+                              "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
                               "x-hn-data-class": "local_only"
                             },
                             "small": {
@@ -1693,12 +2269,136 @@
                         }
                       ],
                       "x-hn-data-class": "local_only"
+                    },
+                    "tiers": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "small",
+                              "large"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "input_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "output_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "port",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535,
+                                    "x-hn-data-class": "pseudonymizable"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "port",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "address",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "x-hn-data-class": "local_only"
+                          }
+                        },
+                        "required": [
+                          "tier",
+                          "model",
+                          "input_usd",
+                          "output_usd",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "local_only"
                     }
                   },
                   "required": [
                     "kind",
                     "local",
-                    "cloud"
+                    "cloud",
+                    "tiers"
                   ],
                   "additionalProperties": false
                 },
@@ -1708,6 +2408,170 @@
                     "kind": {
                       "type": "string",
                       "const": "by_hand",
+                      "x-hn-data-class": "shareable"
+                    },
+                    "window_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "week_usd": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-hn-data-class": "pseudonymizable"
+                    },
+                    "tiers": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "local",
+                              "small",
+                              "large"
+                            ],
+                            "x-hn-data-class": "shareable"
+                          },
+                          "model": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "input_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "output_usd": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-hn-data-class": "pseudonymizable"
+                          },
+                          "to": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "port",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535,
+                                    "x-hn-data-class": "pseudonymizable"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "local_only",
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "port",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "address",
+                                    "x-hn-data-class": "shareable"
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                                    "x-hn-data-class": "local_only"
+                                  },
+                                  "data_class": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pseudonymizable",
+                                      "shareable"
+                                    ],
+                                    "x-hn-data-class": "shareable"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "data_class"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ],
+                            "x-hn-data-class": "local_only"
+                          }
+                        },
+                        "required": [
+                          "tier",
+                          "model",
+                          "input_usd",
+                          "output_usd",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "x-hn-data-class": "local_only"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "window_usd",
+                    "week_usd",
+                    "tiers"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "unreadable",
                       "x-hn-data-class": "shareable"
                     }
                   },
@@ -1719,86 +2583,54 @@
               ],
               "x-hn-data-class": "local_only"
             },
-            "sends": {
-              "maxItems": 3,
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "tier": {
-                    "type": "string",
-                    "enum": [
-                      "local",
-                      "small",
-                      "large"
-                    ],
-                    "x-hn-data-class": "shareable"
-                  },
-                  "to": {
-                    "oneOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "const": "port",
-                            "x-hn-data-class": "shareable"
-                          },
-                          "port": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 65535,
-                            "x-hn-data-class": "pseudonymizable"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "port"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "const": "address",
-                            "x-hn-data-class": "shareable"
-                          },
-                          "url": {
-                            "type": "string",
-                            "maxLength": 2048,
-                            "pattern": "^https:\\/\\/[^\\s@?#]+$",
-                            "x-hn-data-class": "local_only"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "url"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ],
-                    "x-hn-data-class": "local_only"
-                  },
-                  "data_class": {
-                    "type": "string",
-                    "enum": [
-                      "local_only",
-                      "pseudonymizable",
-                      "shareable"
-                    ],
-                    "x-hn-data-class": "shareable"
-                  }
+            "main_agent": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "small",
+                        "large"
+                      ],
+                      "x-hn-data-class": "shareable"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
                 },
-                "required": [
-                  "tier",
-                  "to",
-                  "data_class"
-                ],
-                "additionalProperties": false
+                "after": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "small",
+                        "large"
+                      ],
+                      "x-hn-data-class": "shareable"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hn-data-class": "shareable"
+                }
               },
-              "x-hn-data-class": "local_only"
+              "required": [
+                "before",
+                "after"
+              ],
+              "additionalProperties": false,
+              "x-hn-data-class": "shareable"
+            },
+            "deletes_key": {
+              "type": "boolean",
+              "x-hn-data-class": "shareable"
             },
             "free_models": {
               "maxItems": 2,
@@ -1848,7 +2680,8 @@
             "change_hash",
             "before",
             "after",
-            "sends",
+            "main_agent",
+            "deletes_key",
             "free_models",
             "checks"
           ],

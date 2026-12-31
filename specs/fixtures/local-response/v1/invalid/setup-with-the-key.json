@@ -24,7 +24,42 @@
         },
         "window_usd": 1,
         "week_usd": 5
-      }
+      },
+      "tiers": [
+        {
+          "tier": "local",
+          "model": "synthetic-local",
+          "input_usd": 0,
+          "output_usd": 0,
+          "to": {
+            "kind": "port",
+            "port": 8080,
+            "data_class": "local_only"
+          }
+        },
+        {
+          "tier": "small",
+          "model": "synthetic-small",
+          "input_usd": 1,
+          "output_usd": 5,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "pseudonymizable"
+          }
+        },
+        {
+          "tier": "large",
+          "model": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "shareable"
+          }
+        }
+      ]
     },
     "key_stored": true,
     "changed_at": "2026-01-05T08:00:00Z",

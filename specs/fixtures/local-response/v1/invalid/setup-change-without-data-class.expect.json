@@ -1,4 +1,0 @@
-{
-  "code": "invalid_value",
-  "path": ["result", "sends", 0, "data_class"]
-}

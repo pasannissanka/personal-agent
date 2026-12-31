@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "setup",
+    "setup": {
+      "kind": "unreadable"
+    },
+    "key_stored": false,
+    "changed_at": null
+  }
+}

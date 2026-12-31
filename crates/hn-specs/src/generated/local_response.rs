@@ -4866,8 +4866,9 @@ pub enum LocalResponseResult {
         before: LocalResponseSetupChangeBefore,
         change_hash: LocalResponseSetupChangeChangeHash,
         checks: ::std::vec::Vec<LocalResponseSetupChangeChecksItem>,
+        deletes_key: bool,
         free_models: ::std::vec::Vec<LocalResponseSetupChangeFreeModelsItem>,
-        sends: ::std::vec::Vec<LocalResponseSetupChangeSendsItem>,
+        main_agent: LocalResponseSetupChangeMainAgent,
     },
     ///LocalResponseSetupApplied
     #[serde(rename = "setup_applied")]
@@ -4963,22 +4964,78 @@ impl ::std::str::FromStr for LocalResponseSetupAppliedUncheckedItem {
         }
     }
 }
-///`LocalResponseSetupChangeAddressUrl`
+///`LocalResponseSetupByHandAddressDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupByHandAddressDataClass {
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupByHandAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupByHandAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupByHandAddressDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupByHandAddressDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupByHandAddressUrl`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
-pub struct LocalResponseSetupChangeAddressUrl(::std::string::String);
-impl ::std::ops::Deref for LocalResponseSetupChangeAddressUrl {
+pub struct LocalResponseSetupByHandAddressUrl(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupByHandAddressUrl {
     type Target = ::std::string::String;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
-impl ::std::convert::From<LocalResponseSetupChangeAddressUrl> for ::std::string::String {
-    fn from(value: LocalResponseSetupChangeAddressUrl) -> Self {
+impl ::std::convert::From<LocalResponseSetupByHandAddressUrl> for ::std::string::String {
+    fn from(value: LocalResponseSetupByHandAddressUrl) -> Self {
         value.0
     }
 }
-impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeAddressUrl {
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupByHandAddressUrl {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -4987,15 +5044,24 @@ impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeAddressUrl {
             return Err("longer than 2048 characters".into());
         }
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
 }
 impl ::std::convert::TryFrom<::std::string::String>
-for LocalResponseSetupChangeAddressUrl {
+for LocalResponseSetupByHandAddressUrl {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -5003,12 +5069,12 @@ for LocalResponseSetupChangeAddressUrl {
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
-impl ::std::fmt::Display for LocalResponseSetupChangeAddressUrl {
+impl ::std::fmt::Display for LocalResponseSetupByHandAddressUrl {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
     }
 }
-impl ::std::str::FromStr for LocalResponseSetupChangeAddressUrl {
+impl ::std::str::FromStr for LocalResponseSetupByHandAddressUrl {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
@@ -5016,7 +5082,7 @@ impl ::std::str::FromStr for LocalResponseSetupChangeAddressUrl {
         ::std::convert::TryFrom::try_from(value)
     }
 }
-impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeAddressUrl {
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupByHandAddressUrl {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -5028,6 +5094,230 @@ impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeAddressUrl {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
     }
+}
+///`LocalResponseSetupByHandPortDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupByHandPortDataClass {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupByHandPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupByHandPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupByHandPortDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupByHandPortDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupByHandTiersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalResponseSetupByHandTiersItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub input_usd: ::std::option::Option<f64>,
+    pub model: LocalResponseSetupByHandTiersItemModel,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub output_usd: ::std::option::Option<f64>,
+    pub tier: LocalResponseSetupByHandTiersItemTier,
+    pub to: LocalResponseSetupByHandTiersItemTo,
+}
+///`LocalResponseSetupByHandTiersItemModel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupByHandTiersItemModel(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupByHandTiersItemModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupByHandTiersItemModel>
+for ::std::string::String {
+    fn from(value: LocalResponseSetupByHandTiersItemModel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupByHandTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupByHandTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupByHandTiersItemModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupByHandTiersItemModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupByHandTiersItemModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSetupByHandTiersItemTier`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupByHandTiersItemTier {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "large")]
+    Large,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupByHandTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupByHandTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupByHandTiersItemTier {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Small => f.write_str("small"),
+            Self::Large => f.write_str("large"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupByHandTiersItemTier {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "small" => Ok(Self::Small),
+            "large" => Ok(Self::Large),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupByHandTiersItemTo`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "kind", deny_unknown_fields)]
+pub enum LocalResponseSetupByHandTiersItemTo {
+    ///LocalResponseSetupByHandPort
+    #[serde(rename = "port")]
+    Port {
+        data_class: LocalResponseSetupByHandPortDataClass,
+        port: ::std::num::NonZeroU64,
+    },
+    ///LocalResponseSetupByHandAddress
+    #[serde(rename = "address")]
+    Address {
+        data_class: LocalResponseSetupByHandAddressDataClass,
+        url: LocalResponseSetupByHandAddressUrl,
+    },
 }
 ///`LocalResponseSetupChangeAfter`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
@@ -5043,10 +5333,20 @@ pub enum LocalResponseSetupChangeAfter {
         cloud: ::std::option::Option<LocalResponseSetupChangeSetCloud>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         local: ::std::option::Option<LocalResponseSetupChangeSetLocal>,
+        tiers: ::std::vec::Vec<LocalResponseSetupChangeSetTiersItem>,
     },
     ///LocalResponseSetupChangeByHand
     #[serde(rename = "by_hand")]
-    ByHand,
+    ByHand {
+        tiers: ::std::vec::Vec<LocalResponseSetupChangeByHandTiersItem>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        week_usd: ::std::option::Option<f64>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        window_usd: ::std::option::Option<f64>,
+    },
+    ///LocalResponseSetupChangeUnreadable
+    #[serde(rename = "unreadable")]
+    Unreadable,
 }
 ///`LocalResponseSetupChangeBefore`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
@@ -5062,10 +5362,376 @@ pub enum LocalResponseSetupChangeBefore {
         cloud: ::std::option::Option<LocalResponseSetupChangeSetCloud>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         local: ::std::option::Option<LocalResponseSetupChangeSetLocal>,
+        tiers: ::std::vec::Vec<LocalResponseSetupChangeSetTiersItem>,
     },
     ///LocalResponseSetupChangeByHand
     #[serde(rename = "by_hand")]
-    ByHand,
+    ByHand {
+        tiers: ::std::vec::Vec<LocalResponseSetupChangeByHandTiersItem>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        week_usd: ::std::option::Option<f64>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        window_usd: ::std::option::Option<f64>,
+    },
+    ///LocalResponseSetupChangeUnreadable
+    #[serde(rename = "unreadable")]
+    Unreadable,
+}
+///`LocalResponseSetupChangeByHandAddressDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupChangeByHandAddressDataClass {
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeByHandAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeByHandAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeByHandAddressDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeByHandAddressDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeByHandAddressUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupChangeByHandAddressUrl(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupChangeByHandAddressUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupChangeByHandAddressUrl>
+for ::std::string::String {
+    fn from(value: LocalResponseSetupChangeByHandAddressUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeByHandAddressUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeByHandAddressUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeByHandAddressUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeByHandAddressUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeByHandAddressUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSetupChangeByHandPortDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupChangeByHandPortDataClass {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeByHandPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeByHandPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeByHandPortDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeByHandPortDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeByHandTiersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalResponseSetupChangeByHandTiersItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub input_usd: ::std::option::Option<f64>,
+    pub model: LocalResponseSetupChangeByHandTiersItemModel,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub output_usd: ::std::option::Option<f64>,
+    pub tier: LocalResponseSetupChangeByHandTiersItemTier,
+    pub to: LocalResponseSetupChangeByHandTiersItemTo,
+}
+///`LocalResponseSetupChangeByHandTiersItemModel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupChangeByHandTiersItemModel(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupChangeByHandTiersItemModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupChangeByHandTiersItemModel>
+for ::std::string::String {
+    fn from(value: LocalResponseSetupChangeByHandTiersItemModel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeByHandTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeByHandTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeByHandTiersItemModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeByHandTiersItemModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeByHandTiersItemModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSetupChangeByHandTiersItemTier`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupChangeByHandTiersItemTier {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "large")]
+    Large,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeByHandTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeByHandTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeByHandTiersItemTier {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Small => f.write_str("small"),
+            Self::Large => f.write_str("large"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeByHandTiersItemTier {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "small" => Ok(Self::Small),
+            "large" => Ok(Self::Large),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeByHandTiersItemTo`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "kind", deny_unknown_fields)]
+pub enum LocalResponseSetupChangeByHandTiersItemTo {
+    ///LocalResponseSetupChangeByHandPort
+    #[serde(rename = "port")]
+    Port {
+        data_class: LocalResponseSetupChangeByHandPortDataClass,
+        port: ::std::num::NonZeroU64,
+    },
+    ///LocalResponseSetupChangeByHandAddress
+    #[serde(rename = "address")]
+    Address {
+        data_class: LocalResponseSetupChangeByHandAddressDataClass,
+        url: LocalResponseSetupChangeByHandAddressUrl,
+    },
 }
 ///`LocalResponseSetupChangeChangeHash`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -5328,11 +5994,12 @@ impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeFreeModelsItem {
             })
     }
 }
-///`LocalResponseSetupChangeSendsItem`
+///`LocalResponseSetupChangeMainAgent`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
     Clone,
+    Copy,
     Debug,
     Eq,
     Hash,
@@ -5341,12 +6008,13 @@ impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeFreeModelsItem {
     PartialOrd
 )]
 #[serde(deny_unknown_fields)]
-pub struct LocalResponseSetupChangeSendsItem {
-    pub data_class: LocalResponseSetupChangeSendsItemDataClass,
-    pub tier: LocalResponseSetupChangeSendsItemTier,
-    pub to: LocalResponseSetupChangeSendsItemTo,
+pub struct LocalResponseSetupChangeMainAgent {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub after: ::std::option::Option<LocalResponseSetupChangeMainAgentAfter>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub before: ::std::option::Option<LocalResponseSetupChangeMainAgentBefore>,
 }
-///`LocalResponseSetupChangeSendsItemDataClass`
+///`LocalResponseSetupChangeMainAgentAfter`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -5359,67 +6027,7 @@ pub struct LocalResponseSetupChangeSendsItem {
     PartialEq,
     PartialOrd
 )]
-pub enum LocalResponseSetupChangeSendsItemDataClass {
-    #[serde(rename = "local_only")]
-    LocalOnly,
-    #[serde(rename = "pseudonymizable")]
-    Pseudonymizable,
-    #[serde(rename = "shareable")]
-    Shareable,
-}
-impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSendsItemDataClass {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
-impl ::std::convert::TryFrom<::std::string::String>
-for LocalResponseSetupChangeSendsItemDataClass {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
-impl ::std::fmt::Display for LocalResponseSetupChangeSendsItemDataClass {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        match *self {
-            Self::LocalOnly => f.write_str("local_only"),
-            Self::Pseudonymizable => f.write_str("pseudonymizable"),
-            Self::Shareable => f.write_str("shareable"),
-        }
-    }
-}
-impl ::std::str::FromStr for LocalResponseSetupChangeSendsItemDataClass {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        match value {
-            "local_only" => Ok(Self::LocalOnly),
-            "pseudonymizable" => Ok(Self::Pseudonymizable),
-            "shareable" => Ok(Self::Shareable),
-            _ => Err("invalid value".into()),
-        }
-    }
-}
-///`LocalResponseSetupChangeSendsItemTier`
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
-pub enum LocalResponseSetupChangeSendsItemTier {
+pub enum LocalResponseSetupChangeMainAgentAfter {
     #[serde(rename = "local")]
     Local,
     #[serde(rename = "small")]
@@ -5427,7 +6035,7 @@ pub enum LocalResponseSetupChangeSendsItemTier {
     #[serde(rename = "large")]
     Large,
 }
-impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSendsItemTier {
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeMainAgentAfter {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -5436,7 +6044,7 @@ impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSendsItemTier {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String>
-for LocalResponseSetupChangeSendsItemTier {
+for LocalResponseSetupChangeMainAgentAfter {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -5444,7 +6052,7 @@ for LocalResponseSetupChangeSendsItemTier {
         value.parse()
     }
 }
-impl ::std::fmt::Display for LocalResponseSetupChangeSendsItemTier {
+impl ::std::fmt::Display for LocalResponseSetupChangeMainAgentAfter {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Local => f.write_str("local"),
@@ -5453,7 +6061,7 @@ impl ::std::fmt::Display for LocalResponseSetupChangeSendsItemTier {
         }
     }
 }
-impl ::std::str::FromStr for LocalResponseSetupChangeSendsItemTier {
+impl ::std::str::FromStr for LocalResponseSetupChangeMainAgentAfter {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
@@ -5466,11 +6074,12 @@ impl ::std::str::FromStr for LocalResponseSetupChangeSendsItemTier {
         }
     }
 }
-///`LocalResponseSetupChangeSendsItemTo`
+///`LocalResponseSetupChangeMainAgentBefore`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
     Clone,
+    Copy,
     Debug,
     Eq,
     Hash,
@@ -5478,14 +6087,184 @@ impl ::std::str::FromStr for LocalResponseSetupChangeSendsItemTier {
     PartialEq,
     PartialOrd
 )]
-#[serde(tag = "kind", deny_unknown_fields)]
-pub enum LocalResponseSetupChangeSendsItemTo {
-    ///LocalResponseSetupChangePort
-    #[serde(rename = "port")]
-    Port { port: ::std::num::NonZeroU64 },
-    ///LocalResponseSetupChangeAddress
-    #[serde(rename = "address")]
-    Address { url: LocalResponseSetupChangeAddressUrl },
+pub enum LocalResponseSetupChangeMainAgentBefore {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "large")]
+    Large,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeMainAgentBefore {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeMainAgentBefore {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeMainAgentBefore {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Small => f.write_str("small"),
+            Self::Large => f.write_str("large"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeMainAgentBefore {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "small" => Ok(Self::Small),
+            "large" => Ok(Self::Large),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeSetAddressDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupChangeSetAddressDataClass {
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSetAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeSetAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeSetAddressDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeSetAddressDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeSetAddressUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupChangeSetAddressUrl(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupChangeSetAddressUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupChangeSetAddressUrl>
+for ::std::string::String {
+    fn from(value: LocalResponseSetupChangeSetAddressUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSetAddressUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeSetAddressUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeSetAddressUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeSetAddressUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeSetAddressUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`LocalResponseSetupChangeSetCloud`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
@@ -5731,9 +6510,18 @@ impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSetCloudUrl {
             return Err("longer than 2048 characters".into());
         }
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
@@ -5854,6 +6642,230 @@ impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeSetLocalModel {
             })
     }
 }
+///`LocalResponseSetupChangeSetPortDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupChangeSetPortDataClass {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSetPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeSetPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeSetPortDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeSetPortDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeSetTiersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalResponseSetupChangeSetTiersItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub input_usd: ::std::option::Option<f64>,
+    pub model: LocalResponseSetupChangeSetTiersItemModel,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub output_usd: ::std::option::Option<f64>,
+    pub tier: LocalResponseSetupChangeSetTiersItemTier,
+    pub to: LocalResponseSetupChangeSetTiersItemTo,
+}
+///`LocalResponseSetupChangeSetTiersItemModel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupChangeSetTiersItemModel(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupChangeSetTiersItemModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupChangeSetTiersItemModel>
+for ::std::string::String {
+    fn from(value: LocalResponseSetupChangeSetTiersItemModel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSetTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeSetTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeSetTiersItemModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeSetTiersItemModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangeSetTiersItemModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSetupChangeSetTiersItemTier`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupChangeSetTiersItemTier {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "large")]
+    Large,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupChangeSetTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupChangeSetTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupChangeSetTiersItemTier {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Small => f.write_str("small"),
+            Self::Large => f.write_str("large"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupChangeSetTiersItemTier {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "small" => Ok(Self::Small),
+            "large" => Ok(Self::Large),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupChangeSetTiersItemTo`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "kind", deny_unknown_fields)]
+pub enum LocalResponseSetupChangeSetTiersItemTo {
+    ///LocalResponseSetupChangeSetPort
+    #[serde(rename = "port")]
+    Port {
+        data_class: LocalResponseSetupChangeSetPortDataClass,
+        port: ::std::num::NonZeroU64,
+    },
+    ///LocalResponseSetupChangeSetAddress
+    #[serde(rename = "address")]
+    Address {
+        data_class: LocalResponseSetupChangeSetAddressDataClass,
+        url: LocalResponseSetupChangeSetAddressUrl,
+    },
+}
 ///`LocalResponseSetupChangedAt`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -5913,6 +6925,136 @@ impl ::std::str::FromStr for LocalResponseSetupChangedAt {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupChangedAt {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSetupSetAddressDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupSetAddressDataClass {
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupSetAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupSetAddressDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupSetAddressDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupSetAddressDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupSetAddressUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupSetAddressUrl(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupSetAddressUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupSetAddressUrl> for ::std::string::String {
+    fn from(value: LocalResponseSetupSetAddressUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupSetAddressUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalResponseSetupSetAddressUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupSetAddressUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupSetAddressUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupSetAddressUrl {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -6167,9 +7309,18 @@ impl ::std::convert::TryFrom<&str> for LocalResponseSetupSetCloudUrl {
             return Err("longer than 2048 characters".into());
         }
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
@@ -6287,6 +7438,230 @@ impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupSetLocalModel {
             })
     }
 }
+///`LocalResponseSetupSetPortDataClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupSetPortDataClass {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupSetPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupSetPortDataClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupSetPortDataClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupSetPortDataClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupSetTiersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalResponseSetupSetTiersItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub input_usd: ::std::option::Option<f64>,
+    pub model: LocalResponseSetupSetTiersItemModel,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub output_usd: ::std::option::Option<f64>,
+    pub tier: LocalResponseSetupSetTiersItemTier,
+    pub to: LocalResponseSetupSetTiersItemTo,
+}
+///`LocalResponseSetupSetTiersItemModel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalResponseSetupSetTiersItemModel(::std::string::String);
+impl ::std::ops::Deref for LocalResponseSetupSetTiersItemModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalResponseSetupSetTiersItemModel>
+for ::std::string::String {
+    fn from(value: LocalResponseSetupSetTiersItemModel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupSetTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupSetTiersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupSetTiersItemModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupSetTiersItemModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalResponseSetupSetTiersItemModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalResponseSetupSetTiersItemTier`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalResponseSetupSetTiersItemTier {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "large")]
+    Large,
+}
+impl ::std::convert::TryFrom<&str> for LocalResponseSetupSetTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalResponseSetupSetTiersItemTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalResponseSetupSetTiersItemTier {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Small => f.write_str("small"),
+            Self::Large => f.write_str("large"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalResponseSetupSetTiersItemTier {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "small" => Ok(Self::Small),
+            "large" => Ok(Self::Large),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalResponseSetupSetTiersItemTo`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "kind", deny_unknown_fields)]
+pub enum LocalResponseSetupSetTiersItemTo {
+    ///LocalResponseSetupSetPort
+    #[serde(rename = "port")]
+    Port {
+        data_class: LocalResponseSetupSetPortDataClass,
+        port: ::std::num::NonZeroU64,
+    },
+    ///LocalResponseSetupSetAddress
+    #[serde(rename = "address")]
+    Address {
+        data_class: LocalResponseSetupSetAddressDataClass,
+        url: LocalResponseSetupSetAddressUrl,
+    },
+}
 ///`LocalResponseSetupSetup`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
 #[serde(tag = "kind", deny_unknown_fields)]
@@ -6301,10 +7676,20 @@ pub enum LocalResponseSetupSetup {
         cloud: ::std::option::Option<LocalResponseSetupSetCloud>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         local: ::std::option::Option<LocalResponseSetupSetLocal>,
+        tiers: ::std::vec::Vec<LocalResponseSetupSetTiersItem>,
     },
     ///LocalResponseSetupByHand
     #[serde(rename = "by_hand")]
-    ByHand,
+    ByHand {
+        tiers: ::std::vec::Vec<LocalResponseSetupByHandTiersItem>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        week_usd: ::std::option::Option<f64>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        window_usd: ::std::option::Option<f64>,
+    },
+    ///LocalResponseSetupUnreadable
+    #[serde(rename = "unreadable")]
+    Unreadable,
 }
 ///`LocalResponseStartedConversationId`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

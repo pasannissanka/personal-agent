@@ -220,6 +220,7 @@ describe("local client contract rules", () => {
     expect(named.map(([name, s]) => [name, s.type])).toEqual([
       ["key", "string"],
       ["key_stored", "boolean"],
+      ["deletes_key", "boolean"],
     ]);
     const key = "synthetic-key-not-real";
     for (const file of ["setup-read", "setup-preview", "status"]) {
@@ -253,12 +254,21 @@ describe("local client contract rules", () => {
       const doc = patched("local-request", "setup-preview", { change: { ...change, ...claim } });
       expect(ok("local-request", doc)).toBe(false);
     }
-    const [send] = valid("local-response", "setup-change").result.sends as Doc[];
-    for (const missing of ["tier", "to", "data_class"]) {
-      const sends = [{ ...send, [missing]: undefined }];
-      expect(ok("local-response", patched("local-response", "setup-change", { sends }))).toBe(
-        false,
-      );
+    const { after } = valid("local-response", "setup-change").result as { after: Doc };
+    for (const [tier, data_class, want] of [
+      [0, "local_only", true],
+      [1, "shareable", true],
+      [1, "local_only", false],
+      [1, undefined, false],
+    ] as const) {
+      const one = (after.tiers as Doc[])[tier] as Doc & { to: Doc };
+      const tiers = [{ ...one, to: { ...one.to, data_class } }];
+      const doc = patched("local-response", "setup-change", { after: { ...after, tiers } });
+      expect({ tier, data_class, ok: ok("local-response", doc) }).toEqual({
+        tier,
+        data_class,
+        ok: want,
+      });
     }
   });
 

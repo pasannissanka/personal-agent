@@ -1089,7 +1089,7 @@ const setupUrl = () =>
     z
       .string()
       .max(2048)
-      .regex(/^https:\/\/[^\s@?#]+$/),
+      .regex(/^https:\/\/[^\s/@?#]+(?:\/[^\s?#]*)?$/),
     L,
   );
 const setupCloud = {
@@ -1105,7 +1105,8 @@ const setupCloud = {
 };
 /**
  * The models, the provider and the budgets that the user wants (ADR-0055): the whole setup, not a part of it. hostd
- * keeps what is not in it, such as the jobs and a stricter data class of a tier. It refuses one with neither part.
+ * keeps a stricter data class of a tier and the jobs that the user changed by hand. The other jobs follow the tiers that
+ * are set up, as `hn setup` does it. It refuses a change with neither part.
  */
 const setupChange = classed(
   z
@@ -1115,8 +1116,8 @@ const setupChange = classed(
         z
           .object({
             ...setupCloud,
-            // What becomes of the provider's key. `keep` only when one is stored for this very address, `replace` too;
-            // `set` only when none is. The key itself is never in here.
+            // What becomes of the provider's key. `keep` and `replace` only when one is stored for this provider at this
+            // address, `set` only when none is. The key itself is never in here.
             key: classed(z.enum(["keep", "set", "replace"]), S),
           })
           .strict()
@@ -1212,7 +1213,8 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // Changes nothing. The answer says what the change would do, and gives the hash that `setup.apply` needs.
   localRequest("setup.preview", { change: setupChange }),
   // `changed` when hostd would now give another hash. The answer can take minutes: hostd first makes a small call to
-  // each server that is new, and stores nothing before that has passed. `busy` while another change runs.
+  // each server with a new address, port or model, and stores nothing before that has passed. `busy` while another
+  // change runs.
   // `key` when the change sets or replaces one, and only then.
   localRequest("setup.apply", {
     change: setupChange,
@@ -1456,20 +1458,71 @@ const listOf = <N extends string, T extends z.ZodType>(status: N, item: T) =>
     })
     .strict();
 
-/** The setup in force, as far as a change can say it. The key is not in it. */
+const setupTierName = () => classed(ModelTier.exclude(["inherit"]), S);
+/** The tiers that are set up, and where the user's data may go for each. */
+const setupTiers = () =>
+  classed(
+    z
+      .array(
+        z
+          .object({
+            tier: setupTierName(),
+            // As the file has it. Someone may have written it by hand.
+            model: text(P, 128),
+            // For a million tokens. Null when the file has no price.
+            input_usd: classed(z.number().min(0).nullable(), P),
+            output_usd: classed(z.number().min(0).nullable(), P),
+            // `data_class` is the strictest that may go there, and with it every looser one. `local_only` is all data.
+            to: classed(
+              z.discriminatedUnion("kind", [
+                z
+                  .object({
+                    kind: classed(z.literal("port"), S),
+                    port: classed(z.int().min(1).max(65535), P),
+                    data_class: classed(DataClass, S),
+                  })
+                  .strict(),
+                z
+                  .object({
+                    kind: classed(z.literal("address"), S),
+                    url: setupUrl(),
+                    data_class: classed(CloudClearance, S),
+                  })
+                  .strict(),
+              ]),
+              L,
+            ),
+          })
+          .strict(),
+      )
+      .max(3),
+    L,
+  );
+/** A setup as it is, or would be, in force. The key is not in it. */
 const setupNow = () =>
   classed(
     z.discriminatedUnion("kind", [
       z.object({ kind: classed(z.literal("none"), S) }).strict(),
+      // What a change can say. A provider in the files that no tier uses makes no difference.
       z
         .object({
           kind: classed(z.literal("set"), S),
           local: setupLocal(),
           cloud: classed(z.object(setupCloud).strict().nullable(), L),
+          tiers: setupTiers(),
         })
         .strict(),
-      // Files that say what a change cannot, such as two providers, or that hostd cannot read. A change replaces them.
-      z.object({ kind: classed(z.literal("by_hand"), S) }).strict(),
+      // More than a change can say, such as tiers of two providers. A change replaces it, but not a stricter class.
+      z
+        .object({
+          kind: classed(z.literal("by_hand"), S),
+          window_usd: classed(usd().nullable(), P),
+          week_usd: classed(usd().nullable(), P),
+          tiers: setupTiers(),
+        })
+        .strict(),
+      // hostd cannot read the files, so it cannot say what a change would replace. A client has to say that.
+      z.object({ kind: classed(z.literal("unreadable"), S) }).strict(),
     ]),
     L,
   );
@@ -1577,44 +1630,27 @@ export const LocalResponse = z
         z
           .object({
             status: classed(z.literal("setup_change"), S),
-            // Of the change, of all that is said here and of the files on disk.
+            // Of the change, of all that is said here and of the files on disk. Not of the key.
             change_hash: changeHash,
             before: setupNow(),
             // As it would be in force: the port is another one than in the change when a variable of hostd sets it.
             after: setupNow(),
-            // Where the user's data may go, one entry for each tier that is set up.
-            sends: classed(
+            // The tier that answers the user's questions, whose text goes there. Null when none can.
+            main_agent: classed(
               z
-                .array(
-                  z
-                    .object({
-                      tier: classed(ModelTier.exclude(["inherit"]), S),
-                      to: classed(
-                        z.discriminatedUnion("kind", [
-                          z
-                            .object({
-                              kind: classed(z.literal("port"), S),
-                              port: classed(z.int().min(1).max(65535), P),
-                            })
-                            .strict(),
-                          z
-                            .object({ kind: classed(z.literal("address"), S), url: setupUrl() })
-                            .strict(),
-                        ]),
-                        L,
-                      ),
-                      // The strictest class that may go there, and with it every looser one. `local_only` is all data.
-                      data_class: classed(DataClass, S),
-                    })
-                    .strict(),
-                )
-                .max(3),
-              L,
+                .object({
+                  before: classed(setupTierName().nullable(), S),
+                  after: classed(setupTierName().nullable(), S),
+                })
+                .strict(),
+              S,
             ),
+            // A key is in the vault now and will not be, because its provider or address is no longer used.
+            deletes_key: classed(z.boolean(), S),
             // These have no price, so no budget limits them.
             free_models: classed(z.array(setupModelName()).max(2), P),
-            // The servers that are new, and with them the small calls that `setup.apply` makes first. `no_budget`: the
-            // call would cost money and no budget allows it, so the server stays unchecked.
+            // The servers with a new address, port or model, and the small call to each that `setup.apply` makes first.
+            // `no_budget`: the call would cost money and no budget allows it, so the server stays unchecked.
             checks: classed(
               z
                 .array(
@@ -1717,10 +1753,13 @@ export const LocalResponse = z
                 "too_large",
                 // Since 1.4, only to the requests for the setup, which can also get `changed` and `busy`.
                 "invalid_setup",
-                // The change keeps a key that is not stored, sets one where one is, or came without its key or with one
-                // too many. `detail` says which.
+                // `detail`: `setup.no_key` (none is stored to keep or replace), `setup.key_exists` (one is stored, but the
+                // change sets one), `setup.key_missing` (none came with `setup.apply`) or `setup.key_unexpected`.
                 "key_mismatch",
-                // A new server gave no answer like a model. The old setup stays, and a new key is stored nowhere.
+                // A checked server gave no answer like a model. The old setup stays, and a new key is stored nowhere.
+                // `detail` is `setup.local_` or `setup.cloud_` with `unreachable`, `unauthorized`, `forbidden`, `unpaid`,
+                // `not_found`, `refused`, `limited`, `timeout`, `failed` or `no_model`: always from this list, never
+                // from what the server said (C-21).
                 "check_failed",
                 // This hostd cannot read or change its setup.
                 "unsupported",

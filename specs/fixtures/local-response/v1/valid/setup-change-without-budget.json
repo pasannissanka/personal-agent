@@ -25,31 +25,42 @@
         },
         "window_usd": 1,
         "week_usd": 0
-      }
-    },
-    "sends": [
-      {
-        "tier": "small",
-        "to": {
-          "kind": "address",
-          "url": "https://api.example.com/v1"
-        },
-        "data_class": "pseudonymizable"
       },
-      {
-        "tier": "large",
-        "to": {
-          "kind": "address",
-          "url": "https://api.example.com/v1"
+      "tiers": [
+        {
+          "tier": "small",
+          "model": "synthetic-free",
+          "input_usd": 0,
+          "output_usd": 0,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "pseudonymizable"
+          }
         },
-        "data_class": "shareable"
-      }
-    ],
+        {
+          "tier": "large",
+          "model": "synthetic-large",
+          "input_usd": 3,
+          "output_usd": 15,
+          "to": {
+            "kind": "address",
+            "url": "https://api.example.com/v1",
+            "data_class": "shareable"
+          }
+        }
+      ]
+    },
+    "main_agent": {
+      "before": null,
+      "after": "small"
+    },
+    "deletes_key": false,
     "free_models": ["synthetic-free"],
     "checks": [
       {
         "server": "cloud",
-        "call": "no_budget"
+        "call": "free"
       }
     ]
   }

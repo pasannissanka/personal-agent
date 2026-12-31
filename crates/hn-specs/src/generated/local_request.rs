@@ -3503,9 +3503,18 @@ impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeCloudUr
             return Err("longer than 2048 characters".into());
         }
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
@@ -4067,9 +4076,18 @@ impl ::std::convert::TryFrom<&str> for LocalRequestSetupPreviewParamsChangeCloud
             return Err("longer than 2048 characters".into());
         }
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
