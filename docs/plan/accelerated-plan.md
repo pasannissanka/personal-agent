@@ -14,16 +14,16 @@ The working rules of the old plan hold: one task is one PR, at most 3 open agent
 
 ## Steps
 
-| Step | Dates           | Goal                                | From the old plan                        | Exit                                                                                             |
-| ---- | --------------- | ----------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| A1   | 27 Dec to 2 Jan | hostd that can be used every day    | P1 gate, part of P2                      | A question, an approval and a saved note go through one running hostd; a bad start rolls back    |
-| A2   | 3 to 9 Jan      | Agent harness                       | P4 without the pack-architect; P2 solver | On Linux, a subagent proposes a plan, `solve` places it and the user approves it in the CLI      |
-| A3   | 10 to 16 Jan    | Tray, services, UI foundation       | P2 without macOS; first half of P3 UI    | Installs on Windows and Linux; quitting the tray leaves hostd running; a fixture surface renders |
-| A4   | 17 to 23 Jan    | Desktop UI                          | P3 without phones and relay              | "Plan my days around my shifts" is asked, approved and shown in Today, all in the desktop app    |
-| B    | Mac + 1 week    | macOS                               | macOS part of P2                         | `P2-GATE-01` to `P2-GATE-03`, and the macOS boundary suite                                       |
-| C    | after B         | Relay, Android, then iOS            | rest of P3; iOS from P6                  | `P3-GATE-01` to `P3-GATE-03`                                                                     |
-| D    | beside C        | Connectors                          | P5                                       | `P5-GATE-01` to `P5-GATE-04`                                                                     |
-| E    | after C and D   | Pack-architect if still open, to v1 | rest of P4; P6                           | `P4-GATE-01` to `P4-GATE-04`, `P6-GATE-01` to `P6-GATE-07`                                       |
+| Step | Dates           | Goal                                            | From the old plan                        | Exit                                                                                             |
+| ---- | --------------- | ----------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| A1   | 27 Dec to 2 Jan | hostd that can be used every day                | P1 gate, part of P2                      | A question, an approval and a saved note go through one running hostd; a bad start rolls back    |
+| A2   | 3 to 9 Jan      | Agent harness                                   | P4 without the pack-architect; P2 solver | On Linux, a subagent proposes a plan, `solve` places it and the user approves it in the CLI      |
+| A3   | 10 to 16 Jan    | Tray, services, UI foundation                   | P2 without macOS; first half of P3 UI    | Installs on Windows and Linux; quitting the tray leaves hostd running; a fixture surface renders |
+| A4   | 17 to 23 Jan    | Desktop UI                                      | P3 without phones and relay              | "Plan my days around my shifts" is asked, approved and shown in Today, all in the desktop app    |
+| B    | Mac + 1 week    | macOS                                           | macOS part of P2                         | `P2-GATE-01` to `P2-GATE-03`, and the macOS boundary suite                                       |
+| C    | after B         | Relay, Android, then iOS                        | rest of P3; iOS from P6                  | `P3-GATE-01` to `P3-GATE-03`                                                                     |
+| D    | beside C        | Connectors                                      | P5                                       | `P5-GATE-01` to `P5-GATE-04`                                                                     |
+| E    | after C and D   | Pack-architect if still open, onboarding, to v1 | rest of P4; P6                           | `P4-GATE-01` to `P4-GATE-04`, `P6-GATE-01` to `P6-GATE-07`                                       |
 
 A phase gate closes only when all of its checks pass, whatever step the work was done in. P2 therefore stays open until step B.
 
@@ -283,6 +283,26 @@ Known gaps without a card in A4:
 - **C, phones:** relay and QR pairing, signed 48-hour bundle, Android, push, widgets, then iOS.
 - **D, connectors:** pinning and drift, the data class of answers (OQ-17), Google Calendar and Drive, quarantined reader, Gmail. It needs neither a Mac nor a phone and can move earlier.
 - **E, v1:** pack-architect evals, activation pipeline and CEL rules if still open, backups, Doctor, staged rollout, stack traces of every failed update (OQ-18), 14-day dogfood run. Plan the updates and these reports together, close to v1.
+
+### Onboarding, in step E
+
+The maintainer asked for it on 2026-12-31. It comes once the app, the connectors and packs (plugins in Claude Code's words) are there, because it only leads through what they already do. Its cards are written with those of step E, after C and D and the pack-architect. Until then the Settings screen and `hn setup` are the way in.
+
+What a new user goes through, in the app:
+
+1. **This machine.** Doctor says whether agents can run here, and what to do if not.
+2. **A model.** A local one, or a cloud provider with its key and budgets, in the window that ADR-0055 describes. It says what stays on the machine and what may leave it.
+3. **Sources.** Connect a calendar or another service, one at a time, each with its own install card.
+4. **A first pack.** The user says what they want help with, the pack-architect drafts a pack, and the user sees what it may do before it is switched on. The app suggests no ready-made pack.
+5. **A phone,** paired by QR code.
+6. **A first question,** whose answer or plan shows in Today.
+
+What the cards must keep:
+
+- Only the model is needed to go on. Every other step can be skipped and found again in Settings, and a flow that was left goes on where it stopped.
+- It uses the screens, checks and requests of Settings, Sources and the pack install, and has no way of its own around them. No step approves several things at once ([C-13](../../CONSTRAINTS.md#c-13)).
+- No account, and nothing about its use is sent anywhere ([C-20](../../CONSTRAINTS.md#c-20)).
+- A user who has only installed the app gets from the first start to a first answer without a terminal, tested on each desktop system.
 
 ## Checkpoints and cuts
 

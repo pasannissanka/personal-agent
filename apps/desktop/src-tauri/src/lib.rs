@@ -9,6 +9,14 @@ pub mod update;
 #[cfg(feature = "app")]
 pub mod window;
 
+/// The settings of the app and the files of its page. Only here: each place with this macro writes the files to the
+/// same directory, and cargo compiles the app beside its tests, so that one could take in half a file of the other. The
+/// window then stays blank. Not in the tests of this library, which cargo compiles beside it too.
+#[cfg(all(feature = "app", not(test)))]
+pub fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 /// The entries of the tray menu that do something. Every action of the app is here: on Linux a click on the icon
 /// itself sends no event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

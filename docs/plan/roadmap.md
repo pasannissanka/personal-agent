@@ -23,6 +23,7 @@ This file is the only place that defines release scope. Other docs link here; th
 - **Harness runtime (`agentd`):** main agent, flat subagents (maxSpawnDepth=1), `@hn/llm` with a local base URL and the replay provider, pack-architect with validator and repair loop, `engined` CP-SAT solver (ADR-0005, ADR-0014, ADR-0021).
 - **Generated UI:** `surface/1`, `homenode.core@1` (about 40 components), spec runtime and renderer, the signed 48-hour bundle, five widget templates (`w.stat`, `w.progress`, `w.agenda3`, `w.list5`, `w.action`) (ADR-0010).
 - **Clients:** Android first, then iOS; web (read and approve); Tauri desktop as tray and installer; the node as an OS service; Docker image (ADR-0020).
+- **Onboarding:** the app leads a new user through the model, sources, a first pack and a phone ([outline](accelerated-plan.md#onboarding-in-step-e)).
 - **Transport:** Noise IK blind relay, push, QR pairing (ADR-0011, ADR-0012).
 - **Integrations:** user-registered MCP servers (shown as connectors) with install cards, pinned hashes and drift suspension; Google Calendar and Drive on the vendor client; Gmail through the user's own Google project; quarantined reader (ADR-0006, ADR-0022).
 - **Device capability added by plan change:** the Android notification listener (capture behind a rules gate), delivered in P5 by WS08. The implementation plan had no phase for it, yet the work pack depends on it.
@@ -117,12 +118,13 @@ A slip cuts platforms and breadth, never these:
 
 ## Plan changes recorded here
 
-| Change                                                                 | Source                    | Where it lands                                             |
-| ---------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------- |
-| Android notification listener added to v1                              | Council round 2 (T17)     | P5, WS08                                                   |
-| Reference packs as golden fixtures                                     | Council round 2 (T9, T18) | P3 (day-planner), P5 (work-todos); `specs/fixtures/packs/` |
-| Product exit criteria (reference packs, 14-day dogfood)                | Council round 2 (T18)     | P6 gate                                                    |
-| Spike (d): notarize a Bun-compiled binary                              | Council round 2 (T15)     | P0, WS10                                                   |
-| Six named spike targets; Windows arm64 tier 2                          | Council round 2 (T15)     | ADR-0003                                                   |
-| mac/win CI on PRs that touch sandbox paths (public repo, free runners) | Council round 2 (T16)     | P0, WS10                                                   |
-| v1.1 is skills import only; breadth is v2                              | Maintainer decision       | This file                                                  |
+| Change                                                                 | Source                          | Where it lands                                             |
+| ---------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------- |
+| Android notification listener added to v1                              | Council round 2 (T17)           | P5, WS08                                                   |
+| Reference packs as golden fixtures                                     | Council round 2 (T9, T18)       | P3 (day-planner), P5 (work-todos); `specs/fixtures/packs/` |
+| Product exit criteria (reference packs, 14-day dogfood)                | Council round 2 (T18)           | P6 gate                                                    |
+| Spike (d): notarize a Bun-compiled binary                              | Council round 2 (T15)           | P0, WS10                                                   |
+| Six named spike targets; Windows arm64 tier 2                          | Council round 2 (T15)           | ADR-0003                                                   |
+| mac/win CI on PRs that touch sandbox paths (public repo, free runners) | Council round 2 (T16)           | P0, WS10                                                   |
+| v1.1 is skills import only; breadth is v2                              | Maintainer decision             | This file                                                  |
+| Onboarding flow added to v1, after clients, connectors and packs       | Maintainer decision, 2026-12-31 | P6, WS08                                                   |
