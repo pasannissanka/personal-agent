@@ -31,6 +31,12 @@ pub fn ask(app: &AppHandle, window: &str, expression: &str) -> Value {
     serde_json::from_str(&text).unwrap_or(Value::Null)
 }
 
+/// The address and the text, in which a web view also says why it could not load. Then whether the scripts of Tauri and
+/// of the page have run.
+const WHAT_IT_HOLDS: &str = "[location.href, document.readyState, document.title, \
+     document.body?.innerText.slice(0, 500), typeof window.__TAURI_INTERNALS__, \
+     document.getElementById('root')?.childElementCount]";
+
 /// Asks until the answer is not null.
 pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
     let until = Instant::now() + WAIT;
@@ -39,7 +45,15 @@ pub fn wait_for(app: &AppHandle, window: &str, expression: &str) -> Value {
         if !answer.is_null() {
             return answer;
         }
-        assert!(Instant::now() < until, "{expression}");
+        if Instant::now() >= until {
+            // What the window holds tells a page that is cut from one that is slow. Each line at once, because `ask` itself gives up when the web view does not answer.
+            eprintln!("never came: {expression}");
+            eprintln!("the page: {}", ask(app, window, WHAT_IT_HOLDS));
+            ask(app, window, "(location.reload(), true)");
+            std::thread::sleep(Duration::from_secs(5));
+            eprintln!("after a reload: {}", ask(app, window, WHAT_IT_HOLDS));
+            panic!("{expression}");
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -50,7 +64,7 @@ pub fn with_page(data_dir: PathBuf, test: impl FnOnce(&AppHandle) + Send + 'stat
     let app = tauri::Builder::default()
         .any_thread()
         .invoke_handler(page::commands())
-        .build(tauri::generate_context!())
+        .build(hn_desktop::context())
         .unwrap();
     page::connect(app.handle(), Some(data_dir), |code| eprintln!("{code}"));
     let size = (960.0, 640.0);

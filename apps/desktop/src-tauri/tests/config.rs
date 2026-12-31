@@ -99,7 +99,31 @@ fn c_22_no_code_loosens_the_updater() {
     let main = fs::read_to_string(root().join("src/main.rs")).unwrap();
     assert!(!main.contains("look("));
     // Without another file of settings.
-    assert!(main.contains("tauri::generate_context!()"));
+    assert!(main.contains(".build(hn_desktop::context())"));
+    let lib = fs::read_to_string(root().join("src/lib.rs")).unwrap();
+    assert!(lib.contains("tauri::generate_context!()\n"));
+}
+
+/// Two crates of one build that take in the files of the page can disturb each other, and a window stays blank.
+#[test]
+fn one_place_takes_in_the_page() {
+    fn count(folder: &Path) -> usize {
+        let paths = fs::read_dir(folder)
+            .unwrap()
+            .map(|file| file.unwrap().path());
+        paths
+            .map(|path| {
+                if path.is_dir() {
+                    return count(&path);
+                }
+                let text = fs::read_to_string(&path).unwrap();
+                text.matches(concat!("generate_", "context!(")).count()
+            })
+            .sum()
+    }
+    assert_eq!(count(&root().join("src")), 1);
+    // One more is in the test above, as text.
+    assert_eq!(count(&root().join("tests")), 1);
 }
 
 #[test]
