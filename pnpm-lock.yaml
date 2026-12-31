@@ -610,9 +610,15 @@ importers:
       '@hn/pack-format':
         specifier: workspace:*
         version: link:../../packages/pack-format
+      '@hn/spec-runtime':
+        specifier: workspace:*
+        version: link:../../packages/spec-runtime
       '@hn/spec-schema':
         specifier: workspace:*
         version: link:../../packages/spec-schema
+      '@hn/validate':
+        specifier: workspace:*
+        version: link:../../packages/validate
       zod:
         specifier: 'catalog:'
         version: 4.6.7
