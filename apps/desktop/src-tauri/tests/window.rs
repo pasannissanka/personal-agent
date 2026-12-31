@@ -51,6 +51,20 @@ fn answers(app: &AppHandle) {
     );
 }
 
+/// Of a node without records. Each list has its words for that, and only an answer of hostd brings them.
+fn draws_today(app: &AppHandle) {
+    let lists = json!([
+        ["Plan", "Nothing is planned."],
+        ["Shifts and appointments", "No shifts or appointments."],
+        ["Open tasks", "Nothing to do."],
+    ]);
+    let drawn = format!(
+        "{lists}.every(([title, empty]) =>\
+           document.querySelector(`main [role=region][aria-label=\"${{title}}\"]`)?.textContent.includes(empty)) || null"
+    );
+    wait_for(app, "main", &drawn);
+}
+
 #[test]
 #[ignore = "needs HN_HOSTD, the path of a built hostd"]
 fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
@@ -59,6 +73,7 @@ fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
         notice_is(app, "Your node is not running");
         let mut first = Hostd::start(&data);
         notice_is(app, "");
+        draws_today(app);
         answers(app);
         // As the tray does it.
         let stopped = async { Client::connect(&data.0).await?.stop().await };
