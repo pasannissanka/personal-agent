@@ -175,7 +175,7 @@ WS01 (schemas the factories and cassettes are built on).
 | WS11-P3     | Renderer snapshots and AA contrast in CI; Maestro flows nightly             | `P3-GATE-02`               |
 | WS11-P4     | Golden agent tests on replay; live evals nightly, never merge-blocking      | `P4-GATE-01`               |
 | WS11-P5     | Hostile MCP corpus; MCP conformance                                         | `P5-GATE-01`, `P5-GATE-02` |
-| WS11-P6     | E2E nightly (Maestro, WebdriverIO, Playwright)                              | `P6-GATE-02`               |
+| WS11-P6     | E2E nightly; [local model evals](../plan/local-model-evals.md)              | `P6-GATE-02`, `P6-GATE-08` |
 | WS11-P7     | Hostile-skill corpus, install-card injection suite, 20-skill public corpus  | `P7-GATE-04`, `P7-GATE-05` |
 
 ## Constraints touched

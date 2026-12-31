@@ -189,7 +189,9 @@ phases:
       - id: P6-GATE-07
         check: "The release tag has a green live eval run on its prompt surface."
         ci_job: release
-    workstreams: [WS00, WS01, WS02, WS03, WS05, WS07, WS08, WS09, WS10, WS11]
+      - id: P6-GATE-08
+        check: "An accepted ADR names the minimum local model for each role and machine tier, with baselines from runs through the real hostd; the shipped routing uses it, and no local_only canary reaches a cloud provider in those runs (docs/plan/local-model-evals.md)."
+    workstreams: [WS00, WS01, WS02, WS03, WS04, WS05, WS07, WS08, WS09, WS10, WS11]
 
   - id: P7
     title: "v1.1 skills import"

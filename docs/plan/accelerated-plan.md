@@ -23,7 +23,7 @@ The working rules of the old plan hold: one task is one PR, at most 3 open agent
 | B    | Mac + 1 week    | macOS                                           | macOS part of P2                         | `P2-GATE-01` to `P2-GATE-03`, and the macOS boundary suite                                       |
 | C    | after B         | Relay, Android, then iOS                        | rest of P3; iOS from P6                  | `P3-GATE-01` to `P3-GATE-03`                                                                     |
 | D    | beside C        | Connectors                                      | P5                                       | `P5-GATE-01` to `P5-GATE-04`                                                                     |
-| E    | after C and D   | Pack-architect if still open, onboarding, to v1 | rest of P4; P6                           | `P4-GATE-01` to `P4-GATE-04`, `P6-GATE-01` to `P6-GATE-07`                                       |
+| E    | after C and D   | Pack-architect if still open, onboarding, to v1 | rest of P4; P6                           | `P4-GATE-01` to `P4-GATE-04`, `P6-GATE-01` to `P6-GATE-08`                                       |
 
 A phase gate closes only when all of its checks pass, whatever step the work was done in. P2 therefore stays open until step B.
 
@@ -283,6 +283,10 @@ Known gaps without a card in A4:
 - **C, phones:** relay and QR pairing, signed 48-hour bundle, Android, push, widgets, then iOS.
 - **D, connectors:** pinning and drift, the data class of answers (OQ-17), Google Calendar and Drive, quarantined reader, Gmail. It needs neither a Mac nor a phone and can move earlier.
 - **E, v1:** pack-architect evals, activation pipeline and CEL rules if still open, backups, Doctor, staged rollout, stack traces of every failed update (OQ-18), 14-day dogfood run. Plan the updates and these reports together, close to v1.
+
+### Local models, in step E
+
+The maintainer asked for it on 2026-12-31: evals find the smallest local model that can do the private work, and cloud models do the rest. [local-model-evals.md](local-model-evals.md) has the plan. Two parts come earlier: a provisional model for the reader of step D, and the replacing of names before the first connector.
 
 ### Onboarding, in step E
 

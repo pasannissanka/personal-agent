@@ -23,6 +23,7 @@ This file is the only place that defines release scope. Other docs link here; th
 - **Harness runtime (`agentd`):** main agent, flat subagents (maxSpawnDepth=1), `@hn/llm` with a local base URL and the replay provider, pack-architect with validator and repair loop, `engined` CP-SAT solver (ADR-0005, ADR-0014, ADR-0021).
 - **Generated UI:** `surface/1`, `homenode.core@1` (about 40 components), spec runtime and renderer, the signed 48-hour bundle, five widget templates (`w.stat`, `w.progress`, `w.agenda3`, `w.list5`, `w.action`) (ADR-0010).
 - **Clients:** Android first, then iOS; web (read and approve); Tauri desktop as tray and installer; the node as an OS service; Docker image (ADR-0020).
+- **Local models:** private data is answered on the node, and evals set the smallest model for each role ([plan](local-model-evals.md)).
 - **Onboarding:** the app leads a new user through the model, sources, a first pack and a phone ([outline](accelerated-plan.md#onboarding-in-step-e)).
 - **Transport:** Noise IK blind relay, push, QR pairing (ADR-0011, ADR-0012).
 - **Integrations:** user-registered MCP servers (shown as connectors) with install cards, pinned hashes and drift suspension; Google Calendar and Drive on the vendor client; Gmail through the user's own Google project; quarantined reader (ADR-0006, ADR-0022).
@@ -52,11 +53,12 @@ Engineering (the P6 gate, plus every earlier gate kept green):
 1. The release egress audit passes; the nightly six-target matrix and E2E (Maestro, WebdriverIO, Playwright) are green; the staged rollout reaches 100% without a freeze.
 2. Earlier gates stay green in CI: replay state hash, boundary tests, hostile MCP corpus, MCP conformance, pack-architect evals (at least 95% valid on first pass, 100% after repair, 0 invented IDs, 40 golden intents), solver property tests, no `local_only` field reaching a cloud agent.
 3. A release tag has a green live eval run on that commit's prompt surface (ADR-0026).
+4. The minimum local model for each role is measured and recorded ([plan](local-model-evals.md)).
 
 Product:
-4. Both reference packs run end to end on Android.
-5. The pack-architect reproduces each reference pack, validator-equivalent, from its golden intent.
-6. 14 consecutive days of dogfooding: the morning brief is on the phone by 06:00 on 14 of 14 days, with the node asleep on at least 3 of those nights, and no P0 bugs open.
+5. Both reference packs run end to end on Android.
+6. The pack-architect reproduces each reference pack, validator-equivalent, from its golden intent.
+7. 14 consecutive days of dogfooding: the morning brief is on the phone by 06:00 on 14 of 14 days, with the node asleep on at least 3 of those nights, and no P0 bugs open.
 
 ## v1.1 (P7): skills import only
 
@@ -128,3 +130,4 @@ A slip cuts platforms and breadth, never these:
 | mac/win CI on PRs that touch sandbox paths (public repo, free runners) | Council round 2 (T16)           | P0, WS10                                                   |
 | v1.1 is skills import only; breadth is v2                              | Maintainer decision             | This file                                                  |
 | Onboarding flow added to v1, after clients, connectors and packs       | Maintainer decision, 2026-12-31 | P6, WS08                                                   |
+| Evals choose the minimum local model, before the dogfood run           | Maintainer decision, 2026-12-31 | P6, WS11 and WS04                                          |
