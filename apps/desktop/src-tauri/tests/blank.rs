@@ -1,4 +1,4 @@
-//! TEMPORARY: runs the two tests that stayed blank many times, as they are. Goes before the review.
+//! TEMPORARY: runs the two tests that stayed blank many times, each time as a new program. Goes before the review.
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -29,12 +29,21 @@ fn many() {
     while start.elapsed() < Duration::from_secs(seconds) {
         for (nth, program) in programs.iter().enumerate() {
             // Without HN_HOSTD the test of window.rs ends in a panic after the page has come.
-            let out = Command::new(program)
+            // A program that this machine has never seen, as in the two failures: other bytes at its end.
+            let fresh = program
+                .with_file_name(format!("fresh{done}-{nth}{}", std::env::consts::EXE_SUFFIX));
+            let mut bytes = std::fs::read(program).unwrap();
+            bytes.extend(format!("{:?}{done}", std::time::SystemTime::now()).bytes());
+            std::fs::write(&fresh, bytes).unwrap();
+            #[cfg(unix)]
+            std::fs::set_permissions(&fresh, program.metadata().unwrap().permissions()).unwrap();
+            let out = Command::new(&fresh)
                 .args(["--include-ignored", "--nocapture"])
                 .env("HN_BLANK", "1")
                 .env_remove("HN_HOSTD")
                 .output()
                 .unwrap();
+            let _ = std::fs::remove_file(&fresh);
             let said = String::from_utf8_lossy(&out.stderr);
             let is_blank = said.contains("RESULT blank");
             let is_well = out.status.success() || (nth == 1 && said.contains("HN_HOSTD"));
