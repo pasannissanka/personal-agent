@@ -977,7 +977,7 @@ export type IpcError = z.infer<typeof IpcError>;
  * Version of the three local specs together. Another major version is refused. A change that a peer of the same major
  * version would refuse needs a new minor version, and each side sends only what the lower minor version knows.
  */
-export const LOCAL_VERSION = { major: 1, minor: 3 } as const;
+export const LOCAL_VERSION = { major: 1, minor: 4 } as const;
 
 /**
  * The minor version that brought each later request, event and field. A field is `<method or status>.<name>`, and
@@ -998,6 +998,10 @@ export const LOCAL_SINCE = {
   "started.conversation_id": 2,
   "surface.read": 3,
   "started.earlier_withheld": 3,
+  "setup.read": 4,
+  "setup.preview": 4,
+  "setup.apply": 4,
+  "host.setup_changed_at": 4,
 } as const;
 
 const localVersion = () =>
@@ -1056,6 +1060,78 @@ const objectChange = classed(
 );
 /** Of the change and of all that hostd said about it. */
 const changeHash = classed(z.string().regex(/^sha256:[0-9a-f]{64}$/), L);
+
+const setupModelName = () => classed(z.string().regex(/^[\x21-\x7e]{1,120}$/), P);
+const setupUsd = () => classed(z.number().min(0).max(1_000_000_000), P);
+const setupModel = () =>
+  classed(
+    z
+      .object({
+        name: setupModelName(),
+        // For a million tokens. Both 0: the model is free, and no budget limits it.
+        input_usd: setupUsd(),
+        output_usd: setupUsd(),
+      })
+      .strict(),
+    P,
+  );
+/** The program on this port of the machine gets all data, also `local_only`. */
+const setupLocal = () =>
+  classed(
+    z
+      .object({ model: setupModelName(), port: classed(z.int().min(1).max(65535), P) })
+      .strict()
+      .nullable(),
+    P,
+  );
+const setupUrl = () =>
+  classed(
+    z
+      .string()
+      .max(2048)
+      .regex(/^https:\/\/[^\s@?#]+$/),
+    L,
+  );
+const setupCloud = {
+  provider: classed(z.string().regex(/^[a-z0-9_-]{1,64}$/), P),
+  // hostd refuses more than this pattern can say, such as an address that is not called exactly as it is written.
+  url: setupUrl(),
+  small: setupModel(),
+  // The same as `small` when there is no stronger one.
+  large: setupModel(),
+  // What may be spent in 8 hours and in a week. With 0 in one of them no paid call is made (ADR-0047).
+  window_usd: setupUsd(),
+  week_usd: setupUsd(),
+};
+/**
+ * The models, the provider and the budgets that the user wants (ADR-0055): the whole setup, not a part of it. hostd
+ * keeps what is not in it, such as the jobs and a stricter data class of a tier. It refuses one with neither part.
+ */
+const setupChange = classed(
+  z
+    .object({
+      local: setupLocal(),
+      cloud: classed(
+        z
+          .object({
+            ...setupCloud,
+            // What becomes of the provider's key. `keep` only when one is stored for this very address, `replace` too;
+            // `set` only when none is. The key itself is never in here.
+            key: classed(z.enum(["keep", "set", "replace"]), S),
+          })
+          .strict()
+          .nullable(),
+        L,
+      ),
+    })
+    .strict(),
+  L,
+);
+/** A provider's key, on its way in. No answer, event, error or log has a place for it (C-21). */
+const providerKey = classed(z.string().regex(/^[\x21-\x7e]{1,4096}$/), L).meta({
+  [DATA_CLASS_KEY]: L,
+  writeOnly: true,
+});
 
 const localRequest = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
   z
@@ -1131,6 +1207,18 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // Since 1.3. The surface with this id that is in force, and what its queries give now. `not_found` when there is none.
   // A client names a surface and cannot send one, nor a query. hostd only reads for it (ADR-0010).
   localRequest("surface.read", { id: objectId() }),
+  // Since 1.4. The setup in force. It never gives the key, a part of it, its length or a hash (ADR-0055).
+  localRequest("setup.read", {}),
+  // Changes nothing. The answer says what the change would do, and gives the hash that `setup.apply` needs.
+  localRequest("setup.preview", { change: setupChange }),
+  // `changed` when hostd would now give another hash. The answer can take minutes: hostd first makes a small call to
+  // each server that is new, and stores nothing before that has passed. `busy` while another change runs.
+  // `key` when the change sets or replaces one, and only then.
+  localRequest("setup.apply", {
+    change: setupChange,
+    change_hash: changeHash,
+    key: providerKey.optional(),
+  }),
   localRequest("status", {}),
   // Stops hostd, and with it every run that is not paused.
   localRequest("stop", {}),
@@ -1368,6 +1456,25 @@ const listOf = <N extends string, T extends z.ZodType>(status: N, item: T) =>
     })
     .strict();
 
+/** The setup in force, as far as a change can say it. The key is not in it. */
+const setupNow = () =>
+  classed(
+    z.discriminatedUnion("kind", [
+      z.object({ kind: classed(z.literal("none"), S) }).strict(),
+      z
+        .object({
+          kind: classed(z.literal("set"), S),
+          local: setupLocal(),
+          cloud: classed(z.object(setupCloud).strict().nullable(), L),
+        })
+        .strict(),
+      // Files that say what a change cannot, such as two providers, or that hostd cannot read. A change replaces them.
+      z.object({ kind: classed(z.literal("by_hand"), S) }).strict(),
+    ]),
+    L,
+  );
+const setupServer = () => classed(z.enum(["local", "cloud"]), S);
+
 const hostVersion = () => classed(z.string().max(64).regex(SEMVER), S);
 
 /** hostd's answer to a request. */
@@ -1455,6 +1562,82 @@ export const LocalResponse = z
             ),
           })
           .strict(),
+        // To `setup.read`.
+        z
+          .object({
+            status: classed(z.literal("setup"), S),
+            setup: setupNow(),
+            // For the provider's address in `setup`. False when there is none.
+            key_stored: classed(z.boolean(), S),
+            // Null when hostd knows of no change.
+            changed_at: classed(Timestamp.nullable(), P),
+          })
+          .strict(),
+        // To `setup.preview`. A client shows all of it before the user agrees.
+        z
+          .object({
+            status: classed(z.literal("setup_change"), S),
+            // Of the change, of all that is said here and of the files on disk.
+            change_hash: changeHash,
+            before: setupNow(),
+            // As it would be in force: the port is another one than in the change when a variable of hostd sets it.
+            after: setupNow(),
+            // Where the user's data may go, one entry for each tier that is set up.
+            sends: classed(
+              z
+                .array(
+                  z
+                    .object({
+                      tier: classed(ModelTier.exclude(["inherit"]), S),
+                      to: classed(
+                        z.discriminatedUnion("kind", [
+                          z
+                            .object({
+                              kind: classed(z.literal("port"), S),
+                              port: classed(z.int().min(1).max(65535), P),
+                            })
+                            .strict(),
+                          z
+                            .object({ kind: classed(z.literal("address"), S), url: setupUrl() })
+                            .strict(),
+                        ]),
+                        L,
+                      ),
+                      // The strictest class that may go there, and with it every looser one. `local_only` is all data.
+                      data_class: classed(DataClass, S),
+                    })
+                    .strict(),
+                )
+                .max(3),
+              L,
+            ),
+            // These have no price, so no budget limits them.
+            free_models: classed(z.array(setupModelName()).max(2), P),
+            // The servers that are new, and with them the small calls that `setup.apply` makes first. `no_budget`: the
+            // call would cost money and no budget allows it, so the server stays unchecked.
+            checks: classed(
+              z
+                .array(
+                  z
+                    .object({
+                      server: setupServer(),
+                      call: classed(z.enum(["free", "paid", "no_budget"]), S),
+                    })
+                    .strict(),
+                )
+                .max(2),
+              S,
+            ),
+          })
+          .strict(),
+        // To `setup.apply`: the new setup is in force.
+        z
+          .object({
+            status: classed(z.literal("setup_applied"), S),
+            // New servers that no call has checked. One that passed answers like a model, which does not say who it is.
+            unchecked: classed(z.array(setupServer()).max(2), S),
+          })
+          .strict(),
         // To `status`.
         z
           .object({
@@ -1505,6 +1688,9 @@ export const LocalResponse = z
                 .strict(),
               P,
             ).optional(),
+            // Since 1.4. When the setup last changed, so that a client can point to a change that the user did not
+            // make. Absent when hostd is older or knows of none.
+            setup_changed_at: classed(Timestamp, P).optional(),
           })
           .strict(),
         z.object({ status: classed(z.literal("ack"), S) }).strict(),
@@ -1521,7 +1707,7 @@ export const LocalResponse = z
                 "no_agent",
                 "agents_unavailable",
                 "stopping",
-                // Since 1.1, only to `object.preview` and `object.apply`.
+                // Since 1.1, to `object.preview` and `object.apply`.
                 "invalid_object",
                 // An object of another author than the user, or an id that such an object uses in any pack.
                 "not_yours",
@@ -1529,6 +1715,15 @@ export const LocalResponse = z
                 "changed",
                 // Since 1.3, only to `surface.read`: the results do not fit into one message.
                 "too_large",
+                // Since 1.4, only to the requests for the setup, which can also get `changed` and `busy`.
+                "invalid_setup",
+                // The change keeps a key that is not stored, sets one where one is, or came without its key or with one
+                // too many. `detail` says which.
+                "key_mismatch",
+                // A new server gave no answer like a model. The old setup stays, and a new key is stored nowhere.
+                "check_failed",
+                // This hostd cannot read or change its setup.
+                "unsupported",
               ]),
               S,
             ),

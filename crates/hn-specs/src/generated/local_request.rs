@@ -2,7 +2,7 @@
 // Do not edit by hand. Regenerate with `pnpm specs:gen`; `pnpm specs:check` diffs it.
 
 ///`LocalRequest`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, PartialEq)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "method", deny_unknown_fields)]
 pub enum LocalRequest {
     ///LocalRequestHello
@@ -119,6 +119,27 @@ pub enum LocalRequest {
         id: i64,
         jsonrpc: LocalRequestSurfaceReadJsonrpc,
         params: LocalRequestSurfaceReadParams,
+    },
+    ///LocalRequestSetupRead
+    #[serde(rename = "setup.read")]
+    SetupRead {
+        id: i64,
+        jsonrpc: LocalRequestSetupReadJsonrpc,
+        params: LocalRequestSetupReadParams,
+    },
+    ///LocalRequestSetupPreview
+    #[serde(rename = "setup.preview")]
+    SetupPreview {
+        id: i64,
+        jsonrpc: LocalRequestSetupPreviewJsonrpc,
+        params: LocalRequestSetupPreviewParams,
+    },
+    ///LocalRequestSetupApply
+    #[serde(rename = "setup.apply")]
+    SetupApply {
+        id: i64,
+        jsonrpc: LocalRequestSetupApplyJsonrpc,
+        params: LocalRequestSetupApplyParams,
     },
     ///LocalRequestStatus
     #[serde(rename = "status")]
@@ -3040,6 +3061,1202 @@ impl<'de> ::serde::Deserialize<'de> for LocalRequestRunCancelParamsRunId {
             })
     }
 }
+///`LocalRequestSetupApplyJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestSetupApplyJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestSetupApplyJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestSetupApplyKey`
+#[derive(::serde::Serialize, Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyKey(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyKey> for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyKey) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,4096}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,4096}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestSetupApplyKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupApplyKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupApplyParams`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupApplyParams {
+    pub change: LocalRequestSetupApplyParamsChange,
+    pub change_hash: LocalRequestSetupApplyParamsChangeHash,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub key: ::std::option::Option<LocalRequestSetupApplyKey>,
+}
+///`LocalRequestSetupApplyParamsChange`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupApplyParamsChange {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub cloud: ::std::option::Option<LocalRequestSetupApplyParamsChangeCloud>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub local: ::std::option::Option<LocalRequestSetupApplyParamsChangeLocal>,
+}
+///`LocalRequestSetupApplyParamsChangeCloud`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupApplyParamsChangeCloud {
+    pub key: LocalRequestSetupApplyParamsChangeCloudKey,
+    pub large: LocalRequestSetupApplyParamsChangeCloudLarge,
+    pub provider: LocalRequestSetupApplyParamsChangeCloudProvider,
+    pub small: LocalRequestSetupApplyParamsChangeCloudSmall,
+    pub url: LocalRequestSetupApplyParamsChangeCloudUrl,
+    pub week_usd: f64,
+    pub window_usd: f64,
+}
+///`LocalRequestSetupApplyParamsChangeCloudKey`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestSetupApplyParamsChangeCloudKey {
+    #[serde(rename = "keep")]
+    Keep,
+    #[serde(rename = "set")]
+    Set,
+    #[serde(rename = "replace")]
+    Replace,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeCloudKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeCloudKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeCloudKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Keep => f.write_str("keep"),
+            Self::Set => f.write_str("set"),
+            Self::Replace => f.write_str("replace"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeCloudKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "keep" => Ok(Self::Keep),
+            "set" => Ok(Self::Set),
+            "replace" => Ok(Self::Replace),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestSetupApplyParamsChangeCloudLarge`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupApplyParamsChangeCloudLarge {
+    pub input_usd: f64,
+    pub name: LocalRequestSetupApplyParamsChangeCloudLargeName,
+    pub output_usd: f64,
+}
+///`LocalRequestSetupApplyParamsChangeCloudLargeName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyParamsChangeCloudLargeName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyParamsChangeCloudLargeName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyParamsChangeCloudLargeName>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyParamsChangeCloudLargeName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeCloudLargeName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,120}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,120}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeCloudLargeName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeCloudLargeName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeCloudLargeName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestSetupApplyParamsChangeCloudLargeName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupApplyParamsChangeCloudProvider`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyParamsChangeCloudProvider(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyParamsChangeCloudProvider {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyParamsChangeCloudProvider>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyParamsChangeCloudProvider) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeCloudProvider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z0-9_-]{1,64}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9_-]{1,64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeCloudProvider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeCloudProvider {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeCloudProvider {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupApplyParamsChangeCloudProvider {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupApplyParamsChangeCloudSmall`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupApplyParamsChangeCloudSmall {
+    pub input_usd: f64,
+    pub name: LocalRequestSetupApplyParamsChangeCloudSmallName,
+    pub output_usd: f64,
+}
+///`LocalRequestSetupApplyParamsChangeCloudSmallName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyParamsChangeCloudSmallName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyParamsChangeCloudSmallName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyParamsChangeCloudSmallName>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyParamsChangeCloudSmallName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeCloudSmallName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,120}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,120}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeCloudSmallName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeCloudSmallName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeCloudSmallName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestSetupApplyParamsChangeCloudSmallName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupApplyParamsChangeCloudUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyParamsChangeCloudUrl(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyParamsChangeCloudUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyParamsChangeCloudUrl>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyParamsChangeCloudUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeCloudUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeCloudUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeCloudUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeCloudUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupApplyParamsChangeCloudUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupApplyParamsChangeHash`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyParamsChangeHash(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyParamsChangeHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyParamsChangeHash>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyParamsChangeHash) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^sha256:[0-9a-f]{64}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^sha256:[0-9a-f]{64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeHash {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeHash {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupApplyParamsChangeHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupApplyParamsChangeLocal`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupApplyParamsChangeLocal {
+    pub model: LocalRequestSetupApplyParamsChangeLocalModel,
+    pub port: ::std::num::NonZeroU64,
+}
+///`LocalRequestSetupApplyParamsChangeLocalModel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupApplyParamsChangeLocalModel(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupApplyParamsChangeLocalModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupApplyParamsChangeLocalModel>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupApplyParamsChangeLocalModel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupApplyParamsChangeLocalModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,120}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,120}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupApplyParamsChangeLocalModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupApplyParamsChangeLocalModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupApplyParamsChangeLocalModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupApplyParamsChangeLocalModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupPreviewJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestSetupPreviewJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupPreviewJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestSetupPreviewJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestSetupPreviewParams`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupPreviewParams {
+    pub change: LocalRequestSetupPreviewParamsChange,
+}
+///`LocalRequestSetupPreviewParamsChange`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupPreviewParamsChange {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub cloud: ::std::option::Option<LocalRequestSetupPreviewParamsChangeCloud>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub local: ::std::option::Option<LocalRequestSetupPreviewParamsChangeLocal>,
+}
+///`LocalRequestSetupPreviewParamsChangeCloud`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupPreviewParamsChangeCloud {
+    pub key: LocalRequestSetupPreviewParamsChangeCloudKey,
+    pub large: LocalRequestSetupPreviewParamsChangeCloudLarge,
+    pub provider: LocalRequestSetupPreviewParamsChangeCloudProvider,
+    pub small: LocalRequestSetupPreviewParamsChangeCloudSmall,
+    pub url: LocalRequestSetupPreviewParamsChangeCloudUrl,
+    pub week_usd: f64,
+    pub window_usd: f64,
+}
+///`LocalRequestSetupPreviewParamsChangeCloudKey`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestSetupPreviewParamsChangeCloudKey {
+    #[serde(rename = "keep")]
+    Keep,
+    #[serde(rename = "set")]
+    Set,
+    #[serde(rename = "replace")]
+    Replace,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupPreviewParamsChangeCloudKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupPreviewParamsChangeCloudKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewParamsChangeCloudKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Keep => f.write_str("keep"),
+            Self::Set => f.write_str("set"),
+            Self::Replace => f.write_str("replace"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewParamsChangeCloudKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "keep" => Ok(Self::Keep),
+            "set" => Ok(Self::Set),
+            "replace" => Ok(Self::Replace),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestSetupPreviewParamsChangeCloudLarge`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupPreviewParamsChangeCloudLarge {
+    pub input_usd: f64,
+    pub name: LocalRequestSetupPreviewParamsChangeCloudLargeName,
+    pub output_usd: f64,
+}
+///`LocalRequestSetupPreviewParamsChangeCloudLargeName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupPreviewParamsChangeCloudLargeName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupPreviewParamsChangeCloudLargeName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupPreviewParamsChangeCloudLargeName>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupPreviewParamsChangeCloudLargeName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestSetupPreviewParamsChangeCloudLargeName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,120}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,120}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupPreviewParamsChangeCloudLargeName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewParamsChangeCloudLargeName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewParamsChangeCloudLargeName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestSetupPreviewParamsChangeCloudLargeName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupPreviewParamsChangeCloudProvider`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupPreviewParamsChangeCloudProvider(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupPreviewParamsChangeCloudProvider {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupPreviewParamsChangeCloudProvider>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupPreviewParamsChangeCloudProvider) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestSetupPreviewParamsChangeCloudProvider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z0-9_-]{1,64}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9_-]{1,64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupPreviewParamsChangeCloudProvider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewParamsChangeCloudProvider {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewParamsChangeCloudProvider {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestSetupPreviewParamsChangeCloudProvider {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupPreviewParamsChangeCloudSmall`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, PartialOrd)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupPreviewParamsChangeCloudSmall {
+    pub input_usd: f64,
+    pub name: LocalRequestSetupPreviewParamsChangeCloudSmallName,
+    pub output_usd: f64,
+}
+///`LocalRequestSetupPreviewParamsChangeCloudSmallName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupPreviewParamsChangeCloudSmallName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupPreviewParamsChangeCloudSmallName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupPreviewParamsChangeCloudSmallName>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupPreviewParamsChangeCloudSmallName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestSetupPreviewParamsChangeCloudSmallName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,120}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,120}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupPreviewParamsChangeCloudSmallName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewParamsChangeCloudSmallName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewParamsChangeCloudSmallName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestSetupPreviewParamsChangeCloudSmallName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupPreviewParamsChangeCloudUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupPreviewParamsChangeCloudUrl(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupPreviewParamsChangeCloudUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupPreviewParamsChangeCloudUrl>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupPreviewParamsChangeCloudUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupPreviewParamsChangeCloudUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https:\\/\\/[^\\s@?#]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https:\\/\\/[^\\s@?#]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupPreviewParamsChangeCloudUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewParamsChangeCloudUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewParamsChangeCloudUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupPreviewParamsChangeCloudUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupPreviewParamsChangeLocal`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupPreviewParamsChangeLocal {
+    pub model: LocalRequestSetupPreviewParamsChangeLocalModel,
+    pub port: ::std::num::NonZeroU64,
+}
+///`LocalRequestSetupPreviewParamsChangeLocalModel`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestSetupPreviewParamsChangeLocalModel(::std::string::String);
+impl ::std::ops::Deref for LocalRequestSetupPreviewParamsChangeLocalModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestSetupPreviewParamsChangeLocalModel>
+for ::std::string::String {
+    fn from(value: LocalRequestSetupPreviewParamsChangeLocalModel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupPreviewParamsChangeLocalModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,120}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,120}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestSetupPreviewParamsChangeLocalModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupPreviewParamsChangeLocalModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupPreviewParamsChangeLocalModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestSetupPreviewParamsChangeLocalModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestSetupReadJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestSetupReadJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestSetupReadJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestSetupReadJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestSetupReadJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestSetupReadJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestSetupReadParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestSetupReadParams {}
 ///`LocalRequestStatusJsonrpc`
 #[derive(
     ::serde::Deserialize,
@@ -3344,5 +4561,10 @@ pub mod error {
         fn from(value: String) -> Self {
             Self(value.into())
         }
+    }
+}
+impl ::std::fmt::Debug for LocalRequestSetupApplyKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
     }
 }

@@ -1,7 +1,7 @@
 ---
 id: ADR-0055
 title: Change the setup over the local endpoint, and enter the key in a window of its own
-status: Proposed
+status: Accepted
 date: 2026-12-31
 deciders: [maintainer]
 source: WS01-P3-03

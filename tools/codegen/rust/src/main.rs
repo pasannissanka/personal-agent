@@ -126,6 +126,8 @@ fn render_one(id: &str, text: &str) -> Result<String, String> {
     schema["title"] = Value::String(title.clone());
     title_variants(&mut schema, &title);
     drop_patterned_formats(&mut schema);
+    let mut secrets = Vec::new();
+    title_secrets(&mut schema, &title, &mut secrets);
     let root: schemars::schema::RootSchema =
         serde_json::from_value(schema).map_err(|e| format!("{id}: {e}"))?;
     let mut space = typify::TypeSpace::new(&typify::TypeSpaceSettings::default());
@@ -135,7 +137,10 @@ fn render_one(id: &str, text: &str) -> Result<String, String> {
     let tokens = space
         .to_stream()
         .map_err(|e| format!("{id}: typify: {e}"))?;
-    let file: syn::File = syn::parse2(tokens).map_err(|e| format!("{id}: {e}"))?;
+    let mut file: syn::File = syn::parse2(tokens).map_err(|e| format!("{id}: {e}"))?;
+    for secret in &secrets {
+        hide(&mut file, secret).map_err(|e| format!("{id}: {secret}: {e}"))?;
+    }
     Ok(format!("{HEADER}\n{}", prettyplease::unparse(&file)))
 }
 
@@ -207,6 +212,91 @@ fn drop_patterned_formats(v: &mut Value) {
         Value::Array(items) => items.iter_mut().for_each(drop_patterned_formats),
         _ => {}
     }
+}
+
+/// Titles each `writeOnly` string, so that its type has a name that [`hide`] can find.
+fn title_secrets(v: &mut Value, parent: &str, found: &mut Vec<String>) {
+    match v {
+        Value::Object(map) => {
+            let here = map
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or(parent)
+                .to_string();
+            if let Some(Value::Object(props)) = map.get_mut("properties") {
+                for (name, prop) in props.iter_mut() {
+                    if prop.get("writeOnly") == Some(&Value::Bool(true)) {
+                        let title = format!("{here}{}", pascal(name));
+                        prop["title"] = Value::String(title.clone());
+                        found.push(title);
+                    }
+                }
+            }
+            for child in map.values_mut() {
+                title_secrets(child, &here, found);
+            }
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|x| title_secrets(x, parent, found)),
+        _ => {}
+    }
+}
+
+/// Makes the type of a secret print `[redacted]` (C-21). Fails when it is not there in the shape that is known.
+fn hide(file: &mut syn::File, name: &str) -> Result<(), String> {
+    let mut derives = 0;
+    let mut displays = 0;
+    for item in &mut file.items {
+        match item {
+            syn::Item::Struct(it) if it.ident == name => {
+                for attr in it.attrs.iter_mut().filter(|a| a.path().is_ident("derive")) {
+                    let syn::Meta::List(list) = &attr.meta else {
+                        continue;
+                    };
+                    let paths = list
+                        .parse_args_with(
+                            syn::punctuated::Punctuated::<syn::Path, syn::Token![,]>::parse_terminated,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    let before = paths.len();
+                    let kept: syn::punctuated::Punctuated<syn::Path, syn::Token![,]> =
+                        paths.into_iter().filter(|p| !p.is_ident("Debug")).collect();
+                    derives += before - kept.len();
+                    *attr = syn::parse_quote!(#[derive(#kept)]);
+                }
+            }
+            syn::Item::Impl(it) => {
+                let is_display = it
+                    .trait_
+                    .as_ref()
+                    .and_then(|(_, path, _)| path.segments.last())
+                    .is_some_and(|s| s.ident == "Display");
+                let is_ours = matches!(&*it.self_ty, syn::Type::Path(p) if p.path.is_ident(name));
+                if is_display && is_ours {
+                    *it = redacted(name, "Display")?;
+                    displays += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    if (derives, displays) != (1, 1) {
+        return Err("a writeOnly field must be a string with a pattern".to_string());
+    }
+    file.items.push(syn::Item::Impl(redacted(name, "Debug")?));
+    Ok(())
+}
+
+fn redacted(name: &str, of: &str) -> Result<syn::ItemImpl, String> {
+    syn::parse_str(&format!(
+        "impl ::std::fmt::{of} for {name} {{
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {{
+                f.write_str(\"[redacted]\")
+            }}
+        }}"
+    ))
+    .map_err(|e| e.to_string())
 }
 
 /// typify names nothing without titles, and panics on untitled `oneOf` variants. Title each variant

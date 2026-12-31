@@ -241,6 +241,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "ipc-host-request/run-start-routing-active-with-todo", // x-hn-refine c27-active-routing-complete
     "ipc-response/answered-status-too-high",               // integer maximum (emitted as i64)
     "ipc-response/answered-status-too-low",                // integer minimum (emitted as i64)
+    "local-request/setup-preview-negative-price",          // minimum
     "local-event/run-asked-nothing",                       // minItems
     "local-response/question-too-many-choices",            // maxItems
     "log-event/negative-logical",                          // integer minimum 0
@@ -371,4 +372,25 @@ fn every_invalid_fixture_is_rejected_except_known_typify_gaps() {
         fixed.is_empty(),
         "now rejected; remove from KNOWN_TYPIFY_GAPS: {fixed:?}"
     );
+}
+
+#[test]
+fn c_21_the_type_of_a_providers_key_never_prints_it() {
+    use hn_specs::generated::local_request::LocalRequest;
+    let path = latest_version_dir(&fixtures_dir().join("local-request"))
+        .expect("local-request fixtures")
+        .join("valid/setup-apply-new-key.json");
+    let text = read(&path);
+    let request: LocalRequest = serde_json::from_str(&text).expect("a valid fixture");
+    let LocalRequest::SetupApply { params, .. } = &request else {
+        panic!("not a setup.apply");
+    };
+    let key = params.key.as_ref().expect("a key");
+    assert!(text.contains(key.as_str()));
+    let printed = format!("{request:?} {params:?} {key:?} {key}");
+    assert!(!printed.contains(key.as_str()), "{printed}");
+    assert!(printed.contains("[redacted]"), "{printed}");
+    // It is still sent.
+    let sent = serde_json::to_string(&request).expect("serializes");
+    assert!(sent.contains(key.as_str()));
 }

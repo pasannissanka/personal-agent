@@ -255,7 +255,22 @@ describe("a client", () => {
     }
   });
 
+  test("only a client of 1.4 is told when the setup changed", async () => {
+    const setup_changed_at = "2026-01-05T08:00:00Z";
+    const node = await start(tempDir(), { ...HOST, setup_changed_at });
+    for (const [minor, result] of [
+      [3, HOST],
+      [4, { ...HOST, setup_changed_at }],
+    ] as const) {
+      const it = await raw(node.dataDir);
+      it.send(hello(LOCAL_VERSION.major, minor) + frame(1, "status"));
+      await until(() => it.got().length === 2);
+      expect({ minor, result: it.got()[1].result }).toEqual({ minor, result });
+    }
+  });
+
   const ask = { text: "hi", typed: true };
+  const SETUP = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
   test.skipIf(WIN).each([
     [0, [["question.list", {}]]],
     [
@@ -268,6 +283,17 @@ describe("a client", () => {
       ],
     ],
     [2, [["surface.read", { id: "today" }]]],
+    [
+      3,
+      [
+        ["setup.read", {}],
+        ["setup.preview", { change: SETUP }],
+        [
+          "setup.apply",
+          { change: SETUP, change_hash: `sha256:${"0".repeat(64)}`, key: "synthetic-key" },
+        ],
+      ],
+    ],
   ] as const)(
     "a hostd of version 1.%i is not sent a newer request, and serves the others",
     async (minor, newer) => {

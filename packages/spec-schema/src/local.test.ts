@@ -66,13 +66,13 @@ describe("local client contract fixtures", () => {
     [
       "local-request",
       "method",
-      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete surface.read status stop",
+      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete surface.read setup.read setup.preview setup.apply status stop",
     ],
     ["local-event", "method", "run.progress run.paused run.asked run.ended"],
     [
       "local-response",
       "status",
-      "welcome unsupported_version started approvals memory questions objects conversations conversation surface change host ack refused",
+      "welcome unsupported_version started approvals memory questions objects conversations conversation surface change setup setup_change setup_applied host ack refused",
     ],
   ] as const)("%s has a valid fixture for every %s", (id, key, list) => {
     const seen = files(`${id}/v1/valid`).map((f) => {
@@ -82,12 +82,12 @@ describe("local client contract fixtures", () => {
     expect([...new Set(seen)].sort()).toEqual(list.split(" ").sort());
   });
 
-  it("specs maps the three ids to the exports, and the version is 1.3", () => {
+  it("specs maps the three ids to the exports, and the version is 1.4", () => {
     expect(LocalRequest).toBeDefined();
     expect(LocalEvent).toBeDefined();
     expect(LocalResponse).toBeDefined();
     expect(IDS.map((id) => specs[id])).toEqual([LocalRequest, LocalEvent, LocalResponse]);
-    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 3 });
+    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 4 });
   });
 
   it("a hello of another major parses and hostd can refuse it in a typed way", () => {
@@ -208,6 +208,60 @@ describe("local client contract rules", () => {
     }
   });
 
+  it("C-21 only `setup.apply` can carry a key, and no answer or event has a place for one", () => {
+    const secret = (id: Id) => emitted(id).filter(([, s]) => s.writeOnly === true);
+    expect(secret("local-request").map(([name]) => name)).toEqual(["key"]);
+    expect(secret("local-response")).toEqual([]);
+    expect(secret("local-event")).toEqual([]);
+    // `key` of `welcome` is the one of the endpoint, `key_stored` a yes or no.
+    const named = [...emitted("local-response"), ...emitted("local-event")].filter(([name]) =>
+      /key|secret|token/i.test(name),
+    );
+    expect(named.map(([name, s]) => [name, s.type])).toEqual([
+      ["key", "string"],
+      ["key_stored", "boolean"],
+    ]);
+    const key = "synthetic-key-not-real";
+    for (const file of ["setup-read", "setup-preview", "status"]) {
+      expect(ok("local-request", patched("local-request", file, { key }))).toBe(false);
+    }
+    for (const file of files("local-response/v1/valid")) {
+      const doc = valid("local-response", file.replace(/\.json$/, ""));
+      if (doc.result.status === "welcome") continue;
+      expect(ok("local-response", { ...doc, result: { ...doc.result, key } })).toBe(false);
+    }
+  });
+
+  it("C-21 a key is up to 4096 signs without a space", () => {
+    for (const [key, want] of [
+      ["a".repeat(4096), true],
+      ["a".repeat(4097), false],
+      ["two words", false],
+      ["line\n", false],
+    ] as const) {
+      const doc = patched("local-request", "setup-apply-new-key", { key });
+      expect({ length: key.length, ok: ok("local-request", doc) }).toEqual({
+        length: key.length,
+        ok: want,
+      });
+    }
+  });
+
+  it("C-04 a client cannot say which data a tier gets, and hostd says it for each address", () => {
+    const { change } = valid("local-request", "setup-preview").params as { change: Doc };
+    for (const claim of [{ tiers: {} }, { jobs: {} }, { max_data_class: "local_only" }]) {
+      const doc = patched("local-request", "setup-preview", { change: { ...change, ...claim } });
+      expect(ok("local-request", doc)).toBe(false);
+    }
+    const [send] = valid("local-response", "setup-change").result.sends as Doc[];
+    for (const missing of ["tier", "to", "data_class"]) {
+      const sends = [{ ...send, [missing]: undefined }];
+      expect(ok("local-response", patched("local-response", "setup-change", { sends }))).toBe(
+        false,
+      );
+    }
+  });
+
   it("LOCAL_SINCE names only what exists, and nothing newer than LOCAL_VERSION", () => {
     const names = ["local-request", "local-event"].flatMap((id) =>
       files(`${id}/v1/valid`).map((f) => readFixtureJson<Frame>(`${id}/v1/valid/${f}`).method),
@@ -218,6 +272,7 @@ describe("local client contract rules", () => {
       "ask.conversation_id",
       "started.conversation_id",
       "started.earlier_withheld",
+      "host.setup_changed_at",
     ];
     expect(LOCAL_SINCE).toMatchObject({
       "conversation.list": 2,
@@ -227,6 +282,10 @@ describe("local client contract rules", () => {
       "started.conversation_id": 2,
       "surface.read": 3,
       "started.earlier_withheld": 3,
+      "setup.read": 4,
+      "setup.preview": 4,
+      "setup.apply": 4,
+      "host.setup_changed_at": 4,
     });
     for (const [name, minor] of Object.entries(LOCAL_SINCE)) {
       expect([...fields, ...names]).toContain(name);
