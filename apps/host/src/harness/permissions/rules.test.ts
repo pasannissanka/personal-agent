@@ -164,5 +164,6 @@ describe("what a change of the rules does", () => {
     }
     expect(wrong.slice(0, 3)).toEqual([]);
     expect(changed).toBeGreaterThan(1000);
-  });
+    // Many calls and no waiting: beside the tests of other packages it has taken more than the usual 5 seconds.
+  }, 30_000);
 });
