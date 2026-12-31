@@ -86,15 +86,16 @@ interface Rule {
   risk: string[] | undefined;
 }
 const isTexts = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((one) => typeof one === "string");
+  Array.isArray(value) && value.length > 0 && value.every((one) => typeof one === "string");
 /** The rules of one object. Undefined when this app cannot read all of it, so that it never shows a part as the whole. */
 export function readRules(body: LocalObject["body"]): Rule[] | undefined {
-  if (!Array.isArray(body.rules)) return undefined;
+  if (!Array.isArray(body.rules) || Object.keys(body).length > 1) return undefined;
   const rules: Rule[] = [];
   for (const rule of body.rules as unknown[]) {
     if (typeof rule !== "object" || rule === null) return undefined;
     const { effect, tools, risk, ...rest } = rule as Record<string, unknown>;
-    if (typeof effect !== "string" || Object.keys(rest).length > 0) return undefined;
+    if (typeof effect !== "string" || !Object.hasOwn(EFFECTS, effect)) return undefined;
+    if (Object.keys(rest).length > 0 || (tools ?? risk) === undefined) return undefined;
     if (tools !== undefined && !isTexts(tools)) return undefined;
     if (risk !== undefined && !isTexts(risk)) return undefined;
     rules.push({ effect, tools, risk });
@@ -107,9 +108,8 @@ const EFFECTS: Readonly<Record<string, string>> = {
   allow: "Allowed, unless something stricter applies",
 };
 export function ruleText({ effect, tools, risk }: Rule): string {
-  const what = Object.hasOwn(EFFECTS, effect) ? EFFECTS[effect] : effect;
   const calls = risk ? `, only calls of the risk ${risk.join(", ")}` : "";
-  return `${what}: ${tools?.join(", ") ?? "every tool"}${calls}`;
+  return `${EFFECTS[effect]}: ${tools?.join(", ") ?? "every tool"}${calls}`;
 }
 
 export const SAID = {
@@ -118,6 +118,7 @@ export const SAID = {
     "The note is discarded",
     "No agent reads it from its next run on. The log of your node keeps the text.",
   ],
+  changed: ["Something else changed this note", "Read again what this list says about it."],
   gone: ["This note is gone", "It was discarded elsewhere, or an agent removed it."],
   notSent: ["Nothing was changed", "Your node did not get it. Try again when it runs."],
   unsure: [

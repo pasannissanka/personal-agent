@@ -37,10 +37,15 @@ fn answers(app: &AppHandle) {
         ("approval.list", "approvals"),
         ("question.list", "questions"),
         ("conversation.list", "conversations"),
+        ("memory.list", "memory"),
     ] {
         let empty = json!({ "status": status, "items": [], "more": false });
         assert_eq!(request(app, method, json!({})), empty);
     }
+    // The agents that come with this hostd.
+    let agents = request(app, "object.list", json!({ "kind": "agent" }));
+    assert_eq!(agents["status"], "objects", "{agents}");
+    assert!(!agents["items"].as_array().unwrap().is_empty());
     // No model is set up here, and the page hears it.
     let question = json!({ "text": "A synthetic question", "typed": true });
     let refused = request(app, "ask", question);
@@ -65,6 +70,18 @@ fn draws_today(app: &AppHandle) {
     wait_for(app, "main", &drawn);
 }
 
+/// The page checks each agent whole, and shows none in part. So this fails when it does not know a field of them.
+fn reads_the_agents_of_this_hostd(app: &AppHandle) {
+    let open = "[...document.querySelectorAll('nav button')].find((one) => one.textContent === 'Settings').click()";
+    ask(app, "main", &format!("({open}, true)"));
+    let agents = "document.querySelector('main [role=region][aria-label=Agents]')?.textContent";
+    let read = format!("{agents}?.includes('coordinator') ? {agents} : null");
+    let text = wait_for(app, "main", &read);
+    let text = text.as_str().unwrap();
+    assert!(text.contains("May use these tools"), "{text}");
+    assert!(!text.contains("cannot read"), "{text}");
+}
+
 #[test]
 #[ignore = "needs HN_HOSTD, the path of a built hostd"]
 fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
@@ -74,6 +91,7 @@ fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
         let mut first = Hostd::start(&data);
         notice_is(app, "");
         draws_today(app);
+        reads_the_agents_of_this_hostd(app);
         answers(app);
         // As the tray does it.
         let stopped = async { Client::connect(&data.0).await?.stop().await };

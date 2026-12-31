@@ -43,6 +43,8 @@ export class Facts {
   #isShown = false;
   #isReading = false;
   #isAsked = false;
+  /** Else an event reads all but the state of the node, for which hostd starts an agent. */
+  #isHostAsked = false;
   #movedAt = 0;
   /** Counts the changes, after which an earlier list says nothing any more. */
   #turn = 0;
@@ -61,6 +63,7 @@ export class Facts {
   hear(notice: Notice): void {
     if (notice.kind === "node") {
       this.#isUp = notice.state === "running";
+      this.#isHostAsked = true;
       // The notice about the node comes or goes.
       this.#movedAt = performance.now();
       if (!this.#isUp) this.#set({ isOld: true });
@@ -77,7 +80,10 @@ export class Facts {
   show(): () => void {
     this.#isShown = true;
     this.#movedAt = performance.now();
-    const look = () => void this.look();
+    const look = () => {
+      this.#isHostAsked = true;
+      void this.look();
+    };
     window.addEventListener("focus", look);
     look();
     return () => {
@@ -117,6 +123,9 @@ export class Facts {
       await this.#readNotes();
       this.#set({ agents: await this.#objects("agent") });
       this.#set({ rules: await this.#objects("permission") });
+      const { isOld, readAt = 0 } = this.#state;
+      if (!this.#isHostAsked && !isOld && at - readAt < LOOK_AGAIN) return true;
+      this.#isHostAsked = false;
       // Last, because it can take some seconds.
       const host = await this.#bridge.request("status", {});
       if (host.status !== "host") throw "failed";
@@ -179,7 +188,10 @@ export class Facts {
             ? { state: "there", note: { ...entry.note, state: "active" }, says: SAID.promoted }
             : { state: "gone", says: SAID.discarded };
       } else if (result.status !== "refused") throw "failed";
-      else if (result.code === "not_found") done = { state: "gone", says: SAID.gone };
+      // hostd also says so of a note that is in use already. The next list tells which it is.
+      else if (result.code === "not_found" && change === "promote") {
+        done = { state: "there", says: SAID.changed };
+      } else if (result.code === "not_found") done = { state: "gone", says: SAID.gone };
       else done = { state: "there", says: whyNotChanged(result) };
     } catch (code) {
       // The list tells which it is, as soon as it can be read.

@@ -298,7 +298,7 @@ fn a_long_answer_and_long_events_arrive_whole(app: &AppHandle, long: &str) {
 }
 
 fn c_15_the_page_cannot_stop_the_node(app: &AppHandle) {
-    for method in ["stop", "memory.list"] {
+    for method in ["stop", "setup.read"] {
         let request = json!({ "method": method, "params": {} }).to_string();
         assert_eq!(hostd(app, &request), json!({ "error": "not_allowed" }));
     }

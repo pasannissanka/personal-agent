@@ -168,6 +168,17 @@ describe("the state of the node", () => {
     expect(node.asked("memory.list").length).toBe(before + 1);
   });
 
+  it("an event brings new notes at once, and does not make the node start an agent", async () => {
+    const { node, text } = await open();
+    const before = node.asked("status").length;
+    node.note();
+    const params = { run_id: "01JZ0000000000000000000001", end: { outcome: "cancelled" } } as const;
+    act(() => node.tell({ kind: "run", event: { method: "run.ended", params } }));
+    await pass(100);
+    expect(text(0)).toContain("Suggested note");
+    expect(node.asked("status").length).toBe(before);
+  });
+
   it("tries again soon after a failure", async () => {
     const { node, part } = await open((node) => {
       node.next["memory.list"] = ["failed"];
@@ -287,7 +298,7 @@ describe("memory", () => {
     ["failed", "did not say whether"],
     ["no_answer", "did not say whether"],
     ["not_running", "Nothing was changed"],
-    [{ status: "refused", code: "not_found" }, "This note is gone"],
+    [{ status: "refused", code: "not_found" }, "Something else changed this note"],
     [{ status: "refused", code: "not_pending", detail: "memory.full" }, "Too many notes"],
     [{ status: "refused", code: "unsupported" }, "The code is unsupported."],
   ] as const)("says what came of it after %o", async (said, expected) => {
@@ -297,6 +308,16 @@ describe("memory", () => {
     });
     await press("Use it");
     expect(text(0)).toContain(expected);
+  });
+
+  it("C-19 a note that is in use already is not called gone", async () => {
+    const { node, text, button, press } = await open((node) => void node.note());
+    for (const note of node.notes) note.state = "active";
+    node.next["memory.promote"] = [{ status: "refused", code: "not_found" }];
+    await press("Use it");
+    expect(text(0)).toContain("Note in use");
+    expect(text(0)).not.toContain("gone");
+    expect(button("Discard", 0)).toBeDefined();
   });
 
   it("a note that an agent removes meanwhile stays, and says so", async () => {
@@ -341,7 +362,7 @@ describe("agents and rules", () => {
     expect(new Set(node.calls.map(({ method }) => method))).not.toContain("memory.promote");
   });
 
-  it("shows the rules, and never a part of one as the whole", async () => {
+  it("C-12 shows the rules, and never a part of one as the whole", async () => {
     const { part } = await open((node) => {
       node.objects = [
         object(1, {
@@ -367,6 +388,16 @@ describe("agents and rules", () => {
     expect(text).toContain("This app cannot read this rule.");
     expect(text).not.toContain("Asks you first: memory");
     expect(text).toContain("hn rules add");
-    expect(readRules({ rules: "x" })).toBeUndefined();
+    const rule = { effect: "ask", tools: ["memory"] };
+    expect(readRules({ rules: [rule] })).toHaveLength(1);
+    for (const body of [
+      { rules: "x" },
+      { rules: [rule], more: 1 },
+      { rules: [{ effect: "ask" }] },
+      { rules: [{ effect: "ask", tools: [] }] },
+      { rules: [{ ...rule, effect: "later" }] },
+    ]) {
+      expect(readRules(body)).toBeUndefined();
+    }
   });
 });

@@ -208,7 +208,7 @@ function NoteCard(props: MemoryProps & { entry: Entry; canChange: boolean }) {
 
 const listOf = (names: readonly string[]) => names.join(", ") || "None";
 
-function Agents({ agents }: { agents: NonNullable<FactsState["agents"]>; theme: Theme }) {
+function Agents({ agents, theme }: { agents: NonNullable<FactsState["agents"]>; theme: Theme }) {
   return (
     <>
       <Text text="“hn agents add <file>” in a terminal adds an agent of your own or replaces it, and “hn agents remove <id>” removes it." />
@@ -216,13 +216,13 @@ function Agents({ agents }: { agents: NonNullable<FactsState["agents"]>; theme: 
         <Text text="There are no agents. Install Home Node again: its main agent is missing." />
       ) : null}
       {agents.map((agent) => (
-        <Agent key={agent.ref} agent={agent} />
+        <Agent key={agent.ref} agent={agent} theme={theme} />
       ))}
     </>
   );
 }
 
-function Agent({ agent }: { agent: LocalObject }) {
+function Agent({ agent, theme }: { agent: LocalObject; theme: Theme }) {
   const body = readAgent(agent);
   return (
     <Card title={visible(agentName(agent.id))}>
@@ -230,7 +230,9 @@ function Agent({ agent }: { agent: LocalObject }) {
       <Fact name="From">{whose(agent)}</Fact>
       {body ? (
         <>
-          <Fact name="What it is for, in its own words">{body.description}</Fact>
+          <Labelled name="What it is for, in its own words">
+            <Exact text={body.description} theme={theme} />
+          </Labelled>
           <Fact name="May use these tools">{listOf(body.tools)}</Fact>
           {body.disallowedTools.length > 0 ? (
             <Fact name="May never use">{listOf(body.disallowedTools)}</Fact>
@@ -240,10 +242,13 @@ function Agent({ agent }: { agent: LocalObject }) {
           <Fact name="May see">{CLEARANCES[body.dataClearance]}</Fact>
           <Fact name="May do">{CEILINGS[body.riskCeiling]}</Fact>
           <Fact name="Model">{TIERS[body.model]}</Fact>
+          {agent.author === "vendor" ? null : (
+            <Fact name="Who may read its prompt">{CLASSES[body.promptClass]}</Fact>
+          )}
           <Fact name="Limits of one run">{`${body.maxTurns} steps, ${asSet(body.maxBudget)}`}</Fact>
         </>
       ) : (
-        <Text text="This app cannot read what this agent may do. “hn agents” in a terminal shows it." />
+        <Text text="This app cannot read what this agent may do. Update the app. “hn agents” in a terminal shows its tools." />
       )}
     </Card>
   );
