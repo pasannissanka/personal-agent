@@ -41,3 +41,9 @@ pub fn show(app: &AppHandle, name: &str, page: &str, title: &str, size: (f64, f6
     let builder = builder.proxy_url(tauri::Url::parse(NO_NETWORK).expect("an address"));
     builder.build().map(|_| ())
 }
+
+/// The small window that changes the models, the key and the budgets (ADR-0055).
+pub fn show_setup(app: &AppHandle) -> Result<()> {
+    let title = "Models and budgets - Home Node";
+    show(app, "setup", "setup.html", title, (640.0, 720.0))
+}

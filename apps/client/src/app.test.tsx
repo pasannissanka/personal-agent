@@ -94,6 +94,7 @@ describe("the app", () => {
       listen: (listener) => {
         hear = listener;
       },
+      openSetup: async () => {},
     };
     const { one, tabs } = draw({ bridge });
     const tell = (state: NodeState) => act(() => hear({ kind: "node", state }));

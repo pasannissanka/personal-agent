@@ -23,7 +23,8 @@
         "$TURBO_ROOT$/packages/tokens/src/**",
         "$TURBO_ROOT$/packages/ui-catalog/src/**",
         "$TURBO_ROOT$/packages/validate/src/**",
-        "$TURBO_ROOT$/packs/core/surfaces/**"
+        "$TURBO_ROOT$/packs/core/surfaces/**",
+        "$TURBO_ROOT$/specs/fixtures/local-response/**"
       ]
     },
     "build": { "cache": false }

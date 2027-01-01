@@ -106,7 +106,7 @@ async function open(prepare = (_: ReturnType<typeof falseNode>["node"]) => {}) {
   const part = (title: string) =>
     all("main [role=region]").find((one) => one.getAttribute("aria-label") === title)
       ?.textContent ?? "";
-  return { node, all, goTo, cards, text, button, press, pressNow, main, part };
+  return { node, bridge, all, goTo, cards, text, button, press, pressNow, main, part };
 }
 
 describe("the state of the node", () => {
@@ -129,7 +129,7 @@ describe("the state of the node", () => {
     });
     expect(part("Your node")).toContain("The node was not started as a service.");
     expect(part("Your node")).toContain("The code is launcher.no_limits.");
-    expect(part("Models and budget")).toContain("No model is set upRun “hn setup” in a terminal.");
+    expect(part("Models and budget")).toContain("No model is set up");
     expect(part("Memory")).toContain("There are no notes.");
     expect(part("Rules")).toContain("no rules of your own");
 
@@ -142,7 +142,33 @@ describe("the state of the node", () => {
     await goTo("Ask");
     await goTo("Settings");
     expect(part("Models and budget")).toContain("Paid models are off");
-    expect(part("Models and budget")).toContain("hn setup");
+    expect(part("Models and budget")).toContain("Set up models and budgets");
+  });
+
+  it("does not show a model that is not set up", async () => {
+    const { part } = await open((node) => {
+      const [local, small] = ROUTING.tiers;
+      const tiers = [{ ...local, model: "local:none" }, small];
+      node.host = { ...node.host, routing: { ...ROUTING, tiers } };
+    });
+    expect(part("Models and budget")).toContain("cloud:example-small");
+    expect(part("Models and budget")).not.toContain("none");
+  });
+
+  it("C-21 opens the window for the setup and tells it nothing, and says when the setup last changed", async () => {
+    const { bridge, all, part } = await open((node) => {
+      node.host = { ...node.host, setup_changed_at: "2026-03-01T08:00:00Z" };
+    });
+    expect(part("Models and budget")).toContain("If that was not you");
+    expect(part("Models and budget")).toMatch(/Last changedSun,? 1 Mar/);
+    const button = all("button").find((one) => one.textContent === "Set up models and budgets");
+    const openSetup = vi.mocked(bridge.openSetup);
+    await act(async () => button?.click());
+    expect(openSetup.mock.calls).toEqual([[]]);
+    expect(part("Models and budget")).not.toContain("The window did not open");
+    openSetup.mockRejectedValueOnce("failed");
+    await act(async () => button?.click());
+    expect(part("Models and budget")).toContain("The window did not open");
   });
 
   it("keeps what it had while the node is away, and says from when it is", async () => {

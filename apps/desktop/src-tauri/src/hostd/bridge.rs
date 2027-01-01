@@ -18,10 +18,10 @@ use tokio::time::{Instant, sleep_until, timeout};
 
 use super::{Failure, HELLO_ID, Lines, MAX_MESSAGE_BYTES, connect};
 
-/// Later than the one of the tray, which works with an older hostd too: 1.2 brought the conversations, and 1.3 the
-/// surfaces, and it says when something of a conversation was held back.
+/// Later than the one of the tray, which works with an older hostd too: 1.2 brought the conversations, 1.3 the surfaces,
+/// and 1.4 the time of the last change of the setup.
 const VERSION: request::LocalRequestHelloParamsVersion =
-    request::LocalRequestHelloParamsVersion { major: 1, minor: 3 };
+    request::LocalRequestHelloParamsVersion { major: 1, minor: 4 };
 
 /// One request of the page. The longest question fits, also when each character is escaped. hostd takes 1 MiB.
 pub const MAX_REQUEST_BYTES: usize = 512 * 1024;
@@ -120,9 +120,9 @@ struct Checked {
     expected: Expected,
 }
 
-/// `{"method":…,"params":…}` as text, and nothing else in it.
-fn check(text: &str) -> Result<Checked, &'static str> {
-    if text.len() > MAX_REQUEST_BYTES {
+/// `{"method":…,"params":…}` as text, and nothing else in it. Gives it back with an id that the sender replaces.
+pub(super) fn parse(text: &str, max: usize) -> Result<(Value, LocalRequest), &'static str> {
+    if text.len() > max {
         return Err("too_large");
     }
     let mut frame: Value = serde_json::from_str(text).map_err(|_| "invalid")?;
@@ -132,7 +132,12 @@ fn check(text: &str) -> Result<Checked, &'static str> {
     }
     fields.insert("jsonrpc".to_owned(), json!("2.0"));
     fields.insert("id".to_owned(), json!(0));
-    let request = read::<LocalRequest>(&frame).ok_or("invalid")?;
+    let request = read(&frame).ok_or("invalid")?;
+    Ok((frame, request))
+}
+
+fn check(text: &str) -> Result<Checked, &'static str> {
+    let (frame, request) = parse(text, MAX_REQUEST_BYTES)?;
     let expected = expected_for(&request).ok_or("not_allowed")?;
     if !is_within_limits(&request) {
         return Err("invalid");
@@ -140,7 +145,7 @@ fn check(text: &str) -> Result<Checked, &'static str> {
     Ok(Checked { frame, expected })
 }
 
-fn read<T: DeserializeOwned>(frame: &Value) -> Option<T> {
+pub(super) fn read<T: DeserializeOwned>(frame: &Value) -> Option<T> {
     T::deserialize(frame).ok()
 }
 

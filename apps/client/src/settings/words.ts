@@ -6,7 +6,7 @@ import type { Host, LocalObject, Note } from "./facts";
 
 export const NO_MODEL: Say = [
   "No model is set up",
-  "Run “hn setup” in a terminal. It asks for a model on this computer or for a cloud provider.",
+  "Choose a model on this computer or a cloud provider, with the button below.",
 ];
 
 export const TIERS: Record<ModelTier, string> = {
@@ -15,6 +15,10 @@ export const TIERS: Record<ModelTier, string> = {
   large: "Large, for hard work",
   inherit: "The one of the agent that starts it",
 };
+
+/** A setup has all tiers. This is how it names the model of one that the user has not set up. */
+export const isSetUp = ({ model }: NonNullable<Host["routing"]>["tiers"][number]) =>
+  !/^(local|cloud):none$/.test(model);
 
 /** Who may read text of this class (C-04). */
 export const CLASSES: Record<DataClass, string> = {

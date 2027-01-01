@@ -5,7 +5,7 @@ mod web;
 use hn_desktop::hostd::Client;
 use node::{Data, Hostd};
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use web::{ask, wait_for, with_page};
 
 /// What the page gets for this request.
@@ -82,6 +82,106 @@ fn reads_the_agents_of_this_hostd(app: &AppHandle) {
     assert!(!text.contains("cannot read"), "{text}");
 }
 
+/// Types into a field as the keyboard does.
+fn fill(app: &AppHandle, label: &str, text: &str) {
+    let script = format!(
+        "((input) => {{ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, {text:?}); \
+         input.dispatchEvent(new Event('input', {{ bubbles: true }})); return true }})\
+         (document.querySelector('input[aria-label=\"{label}\"]'))"
+    );
+    assert_eq!(ask(app, "setup", &script), json!(true), "{label}");
+}
+
+fn press(app: &AppHandle, label: &str) {
+    let button = format!(
+        "[...document.querySelectorAll('button, [role=checkbox]')]\
+         .find((one) => (one.ariaLabel || one.textContent) === '{label}')"
+    );
+    wait_for(app, "setup", &format!("{button} ? true : null"));
+    // A press right after something moved counts for nothing.
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    assert_eq!(
+        ask(app, "setup", &format!("({button}.click(), true)")),
+        json!(true)
+    );
+}
+
+fn setup_says(app: &AppHandle, text: &str) {
+    let has = format!("document.body.textContent.includes({text:?}) || null");
+    wait_for(app, "setup", &has);
+}
+
+/// Whether a file in this folder holds the text.
+fn is_in_a_file(folder: &std::path::Path, text: &str) -> bool {
+    std::fs::read_dir(folder).unwrap().any(|file| {
+        let path = file.unwrap().path();
+        if path.is_dir() {
+            return is_in_a_file(&path, text);
+        }
+        // Not the socket.
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        bytes
+            .windows(text.len())
+            .any(|part| part == text.as_bytes())
+    })
+}
+
+/// From no setup to one, without a terminal and without a call to a provider: no budget allows one here.
+fn c_21_the_small_window_changes_the_setup(app: &AppHandle, data: &std::path::Path) {
+    let open = "(window.__TAURI_INTERNALS__.invoke('open_setup', {}), true)";
+    assert_eq!(ask(app, "main", open), json!(true));
+    wait_for(app, "main", "window.__TAURI_INTERNALS__ ? true : null");
+    let until = std::time::Instant::now() + web::WAIT;
+    while app.get_webview_window("setup").is_none() {
+        assert!(std::time::Instant::now() < until, "no window");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    setup_says(app, "No model is set up yet.");
+
+    // Nobody listens at this port: the check fails, and there is still no setup.
+    press(app, "Use a model on this computer");
+    fill(app, "Name of the model", "synthetic-local");
+    fill(app, "Port of the model server", "1");
+    press(app, "Show what changes");
+    setup_says(app, "goes to port 1 of this computer.");
+    press(app, "Check and save");
+    setup_says(app, "Nothing can be reached on port 1");
+    let routing = |app: &AppHandle| request(app, "status", json!({}))["routing"].clone();
+    assert_eq!(routing(app), Value::Null);
+
+    press(app, "Back");
+    press(app, "Use a model on this computer");
+    press(app, "Use a cloud provider");
+    for (label, text) in [
+        ("A short name for the provider", "example-cloud"),
+        ("Address of its API", "https://api.example.com/v1"),
+        ("Model for everyday questions", "synthetic-small"),
+        ("USD for a million input tokens", "1"),
+        ("USD for a million output tokens", "5"),
+    ] {
+        fill(app, label, text);
+    }
+    press(app, "Show what changes");
+    setup_says(app, "stays unchecked, because no budget allows a call.");
+    let key = "synthetic-key-for-the-window";
+    fill(app, "Key of example-cloud", key);
+    press(app, "Save");
+    setup_says(
+        app,
+        "The key of example-cloud is in the vault of your node.",
+    );
+    for window in ["main", "setup"] {
+        let has = format!("document.documentElement.outerHTML.includes('{key}')");
+        assert_eq!(ask(app, window, &has), json!(false));
+    }
+    assert!(!is_in_a_file(data, key));
+    let now = routing(app).to_string();
+    assert!(now.contains("example-cloud"), "{now}");
+    // hostd knows the key, and gives nothing of it.
+    press(app, "Change something");
+    setup_says(app, "Replace the stored key");
+}
+
 #[test]
 #[ignore = "needs HN_HOSTD, the path of a built hostd"]
 fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
@@ -101,5 +201,6 @@ fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
         let _next = Hostd::start(&data);
         notice_is(app, "");
         answers(app);
+        c_21_the_small_window_changes_the_setup(app, &data.0);
     });
 }

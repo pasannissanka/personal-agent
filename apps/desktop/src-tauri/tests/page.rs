@@ -6,7 +6,7 @@ mod web;
 use hn_desktop::window;
 use node::{Data, answer, false_hostd, key, refused, result_of, welcome_of};
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::task::JoinHandle;
 use web::{ask, wait_for, with_page};
@@ -304,6 +304,44 @@ fn c_15_the_page_cannot_stop_the_node(app: &AppHandle) {
     }
 }
 
+/// Only the small window changes the setup. The main page can open it, and cannot ask for anything else (ADR-0055).
+fn c_21_only_the_window_for_the_setup_may_change_it(app: &AppHandle) {
+    let read = json!({ "method": "setup.read", "params": {} }).to_string();
+    let call = |window: &str, command: &str, args: Value| {
+        let invoke = format!(
+            "(delete window.got, window.__TAURI_INTERNALS__.invoke('{command}', {args})\
+             .then(() => {{ window.got = 'done' }}, (error) => {{ window.got = String(error) }}), true)"
+        );
+        assert_eq!(ask(app, window, &invoke), json!(true));
+        let got = wait_for(app, window, "window.got ?? null");
+        got.as_str().unwrap().to_owned()
+    };
+    let got = call("main", "setup", json!({ "request": read }));
+    assert!(got.contains("not allowed"), "{got}");
+    assert!(app.get_webview_window("setup").is_none());
+    assert_eq!(call("main", "open_setup", json!({})), "done");
+    wait_for(
+        app,
+        "setup",
+        "document.querySelector('main [role=heading]')?.textContent === 'Models and budgets' || null",
+    );
+    // Its own page, and nothing of the main one.
+    assert_eq!(ask(app, "setup", "location.pathname"), "/setup.html");
+    assert_eq!(boxes(app, "nav").len(), 1);
+    let places = "document.querySelectorAll('nav').length";
+    assert_eq!(ask(app, "setup", places), json!(0));
+    // The one hostd of this test talks to the main page.
+    let got = call("setup", "setup", json!({ "request": status() }));
+    assert_eq!(got, "not_allowed");
+    for (command, args) in [
+        ("hostd", json!({ "request": status() })),
+        ("open_setup", json!({})),
+    ] {
+        let got = call("setup", command, args);
+        assert!(got.contains("not allowed"), "{command}: {got}");
+    }
+}
+
 /// A false hostd that answers each request by its method, because the page asks what waits whenever something happens.
 /// It takes only a yes to the one call that waits.
 async fn talk(stream: impl AsyncRead + AsyncWrite + Unpin, started: String, conversation: Value) {
@@ -321,7 +359,7 @@ async fn talk(stream: impl AsyncRead + AsyncWrite + Unpin, started: String, conv
         let id = request["id"].as_i64().unwrap();
         let run = json!({ "status": "started", "run_id": RUN });
         let answers = match request["method"].as_str().unwrap() {
-            "hello" => welcome_of(&key(), 1, 3),
+            "hello" => welcome_of(&key(), 1, 4),
             "surface.read" => answer(id, today()),
             "approval.list" => answer(id, waits.clone()),
             "approval.decide" if request["params"] == yes => {
@@ -417,6 +455,7 @@ fn c_03_c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
         c_15_the_page_cannot_stop_the_node(app);
         about_is_laid_out(app);
         c_15_only_the_main_window_has_the_command(app);
+        c_21_only_the_window_for_the_setup_may_change_it(app);
         // Loaded again, the page listens again.
         ask(app, "main", "(location.reload(), true)");
         wait_for(app, "main", "window.heard ? null : true");
