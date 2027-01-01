@@ -40,13 +40,14 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
   const program = async () => fs.readlinkSync(`/proc/${await show("MainPID")}/exe`);
   const versions = () => fs.readdirSync(join(root, "versions")).sort();
   const key = () => fs.readFileSync(join(data, "node.db.key"), "utf8");
+  const journal = async () =>
+    (await run("journalctl", "--user", "-u", "homenode", "--no-pager", "-n100")).said;
   async function agentsCanStart() {
     for (const end = Date.now() + 60_000; ; await Bun.sleep(500)) {
       const { said } = await run("hn", "status");
       if (said.includes("agents: can start here")) return said;
       if (Date.now() > end) {
-        const log = await run("journalctl", "--user", "-u", "homenode", "--no-pager", "-n100");
-        throw new Error(`${said}\n${log.said}`);
+        throw new Error(`${said}\n${await journal()}`);
       }
     }
   }
@@ -80,9 +81,11 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     const screen = ["xvfb", "dbus", "at-spi2-core", "python3-gi", "gir1.2-atspi-2.0"];
     expect((await apt("install", "--no-install-recommends", ...screen)).code).toBe(0);
     const look = ["/usr/bin/python3", join(import.meta.dir, "window.py")];
-    const said = await must("dbus-run-session", "--", "xvfb-run", "-a", ...look, FIRST_SCREEN);
+    const opened = await run("dbus-run-session", "--", "xvfb-run", "-a", ...look, FIRST_SCREEN);
+    if (opened.code !== 0) console.log(await journal());
     // Only an answer of hostd brings it.
-    expect(said.split("\n")).toContain(FIRST_SCREEN);
+    expect(opened.said.split("\n")).toContain(FIRST_SCREEN);
+    expect(opened.code).toBe(0);
   }, 300_000);
 
   test("C-07 all of the node belongs to root, and nobody else can write to it", async () => {
