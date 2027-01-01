@@ -11,6 +11,7 @@ import { FIRST_SCREEN } from "./first-screen";
 
 const folder = process.env.HN_INSTALLERS;
 
+// The tests that get packages of Ubuntu have 15 minutes: its mirror is now and then very slow.
 describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
   const root = "/usr/lib/homenode";
   const data = join(homedir(), ".homenode");
@@ -74,7 +75,7 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     expect(await must("systemctl", "--user", "is-enabled", "homenode")).toBe("enabled");
     expect(await must("hn", "ask", "When is the gym?")).toContain("The gym is at 15:30.");
     expect(await must("ldd", "/usr/bin/hn-desktop")).not.toContain("not found");
-  }, 300_000);
+  }, 900_000);
 
   test("the app opens and shows its first screen, with what the node says", async () => {
     // What a desktop has and a runner lacks. Not before the package, which has to bring what the app needs.
@@ -86,7 +87,7 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     // Only an answer of hostd brings it.
     expect(opened.said.split("\n")).toContain(FIRST_SCREEN);
     expect(opened.code).toBe(0);
-  }, 300_000);
+  }, 900_000);
 
   test("C-07 all of the node belongs to root, and nobody else can write to it", async () => {
     const wrong = await must(
