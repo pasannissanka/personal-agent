@@ -5,6 +5,7 @@
 mod bridge;
 mod marks;
 mod places;
+mod setup;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -25,6 +26,7 @@ pub use response::{
     LocalResponseHostBudget as Budget, LocalResponseQuestionsItemsItem as Question,
     LocalResponseRefusedCode as Refusal,
 };
+pub use setup::Setup;
 
 /// The version of the contract that the tray needs: `question.list` came with 1.1. hostd can know a later minor
 /// version, and sends nothing of it to this app. The page needs a later one (bridge.rs).

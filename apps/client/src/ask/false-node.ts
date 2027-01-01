@@ -195,6 +195,7 @@ export function falseNode() {
     listen: vi.fn((listener) => {
       hear = listener;
     }),
+    openSetup: vi.fn(async () => {}),
   };
   return Object.assign(node, { bridge, node });
 }

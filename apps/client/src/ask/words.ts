@@ -9,6 +9,8 @@ type Budget = Extract<Result, { status: "host" }>["budget"];
 export type Step = Extract<LocalEvent, { method: "run.progress" }>["params"]["step"];
 
 const RESTART = "In the menu of the tray icon, choose Stop and then Start.";
+export const SETUP = "Set up models and budgets";
+export const TO_SETUP = `Open Settings and choose “${SETUP}”.`;
 const KEPT = "Your text is still in the field.";
 
 const NO_AGENTS: Readonly<Record<string, string>> = {
@@ -32,7 +34,7 @@ export function whyRefused({ code, detail }: Refusal): Say {
         `Send yours again when that one is done. ${KEPT}`,
       ];
     case "no_routing":
-      return ["No model is set up", `Run “hn setup” in a terminal. ${KEPT}`];
+      return ["No model is set up", `${TO_SETUP} ${KEPT}`];
     case "no_agent":
       return ["The main agent is missing", `Install Home Node again. ${KEPT}`];
     case "agents_unavailable":
@@ -102,7 +104,7 @@ export function whyBudget(budget: Budget): Say | undefined {
   if (!window.limit_usd || !week.limit_usd) {
     return [
       "Paid models are off",
-      "They need a budget for 8 hours and one for the week. Set both with “hn setup” in a terminal.",
+      `They need a budget for 8 hours and one for the week. ${TO_SETUP}`,
     ];
   }
   const spent = [week, window].find((part) => part.spent_usd >= (part.limit_usd ?? 0));
@@ -111,7 +113,7 @@ export function whyBudget(budget: Budget): Say | undefined {
   const until = typeof spent.resets_at === "string" ? ` on ${clock(spent.resets_at)}` : "";
   return [
     `The budget for ${name} is spent`,
-    `It starts again${until}. Until then, ask again with a local model, or set a higher budget with “hn setup” in a terminal.`,
+    `It starts again${until}. Until then, ask again with a local model, or set a higher budget. ${TO_SETUP}`,
   ];
 }
 
@@ -122,7 +124,7 @@ const FAILURES: Readonly<Record<string, Say>> = {
   ],
   LLM_REFUSED: [
     "The model refused the question",
-    "Check the model and its key with “hn setup” in a terminal. Then ask again.",
+    `Check the model and its key. ${TO_SETUP} Then ask again.`,
   ],
   LLM_BAD_RESPONSE: ["The model gave an answer that nobody can read", "Ask again."],
   MODEL_BEHAVIOR: [

@@ -81,6 +81,9 @@ ends with the setup that it began with, or stops at a lower budget; one that wai
 counts from the next start, or from the next change. A tier's stricter `maxDataClass` and jobs of your own stay after a change (a job that is just like the shipped one follows the tiers that are set up), and a key serves only the address that you gave it for.
 A file `setup-change.json` is a change that is not finished; hostd finishes it at its next start.
 
+Without a terminal, use the desktop app, once hostd runs (step 4): under Settings, "Set up models and budgets" opens a small window for it. It asks for the same,
+shows which data goes to which model and what it may cost before you agree, and makes the same small call. You type the key there, and no window shows it again.
+
 **4. Start hostd**, now and at each login:
 
 ```sh
@@ -205,7 +208,7 @@ hn ask "What is planned for 2 March 2026?"
 Without a date and an offset, an agent takes today and the time zone of your machine. `llama-server` needs a context of at least 16,384 tokens
 for this (`-c 16384`), because the tools alone take about 6,000. `pnpm specs:gen` writes the JSON file from the pack, so change the pack and not the file.
 
-**10. The same in the window of the app.** Steps 1 to 4 give you a hostd with a model. The window cannot add an agent or choose a model yet, so step 9's first line, `hn agents add …`, stays in the terminal. Then:
+**10. The same in the window of the app.** Steps 1, 2 and 4 give you a hostd, and the app can set up its model (step 3). The window cannot add an agent yet, so step 9's first line, `hn agents add …`, stays in the terminal. Then:
 
 1. Open the app ([how to build it](../../apps/desktop/README.md#the-app)). Today says that nothing is planned. When it says that your node is not running, choose Start in the menu of the tray.
 2. Under Ask, write your shifts and what you have to do: "I work today from 9 to 15 and tomorrow from 14 to 22. I have to water the plants, 30 minutes, and sort the papers, an hour."

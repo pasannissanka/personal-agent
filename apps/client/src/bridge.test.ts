@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { findBridge, type Notice } from "./bridge";
+import { findBridge, findSetup, type Notice } from "./bridge";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,6 +20,18 @@ function appAround() {
 
 it("is not there without the app", () => {
   expect(findBridge()).toBeUndefined();
+  expect(findSetup()).toBeUndefined();
+});
+
+it("C-21 opens the window for the setup without a word, and only that window has its command", async () => {
+  const { bridge, calls } = appAround();
+  await bridge.openSetup();
+  await findSetup()?.request("setup.read", {});
+  const request = '{"method":"setup.read","params":{}}';
+  expect(calls).toEqual([
+    ["open_setup", {}],
+    ["setup", { request }],
+  ]);
 });
 
 it("sends the method and its params as one text", async () => {

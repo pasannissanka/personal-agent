@@ -105,7 +105,7 @@ tasks:
     title: "Settings: change the model, the key and the budgets"
     phase: P3
     depends_on: [WS08-P3-05, WS02-P3-02]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "docs/guides/dev-setup.md"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "docs/guides/dev-setup.md", "docs/security/threat-model.md", "apps/desktop/README.md", "apps/desktop/AGENTS.md"]
     acceptance:
       - "A user who has only installed the app can set up a local model server or a cloud provider without a terminal"
       - "The key is entered in the way that ADR-0055 decides. It is never shown again, and never in a log, an error, the store of the page or a screenshot of a test (C-21)"
