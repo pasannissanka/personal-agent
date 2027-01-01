@@ -129,7 +129,9 @@ it("C-04 ADR-0047 shows which data goes where and what it may cost, before anyth
     "synthetic-small, at https://api.example.com/v1, $1.00 in and $5.00 out for a million tokens. It may get what you type and other personal data, but nothing private.",
   );
   expect(text).toContain("It may get only data that may be shared.");
-  expect(text).toContain("on port 8080 of this computer, free. The program at this port may get all data, also private.");
+  expect(text).toContain(
+    "on port 8080 of this computer, free. The program at this port may get all data, also private.",
+  );
   expect(text).toContain("$1.00 in 8 hours, $5.00 in a week");
   expect(text).toContain("example-cloud is checked first, with one small paid call.");
   expect(window.asked().map(([method]) => method)).toEqual(["setup.preview"]);
