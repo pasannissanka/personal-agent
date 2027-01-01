@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { localRouting, runProgram, serveModel } from "@hn/testkit";
 import { installersIn } from "../test/installers";
+import { FIRST_SCREEN } from "./first-screen";
 
 const folder = process.env.HN_INSTALLERS;
 
@@ -72,6 +73,16 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     expect(await must("systemctl", "--user", "is-enabled", "homenode")).toBe("enabled");
     expect(await must("hn", "ask", "When is the gym?")).toContain("The gym is at 15:30.");
     expect(await must("ldd", "/usr/bin/hn-desktop")).not.toContain("not found");
+  }, 300_000);
+
+  test("the app opens and shows its first screen, with what the node says", async () => {
+    // What a desktop has and a runner lacks. Not before the package, which has to bring what the app needs.
+    const screen = ["xvfb", "dbus", "at-spi2-core", "python3-gi", "gir1.2-atspi-2.0"];
+    expect((await apt("install", "--no-install-recommends", ...screen)).code).toBe(0);
+    const look = ["/usr/bin/python3", join(import.meta.dir, "window.py")];
+    const said = await must("dbus-run-session", "--", "xvfb-run", "-a", ...look, FIRST_SCREEN);
+    // Only an answer of hostd brings it.
+    expect(said.split("\n")).toContain(FIRST_SCREEN);
   }, 300_000);
 
   test("C-07 all of the node belongs to root, and nobody else can write to it", async () => {
