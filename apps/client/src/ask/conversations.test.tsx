@@ -222,6 +222,27 @@ describe("deleting a conversation", () => {
     expect(button("Delete", "The last one")).toBeDefined();
   });
 
+  it("takes none for deleted that only moved while the pages of the list were read", async () => {
+    const node = falseNode();
+    const moved = node.has("An earlier one");
+    node.has("The last one");
+    const { main, press, all } = await open(node);
+    await press("Conversations");
+    await press("Back to Ask");
+    const first_question = { text: "The last one", typed: true };
+    const at = new Date().toISOString();
+    const last = { id: String(node.conversations[1]?.id), started_at: at, last_at: at };
+    const item = { ...last, first_question };
+    // One is on two pages, and the other on none.
+    const items = [item, item];
+    node.next["conversation.list"] = [{ status: "conversations", items, more: false }];
+    await press("Conversations");
+    expect(node.asked("conversation.read").at(-1)?.params).toEqual({ conversation_id: moved });
+    expect(main()).toContain("An earlier one");
+    expect(main()).not.toContain("is gone");
+    expect(all("button").filter((one) => one.textContent === "Delete")).toHaveLength(2);
+  });
+
   it("learns from the list that it was deleted after all, also in Ask", async () => {
     const node = falseNode();
     node.has("The last one");

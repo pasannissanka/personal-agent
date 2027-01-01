@@ -91,7 +91,7 @@ export const SAID = {
 export const WITHHELD =
   "A part of this conversation was left out here, because the model may not see it. The agent does not know that.";
 
-/** Said before a conversation is deleted. `hn conversations delete` says the same. */
+/** Said before a conversation is deleted. */
 export const DELETE = [
   "Delete this conversation?",
   "It is never shown or sent to a model again. If it waits for you, its run ends. Its text stays in the event log of this node, and saved notes stay.",
@@ -102,12 +102,12 @@ export const DELETED = {
     "The conversation is deleted",
     "Its text is still in the event log of this node. Notes that an agent saved are under Memory in Settings.",
   ],
-  gone: ["This conversation is gone", "It was deleted already, here or in a terminal."],
+  gone: ["This conversation is gone", "It was deleted already."],
   busy: [
     "An agent works in this conversation",
     "Nothing was deleted. Stop the run, or try again when it is done.",
   ],
-  notSent: ["Nothing was deleted", "Try again when your node runs."],
+  notSent: ["Nothing was deleted", "Try again."],
   unsure: [
     "Your node did not answer",
     "The conversation may be deleted. If it still stands here when the list is read again, it is not.",

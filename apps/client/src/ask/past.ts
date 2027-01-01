@@ -96,7 +96,8 @@ export class Past {
           if (page.status !== "conversations") throw "failed";
           return page;
         });
-        if (turn === this.#turn) this.#take(items);
+        const gone = await this.#goneFrom(items);
+        if (turn === this.#turn) this.#take(items, gone);
       } catch {
         this.#set({ isOld: true });
       }
@@ -145,7 +146,25 @@ export class Past {
     await this.look();
   }
 
-  #take(items: readonly Conversation[]): void {
+  /**
+   * Those that hostd has no more. One that gets a question while the pages are read moves to the top, and can be
+   * missing from all of them, so hostd is asked about each that is missing.
+   */
+  async #goneFrom(items: readonly Conversation[]): Promise<ReadonlySet<string>> {
+    const listed = new Set(items.map(({ id }) => id));
+    const gone = new Set<string>();
+    for (const { conversation, state } of this.#state.entries ?? []) {
+      const { id } = conversation;
+      if (listed.has(id) || state === "gone" || state === "deleting") continue;
+      const page = await this.#bridge.request("conversation.read", { conversation_id: id });
+      if (page.status === "refused" && page.code === "not_found") gone.add(id);
+    }
+    return gone;
+  }
+
+  #take(listed: readonly Conversation[], gone: ReadonlySet<string>): void {
+    // One that moved can also be on two pages.
+    const items = [...new Map(listed.map((item) => [item.id, item])).values()];
     const before = this.#state.entries ?? [];
     const known = new Map(before.map((entry) => [entry.conversation.id, entry]));
     const now = new Set(items.map(({ id }) => id));
@@ -155,12 +174,12 @@ export class Past {
       const isSame = JSON.stringify(entry.conversation) === JSON.stringify(conversation);
       return isSame ? entry : { ...entry, conversation };
     });
-    // Each that is gone goes back to where it stood.
+    // Each that is missing goes back to where it stood.
     for (const [at, entry] of before.entries()) {
       if (now.has(entry.conversation.id)) continue;
-      const isNews = entry.state !== "gone" && entry.state !== "deleting";
-      const gone = isNews ? { ...entry, state: "gone" as const, says: DELETED.gone } : entry;
-      entries.splice(Math.min(at, entries.length), 0, gone);
+      const isNews = gone.has(entry.conversation.id);
+      const kept = isNews ? { ...entry, state: "gone" as const, says: DELETED.gone } : entry;
+      entries.splice(Math.min(at, entries.length), 0, kept);
       if (isNews) this.#onGone(entry.conversation.id);
     }
     const isSame = entries.length === before.length && entries.every((e, n) => e === before[n]);
