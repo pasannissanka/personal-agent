@@ -10,7 +10,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, useColorScheme, View } from "react-native";
 import { clock, type Say } from "../ask/words";
 import { NOT_SENT, SETTLE, type SetupBridge } from "../bridge";
-import { Notice, TROUBLE } from "../node";
+import { Notice } from "../node";
 import { Page } from "../page";
 import { Fact } from "../shown";
 import { KeyField, type KeyHandle, Line, Tick } from "./fields";
@@ -26,7 +26,7 @@ import {
   type SetupNow,
   type Wrong,
 } from "./form";
-import { describe, effects, isSame, SAID, whyRefused } from "./words";
+import { describe, effects, isSame, SAID, troubleOf, whyNotSent, whyRefused } from "./words";
 
 /** After a try to read the setup that failed. */
 const TRY_AGAIN = 3_000;
@@ -36,9 +36,6 @@ type Step =
   | { at: "form"; isAsking: boolean; wrong: Wrong }
   | { at: "review"; change: Change; plan: Plan; isSaving: boolean }
   | { at: "done"; change: Change; plan: Plan; unchecked: readonly string[] };
-
-const isState = (code: unknown): code is keyof typeof TROUBLE =>
-  typeof code === "string" && Object.hasOwn(TROUBLE, code);
 
 export function SetupWindow({ bridge }: { bridge?: SetupBridge | undefined }) {
   const name = useColorScheme() === "dark" ? "dark" : "light";
@@ -111,7 +108,7 @@ function Steps(props: {
         why = found.status === "refused" ? whyRefused(found) : SAID.notRead;
       } catch (code) {
         if (isLeft) return;
-        why = isState(code) ? TROUBLE[code] : SAID.notRead;
+        why = troubleOf(code) ?? SAID.notRead;
       }
       setSays(why);
       timer = setTimeout(() => void look(), TRY_AGAIN);
@@ -127,16 +124,24 @@ function Steps(props: {
   const preview = async () => {
     if (step.at !== "form" || step.isAsking || !form || !now) return;
     if (!form.isLocal && !form.isCloud) return setSays(SAID.noModel);
-    const filled = read(form, now);
-    if ("wrong" in filled) {
-      setStep({ ...step, wrong: filled.wrong });
+    const checked = read(form, now);
+    if ("wrong" in checked) {
+      setStep({ ...step, wrong: checked.wrong });
       return setSays(SAID.toFix);
     }
     const back = { at: "form", isAsking: false, wrong: {} } as const;
     setStep({ ...back, isAsking: true });
     setSays(undefined);
-    let { change } = filled;
+    let { change } = checked;
     try {
+      // Another client can have changed the setup since this window read it, and the user is to see what is in use now.
+      const fresh = await bridge.request("setup.read", {});
+      if (fresh.status !== "setup") {
+        return go(back, fresh.status === "refused" ? whyRefused(fresh) : SAID.notRead);
+      }
+      setNow(fresh);
+      const again = read(form, fresh);
+      if ("change" in again) change = again.change;
       let plan = await bridge.request("setup.preview", { change });
       if (plan.status === "refused" && plan.code === "key_mismatch" && change.cloud) {
         // The files no longer say what `now` says. In both cases the user types the key.
@@ -147,7 +152,7 @@ function Steps(props: {
       if (plan.status === "setup_change") go({ at: "review", change, plan, isSaving: false });
       else go(back, plan.status === "refused" ? whyRefused(plan, change) : SAID.notRead);
     } catch (code) {
-      go(back, isState(code) ? TROUBLE[code] : SAID.notSent);
+      go(back, whyNotSent(code));
     }
   };
 
@@ -175,8 +180,7 @@ function Steps(props: {
       readAgain(why, done.code !== "unsupported");
     } catch (code) {
       if (NOT_SENT.has(code)) {
-        const state = isState(code) ? TROUBLE[code] : undefined;
-        return go(step, state ?? SAID.notSent);
+        return go(step, whyNotSent(code));
       }
       readAgain(SAID.unsure, false);
     }
@@ -261,7 +265,7 @@ function Fill(props: {
         />
         {form.isLocal ? (
           <>
-            <Text text="It may read private data, because nothing leaves this computer. A model server such as llama-server or Ollama has to run here. Home Node does not start it." />
+            <Text text="All data, also private, goes to the program at this port. So choose a model that itself runs on this computer, and none that the program only passes on to a cloud. A model server such as llama-server has to run here. Home Node does not start it." />
             {line("localName", "Name of the model", "As the server knows it.")}
             {line("port", "Port of the model server")}
           </>
@@ -359,7 +363,7 @@ function Review(props: {
       <Shown title="New" setup={plan.after} />
       <Section title="What it does">
         <View style={{ gap: space.s }}>
-          {effects(plan, inUse).map((text) => (
+          {effects(plan, inUse, change).map((text) => (
             <Text key={text} text={visible(text)} />
           ))}
         </View>
@@ -404,20 +408,25 @@ function Review(props: {
 function Done(props: { step: Extract<Step, { at: "done" }>; theme: Theme; onAgain: () => void }) {
   const { step, theme, onAgain } = props;
   const { change, plan, unchecked } = step;
-  const isChecked = plan.checks.length > unchecked.length;
+  const nameOf = (server: string) =>
+    server === "local" ? "the model server on this computer" : (change.cloud?.provider ?? server);
+  const answered = plan.checks.filter(({ server }) => !unchecked.includes(server));
   return (
     <View role="status" style={{ gap: theme.space.m }}>
       <Notice
         title="The new setup is in use"
-        next={`${isChecked ? "The model answered. " : ""}You can close this window.`}
+        next={`${answered.map(({ server }) => `One small call to ${nameOf(server)} got an answer. `).join("")}You can close this window.`}
         theme={theme}
       />
       {change.cloud && change.cloud.key !== "keep" ? (
         <Text text={`The key of ${change.cloud.provider} is in the vault of your node.`} />
       ) : null}
-      {unchecked.length > 0 ? (
-        <Text text="No call has checked the new models. If a question fails, come back here." />
-      ) : null}
+      {unchecked.map((server) => (
+        <Text
+          key={server}
+          text={`No call has checked ${nameOf(server)}. If a question fails, come back here.`}
+        />
+      ))}
       <Shown title="In use" setup={plan.after} />
       <Button label="Change something" onPress={onAgain} />
     </View>

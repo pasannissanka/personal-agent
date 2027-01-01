@@ -170,7 +170,7 @@ function Models(props: { host: Host; onSetup: () => Promise<void>; theme: Theme 
       )}
       {setup_changed_at ? (
         <Fact name="Last changed">
-          {`${clock(setup_changed_at)}. If that was not you, look at each line above.`}
+          {`${clock(setup_changed_at)}. If that was not you, open the setup below. It also shows the address, the port and the budgets.`}
         </Fact>
       ) : null}
       <ToSetup {...{ onSetup, theme }} />

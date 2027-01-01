@@ -31,11 +31,18 @@ const HASH = `sha256:${"ab".repeat(32)}`;
 
 /** Each answer once, in this order: a result, a code that the app throws, or an answer that comes later. */
 async function open(...answers: (Result | string | Promise<Result>)[]) {
-  const request = vi.fn(async (_method: string, _params: unknown): Promise<Result> => {
+  let now: Result | undefined;
+  const request = vi.fn(async (method: string, _params: unknown): Promise<Result> => {
+    // Before each preview the window reads the setup again. It is as before, unless an answer says otherwise.
+    const [ahead] = answers;
+    const isNew = typeof ahead === "object" && "status" in ahead && ahead.status === "setup";
+    if (method === "setup.read" && now && !isNew && ahead !== "no_answer") return now;
     const next = answers.shift();
     if (next === undefined) throw new Error("no more answers");
     if (typeof next === "string") throw next;
-    return next;
+    const answer = await next;
+    if (answer.status === "setup") now = answer;
+    return answer;
   });
   const box = document.createElement("div");
   document.body.append(box);
@@ -61,11 +68,12 @@ async function open(...answers: (Result | string | Promise<Result>)[]) {
     await pass();
   };
   const text = () => box.textContent ?? "";
+  /** The requests after the reading. */
+  const asked = () => request.mock.calls.filter(([method]) => method !== "setup.read");
   /** What the request with this number would change. */
   const change = (call: number) =>
-    (request.mock.calls[call]?.[1] as { change: Change } | undefined)?.change ??
-    expect.fail("not sent");
-  return { request, change, field, type, press, text, box };
+    (asked()[call - 1]?.[1] as { change: Change } | undefined)?.change ?? expect.fail("not sent");
+  return { request, asked, change, field, type, press, text, box };
 }
 type Window = Awaited<ReturnType<typeof open>>;
 
@@ -102,7 +110,7 @@ it("sets up a model on this computer, from nothing to done", async () => {
   await press("Check and save");
   expect(request).toHaveBeenLastCalledWith("setup.apply", { change, change_hash: HASH });
   expect(text()).toContain("The new setup is in use");
-  expect(text()).toContain("The model answered.");
+  expect(text()).toContain("One small call to the model server on this computer got an answer.");
 });
 
 it("C-04 ADR-0047 shows which data goes where and what it may cost, before anything is saved", async () => {
@@ -121,13 +129,10 @@ it("C-04 ADR-0047 shows which data goes where and what it may cost, before anyth
     "synthetic-small, at https://api.example.com/v1, $1.00 in and $5.00 out for a million tokens. It may get what you type and other personal data, but nothing private.",
   );
   expect(text).toContain("It may get only data that may be shared.");
-  expect(text).toContain("on port 8080 of this computer, free. It may get all data, also private.");
+  expect(text).toContain("on port 8080 of this computer, free. The program at this port may get all data, also private.");
   expect(text).toContain("$1.00 in 8 hours, $5.00 in a week");
   expect(text).toContain("example-cloud is checked first, with one small paid call.");
-  expect(window.request.mock.calls.map(([method]) => method)).toEqual([
-    "setup.read",
-    "setup.preview",
-  ]);
+  expect(window.asked().map(([method]) => method)).toEqual(["setup.preview"]);
 });
 
 it("ADR-0047 says that paid calls stay off without a budget, and which model is free", async () => {
@@ -143,11 +148,39 @@ it("ADR-0047 says that paid calls stay off without a budget, and which model is 
   expect(window.text()).toContain("synthetic-free, at https://api.example.com/v1, free.");
 });
 
-it("says that a paid model stays unchecked without a budget", async () => {
-  const window = await open(NONE, answer("setup-change-unchecked"));
+it("says which server has answered and which one nobody has checked, also in the end", async () => {
+  const window = await open(
+    NONE,
+    answer("setup-change-unchecked"),
+    answer("setup-applied-unchecked"),
+  );
   await fillCloud(window);
   await window.press("Show what changes");
   expect(window.text()).toContain("stays unchecked, because no budget allows a call.");
+  window.type("Key of example-cloud", KEY);
+  await window.press("Check and save");
+  expect(window.text()).toContain("to the model server on this computer got an answer.");
+  expect(window.text()).toContain("No call has checked example-cloud.");
+  expect(window.text()).not.toContain("No call has checked the model server");
+});
+
+it("C-04 shows the setup that is in use now, also when it changed after the window had read it", async () => {
+  const { before } = CHANGE as Extract<Result, { status: "setup_change" }>;
+  const changed = { status: "setup", setup: before, key_stored: false, changed_at: null } as Result;
+  const window = await open(NONE, changed, CHANGE);
+  await fillCloud(window);
+  await window.press("Show what changes");
+  expect(window.text()).toContain("NowOn this computer");
+  expect(window.text()).not.toContain("it is not in use");
+});
+
+it("says when the node uses another port than the one that was typed", async () => {
+  const window = await open(NONE, answer("setup-change-to-local"));
+  await window.press("Use a model on this computer");
+  window.type("Name of the model", "synthetic-local");
+  window.type("Port of the model server", "9000");
+  await window.press("Show what changes");
+  expect(window.text()).toContain("Your node uses port 8080 and not 9000");
 });
 
 describe("the key", () => {
@@ -170,7 +203,7 @@ describe("the key", () => {
     expect(input?.autocomplete).toBe("off");
     type("Key of example-cloud", KEY);
     await press("Check and save");
-    expect(request.mock.calls[2]?.[1]).toMatchObject({ change_hash: HASH, key: KEY });
+    expect(window.asked()[1]?.[1]).toMatchObject({ change_hash: HASH, key: KEY });
     // It is gone as soon as it is sent.
     expect(input?.value).toBe("");
     expect(box.outerHTML).not.toContain(KEY);
@@ -192,9 +225,9 @@ describe("the key", () => {
       await window.press("Show what changes");
       window.type("Key of example-cloud", wrong);
       await window.press("Check and save");
-      expect(window.request).toHaveBeenCalledTimes(2);
+      expect(window.asked()).toHaveLength(1);
       expect(window.text()).toContain("That is no key");
-      if (wrong) expect(window.box.outerHTML).not.toContain(wrong);
+      expect(window.field("Key of example-cloud")?.value).toBe("");
     },
   );
 
@@ -227,7 +260,27 @@ describe("the key", () => {
   });
 });
 
+it("C-21 says so when a stored key that the window did not know of is replaced", async () => {
+  const window = await open(NONE, refused("key_mismatch", "setup.key_exists"), CHANGE);
+  await fillCloud(window);
+  await window.press("Show what changes");
+  expect(window.change(2).cloud?.key).toBe("replace");
+  expect(window.text()).toContain("The stored key of example-cloud is replaced");
+});
+
 describe("what can go wrong", () => {
+  it.each([
+    ["not_running", "Your node is not running"],
+    ["busy", "Another change of the setup is under way"],
+    ["failed", "Your node could not do that"],
+  ])("a preview that ends with %s promises no second try", async (code, says) => {
+    const window = await open(NONE, code);
+    await fillCloud(window);
+    await window.press("Show what changes");
+    expect(window.text()).toContain(says);
+    expect(window.text()).not.toContain("by itself");
+  });
+
   const WRONG: [label: string, text: string, says: string][] = [
     ["A short name for the provider", "Example Cloud", "Use up to 64 of a-z"],
     ["Address of its API", "http://api.example.com/v1", "It has to begin with https"],
@@ -243,14 +296,14 @@ describe("what can go wrong", () => {
     await window.press("Show what changes");
     expect(window.text()).toContain(says);
     expect(window.field(label)?.getAttribute("aria-invalid")).toBe("true");
-    expect(window.request).toHaveBeenCalledTimes(1);
+    expect(window.asked()).toHaveLength(0);
   });
 
   it("neither of the two is chosen", async () => {
     const window = await open(NONE);
     await window.press("Show what changes");
     expect(window.text()).toContain("Choose at least one of the two");
-    expect(window.request).toHaveBeenCalledTimes(1);
+    expect(window.asked()).toHaveLength(0);
   });
 
   const CHECKS = [
@@ -328,5 +381,5 @@ it("takes no press on Save right after the change came on the screen", async () 
   );
   act(() => save?.click());
   await pass();
-  expect(window.request).toHaveBeenCalledTimes(2);
+  expect(window.asked()).toHaveLength(1);
 });

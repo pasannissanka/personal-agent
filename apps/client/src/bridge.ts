@@ -1,5 +1,5 @@
 /**
- * The way to hostd. In the desktop window the app has one command for the page, `hostd`, which sends on only requests
+ * The way to hostd. In the desktop window the app has a command for the page, `hostd`, which sends on only requests
  * that are on its list (apps/desktop, src-tauri/src/hostd/bridge.rs). It checks both directions against the contract.
  */
 import type { LocalEvent, LocalRequest, LocalResponse } from "@hn/spec-schema";

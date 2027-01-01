@@ -1,6 +1,6 @@
 //! The Home Node desktop app: an icon in the tray with a menu, and a window with the page of apps/client. It is a client of
 //! the node, so the node goes on when the app ends (ADR-0020). The menu shows the state of hostd, and starts and stops
-//! it. The page has a connection of its own, through one command that lets only some requests pass.
+//! it. Each page has connections of its own, through commands that let only some requests pass.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod tray;

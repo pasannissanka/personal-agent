@@ -118,8 +118,11 @@ fn is_in_a_file(folder: &std::path::Path, text: &str) -> bool {
         if path.is_dir() {
             return is_in_a_file(&path, text);
         }
-        // Not the socket.
-        let bytes = std::fs::read(&path).unwrap_or_default();
+        let is_socket = path.file_name().is_some_and(|name| name == "hostd.sock");
+        if is_socket {
+            return false;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
         bytes
             .windows(text.len())
             .any(|part| part == text.as_bytes())

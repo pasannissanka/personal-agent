@@ -1,6 +1,7 @@
 /** What the window for the setup says. Of hostd's answers it uses only codes, numbers and the names of the setup (C-21). */
 import type { DataClass } from "@hn/spec-schema";
 import type { Refusal, Say } from "../ask/words";
+import { TROUBLE } from "../node";
 import { asSet, TIERS } from "../settings/words";
 import type { Change, Plan, Setup } from "./form";
 
@@ -8,7 +9,7 @@ type Tier = Extract<Setup, { kind: "set" }>["tiers"][number];
 
 /** The strictest data that may go there, and with it all that is looser (C-04). */
 const DATA: Record<DataClass, string> = {
-  local_only: "It may get all data, also private.",
+  local_only: "The program at this port may get all data, also private.",
   pseudonymizable: "It may get what you type and other personal data, but nothing private.",
   shareable: "It may get only data that may be shared.",
 };
@@ -47,7 +48,7 @@ export function describe(setup: Setup): readonly (readonly [name: string, text: 
 export const isSame = (a: Setup, b: Setup) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What the change does, from all that hostd says about it. */
-export function effects(plan: Plan, inUse: Setup): string[] {
+export function effects(plan: Plan, inUse: Setup, { local, cloud: wanted }: Change): string[] {
   const { before, after, main_agent, free_models, deletes_key, checks } = plan;
   if (after.kind !== "set") return [];
   const { cloud, tiers } = after;
@@ -58,6 +59,14 @@ export function effects(plan: Plan, inUse: Setup): string[] {
     const { to } = answers;
     const place = to.kind === "port" ? `port ${to.port} of this computer` : cloud?.provider;
     said.push(`What you type to the main agent, and what it may see, goes to ${place}.`);
+  }
+  if (local && after.local && local.port !== after.local.port) {
+    said.push(
+      `Your node uses port ${after.local.port} and not ${local.port}, because its variable HN_LLAMA_PORT says so.`,
+    );
+  }
+  if (wanted?.key === "replace") {
+    said.push(`The stored key of ${wanted.provider} is replaced by the one that you type below.`);
   }
   if (isSame(inUse, before) && main_agent.before && main_agent.before !== main_agent.after) {
     said.push(`Until now this model answered you: ${TIERS[main_agent.before]}.`);
@@ -164,7 +173,7 @@ export function whyRefused({ code, detail }: Refusal, change?: Change, port?: nu
     case "changed":
       return [
         "The setup was changed meanwhile",
-        "Your change was not made. Look at it again, and go on.",
+        "Your change was not made. The fields are as you left them. Look at them again, and go on.",
       ];
     case "busy":
       return ["Another change of the setup is under way", "Try again when it is done."];
@@ -183,8 +192,22 @@ export function whyRefused({ code, detail }: Refusal, change?: Change, port?: nu
   }
 }
 
+const isState = (code: unknown): code is keyof typeof TROUBLE =>
+  typeof code === "string" && Object.hasOwn(TROUBLE, code);
+export const troubleOf = (code: unknown): Say | undefined =>
+  isState(code) ? TROUBLE[code] : undefined;
+
+/** Why a change, or the question what it would do, did not reach hostd or was not done. Here the user tries again. */
+export function whyNotSent(code: unknown): Say {
+  if (code === "busy") return whyRefused({ status: "refused", code });
+  const trouble = troubleOf(code);
+  if (!trouble) return SAID.notDone;
+  const next = trouble[1].replace(/ ?(This page goes on|The app tries again) by itself\./, "");
+  return [trouble[0], `${next} Nothing was changed. Then try again here.`.trim()];
+}
+
 export const SAID = {
-  notSent: ["Your node did not get it", "Nothing was changed. Try again when it runs."],
+  notDone: ["Your node could not do that", "Nothing was changed. Try again."],
   unsure: [
     "Your node did not say whether it made the change",
     "Below is what is in force now. If a check is still under way, it can change in some minutes.",

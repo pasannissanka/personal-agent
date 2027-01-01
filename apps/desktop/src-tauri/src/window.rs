@@ -1,4 +1,6 @@
 //! The windows of the app. Each shows a page of the app itself and goes nowhere else (C-15).
+use std::sync::{Mutex, PoisonError};
+
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Result, WebviewUrl, WebviewWindowBuilder};
 
@@ -44,6 +46,9 @@ pub fn show(app: &AppHandle, name: &str, page: &str, title: &str, size: (f64, f6
 
 /// The small window that changes the models, the key and the budgets (ADR-0055).
 pub fn show_setup(app: &AppHandle) -> Result<()> {
+    // Two presses at once would both find no window, and the second could not make one.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let title = "Models and budgets - Home Node";
     show(app, "setup", "setup.html", title, (640.0, 720.0))
 }
