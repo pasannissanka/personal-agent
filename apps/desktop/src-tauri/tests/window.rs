@@ -111,7 +111,7 @@ fn setup_says(app: &AppHandle, text: &str) {
     wait_for(app, "setup", &has);
 }
 
-/// Whether a file in this folder holds the text.
+/// Whether a file in this folder holds the text. Only without a hostd, which locks a part of a file on Windows.
 fn is_in_a_file(folder: &std::path::Path, text: &str) -> bool {
     std::fs::read_dir(folder).unwrap().any(|file| {
         let path = file.unwrap().path();
@@ -122,19 +122,17 @@ fn is_in_a_file(folder: &std::path::Path, text: &str) -> bool {
         if is_socket {
             return false;
         }
-        let bytes = match std::fs::read(&path) {
-            // A temporary file of the database, which is gone again.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
-            read => read.unwrap_or_else(|error| panic!("{path:?}: {error}")),
-        };
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
         bytes
             .windows(text.len())
             .any(|part| part == text.as_bytes())
     })
 }
 
+const KEY: &str = "synthetic-key-for-the-window";
+
 /// From no setup to one, without a terminal and without a call to a provider: no budget allows one here.
-fn c_21_the_small_window_changes_the_setup(app: &AppHandle, data: &std::path::Path) {
+fn c_21_the_small_window_changes_the_setup(app: &AppHandle) {
     let open = "(window.__TAURI_INTERNALS__.invoke('open_setup', {}), true)";
     assert_eq!(ask(app, "main", open), json!(true));
     wait_for(app, "main", "window.__TAURI_INTERNALS__ ? true : null");
@@ -170,18 +168,16 @@ fn c_21_the_small_window_changes_the_setup(app: &AppHandle, data: &std::path::Pa
     }
     press(app, "Show what changes");
     setup_says(app, "stays unchecked, because no budget allows a call.");
-    let key = "synthetic-key-for-the-window";
-    fill(app, "Key of example-cloud", key);
+    fill(app, "Key of example-cloud", KEY);
     press(app, "Save");
     setup_says(
         app,
         "The key of example-cloud is in the vault of your node.",
     );
     for window in ["main", "setup"] {
-        let has = format!("document.documentElement.outerHTML.includes('{key}')");
+        let has = format!("document.documentElement.outerHTML.includes('{KEY}')");
         assert_eq!(ask(app, window, &has), json!(false));
     }
-    assert!(!is_in_a_file(data, key));
     let now = routing(app).to_string();
     assert!(now.contains("example-cloud"), "{now}");
     // hostd knows the key, and gives nothing of it.
@@ -205,9 +201,12 @@ fn the_page_talks_to_the_real_hostd_and_to_the_next_one() {
         assert_eq!(tauri::async_runtime::block_on(stopped), Ok(()));
         assert!(first.0.wait().unwrap().success());
         notice_is(app, "Your node is not running");
-        let _next = Hostd::start(&data);
+        let next = Hostd::start(&data);
         notice_is(app, "");
         answers(app);
-        c_21_the_small_window_changes_the_setup(app, &data.0);
+        c_21_the_small_window_changes_the_setup(app);
+        drop(next);
+        assert!(is_in_a_file(&data.0, "example-cloud"));
+        assert!(!is_in_a_file(&data.0, KEY));
     });
 }
