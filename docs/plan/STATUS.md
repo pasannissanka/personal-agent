@@ -1,10 +1,10 @@
 # Status
 
 Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A4
-Current task: WS08-P3-05 is next in lane 1 of step A4; WS11-P2-02 is next in lane 2
+Current task: WS08-P3-05 is next in lane 1 of step A4; WS02-P4-08 is next in lane 2
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
@@ -45,7 +45,7 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a4). Each l
 | 2    | WS02-P3-02 | hostd changes its model setup while it runs                        | WS01-P3-03             | yes      | done   |
 | 2    | WS02-P2-07 | An installed hostd starts only the programs beside it              | —                      | yes      | done   |
 | 2    | WS03-P2-08 | Windows: the solver counts for the agents beside it from its start | —                      | yes      | done   |
-| 2    | WS11-P2-02 | Install smoke in the nightly run                                   | —                      | yes      | todo   |
+| 2    | WS11-P2-02 | Install smoke in the nightly run                                   | —                      | yes      | done   |
 | 2    | WS02-P4-08 | hn: conversations, and the right advice in a container             | —                      | no       | todo   |
 
 ## Step A3, done 2026-12-29: tray, services and UI foundation
@@ -273,6 +273,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-01 | WS11-P2-02 done: the nightly on `main` builds both installers on Linux and Windows and tries them on new machines, as CI does on a PR that changes the app. There the installed app now also opens, and the test reads "Nothing is planned yet" in its window, as a screen reader would; only an answer of the installed hostd brings that text. Of P2-GATE-01, macOS is missing (step B).                                                                                                                                                                                                                                                                                            |
 | 2026-12-31 | WS03-P2-08 done: on Windows, what hostd sends to engined counts for every run whose child is up before engined starts, and until it is gone. Before, it counted only once engined had answered. Linux is unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 2026-12-31 | WS11-P3-01 done: the exit of step A4 in the real window. On Linux a test installs the day planner with `hn agents add`; then the page tells Ask about two shifts and three tasks, approves them, asks for a plan, approves it and reads the blocks around the shift in Today. hostd, agentd and engined run in the real jail, and only the model is a script. CI runs it on PRs that change the app, and the nightly on every `main`. On Windows the page reaches the real hostd and draws Today. The test drives the page from inside its own program, so no build has a port or a switch for it. Still open for P3-GATE-02: the maintainer's try with a cloud model.                |
 | 2026-12-31 | WS02-P2-07 done: a built hostd starts only the hn-jail, agentd and engined in its own folder. With `HN_JAIL_BIN`, `HN_AGENTD_BIN` or `HN_ENGINED_BIN` set it ends with 78 and names the variable. A hostd from a checkout still takes them.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
