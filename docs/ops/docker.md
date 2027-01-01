@@ -60,7 +60,7 @@ A model server on the host itself is not reachable at `127.0.0.1` from the conta
 
 ## When no agent starts
 
-`docker compose exec homenode hn status` names the code. What it says about "the service homenode" is for an installation without Docker.
+`docker compose exec homenode hn status` names the code and, for the usual ones, what to do about it in a container.
 
 | Code                                                 | Look at                                                            |
 | ---------------------------------------------------- | ------------------------------------------------------------------ |

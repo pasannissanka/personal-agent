@@ -117,6 +117,16 @@ hn ask "gym is at 15:30 on weekdays"
 ```
 
 `hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn ask --continue <text>` goes on with the last conversation; without it each question starts fresh. `hn replay` needs hostd stopped.
+Your conversations stay until you delete them:
+
+```sh
+hn conversations              # each with its id, the time of its latest question and its first question
+hn conversations show <id>    # its questions and answers
+hn conversations delete <id>  # asks first
+```
+
+A deleted conversation is never shown or sent to a model again. Its text stays in the event log of this node, and saved notes stay.
+
 For paid models, `hn status` shows what is spent and left of the 8-hour window and of the week, and when each resets, in your time zone.
 A window opens with the first paid call. Without a budget for both, it says that paid calls are off.
 
