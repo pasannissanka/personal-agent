@@ -27,6 +27,8 @@ export class Beside {
   /** What to call for each of them when the marks rise. */
   readonly #up = new Map<object, () => void>();
   #marks = CLEAN;
+  /** Children that are about to start and will get data at once. */
+  #coming = 0;
 
   get marks(): Marks {
     return this.#marks;
@@ -47,8 +49,29 @@ export class Beside {
     this.rise(marks);
     return () => {
       this.#up.delete(it);
-      if (this.#up.size === 0) this.#marks = CLEAN;
+      this.#forget();
     };
+  }
+
+  /**
+   * A child that will get data with these marks is about to start. They count from now on, also when the last of the
+   * others goes before it is up. Until it is, it does not count in `size`. The function that comes back says that it is
+   * gone, or that it never came.
+   */
+  expect(marks: Marks): () => void {
+    let isOver = false;
+    this.#coming++;
+    this.rise(marks);
+    return () => {
+      if (isOver) return;
+      isOver = true;
+      this.#coming--;
+      this.#forget();
+    };
+  }
+
+  #forget(): void {
+    if (this.#up.size === 0 && this.#coming === 0) this.#marks = CLEAN;
   }
 
   /** One of them has seen more. Everyone has heard of it when this returns. */

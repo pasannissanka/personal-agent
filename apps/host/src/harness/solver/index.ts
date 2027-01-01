@@ -5,7 +5,7 @@
  */
 import type { DataClass, SolveResult, SolveToolArgs } from "@hn/spec-schema";
 import { validate } from "@hn/validate";
-import { LaunchError } from "../../launcher/index";
+import { type Beside, childrenUp, LaunchError } from "../../launcher/index";
 import { Records, type Store } from "../../store/index";
 import { isConflict, isPlan } from "./plan";
 import { type Built, buildRequest, type Problem, type Source } from "./request";
@@ -19,6 +19,8 @@ export interface SolverOptions {
   run: (request: string, signal: AbortSignal) => Promise<string>;
   /** Hears why there was no answer. What it gets holds nothing of a record (C-26). */
   onFault?: (error: unknown) => void;
+  /** As in `DispatchOptions`: what engined gets counts for the runs beside it. */
+  beside?: Beside | undefined;
 }
 
 /** `limit`: engined stopped before it knew whether there is a plan. */
@@ -45,7 +47,7 @@ export class Solver {
   #open = 0;
 
   constructor(options: SolverOptions) {
-    this.#options = options;
+    this.#options = { beside: childrenUp, ...options };
     this.#records = new Records(options.store);
   }
 
@@ -63,11 +65,11 @@ export class Solver {
     await this.#last;
   }
 
-  async #ask(built: Built, args: SolveToolArgs): Promise<Result> {
+  async #ask(built: Built & Source, args: SolveToolArgs): Promise<Result> {
     const { onFault = () => {} } = this.#options;
     let text: string;
     try {
-      const run = this.#inTurn(JSON.stringify(built.request));
+      const run = this.#inTurn(built);
       if (!run) return { failure: "unavailable" };
       text = await run;
     } catch (error) {
@@ -88,14 +90,21 @@ export class Solver {
   }
 
   /** One engined at a time: each may take a gigabyte. Undefined when too many calls wait, or hostd stops. */
-  #inTurn(request: string): Promise<string> | undefined {
+  #inTurn({ request, dataClass, isTrusted }: Built & Source): Promise<string> | undefined {
     const { signal } = this.#stop;
+    const { beside, run: runEngine } = this.#options;
     if (signal.aborted || this.#open > MAX_WAITING) return undefined;
     this.#open++;
     const run = this.#last
-      .then(() => {
+      .then(async () => {
         signal.throwIfAborted();
-        return this.#options.run(request, signal);
+        // Before engined starts, because its answer is too late: another child can have the request by then (C-04).
+        const over = beside?.expect({ mark: dataClass, untrusted: !isTrusted });
+        try {
+          return await runEngine(JSON.stringify(request), signal);
+        } finally {
+          over?.();
+        }
       })
       .catch((error: unknown) => {
         // It may still run, so no other one starts until hostd does.
