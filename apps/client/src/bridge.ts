@@ -15,6 +15,7 @@ export type Method =
   | "question.answer"
   | "conversation.list"
   | "conversation.read"
+  | "conversation.delete"
   | "surface.read"
   | "memory.list"
   | "memory.promote"

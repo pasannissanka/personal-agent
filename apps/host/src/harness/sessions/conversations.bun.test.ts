@@ -178,6 +178,34 @@ describe("a conversation", () => {
     });
     expect(Buffer.concat(next.received).toString()).not.toContain("canary");
     expect(markOf(n, now.runId)).toBe("shareable");
+    // Only the user hears of it.
+    expect(n.sessions.isEarlierWithheld(now.runId)).toBe(true);
+    expect(Buffer.concat(next.received).toString()).not.toContain("ithheld");
+  });
+
+  test("C-04 hostd knows for the last run whether its model may not see an earlier question or answer", async () => {
+    const n = await boot(reads("local_only"));
+    const isWithheld = async (conversation: string | null) =>
+      n.sessions.isEarlierWithheld((await turn(n, conversation)).runId);
+    const open = await turn(n, null);
+    expect(n.sessions.isEarlierWithheld(open.runId)).toBe(false);
+    // Left out because it does not fit, and not because of its class.
+    for (const _ of [1, 2, 3]) {
+      await turn(n, open.runId, { brief: "b".repeat(1500) }, "b".repeat(1500));
+    }
+    const now = await begin(n, open.runId);
+    expect(earlierOf(now).left_out).toBeGreaterThan(0);
+    expect(n.sessions.isEarlierWithheld(now.runId)).toBe(false);
+
+    const asked = await turn(n, null, { briefClass: "local_only" });
+    expect(await isWithheld(asked.runId)).toBe(true);
+    // A private run without an answer leaves nothing out.
+    const wire = n.connect();
+    const silent = await wire.start(question(null));
+    await wire.call(silent.handle, READ);
+    await finish(wire, silent.handle);
+    expect(await isWithheld(silent.runId)).toBe(false);
+    expect(n.sessions.isEarlierWithheld(asked.runId)).toBeUndefined();
   });
 
   test("C-04 C-19 what the earlier run had seen and read counts for the next one", async () => {
@@ -240,6 +268,8 @@ describe("a conversation", () => {
     expect(sent.earlier.turns).toEqual([
       { asked_at: askedAt(first), question: "harmless question" },
     ]);
+    expect(n.sessions.isEarlierWithheld(second.runId)).toBe(false);
+    expect(next.sessions.isEarlierWithheld(second.runId)).toBe(true);
   });
 
   test("its order is the order of the questions, also when the clock went back", async () => {

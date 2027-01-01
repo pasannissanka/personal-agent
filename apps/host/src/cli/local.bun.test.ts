@@ -20,6 +20,8 @@ import { marksOf, openLog } from "./node";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
 const CANARY = "zzcanaryqqqqqqqq";
+const WITHHELD =
+  "A part of this conversation was left out: this model may not see it. The agent does not know that.";
 const WIN = process.platform === "win32";
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -63,10 +65,18 @@ interface Setup {
   jail?: string;
   /** Whether hostd knows where the model is. */
   port?: boolean;
+  /** One that a hostd before it has used. */
+  dataDir?: string;
 }
 /** `hn` without arguments, once it takes clients. */
-async function hostd({ script, routing = true, launch, jail, port = true }: Setup = {}) {
-  const dataDir = tempDir();
+async function hostd({
+  script,
+  routing = true,
+  launch,
+  jail,
+  port = true,
+  dataDir = tempDir(),
+}: Setup = {}) {
   if (routing)
     fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(localRouting()));
   const llm = await serveModel(script);
@@ -398,6 +408,51 @@ test("hn ask --continue goes on with the last conversation; without it a questio
   expect(next).not.toContain("older synthetic words");
   expect(next).not.toContain("--continue");
   expect(await asked("fresh", "one")).not.toContain(EARLIER);
+}, 30_000);
+
+test("C-04 canary: a model that may not see an earlier answer does not get it; only the user is told", async () => {
+  const answers = [CANARY, "synthetic answer"];
+  const before = await hostd({ script: { next: () => answers.shift() ?? "" } });
+  const me = await before.client();
+  const first = await me.request("ask", { text: "first synthetic question", typed: true });
+  if (first.status !== "started") throw new Error(first.status);
+  expect(first.earlier_withheld).toBe(false);
+  await me.endOf(first.run_id);
+  const next = { text: "and then", typed: true, conversation_id: first.run_id };
+  const second = await me.request("ask", next);
+  // This model may see all of it.
+  expect(second).toMatchObject({ status: "started", earlier_withheld: false });
+  if (second.status === "started") await me.endOf(second.run_id);
+  expect(system(before, before.llm.requests.length - 1)).toContain(CANARY);
+  await me.request("stop", {});
+  await before.code;
+
+  // As if a subagent of the first run had read something that stays on this node.
+  const { dataDir } = before;
+  const { store, close } = await openLog({
+    dataDir,
+    log: createLogger({ sink: () => {}, now: () => 0 }),
+    keys: { newKey: "file", credentials: [] },
+  });
+  store.run("UPDATE run SET mark = 'local_only' WHERE id = ?", first.run_id);
+  close();
+  const node = await hostd({ dataDir, routing: false, script: { next: () => "ok" } });
+  const again = hn(["ask", "--continue", "once", "more"], dataDir);
+  expect([await again.done, again.out, again.err]).toEqual([
+    0,
+    ["ok"],
+    [WITHHELD, "coordinator: thinking"],
+  ]);
+  const sent = JSON.stringify(node.llm.requests);
+  expect(sent).toContain("first synthetic question");
+  expect(sent).toContain("synthetic answer");
+  for (const hidden of [CANARY, WITHHELD, "earlier_withheld"]) {
+    expect(sent.includes(hidden)).toBe(false);
+  }
+  // A new conversation has nothing to leave out.
+  const fresh = hn(["ask", "something", "else"], dataDir);
+  expect(await fresh.done).toBe(0);
+  expect(fresh.err).not.toContain(WITHHELD);
 }, 30_000);
 
 // hn as a client.

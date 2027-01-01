@@ -129,7 +129,9 @@ export function falseNode() {
           last_at: turns.at(-1)?.asked_at ?? "",
           first_question: turns[0]?.question ?? { text: "", typed: true },
         }));
-        return { status: "conversations", items: items.reverse(), more: false };
+        const rest = items.reverse().slice(items.findIndex(({ id }) => id === params.after) + 1);
+        const more = rest.length > node.page;
+        return { status: "conversations", items: rest.slice(0, node.page), more };
       }
       case "conversation.read": {
         const found = conversations.find(({ id }) => id === params.conversation_id);
@@ -138,6 +140,17 @@ export function falseNode() {
         const from = all.findIndex(({ run_id }) => run_id === params.after) + 1;
         const items = structuredClone(all.slice(from, from + node.page));
         return { status: "conversation", items, more: from + items.length < all.length };
+      }
+      case "conversation.delete": {
+        const at = conversations.findIndex(({ id }) => id === params.conversation_id);
+        if (at < 0) return refused("not_found");
+        const run = conversations[at]?.turns.find(({ end }) => end === null)?.run_id;
+        const waits = [...node.questions, ...node.approvals].some(({ run_id }) => run_id === run);
+        if (run && !waits) return refused("busy");
+        node.questions = node.questions.filter(({ run_id }) => run_id !== run);
+        node.approvals = node.approvals.filter(({ run_id }) => run_id !== run);
+        conversations.splice(at, 1);
+        return { status: "ack" };
       }
       case "question.list":
         return { status: "questions", items: [...node.questions], more: false };

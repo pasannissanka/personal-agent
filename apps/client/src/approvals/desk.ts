@@ -3,6 +3,7 @@
  * (C-13). What has been on the screen keeps its place until the user leaves, so that nothing moves under the pointer.
  */
 
+import type { Started } from "../ask/talk";
 import type { Say } from "../ask/words";
 import { type Bridge, NOT_SENT, type Notice, type Result, SETTLE } from "../bridge";
 import { all } from "../lists";
@@ -36,8 +37,8 @@ export const waiting = ({ entries }: DeskState) => entries.filter(isOpen).length
 export class Desk {
   #state: DeskState = { isRead: false, entries: [] };
   readonly #bridge: Bridge;
-  /** Called with the conversation that goes on after a decision. */
-  readonly #onGoesOn: (conversation: string | undefined) => void;
+  /** Called with what goes on after a decision. */
+  readonly #onGoesOn: (started: Started) => void;
   readonly #listeners = new Set<() => void>();
   #isUp = false;
   #isShown = false;
@@ -46,7 +47,7 @@ export class Desk {
   #turn = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(bridge: Bridge, onGoesOn: (conversation: string | undefined) => void) {
+  constructor(bridge: Bridge, onGoesOn: (started: Started) => void) {
     this.#bridge = bridge;
     this.#onGoesOn = onGoesOn;
   }
@@ -122,7 +123,7 @@ export class Desk {
     // Such a call may be gone because hostd has a decision from here.
     const gone = isAgain ? SAID.taken : entry.unsure ? probably(entry.unsure) : SAID.gone;
     let mayHave = (_code: unknown) => entry.unsure;
-    let goesOn: { conversation: string | undefined } | undefined;
+    let goesOn: Started | undefined;
     try {
       // The yes is for what the user has read, and not for what became of it since.
       const now = isAgain ? approval : (await this.#read()).find((one) => one.id === id);
@@ -139,7 +140,7 @@ export class Desk {
           const isStale = approval.args.is_stale === true && approval.tool === "propose";
           const yes = isStale ? SAID.staleYes : SAID.yes;
           this.#change(id, { state: "over", says: decision === "approved" ? yes : SAID.no });
-          goesOn = { conversation: result.conversation_id };
+          goesOn = result;
         } else if (result.status !== "refused") throw "failed";
         else if (result.code === "agents_unavailable") {
           this.#change(id, { state: "kept", says: SAID.kept });
@@ -158,7 +159,7 @@ export class Desk {
       await this.#afterFailure(id, isAgain, mayHave(code));
     }
     this.#turn += 1;
-    if (goesOn) this.#onGoesOn(goesOn.conversation);
+    if (goesOn) this.#onGoesOn(goesOn);
     await this.look();
   }
 

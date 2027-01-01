@@ -186,7 +186,8 @@ async function follow(
     async (connection) => {
       const answer = await start(connection);
       if (answer.status !== "started") return refuse(answer, terminal);
-      const { run_id } = answer;
+      const { run_id, earlier_withheld } = answer;
+      if (earlier_withheld) err(WITHHELD);
       // A run goes on without its client. When it is over already, its end is on the way.
       const cancel = () => void connection.request("run.cancel", { run_id }).catch(() => {});
       stop.addEventListener("abort", cancel, { once: true });
@@ -215,6 +216,10 @@ async function follow(
     onEvent,
   );
 }
+
+/** The model does not hear of it (C-04). */
+const WITHHELD =
+  "A part of this conversation was left out: this model may not see it. The agent does not know that.";
 
 /** Asks for the words that the user typed as arguments. Nothing else may come here: hostd trusts them (C-19). */
 export async function ask(

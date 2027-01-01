@@ -92,7 +92,7 @@ tasks:
     title: "Conversations: find, read and delete"
     phase: P3
     depends_on: [WS08-P3-02, WS01-P3-02]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "apps/host/src/harness/**", "apps/host/src/cli/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "apps/host/src/harness/**", "apps/host/src/cli/**", "docs/security/threat-model.md", "apps/desktop/README.md", "docs/architecture/03-context-and-memory.md"]
     acceptance:
       - "The user finds an earlier conversation, reads it and goes on with it"
       - "Deleting asks first and says what it does: the conversation is never shown or sent to a model again, but its text stays in the event log of this node, and saved notes stay"

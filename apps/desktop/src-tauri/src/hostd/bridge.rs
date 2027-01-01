@@ -68,6 +68,7 @@ fn expected_for(request: &LocalRequest) -> Option<Expected> {
         | LocalRequest::ApprovalDecide { .. }
         | LocalRequest::QuestionAnswer { .. } => Some(Expected::Started),
         LocalRequest::RunCancel { .. }
+        | LocalRequest::ConversationDelete { .. }
         | LocalRequest::MemoryPromote { .. }
         | LocalRequest::MemoryDiscard { .. } => Some(Expected::Ack),
         LocalRequest::ApprovalList { .. } => Some(Expected::Approvals),

@@ -12,6 +12,7 @@ type ItemOf<S extends Result["status"]> = Extract<
 >["items"][number];
 export type Turn = ItemOf<"conversation">;
 export type Question = ItemOf<"questions">;
+export type Started = Extract<Result, { status: "started" }>;
 export type UserAnswer = { kind: "text"; text: string } | { kind: "choice"; index: number };
 
 export interface TalkState {
@@ -37,6 +38,8 @@ export interface TalkState {
   trouble: Say | undefined;
   /** Why a run failed, where more than its code is known. */
   why: Readonly<Record<string, Say>>;
+  /** The runs whose model may not see something said earlier (C-04). Only the answer that starts a run says so. */
+  withheld: Readonly<Record<string, true>>;
   /** What the user has typed: the question under `""`, and answers under the id of their question. */
   drafts: Readonly<Record<string, string>>;
 }
@@ -55,6 +58,7 @@ const NOTHING: TalkState = {
   kept: undefined,
   trouble: undefined,
   why: {},
+  withheld: {},
   drafts: {},
 };
 /** What another conversation starts with. */
@@ -91,9 +95,10 @@ export function isWaiting(state: TalkState): boolean {
   );
 }
 
-/** A new conversation would hide a run that works, and hostd takes no other question meanwhile. */
-export const canStartNew = (state: TalkState) =>
-  !state.sending && state.turns.length > 0 && (!openTurn(state) || isWaiting(state));
+/** Another conversation would hide a run that works, and hostd takes no other question meanwhile. */
+export const canLeave = (state: TalkState) =>
+  !state.sending && (!openTurn(state) || isWaiting(state));
+export const canStartNew = (state: TalkState) => state.turns.length > 0 && canLeave(state);
 
 export class Talk {
   #state = NOTHING;
@@ -177,6 +182,7 @@ export class Talk {
         const asked_at = new Date(at).toISOString();
         const turn: Turn = { run_id, asked_at, question: { text, typed: true }, end: null };
         this.#turn += 1;
+        this.#note(result);
         this.#set({
           conversation: conversation_id,
           turns: [...this.#state.turns, turn],
@@ -215,6 +221,7 @@ export class Talk {
         // It can be a question of another conversation, which is the one that goes on now.
         if (result.conversation_id !== this.#state.conversation) this.#leave();
         this.#turn += 1;
+        this.#note(result);
         const questions = this.#state.questions.filter(({ id }) => id !== question.id);
         this.#set({ conversation: result.conversation_id, drafts, questions, kept: undefined });
       } else if (result.status === "refused") {
@@ -257,8 +264,33 @@ export class Talk {
     void this.look();
   }
 
-  /** The user has decided about a call, and this conversation goes on. hostd works on one question at a time. */
-  goTo(conversation: string | undefined): void {
+  /** The user has chosen an earlier conversation. */
+  choose(conversation: string): void {
+    if (conversation === this.#state.conversation || canLeave(this.#state))
+      this.#goTo(conversation);
+  }
+
+  /** hostd shows this conversation no more. */
+  forget(conversation: string): void {
+    const { conversation: current, kept, turns } = this.#state;
+    if (conversation === current) {
+      this.#unsure = undefined;
+      this.#leave();
+      if (turns.some(({ run_id }) => run_id === kept?.question.run_id)) {
+        this.#set({ kept: undefined });
+      }
+    }
+    // Its questions are gone too.
+    void this.look();
+  }
+
+  /** The user has decided about a call, and its conversation goes on. hostd works on one question at a time. */
+  goOn(started: Started): void {
+    this.#note(started);
+    this.#goTo(started.conversation_id);
+  }
+
+  #goTo(conversation: string | undefined): void {
     if (conversation !== undefined && conversation !== this.#state.conversation) {
       this.#unsure = undefined;
       this.#leave();
@@ -389,6 +421,11 @@ export class Talk {
     const host = await this.#bridge.request("status", {});
     const why = host.status === "host" ? whyBudget(host.budget) : undefined;
     if (why) this.#set({ why: { ...this.#state.why, [last.run_id]: why } });
+  }
+
+  #note({ run_id, earlier_withheld }: Started): void {
+    if (!earlier_withheld) return;
+    this.#set({ withheld: { ...this.#state.withheld, [run_id]: true } });
   }
 
   #leave(): void {

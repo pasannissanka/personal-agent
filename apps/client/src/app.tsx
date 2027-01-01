@@ -12,6 +12,7 @@ import {
 import { Approvals } from "./approvals/approvals";
 import { Desk, waiting } from "./approvals/desk";
 import { Ask } from "./ask/ask";
+import { Past } from "./ask/past";
 import { Talk } from "./ask/talk";
 import type { Bridge } from "./bridge";
 import { Trouble, useNodeState } from "./node";
@@ -41,10 +42,11 @@ const [TODAY, ASK, APPROVALS, SETTINGS] = PLACES;
 /** What the page knows from its node. Nothing in a browser. */
 function openScreens(bridge: Bridge) {
   const talk = new Talk(bridge);
-  const desk = new Desk(bridge, (conversation) => talk.goTo(conversation));
+  const desk = new Desk(bridge, (started) => talk.goOn(started));
+  const past = new Past(bridge, (conversation) => talk.forget(conversation));
   const day = new Day(bridge);
   const facts = new Facts(bridge);
-  return { talk, desk, day, facts, all: [talk, desk, day, facts] };
+  return { talk, past, desk, day, facts, all: [talk, past, desk, day, facts] };
 }
 const NONE: [] = [];
 
@@ -113,6 +115,7 @@ export function App({ bridge }: { bridge?: Bridge | undefined }) {
           ) : open === ASK && screens ? (
             <Ask
               talk={screens.talk}
+              past={screens.past}
               node={node}
               theme={theme}
               isWide={isWide}

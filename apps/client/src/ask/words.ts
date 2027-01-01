@@ -87,6 +87,34 @@ export const SAID = {
   notRead: ["The conversation could not be read", "The page tries again by itself."],
 } as const satisfies Record<string, Say>;
 
+/** Under a question. The model does not hear of it (C-04). */
+export const WITHHELD =
+  "A part of this conversation was left out here, because the model may not see it. The agent does not know that.";
+
+/** Said before a conversation is deleted. */
+export const DELETE = [
+  "Delete this conversation?",
+  "It is never shown or sent to a model again. If it waits for you, its run ends. Its text stays in the event log of this node, and saved notes stay.",
+] as const satisfies Say;
+
+export const DELETED = {
+  done: [
+    "The conversation is deleted",
+    "Its text is still in the event log of this node. Notes that an agent saved are under Memory in Settings.",
+  ],
+  gone: ["This conversation is gone", "It was deleted already."],
+  busy: [
+    "An agent works in this conversation",
+    "Nothing was deleted. Stop the run, or try again when it is done.",
+  ],
+  notSent: ["Nothing was deleted", "Try again."],
+  unsure: [
+    "Your node did not answer",
+    "The conversation may be deleted. If it still stands here when the list is read again, it is not.",
+  ],
+  refused: (code: string): Say => ["Nothing was deleted", `Try again. The code is ${code}.`],
+} as const satisfies Record<string, Say | ((code: string) => Say)>;
+
 /** On the clock and in the time zone of who reads it. */
 export const clock = (at: string | number) =>
   new Date(at).toLocaleString("en-GB", {
