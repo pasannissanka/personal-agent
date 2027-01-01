@@ -17,6 +17,8 @@ export interface Terminal {
   err: (line: string) => void;
   /** Aborted when the user stops `hn`. */
   stop: AbortSignal;
+  /** `hn` and hostd run in a container, where the advice for an installation does not fit. */
+  isContainer?: boolean;
   /** Asks the person at the terminal. Undefined when nobody types there, or they gave no answer. */
   readLine?: (question: string) => Promise<string | undefined>;
 }
@@ -41,6 +43,9 @@ const HOW_TO_START =
 export const printable = (text: string) =>
   text.replace(/(?![\n\t])[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "");
 
+const HOW_TO_START_CONTAINER =
+  "No hostd runs on this data directory. On the host, `docker compose up -d` starts it, and `docker compose logs` says why it ended.";
+
 const isNotRunning = (error: unknown) =>
   error instanceof TransportError && error.code === "transport.not_running";
 
@@ -53,14 +58,28 @@ const NO_AGENTS: Readonly<Record<string, string>> = {
   "launcher.no_limits": "hostd has no cgroup of its own. Start it as the service homenode.",
 };
 
-function whyRefused({ code, detail }: Refusal): string {
+const OUR_COMPOSE = "Start the container with the compose.yaml of Home Node";
+const NO_NAMESPACE = `The container lets the jail make no namespace. ${OUR_COMPOSE}, which names its seccomp profile, and where the host uses AppArmor, load the profile of Home Node there.`;
+/** The same in a container (docs/ops/docker.md). */
+const NO_AGENTS_CONTAINER: Readonly<Record<string, string>> = {
+  "jail.userns_blocked": NO_NAMESPACE,
+  "jail.bwrap_failed": NO_NAMESPACE,
+  "jail.bwrap_missing": "The image has no bubblewrap. Build it again.",
+  "jail.landlock_too_old": "The jail needs Linux 6.7 or later on the host of the container.",
+  "launcher.no_limits": `hostd cannot make cgroups in this container. ${OUR_COMPOSE}, with Docker 28 or later on a host with cgroup v2.`,
+  "launcher.no_status": `The jail did not start. The container must not have no-new-privileges. ${OUR_COMPOSE}.`,
+};
+const adviceFor = (code: string, { isContainer }: Terminal): string | undefined =>
+  (isContainer ? NO_AGENTS_CONTAINER : NO_AGENTS)[code];
+
+function whyRefused({ code, detail }: Refusal, terminal: Terminal): string {
   switch (code) {
     case "busy":
       return "hostd works on another question. Try again when it is done; `hn approvals` and `hn questions` show whether it waits for you.";
     case "no_routing":
       return "There is no active model-routing.json in the data directory.";
     case "agents_unavailable":
-      return `No agent can start here: ${detail ?? code}. ${NO_AGENTS[detail ?? ""] ?? "The output of hostd can say more."}`;
+      return `No agent can start here: ${detail ?? code}. ${adviceFor(detail ?? "", terminal) ?? "The output of hostd can say more."}`;
     case "not_found":
       return "There is no such approval. `hn approvals` lists what waits.";
     case "not_pending":
@@ -89,8 +108,9 @@ async function connect(terminal: Terminal, onEvent?: (notice: Notice) => void) {
   try {
     return await connectLocal({ dataDir: terminal.dataDir, ...(onEvent && { onEvent }) });
   } catch (error) {
-    if (isNotRunning(error)) terminal.err(`transport.not_running: ${HOW_TO_START}`);
-    else throw error;
+    if (!isNotRunning(error)) throw error;
+    const how = terminal.isContainer ? HOW_TO_START_CONTAINER : HOW_TO_START;
+    terminal.err(`transport.not_running: ${how}`);
     return undefined;
   }
 }
@@ -98,8 +118,8 @@ async function connect(terminal: Terminal, onEvent?: (notice: Notice) => void) {
 const UNEXPECTED = "hostd gave an unexpected answer.";
 
 /** For an answer that is not the one that was asked for. */
-export function reject(answer: LocalResult, { err }: Terminal): 1 {
-  err(answer.status === "refused" ? whyRefused(answer) : UNEXPECTED);
+export function reject(answer: LocalResult, terminal: Terminal): 1 {
+  terminal.err(answer.status === "refused" ? whyRefused(answer, terminal) : UNEXPECTED);
   return 1;
 }
 
@@ -488,7 +508,7 @@ export async function status(terminal: Terminal): Promise<number> {
         ? "agents: can start here"
         : `agents: cannot start here (${agents.code})`,
     );
-    const why = agents.status === "ready" ? undefined : NO_AGENTS[agents.code];
+    const why = agents.status === "ready" ? undefined : adviceFor(agents.code, terminal);
     if (why) out(`  ${why}`);
     if (questions.length > 0) {
       out(`questions: ${questions.length} open; \`hn questions\` shows them`);

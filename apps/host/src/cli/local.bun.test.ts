@@ -44,12 +44,17 @@ function tempDir(): string {
 }
 
 /** `hn <args>` as a client of the hostd of `dataDir`. */
-function hn(args: string[], dataDir: string, stop = new AbortController().signal) {
+function hn(
+  args: string[],
+  dataDir: string,
+  stop = new AbortController().signal,
+  isContainer = false,
+) {
   const out: string[] = [];
   const err: string[] = [];
   const env = { HN_DATA_DIR: dataDir, HN_NODE_KEY_PLACE: "file" };
   const io = { out: (l: string) => void out.push(l), err: (l: string) => void err.push(l) };
-  return { out, err, done: runCli(args, { ...io, env, stop }) };
+  return { out, err, done: runCli(args, { ...io, env, stop, isContainer }) };
 }
 
 interface Setup {
@@ -533,6 +538,30 @@ test("C-07 hn ask and hn status name the cause when the jail refuses; hostd prin
     expect.stringContaining("AppArmor profile"),
   ]);
   expect(node.said).toContain("user namespaces[31m are off");
+}, 30_000);
+
+test("in a container, hn names what works there and not the service", async () => {
+  const launch = async () => {
+    throw new LaunchError("launcher.no_limits", "no cgroup here");
+  };
+  const node = await hostd({ launch });
+  const said = async (command: string[], isContainer: boolean, dataDir = node.dataDir) => {
+    const run = hn(command, dataDir, undefined, isContainer);
+    await run.done;
+    return [...run.out, ...run.err].join("\n");
+  };
+  for (const command of [["status"], ["ask", "hi"]]) {
+    const outside = await said(command, false);
+    expect(outside).toContain("launcher.no_limits");
+    expect(outside).toContain("Start it as the service homenode.");
+    const inside = await said(command, true);
+    expect(inside).toContain("launcher.no_limits");
+    expect(inside).toContain("compose.yaml");
+    expect(inside).not.toContain("service homenode");
+  }
+  const empty = tempDir();
+  expect(await said(["ask", "hi"], false, empty)).toContain("in another terminal");
+  expect(await said(["ask", "hi"], true, empty)).toContain("docker compose up -d");
 }, 30_000);
 
 test("C-07 without a jail nothing is launched, and there is no answer", async () => {
