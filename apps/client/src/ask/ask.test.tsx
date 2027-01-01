@@ -391,7 +391,7 @@ describe("a window that opens again", () => {
 
 describe("what can go wrong", () => {
   it.each([
-    ["no_routing", undefined, "No model is set up", "hn setup"],
+    ["no_routing", undefined, "No model is set up", "Set up models and budgets"],
     ["busy", undefined, "Your node works on another question", "when that one is done"],
     ["stopping", undefined, "Your node is stopping", "when it runs"],
     ["no_agent", undefined, "The main agent is missing", "Install"],
@@ -515,9 +515,9 @@ describe("what can go wrong", () => {
 
   it.each([
     [5, 5, 20, "The budget for these 8 hours is spent", "starts again on"],
-    [5, 1, 20, "The model refused the question", "hn setup"],
+    [5, 1, 20, "The model refused the question", "Set up models and budgets"],
     [5, 1, 1, "The budget for this week is spent", "starts again on"],
-    [null, 0, 20, "Paid models are off", "hn setup"],
+    [null, 0, 20, "Paid models are off", "Set up models and budgets"],
   ])(
     "with a budget of %s, of which %s is spent, and %s for the week: %s",
     async (limit, spent, week, title, next) => {

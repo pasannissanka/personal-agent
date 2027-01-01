@@ -1,6 +1,6 @@
 /** What Approvals says. Each trouble says whether something was done, and has a next step. */
 import type { CoreToolName } from "@hn/spec-schema";
-import type { Refusal, Say } from "../ask/words";
+import { type Refusal, type Say, TO_SETUP } from "../ask/words";
 import type { Approval, Decision } from "./desk";
 
 /** What the call is about, after the name of the agent. The exact name of the tool stands below it. */
@@ -77,7 +77,7 @@ export function whyNotDecided({ code, detail }: Refusal): Say {
         "Nothing was decided. Decide again when that one is done.",
       ];
     case "no_routing":
-      return ["No model is set up", "Nothing was decided. Run “hn setup” in a terminal."];
+      return ["No model is set up", `Nothing was decided. ${TO_SETUP}`];
     default:
       return [
         "Your node refused the decision",

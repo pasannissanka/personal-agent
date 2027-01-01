@@ -14,3 +14,5 @@ pnpm exec expo export --platform web --source-maps external --clear --output-dir
 # Fails when there is more than one script.
 mv dist/web/_expo/static/js/web/*.js.map dist/web.js.map
 rm dist/web/metadata.json
+# The window for the setup: the same script in a page of its own, which src/main.tsx tells apart by the name.
+sed 's|<title>Home Node</title>|<title>Models and budgets</title>|' dist/web/index.html > dist/web/setup.html

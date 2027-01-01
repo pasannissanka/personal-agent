@@ -126,8 +126,14 @@ export function App({ bridge }: { bridge?: Bridge | undefined }) {
               isWide={isWide}
               onAsk={() => setOpen(ASK)}
             />
-          ) : open === SETTINGS && screens ? (
-            <Settings facts={screens.facts} node={node} theme={theme} isWide={isWide} />
+          ) : open === SETTINGS && screens && bridge ? (
+            <Settings
+              onSetup={bridge.openSetup}
+              facts={screens.facts}
+              node={node}
+              theme={theme}
+              isWide={isWide}
+            />
           ) : (
             <Page isWide={isWide} theme={theme}>
               <Text text={open.name} variant="title" />

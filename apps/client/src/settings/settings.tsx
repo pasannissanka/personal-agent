@@ -5,9 +5,9 @@
 import { visible } from "@hn/spec-runtime";
 import type { Theme } from "@hn/tokens";
 import { Button, Card, Progress, Section, Text } from "@hn/ui-catalog";
-import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
-import { agentName, clock, whyBudget, whyNoAgents } from "../ask/words";
+import { agentName, clock, SETUP, whyBudget, whyNoAgents } from "../ask/words";
 import type { NodeState } from "../bridge";
 import { Notice, Trouble } from "../node";
 import { Page } from "../page";
@@ -18,6 +18,7 @@ import {
   CEILINGS,
   CLASSES,
   CLEARANCES,
+  isSetUp,
   money,
   NO_MODEL,
   readAgent,
@@ -34,8 +35,9 @@ export function Settings(props: {
   node: NodeState | undefined;
   theme: Theme;
   isWide: boolean;
+  onSetup: () => Promise<void>;
 }) {
-  const { facts, node, theme, isWide } = props;
+  const { facts, onSetup, node, theme, isWide } = props;
   const state = useSyncExternalStore(facts.subscribe, facts.snapshot);
   useEffect(() => facts.show(), [facts]);
   const { host, notes, agents, rules, readAt, isOld } = state;
@@ -52,7 +54,7 @@ export function Settings(props: {
           {(found) => <Node host={found} theme={theme} />}
         </Part>
         <Part title="Models and budget" theme={theme} has={host}>
-          {(found) => <Models host={found} theme={theme} />}
+          {(found) => <Models host={found} onSetup={onSetup} theme={theme} />}
         </Part>
         <Part title="Memory" theme={theme} has={notes}>
           {(found) => <Memory entries={found} facts={facts} isAway={isAway} theme={theme} />}
@@ -105,9 +107,41 @@ function Node({ host, theme }: { host: Host; theme: Theme }) {
   );
 }
 
-function Models({ host: { routing, budget }, theme }: { host: Host; theme: Theme }) {
-  if (routing?.status !== "active" || routing.tiers.length === 0) {
-    return <Notice title={NO_MODEL[0]} next={NO_MODEL[1]} theme={theme} />;
+/** Opens the small window that makes the change. This page only reads the setup, and never sees the key (ADR-0055). */
+function ToSetup({ onSetup, theme }: { onSetup: () => Promise<void>; theme: Theme }) {
+  const [hasFailed, setFailed] = useState(false);
+  const open = () =>
+    onSetup().then(
+      () => setFailed(false),
+      () => setFailed(true),
+    );
+  return (
+    <>
+      <Button label={SETUP} onPress={() => void open()} />
+      <View aria-live="polite">
+        {hasFailed ? (
+          <Notice
+            title="The window did not open"
+            next="Try again, or use “hn setup” in a terminal."
+            theme={theme}
+          />
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function Models(props: { host: Host; onSetup: () => Promise<void>; theme: Theme }) {
+  const { host, onSetup, theme } = props;
+  const { routing, budget, setup_changed_at } = host;
+  const tiers = routing?.tiers.filter(isSetUp) ?? [];
+  if (routing?.status !== "active" || tiers.length === 0) {
+    return (
+      <>
+        <Notice title={NO_MODEL[0]} next={NO_MODEL[1]} theme={theme} />
+        <ToSetup {...{ onSetup, theme }} />
+      </>
+    );
   }
   const trouble = whyBudget(budget);
   const parts = budget && [
@@ -116,7 +150,7 @@ function Models({ host: { routing, budget }, theme }: { host: Host; theme: Theme
   ];
   return (
     <>
-      {routing.tiers.map(({ tier, provider, model }) => (
+      {tiers.map(({ tier, provider, model }) => (
         <Fact key={tier} name={TIERS[tier]}>{`${model}, from ${provider}`}</Fact>
       ))}
       {trouble ? <Notice title={trouble[0]} next={trouble[1]} theme={theme} /> : null}
@@ -134,7 +168,12 @@ function Models({ host: { routing, budget }, theme }: { host: Host; theme: Theme
           </View>
         ) : null,
       )}
-      <Text text="“hn setup” in a terminal changes the models, the key and the budgets." />
+      {setup_changed_at ? (
+        <Fact name="Last changed">
+          {`${clock(setup_changed_at)}. If that was not you, open the setup below. It also shows the address, the port and the budgets.`}
+        </Fact>
+      ) : null}
+      <ToSetup {...{ onSetup, theme }} />
     </>
   );
 }

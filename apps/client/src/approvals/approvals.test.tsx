@@ -294,7 +294,7 @@ describe("when nothing was done", () => {
 
   it.each<[string, Result | string, string]>([
     ["works on another question", { status: "refused", code: "busy" }, "Nothing was decided"],
-    ["has no model", { status: "refused", code: "no_routing" }, "hn setup"],
+    ["has no model", { status: "refused", code: "no_routing" }, "Set up models and budgets"],
     ["is not there", "not_running", "Nothing was done"],
     ["is stopping", { status: "refused", code: "stopping" }, "Nothing was decided"],
     ["fails", "failed", "Nothing was decided"],
