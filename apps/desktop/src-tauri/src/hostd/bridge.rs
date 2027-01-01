@@ -56,6 +56,8 @@ enum Expected {
     Conversations,
     Conversation,
     Surface,
+    Memory,
+    Objects,
 }
 
 /// The list of what the page may ask. All else is refused, also what the contract gets later.
@@ -65,12 +67,16 @@ fn expected_for(request: &LocalRequest) -> Option<Expected> {
         LocalRequest::Ask { .. }
         | LocalRequest::ApprovalDecide { .. }
         | LocalRequest::QuestionAnswer { .. } => Some(Expected::Started),
-        LocalRequest::RunCancel { .. } => Some(Expected::Ack),
+        LocalRequest::RunCancel { .. }
+        | LocalRequest::MemoryPromote { .. }
+        | LocalRequest::MemoryDiscard { .. } => Some(Expected::Ack),
         LocalRequest::ApprovalList { .. } => Some(Expected::Approvals),
         LocalRequest::QuestionList { .. } => Some(Expected::Questions),
         LocalRequest::ConversationList { .. } => Some(Expected::Conversations),
         LocalRequest::ConversationRead { .. } => Some(Expected::Conversation),
         LocalRequest::SurfaceRead { .. } => Some(Expected::Surface),
+        LocalRequest::MemoryList { .. } => Some(Expected::Memory),
+        LocalRequest::ObjectList { .. } => Some(Expected::Objects),
         _ => None,
     }
 }
@@ -88,6 +94,8 @@ impl Expected {
                 | (Expected::Conversations, Answer::Conversations { .. })
                 | (Expected::Conversation, Answer::Conversation { .. })
                 | (Expected::Surface, Answer::Surface { .. })
+                | (Expected::Memory, Answer::Memory { .. })
+                | (Expected::Objects, Answer::Objects { .. })
         )
     }
 }

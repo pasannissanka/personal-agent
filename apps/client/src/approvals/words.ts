@@ -77,10 +77,7 @@ export function whyNotDecided({ code, detail }: Refusal): Say {
         "Nothing was decided. Decide again when that one is done.",
       ];
     case "no_routing":
-      return [
-        "No model is set up",
-        "Nothing was decided. Choose Stop in the menu of the tray icon, run “hn setup” in a terminal, and choose Start.",
-      ];
+      return ["No model is set up", "Nothing was decided. Run “hn setup” in a terminal."];
     default:
       return [
         "Your node refused the decision",

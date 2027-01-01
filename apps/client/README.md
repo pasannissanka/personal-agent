@@ -1,6 +1,6 @@
 # @hn/client
 
-The Home Node client: one Expo app for the desktop window, the web and the phones. Now it is the page in the window of `apps/desktop`: Today, Ask and Approvals, and Settings, which is still empty.
+The Home Node client: one Expo app for the desktop window, the web and the phones. Now it is the page in the window of `apps/desktop`: Today, Ask, Approvals and Settings.
 
 Zone: client · Workstream: WS08 · Status: web export only, no phone build.
 
@@ -14,6 +14,7 @@ cargo run -p hn-desktop --features app    # the app with this page; build the pa
 - `src/today/` is the screen Today. `day.ts` holds the surface that hostd gave last, and knows when to read it again. `today.tsx` checks it and gives it to `@hn/spec-renderer`; it has no layout of its own.
 - `src/ask/` is the screen Ask. `talk.ts` holds the conversation, and reads it from hostd again after each event, so nothing is lost with the window or the connection. `words.ts` has what the screen says, with a next step for each trouble. `false-node.ts` is a node for the tests.
 - `src/approvals/` is the screen Approvals. `desk.ts` holds what waits and sends each yes or no. It reads the list again before a yes, keeps every call in its place while the user looks, and takes no press right after something moved. `lists.ts` reads a list of hostd to its end.
+- `src/settings/` is the screen Settings. `facts.ts` holds what the node says about itself, and reads it again every 30 seconds while the user looks. It promotes and discards one note at a time; agents and rules are read-only. `words.ts` says what they may do, and nothing of an agent or a rule that it cannot read whole. `src/shown.tsx` draws a fact and exact text, for Approvals too.
 - `public/` holds the HTML and CSS files, and the page of the About window. The window allows no inline style, so Expo's own reset is the file `app.css` here.
 - React, React Native and Expo change together: Expo's SDK decides their versions (`pnpm-workspace.yaml`).
 
