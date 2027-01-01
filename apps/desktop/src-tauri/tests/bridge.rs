@@ -12,12 +12,16 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 /// All that the page may ask. Another one is a decision about the page: say so in the threat model (TB10).
-const ALLOWED: [&str; 10] = [
+const ALLOWED: [&str; 14] = [
     "approval.decide",
     "approval.list",
     "ask",
     "conversation.list",
     "conversation.read",
+    "memory.discard",
+    "memory.list",
+    "memory.promote",
+    "object.list",
     "question.answer",
     "question.list",
     "run.cancel",

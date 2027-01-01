@@ -151,21 +151,24 @@ export class Talk {
 
   /** Sends what is in the field. Only the user's Enter or press of Send comes here (C-19). */
   async ask(): Promise<void> {
-    const { conversation, drafts, sending } = this.#state;
+    const { drafts, sending } = this.#state;
     const text = drafts[""] ?? "";
     if (sending || openTurn(this.#state) || text.trim() === "") return;
     if (text.length > MAX_TEXT) {
       this.#set({ trouble: SAID.tooLong });
       return;
     }
-    // Else it would start a new conversation, and then the last one would take its place.
-    if (!this.#state.isRead) {
-      this.#set({ trouble: whyNotSent("") });
-      return;
-    }
     const at = Date.now();
     this.#unsure = undefined;
     this.#set({ sending: { text, at }, trouble: undefined });
+    // Else it would start a new conversation, and then the last one would take its place.
+    if (!this.#state.isRead) await this.#looking;
+    const { conversation, isRead } = this.#state;
+    // A run that still goes on in the last conversation is on the screen now.
+    if (!isRead || openTurn(this.#state)) {
+      this.#set({ sending: undefined, ...(!isRead && { trouble: whyNotSent("") }) });
+      return;
+    }
     const params = { text, typed: true, ...(conversation && { conversation_id: conversation }) };
     try {
       const result = await this.#bridge.request("ask", params);

@@ -16,10 +16,12 @@ import { Talk } from "./ask/talk";
 import type { Bridge } from "./bridge";
 import { Trouble, useNodeState } from "./node";
 import { Page } from "./page";
+import { Facts } from "./settings/facts";
+import { Settings } from "./settings/settings";
 import { Day } from "./today/day";
 import { Today } from "./today/today";
 
-/** In the order of the navigation. Each says what it will hold until its own card fills it, or in a browser. */
+/** In the order of the navigation. Each says where it is when no app is around the page, as in a browser. */
 export const PLACES = [
   { name: "Today", empty: "Your plan for the day is in the window of the Home Node app." },
   { name: "Ask", empty: "Ask opens in the window of the Home Node app." },
@@ -29,20 +31,20 @@ export const PLACES = [
   },
   {
     name: "Settings",
-    empty:
-      "The state of your node will be here. Until then, use “hn status” in a terminal, or the menu in the tray. Closing this window leaves the app there. If your desktop shows no icon in the tray, start Home Node again to come back to this window.",
+    empty: "The state of your node is in the window of the Home Node app.",
   },
 ] as const;
 type Place = (typeof PLACES)[number];
 
-const [TODAY, ASK, APPROVALS] = PLACES;
+const [TODAY, ASK, APPROVALS, SETTINGS] = PLACES;
 
 /** What the page knows from its node. Nothing in a browser. */
 function openScreens(bridge: Bridge) {
   const talk = new Talk(bridge);
   const desk = new Desk(bridge, (conversation) => talk.goTo(conversation));
   const day = new Day(bridge);
-  return { talk, desk, day, all: [talk, desk, day] };
+  const facts = new Facts(bridge);
+  return { talk, desk, day, facts, all: [talk, desk, day, facts] };
 }
 const NONE: [] = [];
 
@@ -124,6 +126,8 @@ export function App({ bridge }: { bridge?: Bridge | undefined }) {
               isWide={isWide}
               onAsk={() => setOpen(ASK)}
             />
+          ) : open === SETTINGS && screens ? (
+            <Settings facts={screens.facts} node={node} theme={theme} isWide={isWide} />
           ) : (
             <Page isWide={isWide} theme={theme}>
               <Text text={open.name} variant="title" />

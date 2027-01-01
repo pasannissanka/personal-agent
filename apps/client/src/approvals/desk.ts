@@ -4,7 +4,7 @@
  */
 
 import type { Say } from "../ask/words";
-import type { Bridge, Notice, Result } from "../bridge";
+import { type Bridge, NOT_SENT, type Notice, type Result, SETTLE } from "../bridge";
 import { all } from "../lists";
 import { maybe, probably, SAID, whyNotDecided } from "./words";
 
@@ -29,22 +29,6 @@ export interface DeskState {
 const LOOK_AGAIN = 5_000;
 /** The number beside the name of the screen may be a little old. */
 const LOOK_AWAY = 15_000;
-/** So long after the page has moved, a press may be meant for what stood there before. */
-export const SETTLE = 500;
-
-/** With these codes, and without a connection, hostd never got the request. After any other it may have the decision. */
-const NOT_SENT: ReadonlySet<unknown> = new Set([
-  "invalid",
-  "too_large",
-  "not_allowed",
-  "busy",
-  "not_running",
-  "starting",
-  "too_old",
-  "too_new",
-  "wrong_key",
-  "unsafe_directory",
-]);
 
 const isOpen = ({ state }: Entry) => state === "waits" || state === "deciding";
 export const waiting = ({ entries }: DeskState) => entries.filter(isOpen).length;

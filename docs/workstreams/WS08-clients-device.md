@@ -78,7 +78,7 @@ tasks:
     title: "Settings: the state of the node, and memory"
     phase: P3
     depends_on: [WS10-P3-01]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "apps/desktop/README.md", "docs/security/threat-model.md", "Cargo.lock"]
     acceptance:
       - "It shows the version, whether agents can start, the model of each tier and its provider, and what is spent and left of the 8 hours and of the week, with the time of the reset (ADR-0047)"
       - "It lists the notes and the candidates with their agent and data class. The user promotes or discards one at a time, and sees the whole text before (C-19)"
