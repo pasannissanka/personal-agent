@@ -241,10 +241,116 @@ jobs:
       - name: The whole path
         run: bash e2e/plan-my-days.sh
 
+  installers:
+    # As in ci.yml: unsigned test builds, which stay in this run. The same commit twice, the second time with the next
+    # version number.
+    name: installers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: node pnpm bun
+      - name: WebKitGTK and OR-Tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev
+          sudo crates/engined/install-ortools.sh
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hn/desktop bundle
+      - name: Pack both versions
+        run: |
+          cd apps/desktop
+          version="$(bun -p 'require("../host/package.json").version')"
+          bash installer/build.sh "dist/$version"
+          mkdir next
+          cp -r "dist/$version" next/bundle
+          next="$(bun -e '
+            const file = "./next/bundle/manifest.json";
+            const manifest = await Bun.file(file).json();
+            const [major, minor, patch] = manifest.version.split("-")[0].split(".").map(Number);
+            manifest.version = `${major}.${minor}.${patch + 1}`;
+            await Bun.write(file, JSON.stringify(manifest, null, 2));
+            console.log(manifest.version);')"
+          mv next/bundle "next/$next"
+          HN_APP_BUILT=1 bash installer/build.sh "next/$next"
+          ls -l dist/installers
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers-${{ matrix.os }}
+          path: apps/desktop/dist/installers/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  installed:
+    # P2-GATE-01, without macOS: as in ci.yml, on new machines that have built nothing.
+    name: installed (${{ matrix.os }})
+    needs: installers
+    # When one installer could not be built, the other one is still tried.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-unzip
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: node pnpm bun
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers-${{ matrix.os }}
+          path: installers
+      - name: A session of the user, as on a desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy dbus-user-session
+          sudo loginctl enable-linger "$(id -un)"
+          for _ in $(seq 50); do [ -S "/run/user/$(id -u)/bus" ] && exit 0; sleep 0.2; done
+          echo "no session bus" >&2
+          exit 1
+      - name: Install, first start, the app's first screen, update, refusal of an older version, removal
+        run: |
+          HN_INSTALLERS="$PWD/installers"
+          name=linux
+          if [ "$RUNNER_OS" = Windows ]; then HN_INSTALLERS="$(cygpath -w "$HN_INSTALLERS")"; name=windows; fi
+          export HN_INSTALLERS
+          cd apps/desktop
+          bun test "./installer/$name.test.ts" 2>&1 | tee "$RUNNER_TEMP/installed"
+          sed -i 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/installed" # the colours
+          # A suite that skips itself is green.
+          grep -Eq '^ *[1-9][0-9]* pass' "$RUNNER_TEMP/installed"
+          ! grep -Eq '^ *[1-9][0-9]* skip' "$RUNNER_TEMP/installed"
+
   report:
-    needs: [targets, docker, rollback, path, slow]
+    needs: [targets, docker, rollback, path, installers, installed, slow]
     # Not `failure()`: a job that got no machine or ran out of time ends as cancelled, and nobody would hear of it.
-    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.docker.result != 'success' || needs.rollback.result != 'success' || needs.path.result != 'success' || needs.slow.result != 'success')
+    if: always() && github.ref == 'refs/heads/main' && (needs.targets.result != 'success' || needs.docker.result != 'success' || needs.rollback.result != 'success' || needs.path.result != 'success' || needs.installers.result != 'success' || needs.installed.result != 'success' || needs.slow.result != 'success')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
