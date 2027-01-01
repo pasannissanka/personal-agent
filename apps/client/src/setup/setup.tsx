@@ -120,6 +120,29 @@ function Steps(props: {
     };
   }, [step.at, bridge]);
 
+  /** What the user has filled in stays. Without that, a window that comes to the front again shows what is in use now. */
+  const isAsFound =
+    step.at === "form" &&
+    !step.isAsking &&
+    now !== undefined &&
+    JSON.stringify(form) === JSON.stringify(formOf(now));
+  useEffect(() => {
+    if (!isAsFound) return;
+    let isLeft = false;
+    const look = async () => {
+      const found = await bridge.request("setup.read", {}).catch(() => undefined);
+      if (isLeft || found?.status !== "setup") return;
+      setNow(found);
+      setForm(formOf(found));
+    };
+    const onFocus = () => void look();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      isLeft = true;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [isAsFound, bridge]);
+
   /** Asks hostd what the change would do. Nothing is stored. */
   const preview = async () => {
     if (step.at !== "form" || step.isAsking || !form || !now) return;

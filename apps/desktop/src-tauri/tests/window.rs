@@ -122,7 +122,11 @@ fn is_in_a_file(folder: &std::path::Path, text: &str) -> bool {
         if is_socket {
             return false;
         }
-        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+        let bytes = match std::fs::read(&path) {
+            // A temporary file of the database, which is gone again.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
+            read => read.unwrap_or_else(|error| panic!("{path:?}: {error}")),
+        };
         bytes
             .windows(text.len())
             .any(|part| part == text.as_bytes())

@@ -176,6 +176,20 @@ it("C-04 shows the setup that is in use now, also when it changed after the wind
   expect(window.text()).not.toContain("it is not in use");
 });
 
+it("C-04 reads the setup again when the window comes to the front, and keeps what the user has filled in", async () => {
+  const other = structuredClone(SET) as Extract<Result, { status: "setup" }>;
+  if (other.setup.kind !== "set" || !other.setup.cloud) throw new Error("no cloud");
+  other.setup.cloud.url = "https://other.example.com/v1";
+  const { field, type } = await open(SET, other, SET);
+  const focus = () => act(async () => void window.dispatchEvent(new Event("focus")));
+  await focus();
+  expect(field("Address of its API")?.value).toBe("https://other.example.com/v1");
+  type("Model for everyday questions", "synthetic-other");
+  await focus();
+  expect(field("Model for everyday questions")?.value).toBe("synthetic-other");
+  expect(field("Address of its API")?.value).toBe("https://other.example.com/v1");
+});
+
 it("says when the node uses another port than the one that was typed", async () => {
   const window = await open(NONE, answer("setup-change-to-local"));
   await window.press("Use a model on this computer");
