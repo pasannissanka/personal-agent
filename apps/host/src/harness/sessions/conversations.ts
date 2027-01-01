@@ -155,22 +155,26 @@ export class Conversations {
 
 /**
  * The turns before `runId`, the open one, that a run with this limit may see. A question above it is left out with its answer, and an
- * answer above it alone. Neither is counted: that something is hidden can say too much (C-04). What is in counts for
- * the run, as if it had read it itself (C-19).
+ * answer above it alone. Neither is counted: that something is hidden can say too much (C-04). Only the user hears of
+ * it, so `isWithheld` must not reach the run. What is in counts for the run, as if it had read it itself (C-19).
  */
 export function earlierTurns(
   store: Store,
   conversation: string,
   runId: string,
   limit: DataClass,
-): EarlierTurns | undefined {
-  const rows = store
-    .all(
-      `${TURNS} AND t.run_id <> ? AND t.ending IS NOT NULL ORDER BY t.seq DESC`,
-      conversation,
-      runId,
-    )
-    .filter((row) => !isMorePrivate(row.data_class as DataClass, limit));
+): { turns: EarlierTurns | undefined; isWithheld: boolean } {
+  const all = store.all(
+    `${TURNS} AND t.run_id <> ? AND t.ending IS NOT NULL ORDER BY t.seq DESC`,
+    conversation,
+    runId,
+  );
+  const rows = all.filter((row) => !isMorePrivate(row.data_class as DataClass, limit));
+  const isWithheld =
+    rows.length < all.length ||
+    rows
+      .map(toTurn)
+      .some((turn) => isMorePrivate(turn.mark, limit) && answerIn(turn.end) !== undefined);
   const turns: Earlier["turns"] = [];
   const classes: DataClass[] = [];
   let untrusted = false;
@@ -189,7 +193,7 @@ export function earlierTurns(
     classes.push(row.data_class as DataClass, ...(text === undefined ? [] : [mark]));
     untrusted ||= !question.typed || (text !== undefined && wasUntrusted);
   }
-  if (turns.length === 0) return undefined;
+  if (turns.length === 0) return { turns: undefined, isWithheld };
   const earlier = { turns, left_out: rows.length - turns.length };
-  return { earlier, dataClass: mostPrivate(classes), untrusted };
+  return { turns: { earlier, dataClass: mostPrivate(classes), untrusted }, isWithheld };
 }

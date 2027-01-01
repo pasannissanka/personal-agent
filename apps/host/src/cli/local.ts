@@ -100,8 +100,14 @@ function follow(node: HostNode, peer: LocalPeer) {
   };
   const started = (run_id: string): Reply => {
     const conversation_id = node.sessions.conversationOf(run_id);
+    const earlier_withheld = node.sessions.isEarlierWithheld(run_id);
     return {
-      result: { status: "started", run_id, ...(conversation_id && { conversation_id }) },
+      result: {
+        status: "started",
+        run_id,
+        ...(conversation_id && { conversation_id }),
+        ...(earlier_withheld !== undefined && { earlier_withheld }),
+      },
       after: () => {
         show = (tell) => {
           for (const notice of tell(run_id)) peer.send(notice);

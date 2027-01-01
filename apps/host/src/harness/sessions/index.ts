@@ -57,6 +57,8 @@ export class Sessions {
   readonly dispatch: Dispatch;
   readonly conversations: Conversations;
   readonly #options: SessionsOptions;
+  /** Of the last run that got the turns before it. hostd works on one question at a time. */
+  #lastContext: { runId: string; isWithheld: boolean } | undefined;
 
   constructor(options: SessionsOptions) {
     this.#options = options;
@@ -67,8 +69,11 @@ export class Sessions {
     this.dispatch = new Dispatch({
       ...options.dispatch,
       memory: new Memory(options),
-      earlier: (conversation, runId, limit) =>
-        earlierTurns(options.store, conversation, runId, limit),
+      earlier: (conversation, runId, limit) => {
+        const { turns, isWithheld } = earlierTurns(options.store, conversation, runId, limit);
+        this.#lastContext = { runId, isWithheld };
+        return turns;
+      },
       onStart: (run, brief, about) => {
         const { briefClass: data_class, briefTrusted } = about;
         const turn = { typed: briefTrusted === true, data_class };
@@ -167,6 +172,14 @@ export class Sessions {
   conversationOf(runId: string): string | undefined {
     const id = getRun(this.#options.store, runId)?.conversation;
     return typeof id === "string" ? id : undefined;
+  }
+
+  /**
+   * Whether something said earlier in its conversation was kept from the run when it started or went on last, because
+   * its model may not see it (C-04). Only for the user. Undefined when that is not known any more.
+   */
+  isEarlierWithheld(runId: string): boolean | undefined {
+    return this.#lastContext?.runId === runId ? this.#lastContext.isWithheld : undefined;
   }
 
   /** The run of the question that `runId` works for: itself, or its outermost ancestor. */

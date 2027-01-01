@@ -189,6 +189,7 @@ test("the protocol: run.asked, one page of questions, and an answer that is no c
     status: "started",
     run_id,
     conversation_id: run_id,
+    earlier_withheld: false,
   });
   while (me.events.at(-1)?.method !== "run.ended") await sleep(10);
   expect(seen().at(-1)).toContain("Monday");
@@ -243,7 +244,7 @@ test("a client that is too old for questions hears that its run cannot go on wit
         onAnswer?.(paused);
         return paused;
       },
-      sessions: { conversationOf: () => run_id },
+      sessions: { conversationOf: () => run_id, isEarlierWithheld: () => undefined },
     } as unknown as HostNode;
     const sent: Notice[] = [];
     const peer: Parameters<LocalHandler>[1] = {
