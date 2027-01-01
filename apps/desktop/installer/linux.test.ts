@@ -7,9 +7,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { localRouting, runProgram, serveModel } from "@hn/testkit";
 import { installersIn } from "../test/installers";
+import { FIRST_SCREEN } from "./first-screen";
 
 const folder = process.env.HN_INSTALLERS;
 
+// The tests that get packages of Ubuntu have 15 minutes: its mirror is now and then very slow.
 describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
   const root = "/usr/lib/homenode";
   const data = join(homedir(), ".homenode");
@@ -39,13 +41,14 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
   const program = async () => fs.readlinkSync(`/proc/${await show("MainPID")}/exe`);
   const versions = () => fs.readdirSync(join(root, "versions")).sort();
   const key = () => fs.readFileSync(join(data, "node.db.key"), "utf8");
+  const journal = async () =>
+    (await run("journalctl", "--user", "-u", "homenode", "--no-pager", "-n100")).said;
   async function agentsCanStart() {
     for (const end = Date.now() + 60_000; ; await Bun.sleep(500)) {
       const { said } = await run("hn", "status");
       if (said.includes("agents: can start here")) return said;
       if (Date.now() > end) {
-        const log = await run("journalctl", "--user", "-u", "homenode", "--no-pager", "-n100");
-        throw new Error(`${said}\n${log.said}`);
+        throw new Error(`${said}\n${await journal()}`);
       }
     }
   }
@@ -72,7 +75,19 @@ describe.skipIf(process.platform !== "linux" || !folder)("the .deb", () => {
     expect(await must("systemctl", "--user", "is-enabled", "homenode")).toBe("enabled");
     expect(await must("hn", "ask", "When is the gym?")).toContain("The gym is at 15:30.");
     expect(await must("ldd", "/usr/bin/hn-desktop")).not.toContain("not found");
-  }, 300_000);
+  }, 900_000);
+
+  test("the app opens and shows its first screen, with what the node says", async () => {
+    // What a desktop has and a runner lacks. Not before the package, which has to bring what the app needs.
+    const screen = ["xvfb", "dbus", "at-spi2-core", "python3-gi", "gir1.2-atspi-2.0"];
+    expect((await apt("install", "--no-install-recommends", ...screen)).code).toBe(0);
+    const look = ["/usr/bin/python3", join(import.meta.dir, "window.py")];
+    const opened = await run("dbus-run-session", "--", "xvfb-run", "-a", ...look, FIRST_SCREEN);
+    if (opened.code !== 0) console.log(await journal());
+    // Only an answer of hostd brings it.
+    expect(opened.said.split("\n")).toContain(FIRST_SCREEN);
+    expect(opened.code).toBe(0);
+  }, 900_000);
 
   test("C-07 all of the node belongs to root, and nobody else can write to it", async () => {
     const wrong = await must(
