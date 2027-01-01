@@ -2,7 +2,7 @@
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchUnjailed, localRouting, serveModel } from "@hn/testkit";
+import { launchUnjailed, localRouting, type ModelScript, serveModel } from "@hn/testkit";
 import { runCli } from "./index";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
@@ -13,11 +13,11 @@ export async function cleanUp() {
 }
 
 /** A running hostd. `hn` runs a command on it; `answers` are what the user types. */
-export async function running() {
+export async function running(script?: ModelScript) {
   const dataDir = fs.mkdtempSync(join(tmpdir(), "hn-running-"));
   cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
   fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(localRouting()));
-  const llm = await serveModel();
+  const llm = await serveModel(script);
   cleanups.push(() => llm.stop());
   const env = {
     HN_DATA_DIR: dataDir,
@@ -55,6 +55,7 @@ export async function running() {
       err: (line) => void err.push(line),
       stop: new AbortController().signal,
       prompt,
+      isContainer: false,
     });
     return { code, out: out.join("\n"), err: err.join("\n"), asked };
   }
