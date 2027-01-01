@@ -423,6 +423,30 @@ describe("what can go wrong", () => {
     expect(screen.field().value).toBe("Keep me");
   });
 
+  it("a question sent while the last conversation is still read goes on with it", async () => {
+    const past = falseNode();
+    const last = past.has("The last one");
+    let resolve = (_: Result) => {};
+    const list = new Promise<Result>((done) => {
+      resolve = done;
+    });
+    past.node.next["conversation.list"] = [list];
+    const screen = await open(past);
+    await askIt(screen, "So quick");
+    await screen.key({});
+    expect(past.node.asked("ask")).toEqual([]);
+    expect(screen.main()).not.toContain("was not sent");
+    const at = new Date().toISOString();
+    const first_question = { text: "The last one", typed: true };
+    const item = { id: last, started_at: at, last_at: at, first_question };
+    await act(async () => resolve({ status: "conversations", items: [item], more: false }));
+    await pass();
+    const params = { text: "So quick", typed: true, conversation_id: last };
+    expect(past.node.asked("ask")).toEqual([{ method: "ask", params }]);
+    expect(screen.main()).toContain("The last one");
+    expect(screen.field().value).toBe("");
+  });
+
   it("starts no new conversation while the last one could not be read", async () => {
     const past = falseNode();
     past.has("The last one");
