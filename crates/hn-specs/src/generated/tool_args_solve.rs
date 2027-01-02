@@ -19,7 +19,7 @@ pub struct ToolArgsSolve {
     pub end: ToolArgsSolveEnd,
     ///schedule finds times for records.
     pub engine: ToolArgsSolveEngine,
-    ///Ids of all records in the window that cannot move: every shift, calendar_event with fixed true and plan_block with locked true, also those that began before the window. Find them with query first.
+    ///Ids of all records in the window that cannot move: every shift, calendar_event with fixed true, plan_block with locked true, and any other plan_block, except the one that moves with a record in tasks, also those that began before the window. Find them with query first.
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub fixed: ::std::vec::Vec<ToolArgsSolveFixedItem>,
     ///Rules between the tasks that are placed.
