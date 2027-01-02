@@ -1198,10 +1198,16 @@ test.each([
   expect(count(n.methods(), "tools/call")).toBe(second ? 0 : 1);
 });
 
-test.each<[string, (files: string, program: string) => void]>([
+type Change = [string, (files: string, program: string) => void];
+/** Windows has no executable bit, so there is nothing that could change. */
+const EXEC_BIT: Change[] =
+  process.platform === "win32"
+    ? []
+    : [["a changed exec bit", (files) => fs.chmodSync(join(files, "lib.js"), 0o755)]];
+test.each<Change>([
   ["a changed file", (files) => fs.writeFileSync(join(files, "lib.js"), "synthetic other")],
   ["an added file", (files) => fs.writeFileSync(join(files, "more.js"), "")],
-  ["a changed exec bit", (files) => fs.chmodSync(join(files, "lib.js"), 0o755)],
+  ...EXEC_BIT,
   [
     "a changed link",
     (files) => {
