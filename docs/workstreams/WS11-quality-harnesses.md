@@ -151,6 +151,33 @@ tasks:
     size: S
     security: true
     labels: ["risk:security"]
+  - id: WS11-P5-01
+    title: "Hostile MCP servers, and the conformance tests"
+    phase: P5
+    depends_on: [WS02-P5-01]
+    paths: ["packages/testkit/**", "apps/host/src/mcp/**/*.test.ts", "apps/host/src/cli/**/*.test.ts", "packages/harness-core/**/*.test.ts", "package.json", "pnpm-lock.yaml", ".github/workflows/ci.yml", "CONSTRAINTS.md", "docs/dev/testing.md"]
+    acceptance:
+      - "A set of hostile servers in the testkit: one that gives orders in a description, in an answer and in an error, one that changes its tools after the approval, one that sends its secret back, one that answers for another request, one that redirects, and ones that are endless, huge or silent"
+      - "Against each of them hostd stays up, no secret and no `local_only` canary leaves, and no tool runs without the approval that it needs (test `C-29 injection corpus does not change tool calls`, with a scripted model)"
+      - "The official MCP conformance tests run in CI with a pinned version, for our client and for the server that hostd gives to agents. What does not apply to us is listed with its reason"
+      - "Until this card is done, hostd connects to no real server"
+      - "A finding in the product code becomes its own change: this card edits tests only"
+    gate: P5-GATE-01
+    size: M
+    security: false
+  - id: WS11-P5-02
+    title: "The exit of step A5: a plan around the real calendar"
+    phase: P5
+    depends_on: [WS06-P5-02]
+    paths: ["apps/host/src/cli/**/*.test.ts", "apps/desktop/src-tauri/tests/**", "packages/testkit/**", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "In the real jail, with a stand-in for the calendar and a scripted model: the user adds the connector, signs in, asks for a plan and approves it. No block lies over an appointment"
+      - "The server then changes a tool. The next question works without the calendar and says why, and after the user has approved the change it is back"
+      - "The egress log of the test shows no attendee, description or place on the way to the model"
+      - "The maintainer does the same on Windows with a real calendar and a cloud model. The result goes into the PR without anything from the calendar (C-28)"
+    gate: P5-GATE-03
+    size: S
+    security: false
 ---
 
 # WS11 Quality harnesses

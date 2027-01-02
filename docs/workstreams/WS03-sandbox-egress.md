@@ -366,6 +366,23 @@ tasks:
     size: S
     security: true
     labels: ["risk:security"]
+  - id: WS03-P5-01
+    title: "Names are replaced before data goes to a cloud model"
+    phase: P5
+    depends_on: [WS06-P5-02]
+    paths: ["docs/adr/**", "apps/host/src/egress/**", "apps/host/src/harness/**", "apps/host/src/store/**", "apps/host/src/cli/**", "packages/harness-core/**", "packages/testkit/**", "tools/egress-audit/**", "docs/design/privacy.md", "CONSTRAINTS.md"]
+    acceptance:
+      - "Must be done before anyone but the maintainer uses a connector"
+      - "ADR-0061 first. It says what is replaced (people, places, employer, addresses, phone numbers), where in hostd, how the real names come back into an answer and into the arguments of a tool, and what is not found in free text. It compares at least names that the node knows, and a local model that finds them. It stays Proposed until the maintainer accepts it"
+      - "A name from a known field is never sent to a cloud model, also when it comes up again in free text (property test with canaries)"
+      - "The same name has the same stand-in within a conversation, and a stand-in tells nothing about the name"
+      - "The approval and the answer that the user sees have the real names. An approval covers the real arguments (C-13)"
+      - "privacy.md says what is replaced and what can be missed"
+      - "When the ADR shows that this is more than one card, it is split before the building starts"
+    gate: P5-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS03 Sandbox & egress

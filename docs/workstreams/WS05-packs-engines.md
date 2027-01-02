@@ -96,6 +96,33 @@ tasks:
     gate: P3-GATE-02
     size: S
     security: false
+  - id: WS05-P4-02
+    title: "One check of queries and surfaces, for our packs and for generated ones"
+    phase: P4
+    depends_on: [WS05-P3-01]
+    paths: ["packages/spec-runtime/**", "packages/validate/**", "apps/host/src/registry/**", "tools/codegen/**", "packs/core/**", "docs/architecture/05-registry.md", "docs/adr/**"]
+    acceptance:
+      - "hostd and codegen call one shared function for the combined check of queries and surfaces. Today each has its own. Both refuse the same bad fixtures (test)"
+      - "It gives every finding with its path and a code, so that a later pack-architect can repair exactly that place"
+      - "codegen fails when the content of a core query, surface or agent changes and its version does not"
+    gate: P4-GATE-04
+    size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS05-P4-03
+    title: "The day planner as a real pack"
+    phase: P4
+    depends_on: [WS02-P4-09]
+    paths: ["specs/fixtures/packs/**", "packages/pack-format/**", "tools/codegen/**", "apps/host/src/cli/**/*.test.ts", "docs/guides/dev-setup.md", "docs/architecture/05-registry.md"]
+    acceptance:
+      - "The day-planner fixture has its agent, a query and a surface for the week, and compiles to the file that `hn packs add` takes. CI fails when that file is out of date"
+      - "The guide uses `hn packs add` in place of `hn agents add`. A node that has the agent from before is told what to do"
+      - "Test in the real jail: the pack is added, makes a plan, is raised by a version, goes back and is removed. The blocks of the plan are still there"
+      - "It is still never bundled with the app"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS05 Packs & engines
