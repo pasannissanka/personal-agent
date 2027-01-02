@@ -12,7 +12,7 @@ owns:
   - "packages/llm/**"
   - "apps/host/config/model-routing.default.json"
 depends_on: [WS01, WS02, WS03]
-phases: [P0, P1, P4, P5, P7]
+phases: [P0, P1, P4, P5, P6, P7]
 tasks:
   - id: WS04-P0-01
     title: "P0-SPK-b Agents SDK on Bun and Node"
@@ -180,6 +180,7 @@ WS01 (IPC, ModelRouting), WS02 (dispatch), WS03 (launcher, jail). After P1 exits
 | WS04-P1     | `@hn/llm` with ReplayProvider, agentd skeleton under hn-jail, harness-core loop v0                                                                           | `P1-GATE-02`, `P1-GATE-03`; M1 demo         |
 | WS04-P4     | Main agent with `run_subagent` and flat subagents (maxSpawnDepth=1); `AgentDefinition` compiler; context assembly L0–L4 with clearance filtering; compaction | `P4-GATE-03`, `P4-GATE-04`                  |
 | WS04-P5     | MCP tool search for agents                                                                                                                                   | `P5-GATE-02`                                |
+| WS04-P6     | Routing of private questions; default local models, from the [evals](../plan/local-model-evals.md)                                                           | `P6-GATE-08`                                |
 | WS04-P7     | Progressive disclosure L0–L3 for skills; skill-selection evals                                                                                               | `P7-GATE-02`                                |
 
 If spike b chose Node, only the `WS04-P1-*` acceptance commands change (R2).
