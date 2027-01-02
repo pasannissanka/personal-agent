@@ -432,13 +432,16 @@ export class McpClient {
       .finally(() => this.#retired.delete(session));
   }
 
-  async #open({ manifest, files }: Server, secrets: Secrets, runId: string): Promise<Session> {
-    const closed = () => new McpError("mcp.unavailable", "the client is closed");
-    if (this.#isClosed) throw closed();
+  async #open(server: Server, secrets: Secrets, runId: string): Promise<Session> {
+    const { manifest, files } = server;
+    const isOver = () => this.#isClosed || server.isSuspended;
+    const over = () =>
+      new McpError("mcp.unavailable", "the client is closed, or the server suspended");
+    if (isOver()) throw over();
     const session = await openSession(this.#options, { manifest, files }, secrets, runId);
-    if (!this.#isClosed) return session;
+    if (!isOver()) return session;
     await session.close();
-    throw closed();
+    throw over();
   }
 
   #now(): number {
