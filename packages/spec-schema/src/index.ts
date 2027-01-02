@@ -1365,7 +1365,8 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // Puts nothing in force. hostd does reach the server through the gateway, or starts a local one in the jail, to read
   // its tools. `secrets` are used for this reading only and are kept nowhere.
   localRequest("connector.preview", { change: connectorChange, secrets: connectorSecrets() }),
-  // hostd reads the server again. `changed` when it would now give another hash.
+  // hostd reads the server again. `changed` when it would now give another hash, and before it starts a local server
+  // whose files are not those of the preview.
   localRequest("connector.apply", {
     change: connectorChange,
     change_hash: changeHash,
