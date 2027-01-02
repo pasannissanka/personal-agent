@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["tools", "approved", 0, "fields", 1],
+  "refine": "manifest-approved-tools"
+}

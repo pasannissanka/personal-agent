@@ -230,6 +230,8 @@ export async function callTool(
     return { status: "interrupted", approval_id, call_hash };
   }
 
+  // One step of a pack tool can send on what another one read.
+  const markBefore = "steps" in tool ? mostPrivate([run.mark, dataClass]) : run.mark;
   raise(run, dataClass);
   const { handle } = run;
   const secrets: Redacted<string>[] = [];
@@ -244,6 +246,7 @@ export async function callTool(
     const about = { runId: run.id, run: recordOf(run), limit };
     const context = {
       ...about,
+      markBefore,
       secret,
       spawn,
       ...(answer && { answer }),

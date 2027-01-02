@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["manifest", "tools", "approved", 1, "name"],
+  "refine": "mcp-server-tools"
+}

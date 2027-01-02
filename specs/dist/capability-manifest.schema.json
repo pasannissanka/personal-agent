@@ -110,6 +110,15 @@
           },
           "x-hn-data-class": "shareable"
         },
+        "data_out": {
+          "type": "string",
+          "enum": [
+            "local_only",
+            "pseudonymizable",
+            "shareable"
+          ],
+          "x-hn-data-class": "shareable"
+        },
         "tools": {
           "type": "object",
           "properties": {
@@ -129,21 +138,44 @@
               ],
               "x-hn-data-class": "shareable"
             },
-            "risk": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$"
-              },
-              "additionalProperties": {
-                "type": "string",
-                "enum": [
-                  "read",
-                  "draft",
-                  "reversible",
-                  "irreversible",
-                  "money"
-                ]
+            "approved": {
+              "minItems": 1,
+              "maxItems": 128,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "risk": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "draft",
+                      "reversible",
+                      "irreversible",
+                      "money"
+                    ],
+                    "x-hn-data-class": "shareable"
+                  },
+                  "fields": {
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$"
+                    },
+                    "x-hn-data-class": "shareable"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
               },
               "x-hn-data-class": "shareable"
             }
@@ -151,7 +183,7 @@
           "required": [
             "pinned",
             "default_risk",
-            "risk"
+            "approved"
           ],
           "additionalProperties": false,
           "x-hn-data-class": "shareable"
@@ -217,6 +249,7 @@
         "network",
         "secrets",
         "data_in",
+        "data_out",
         "tools",
         "limits",
         "command",
@@ -332,6 +365,15 @@
           },
           "x-hn-data-class": "shareable"
         },
+        "data_out": {
+          "type": "string",
+          "enum": [
+            "local_only",
+            "pseudonymizable",
+            "shareable"
+          ],
+          "x-hn-data-class": "shareable"
+        },
         "tools": {
           "type": "object",
           "properties": {
@@ -351,21 +393,44 @@
               ],
               "x-hn-data-class": "shareable"
             },
-            "risk": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$"
-              },
-              "additionalProperties": {
-                "type": "string",
-                "enum": [
-                  "read",
-                  "draft",
-                  "reversible",
-                  "irreversible",
-                  "money"
-                ]
+            "approved": {
+              "minItems": 1,
+              "maxItems": 128,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+                    "x-hn-data-class": "shareable"
+                  },
+                  "risk": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "draft",
+                      "reversible",
+                      "irreversible",
+                      "money"
+                    ],
+                    "x-hn-data-class": "shareable"
+                  },
+                  "fields": {
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$"
+                    },
+                    "x-hn-data-class": "shareable"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
               },
               "x-hn-data-class": "shareable"
             }
@@ -373,7 +438,7 @@
           "required": [
             "pinned",
             "default_risk",
-            "risk"
+            "approved"
           ],
           "additionalProperties": false,
           "x-hn-data-class": "shareable"
@@ -430,6 +495,7 @@
         "network",
         "secrets",
         "data_in",
+        "data_out",
         "tools",
         "limits",
         "url"
@@ -438,7 +504,8 @@
     }
   ],
   "x-hn-refine": [
-    "c14-mcp-tool-name-length"
+    "c04-answer-class",
+    "manifest-approved-tools"
   ],
-  "description": "Also enforced outside JSON Schema: Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most."
+  "description": "Also enforced outside JSON Schema: data_out is not less private than the most private class in data_in (shareable < pseudonymizable < local_only) (C-04). A name occurs once in tools.approved. In one tool, no entry of fields equals another or is the beginning of another, compared segment by segment."
 }

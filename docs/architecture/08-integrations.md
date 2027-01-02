@@ -16,8 +16,10 @@ Users add integrations the way Claude's custom connectors work: paste a remote M
 - **Tokens are bound to their server** (RFC 8707 resource indicators) and attached only by the egress gateway ([07](07-sandbox-and-egress.md)).
 - **Pinning and drift:** tool definitions are hash-pinned at install. A changed definition **suspends** the server until the user approves a diff ([C-16](../../CONSTRAINTS.md#c-16)).
 - **Every tool result is tainted:** it goes through the quarantined reader or is fenced as untrusted input, never treated as instructions ([C-29](../../CONSTRAINTS.md#c-29)).
-- **Risk per tool:** the manifest sets a default risk class plus per-tool overrides, so the Approvals inbox applies automatically ([04](04-tools-permissions-hooks.md)).
-- **Not built yet:** the client checks neither `integrity` nor `tools.pinned`, and the manifest has no data class for what a server returns ([OQ-17](../plan/open-questions.md)). Until both exist, hostd connects no real server.
+- **Only approved tools:** the manifest names them by the server's own names. Any other tool of the server is never offered.
+- **How private its answers are:** `data_out`, one class for the connector, never less private than `data_in` ([ADR-0057](../adr/README.md#adr-0057), [C-04](../../CONSTRAINTS.md#c-04)). The user chooses it. A tool can also list the `fields` of its answers that may be used; hostd withholds an answer in another form.
+- **Risk per tool:** the manifest sets a default risk class, and an approved tool can have its own, so the Approvals inbox applies automatically ([04](04-tools-permissions-hooks.md)).
+- **Not built yet:** the client checks neither `integrity` nor `tools.pinned` (`WS06-P5-01`). Until it does, hostd connects no real server.
 - **Tool search:** MCP tools load on demand rather than all at once.
 
 ## Capability manifest
@@ -34,10 +36,13 @@ fs: { read: [$SELF], write: [$TMP] } # nothing else can be granted; home folder 
 network: { allow: ["api.notion.com:443"] }
 secrets: [{ env: NOTION_TOKEN, vault: "notion/oauth" }] # injected at spawn only
 data_in: [shareable, pseudonymizable] # local-only data never flows here
+data_out: pseudonymizable # how private its answers are; missing = refused
 tools:
   pinned: sha256:...
   default_risk: irreversible
-  risk: { search: read, create_page: reversible }
+  approved: # the server's other tools are never offered
+    - { name: search, risk: read, fields: [/results/*/id, /results/*/title] }
+    - { name: create_page, risk: reversible }
 limits: { mem_mb: 512, pids: 64, cpu_s: 30, call_timeout_s: 60 }
 ```
 

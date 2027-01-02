@@ -17,6 +17,7 @@ Rules ([C-04](../../CONSTRAINTS.md#c-04), [ADR-0018](../adr/README.md#adr-0018))
 - Every spec field and every row declares a data class; there is no default. Rows get theirs at ingestion.
 - The host records the highest class each run has read (its taint high-water mark) and blocks egress above the destination's clearance: the model tier's maximum class in the routing config, or a connector's declared `data_in`.
 - Context assembly filters each layer by the run's clearance before the model sees it; the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models.
+- What a connector answers has the class that its manifest states (`data_out`, [ADR-0057](../adr/README.md#adr-0057)). The user chooses it when they add the connector.
 - A child run's clearance is never higher than its parent's.
 
 ## What leaves the node, and when

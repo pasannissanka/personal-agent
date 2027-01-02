@@ -386,8 +386,11 @@ export const TOOL_ID = new RegExp(`^${ID}$`);
  * rejects says so in its `.expect.json` (`"refine": "<id>"`).
  */
 export const REFINEMENTS = {
-  "c14-mcp-tool-name-length":
-    "Every key k of tools.risk makes mcp__<id>__<k> a valid tool name (C-14), 64 characters at most.",
+  "c04-answer-class":
+    "data_out is not less private than the most private class in data_in (shareable < pseudonymizable < local_only) (C-04).",
+  "manifest-approved-tools":
+    "A name occurs once in tools.approved. In one tool, no entry of fields equals another or is the beginning of another, compared segment by segment.",
+  "mcp-server-tools": "tools holds exactly the names of manifest.tools.approved, each once.",
   "c09-cassette-frames":
     "Each frame parses with a spec its sender may use; request ids are per sender and not reused while open; each non-null response or error id answers an open request of the other side once, with a status that fits its method (`answered` only for model.call; the host may answer run.finish with `failed`); none stays unanswered; open model.calls do not share a call_id, and a model.chunk names the call_id of one (C-09).",
   "c04-routing-clearance":
@@ -2021,7 +2024,25 @@ export const RunSubagentToolArgs = z
   });
 export type RunSubagentToolArgs = z.infer<typeof RunSubagentToolArgs>;
 
-// ==== Capability manifest (docs/architecture/08) ==================================================
+// ==== Capability manifest (docs/architecture/08, ADR-0057) ========================================
+
+/** A tool's name as its MCP server gives it (MCP 2025-11-25). Not a C-14 name: hostd makes that one. */
+const mcpToolName = () => classed(z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/), S);
+
+/**
+ * A path to a value in an answer: `/` before each segment, `*` for each item of a list, else a key. A key starts
+ * with at most one `_`, so `__proto__` is none, and there are no `~` escapes.
+ */
+const FIELD_PATH = /^(?:\/(?:\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$/;
+
+/** A tool that may be offered. With `fields`, only those values of its answers go on. */
+const approvedTool = z
+  .object({
+    name: mcpToolName(),
+    risk: classed(RiskClass, S).optional(),
+    fields: classed(z.array(z.string().regex(FIELD_PATH)).min(1).max(64), S).optional(),
+  })
+  .strict();
 
 const manifestCommon = {
   id: classed(z.string().min(1).max(48).regex(TOOL_ID), S),
@@ -2068,12 +2089,14 @@ const manifestCommon = {
     S,
   ),
   data_in: classed(z.array(DataClass).min(1), S),
+  // The class of every answer and error text of the server's tools. The user decides it; there is no default.
+  data_out: classed(DataClass, S),
   tools: classed(
     z
       .object({
         pinned: classed(z.string().regex(/^sha256:[0-9a-f]{64}$/), S),
         default_risk: classed(RiskClass, S),
-        risk: classed(z.record(z.string().regex(TOOL_ID), RiskClass), S),
+        approved: classed(z.array(approvedTool).min(1).max(128), S),
       })
       .strict(),
     S,
@@ -2093,7 +2116,7 @@ const manifestCommon = {
 
 /**
  * A connector's capability manifest, approved on the install card. Secrets are named, never valued (C-21);
- * a stdio server without integrity is refused (C-16). Every tool it exposes is `mcp__<id>__<tool>` (C-14).
+ * a stdio server without integrity is refused (C-16). Only the tools in `tools.approved` are offered.
  */
 export const CapabilityManifest = z
   .discriminatedUnion("kind", [
@@ -2119,22 +2142,75 @@ export const CapabilityManifest = z
       })
       .strict(),
   ])
-  .superRefine((m, ctx) => {
-    for (const tool of Object.keys(m.tools.risk)) {
-      if (!ToolName.safeParse(`mcp__${m.id}__${tool}`).success) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["tools", "risk", tool],
-          message: `mcp__${m.id}__${tool} breaks the C-14 tool-name grammar`,
-        });
+  .superRefine(({ data_in, data_out, tools }, ctx) => {
+    const refuse = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    if (data_in.some((c) => CLEARANCE_RANK[c] > CLEARANCE_RANK[data_out])) {
+      refuse(["data_out"], "data_out is less private than data_in (C-04)");
+    }
+    const names = new Set<string>();
+    for (const [i, { name, fields = [] }] of tools.approved.entries()) {
+      if (names.has(name)) refuse(["tools", "approved", i, "name"], "tool is approved twice");
+      names.add(name);
+      for (const [k, field] of fields.entries()) {
+        const overlaps = (other: string) =>
+          `${field}/`.startsWith(`${other}/`) || `${other}/`.startsWith(`${field}/`);
+        if (fields.slice(0, k).some(overlaps)) {
+          refuse(["tools", "approved", i, "fields", k], "field overlaps an earlier one");
+        }
       }
     }
   })
   .meta({
-    "x-hn-refine": ["c14-mcp-tool-name-length"] satisfies RefinementId[],
-    description: `Also enforced outside JSON Schema: ${REFINEMENTS["c14-mcp-tool-name-length"]}`,
+    "x-hn-refine": ["c04-answer-class", "manifest-approved-tools"] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["c04-answer-class"]} ${REFINEMENTS["manifest-approved-tools"]}`,
   });
 export type CapabilityManifest = z.infer<typeof CapabilityManifest>;
+
+// ==== MCP server (registry kind `mcp_server`, ADR-0057) ===========================================
+
+/** A tool as the user approved it. Its words are the server's and untrusted (C-29). */
+const mcpTool = z
+  .object({
+    name: mcpToolName(),
+    description: text(L, 16384),
+    input_schema: opaque(),
+  })
+  .strict();
+
+/** The body of an `mcp_server` object: the manifest and each approved tool. It names secrets, holds none (C-21). */
+export const McpServer = z
+  .object({
+    manifest: classed(CapabilityManifest, S),
+    tools: classed(z.array(mcpTool).min(1).max(128), L),
+  })
+  .strict()
+  .superRefine(({ manifest, tools }, ctx) => {
+    const refuse = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    const approved = manifest.tools.approved.map((t) => t.name);
+    const defined = new Set<string>();
+    for (const [i, { name }] of tools.entries()) {
+      if (!approved.includes(name)) refuse(["tools", i, "name"], "tool is not approved");
+      else if (defined.has(name)) refuse(["tools", i, "name"], "tool is defined twice");
+      defined.add(name);
+    }
+    for (const [i, name] of approved.entries()) {
+      if (!defined.has(name)) {
+        refuse(["manifest", "tools", "approved", i, "name"], "approved tool has no definition");
+      }
+    }
+  })
+  // Those of `manifest`, repeated at the root where other validators look for them.
+  .meta({
+    "x-hn-refine": [
+      "c04-answer-class",
+      "manifest-approved-tools",
+      "mcp-server-tools",
+    ] satisfies RefinementId[],
+    description: `Also enforced outside JSON Schema: ${REFINEMENTS["mcp-server-tools"]} On manifest: ${REFINEMENTS["c04-answer-class"]} ${REFINEMENTS["manifest-approved-tools"]}`,
+  });
+export type McpServer = z.infer<typeof McpServer>;
 
 // ==== IPC contract cassettes ======================================================================
 
@@ -3148,6 +3224,7 @@ export const specs: Readonly<Record<string, z.ZodType>> = Object.freeze({
   "tool-args-ask-user": AskUserToolArgs,
   "tool-args-solve": SolveToolArgs,
   "capability-manifest": CapabilityManifest,
+  "mcp-server": McpServer,
   "registry-object": RegistryObject,
   "agent-definition": AgentDefinition,
   proposal: Proposal,

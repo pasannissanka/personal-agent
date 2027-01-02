@@ -4,8 +4,16 @@ import { type Redacted, redact } from "@hn/log";
 import type { CapabilityManifest, DataClass } from "@hn/spec-schema";
 import { parseToolName } from "@hn/validate";
 import { Egress, type Outbound } from "../../egress/index";
-import { Dispatch, type RunRequest } from "../../harness/dispatch/index";
-import { describeTool, type Json, setup } from "../../harness/dispatch/setup.bun.test";
+import { Dispatch, type RunRequest, type ToolContext } from "../../harness/dispatch/index";
+import {
+  describeTool,
+  type Json,
+  newId,
+  READ,
+  request,
+  type SetupOptions,
+  setup,
+} from "../../harness/dispatch/setup.bun.test";
 import { LaunchError, type LaunchedServer, type ServerOptions } from "../../launcher/index";
 import { type Connector, MAX_ANSWER_BYTES, McpClient, type McpError, remoteServers } from "./index";
 
@@ -22,21 +30,24 @@ const common = {
   network: { allow: ["api.notes.example.test:443"] },
   secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],
   data_in: ["shareable", "pseudonymizable"] as DataClass[],
-  tools: {
-    pinned: `sha256:${"0".repeat(64)}`,
-    default_risk: "irreversible",
-    risk: { search: "read" },
-  },
+  data_out: "pseudonymizable" as DataClass,
+  tools: { pinned: `sha256:${"0".repeat(64)}`, default_risk: "irreversible" },
   limits: { mem_mb: 512, pids: 64, cpu_s: 30, call_timeout_s: 1 },
 } as const;
 /** An approved tool with a definition. */
 const define = (name: string) => ({ name, ...describeTool(name) });
+/** What the manifest says of these tools. */
+const approve = (names: string[]) => ({
+  ...common.tools,
+  approved: names.map((name) => ({ name, ...(name === "search" && { risk: "read" as const }) })),
+});
 const stdio = (over: Partial<Stdio> = {}, tools = ["search", "create_page"]): Connector => ({
   manifest: {
     ...common,
     kind: "mcp-stdio",
     command: ["$SELF/server", "--quiet"],
     integrity: `sha512-${"A".repeat(86)}==`,
+    tools: approve(tools),
     ...over,
   } as Stdio,
   tools: tools.map(define),
@@ -49,6 +60,7 @@ const http = (over: Partial<Http> = {}, tools = ["search"]): Connector => ({
     kind: "mcp-http",
     url: "https://mcp.example.com/rpc",
     network: HOST,
+    tools: approve(tools),
     ...over,
   } as Http,
   tools: tools.map(define),
@@ -135,6 +147,8 @@ interface Options {
   respond?: (said: Json | undefined) => Response;
   secret?: () => Redacted<string> | undefined;
   onLaunch?: () => void;
+  /** Tools of the host beside those of the server. */
+  tools?: SetupOptions["tools"];
 }
 
 /** The client behind the real Dispatch, and for HTTP the real Egress too. */
@@ -154,7 +168,7 @@ async function node(connectors: Connector[], options: Options = {}) {
   const faults: unknown[] = [];
   let client!: McpClient;
   const n = await setup(
-    { secret },
+    { secret, ...(options.tools && { tools: options.tools }) },
     {
       dispatch: (all, { store }) => {
         const egress = new Egress({
@@ -193,9 +207,10 @@ async function node(connectors: Connector[], options: Options = {}) {
     },
   );
   const run = async (over: Partial<RunRequest> = {}, tool = SEARCH) => {
-    const { wire, handle, runId } = await n.running({ tools: [...client.tools.keys()] }, over);
+    const tools = [...client.tools.keys(), ...Object.keys(options.tools ?? {})];
+    const { wire, handle, runId } = await n.running({ tools }, over);
     const call = (args: Json = { query: MARKER }) => wire.call(handle, tool, args);
-    return { call, record: () => n.dispatch.record(runId) };
+    return { call, record: () => n.dispatch.record(runId), wire, handle, runId };
   };
   const codes = () => faults.map((error) => (error as McpError).code);
   return { ...n, ...server, client, run, launched, children, dialled, faults, codes };
@@ -228,7 +243,7 @@ describe("the table", () => {
 
   test("a tool that run.start would refuse makes its connector invalid", () => {
     const having = (description: string) => () =>
-      table([{ ...stdio(), tools: [{ ...define("search"), description }] }]);
+      table([{ ...stdio({}, ["search"]), tools: [{ ...define("search"), description }] }]);
     const message = expect.objectContaining({ code: "mcp.invalid_connector" });
     expect(having("")).toThrow(message);
     expect(having("x".repeat(16_385))).toThrow(message);
@@ -236,9 +251,9 @@ describe("the table", () => {
   });
 
   test("C-14 a name that does not fit the grammar gets a short hash", () => {
-    const names = ["a.b", "a/b", "__", "x".repeat(200), "é", ""];
+    const names = ["a.b", "a_b", "a-b", "__", ".", "x".repeat(128), "getUser", "getuser"];
     for (const id of ["notes", "n".repeat(48)]) {
-      const tools = [...table([stdio({ id, tools: { ...common.tools, risk: {} } }, names)]).keys()];
+      const tools = [...table([stdio({ id }, names)]).keys()];
       expect(new Set(tools).size).toBe(names.length);
       for (const name of tools) expect(parseToolName(name)).toMatchObject({ server: id });
     }
@@ -265,13 +280,40 @@ describe("the table", () => {
       expect(() => table(connectors)).toThrow(expect.objectContaining(code));
   });
 
+  test("C-14 only approved tools are offered, each with one definition", () => {
+    const message = expect.objectContaining({ code: "mcp.invalid_connector" });
+    const defining = (connector: Connector, names: string[]) => () =>
+      table([{ ...connector, tools: names.map(define) }]);
+    for (const connector of [stdio(), http({}, ["search", "create_page"])]) {
+      expect(defining(connector, ["search", "create_page", "delete_page"])).toThrow(message);
+      expect(defining(connector, ["search", "delete_page"])).toThrow(message);
+      expect(defining(connector, ["search"])).toThrow(message);
+      expect(defining(connector, ["search", "search", "create_page"])).toThrow(message);
+      expect([...defining(connector, ["create_page", "search"])().keys()].sort()).toEqual([
+        "mcp__notes__create_page",
+        "mcp__notes__search",
+      ]);
+    }
+  });
+
+  test("C-04 a manifest states how private its answers are, no less than what it receives", () => {
+    const message = expect.objectContaining({ code: "mcp.invalid_connector" });
+    for (const connector of [stdio(), http()]) {
+      const { data_out: _, ...without } = connector.manifest;
+      const lower = { ...connector.manifest, data_out: "shareable" as const };
+      for (const manifest of [without as Stdio, lower])
+        expect(() => table([{ ...connector, manifest }])).toThrow(message);
+    }
+  });
+
   test("C-04 only a server that cannot reach a network may receive local_only data", () => {
     const data_in: DataClass[] = ["shareable", "local_only"];
+    const over = { data_in, data_out: "local_only" as const };
     const message = expect.objectContaining({ code: "mcp.invalid_connector" });
-    expect(() => table([http({ data_in })])).toThrow(message);
-    expect(() => table([http({ data_in, network: { allow: [] } })])).toThrow(message);
-    expect(() => table([stdio({ data_in })])).toThrow(message);
-    const offline = table([stdio({ data_in, network: { allow: [] } })]);
+    expect(() => table([http(over)])).toThrow(message);
+    expect(() => table([http({ ...over, network: { allow: [] } })])).toThrow(message);
+    expect(() => table([stdio(over)])).toThrow(message);
+    const offline = table([stdio({ ...over, network: { allow: [] } })]);
     expect(offline.get(SEARCH)).toMatchObject({ dataClass: "local_only" });
   });
 });
@@ -300,12 +342,184 @@ describe.each(KINDS)("a call over %s", (kind, connector) => {
   });
 
   test("C-04 a server for shareable data gets nothing pseudonymizable", async () => {
-    const n = await node([connector({ data_in: ["shareable"] })]);
+    const n = await node([connector({ data_in: ["shareable"], data_out: "shareable" })]);
     const [low, high] = [await n.run(), await n.run({ briefClass: "pseudonymizable" })];
     expect(await low.call()).toMatchObject({ status: "ok", taint: "shareable" });
     const before = n.seen.length;
     expect(await high.call()).toMatchObject({ status: "failed", code: "invalid_args" });
     expect(n.seen).toHaveLength(before);
+  });
+
+  const PRIVATE: [string, Json, Json][] = [
+    ["an answer", { result: TEXT }, { status: "ok", content: TEXT }],
+    [
+      "the error text of a tool",
+      { result: { ...TEXT, isError: true } },
+      { status: "failed", code: "tool_error", content: TEXT },
+    ],
+    [
+      "the error text of a server",
+      { error: { code: 1, message: "synthetic error" } },
+      { status: "failed", code: "tool_error", content: { error: "synthetic error" } },
+    ],
+    ["a failed call", { result: {} }, { status: "failed", code: "tool_error" }],
+  ];
+  test.each(PRIVATE)(
+    "C-04 %s is as private as data_out says, not data_in",
+    async (_, said, result) => {
+      const over = { data_in: ["shareable" as const], data_out: "local_only" as const };
+      const n = await node([connector(over)], { onCall: () => said });
+      const run = await n.run();
+      expect(await run.call()).toEqual({ ...result, taint: "local_only" } as never);
+      expect(run.record()?.mark).toBe("local_only");
+      const before = n.seen.length;
+      expect(await run.call()).toMatchObject({
+        status: "failed",
+        code: "invalid_args",
+        content: { error: "above_clearance" },
+      });
+      expect(n.seen).toHaveLength(before);
+    },
+  );
+
+  /** It may receive shareable data only, and what it says is local_only. */
+  const guarded = (names = ["search"]) =>
+    connector({ data_in: ["shareable"], data_out: "local_only" }, names);
+  const REFUSED = { status: "failed", code: "invalid_args", content: { error: "above_clearance" } };
+  const toolCalls = (methods: unknown[]) => methods.filter((m) => m === "tools/call").length;
+
+  test("C-04 a step of a pack tool gets nothing of what another step reads", async () => {
+    const PACK = "pack__notes__lookup";
+    const inner: Connector = connector({ data_in: ["shareable"], data_out: "shareable" });
+    const n = await node([inner], {
+      tools: {
+        [READ]: { dataClass: "local_only" },
+        [PACK]: {
+          steps: [READ, SEARCH],
+          risk: undefined,
+          dataClass: undefined,
+          run: async (args: Json, context: ToolContext) => {
+            const step = n.client.tools.get(SEARCH);
+            if (!step || "steps" in step) throw new Error("no step");
+            return step.run(args, context);
+          },
+        },
+      },
+    });
+    const run = await n.run({}, PACK);
+    expect(await run.call()).toMatchObject(REFUSED);
+    expect(toolCalls(n.methods())).toBe(0);
+  });
+
+  test("C-04 of two calls at once, the second counts what the first will read", async () => {
+    const n = await node([guarded()]);
+    const { wire, handle } = await n.run();
+    for (const _ of [1, 2])
+      wire.post("tool.call", { handle, call_id: newId(), tool: SEARCH, args: { query: MARKER } });
+    const said = [await wire.answer(), await wire.answer()];
+    expect(said).toContainEqual(expect.objectContaining(REFUSED));
+    expect(said).toContainEqual(expect.objectContaining({ status: "ok" }));
+    expect(toolCalls(n.methods())).toBe(1);
+  });
+
+  test("C-04 an approval does not outlast a rise of the mark", async () => {
+    const n = await node([guarded(["search", "create_page"])]);
+    const run = await n.run({}, "mcp__notes__create_page");
+    const asked = await run.call();
+    expect(asked).toMatchObject({ status: "interrupted" });
+    const search = await run.wire.call(run.handle, SEARCH, { query: MARKER });
+    expect(search).toMatchObject({ status: "ok" });
+    n.approvals.decide(asked.approval_id, "approved");
+    const args = { query: MARKER };
+    const create = "mcp__notes__create_page";
+    const resumed = await run.wire.call(run.handle, create, args, asked.approval_id);
+    expect(resumed).toMatchObject(REFUSED);
+    expect(toolCalls(n.methods())).toBe(1);
+  });
+
+  test("C-04 C-11 a subagent of a run that read the answer cannot call the server", async () => {
+    const n = await node([guarded()]);
+    n.agent("researcher", "Synthetic prompt.");
+    const parent = await n.run();
+    expect(await parent.call()).toMatchObject({ status: "ok" });
+    const over = { parentId: parent.runId, agent: "researcher", tier: "local" as const };
+    const child = await parent.wire.start(
+      request({ ...over, briefClass: "shareable" }, { tools: [SEARCH] }),
+    );
+    const said = await parent.wire.call(child.handle, SEARCH, { query: MARKER });
+    expect(said).toMatchObject(REFUSED);
+    expect(toolCalls(n.methods())).toBe(1);
+  });
+
+  const fielded = () => {
+    const approved = [{ name: "search", risk: "read" as const, fields: FIELDS }];
+    return connector({ tools: { ...common.tools, approved } }, ["search"]);
+  };
+  const FIELDS = ["/events/*/summary", "/events/*/start/dateTime"];
+  const CANARY = "synthetic-canary";
+  const SUMMARY = "synthetic standup";
+  const dateTime = "2027-01-04T09:00:00Z";
+  const EVENTS = {
+    events: [
+      {
+        summary: SUMMARY,
+        start: { dateTime, timeZone: CANARY },
+        attendees: [{ email: `${CANARY}@example.com` }],
+        description: CANARY,
+        location: CANARY,
+        htmlLink: `https://example.com/${CANARY}`,
+      },
+    ],
+    nextPageToken: CANARY,
+  };
+  const APPROVED = { events: [{ summary: SUMMARY, start: { dateTime } }] };
+  const textPart = (text: string) => ({ type: "text", text });
+  const inText = textPart(JSON.stringify(EVENTS));
+
+  test.each([
+    ["structuredContent", { content: [textPart(CANARY), inText], structuredContent: EVENTS }],
+    ["JSON in its one text", { content: [inText] }],
+  ])("C-04 only the approved fields of %s reach the agent", async (_, result) => {
+    const n = await node([fielded()], { onCall: () => ({ result }) });
+    const said = await (await n.run()).call();
+    expect(said).toEqual({
+      status: "ok",
+      content: { structuredContent: APPROVED },
+      taint: "pseudonymizable",
+    });
+    expect(JSON.stringify(said)).not.toContain(CANARY);
+    expect(n.faults).toEqual([]);
+  });
+
+  const structured = (structuredContent: Json) => ({ content: [inText], structuredContent });
+  test.each([
+    ["a field that is an object", structured({ events: [{ summary: { text: CANARY } }] })],
+    ["a field that is a list", structured({ events: [{ summary: [CANARY] }] })],
+    ["a list that is an object", structured({ events: { summary: CANARY } })],
+    ["none of the fields", structured({ other: CANARY })],
+    ["plain text", { content: [textPart(CANARY)] }],
+    ["two text parts", { content: [inText, textPart(CANARY)] }],
+  ])("C-04 an answer with %s is withheld as a whole", async (_, result) => {
+    const n = await node([fielded()], { onCall: () => ({ result }) });
+    const run = await n.run();
+    expect(await run.call()).toEqual(FAILED);
+    expect(n.codes()).toEqual(["mcp.other_form"]);
+    expect(String(n.faults[0])).not.toContain(CANARY);
+  });
+
+  test.each([
+    ["the server", { error: { code: 1, message: CANARY } }],
+    ["the tool", { result: { ...structured(EVENTS), isError: true } }],
+  ])("C-04 of an error of %s, a tool with fields gives the code only", async (_, said) => {
+    const n = await node([fielded()], { onCall: () => said });
+    expect(await (await n.run()).call()).toEqual(FAILED);
+  });
+
+  test("C-21 the secret in a field that is left out still withholds the answer", async () => {
+    const result = { content: [], structuredContent: { ...EVENTS, nextPageToken: TOKEN } };
+    const n = await node([fielded()], { onCall: () => ({ result }) });
+    expect(await (await n.run()).call()).toEqual(FAILED);
+    expect(n.codes()).toEqual(["mcp.secret_in_answer"]);
   });
 
   const bytes = Buffer.from(TOKEN);

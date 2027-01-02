@@ -15,7 +15,7 @@ export type ServerManifest = Pick<
   "kind" | "sandbox" | "fs" | "network" | "secrets" | "limits"
 > &
   // Without it the server counts as one with local_only data.
-  Partial<Pick<StdioManifest, "data_in">>;
+  Partial<Pick<StdioManifest, "data_out">>;
 export type Secrets = Readonly<Record<string, Redacted<string>>>;
 
 const SELF = "$SELF";

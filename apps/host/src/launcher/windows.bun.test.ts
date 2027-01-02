@@ -95,7 +95,7 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
       manifest: {
         kind: "mcp-stdio",
         sandbox: "os",
-        data_in: ["shareable"],
+        data_out: "shareable",
         fs: { read: ["$SELF"], write: ["$TMP"] },
         network: { allow: ["api.notes.example.test:443"] },
         secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],
@@ -185,7 +185,9 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
 
   test("C-04 C-19 a server is beside every run while it is up, with what it may have", async () => {
     expect(childrenUp?.size).toBe(0);
-    const { server } = await startServer("beside", { data_in: ["pseudonymizable"] });
+    // It may receive less than its answers hold: the marks are the class of what it has (ADR-0057).
+    const classes = { data_in: ["shareable"], data_out: "pseudonymizable" as const };
+    const { server } = await startServer("beside", classes);
     expect(childrenUp?.marks).toEqual({ mark: "pseudonymizable", untrusted: true });
     await server.stop();
     expect(await server.exited).toEqual({ removed: true });

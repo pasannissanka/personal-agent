@@ -210,26 +210,29 @@ fn ipc_host_request_unknown_method_is_rejected() {
 /// types are therefore NOT a validator: Rust consumers range-check these or go through `@hn/validate` (C-18).
 /// This list may only shrink; a new entry needs a reason in the PR.
 const KNOWN_TYPIFY_GAPS: &[&str] = &[
-    "capability-manifest/tool-name-too-long", // x-hn-refine c14-mcp-tool-name-length (Zod only)
-    "entity-person/empty-names",              // minItems
-    "entity-person/importance-too-high",      // maximum
-    "entity-place/lat-out-of-range",          // number minimum/maximum
-    "entity-task/priority-too-high",          // maximum
-    "ipc-agent-event/negative-tokens",        // integer minimum 0 (emitted as i64)
-    "ipc-cassette/agent-sends-run-start",     // x-hn-refine c09-cassette-frames (Zod only)
-    "ipc-cassette/answered-twice",            // x-hn-refine c09-cassette-frames
-    "ipc-cassette/empty-frames",              // minItems
-    "ipc-cassette/model-call-acked",          // x-hn-refine c09-cassette-frames
+    "capability-manifest/data-out-below-data-in", // x-hn-refine c04-answer-class (Zod only)
+    "capability-manifest/field-beginning-of-another", // x-hn-refine manifest-approved-tools (Zod only)
+    "capability-manifest/no-approved-tools",          // minItems
+    "capability-manifest/tool-approved-twice", // x-hn-refine manifest-approved-tools (Zod only)
+    "entity-person/empty-names",               // minItems
+    "entity-person/importance-too-high",       // maximum
+    "entity-place/lat-out-of-range",           // number minimum/maximum
+    "entity-task/priority-too-high",           // maximum
+    "ipc-agent-event/negative-tokens",         // integer minimum 0 (emitted as i64)
+    "ipc-cassette/agent-sends-run-start",      // x-hn-refine c09-cassette-frames (Zod only)
+    "ipc-cassette/answered-twice",             // x-hn-refine c09-cassette-frames
+    "ipc-cassette/empty-frames",               // minItems
+    "ipc-cassette/model-call-acked",           // x-hn-refine c09-cassette-frames
     "ipc-cassette/model-call-duplicate-call-id", // x-hn-refine c09-cassette-frames
-    "ipc-cassette/model-call-failed",         // x-hn-refine c09-cassette-frames
-    "ipc-cassette/model-chunk-no-open-call",  // x-hn-refine c09-cassette-frames
+    "ipc-cassette/model-call-failed",          // x-hn-refine c09-cassette-frames
+    "ipc-cassette/model-chunk-no-open-call",   // x-hn-refine c09-cassette-frames
     "ipc-cassette/response-from-the-requester", // x-hn-refine c09-cassette-frames
-    "ipc-cassette/response-to-unsent-id",     // x-hn-refine c09-cassette-frames
-    "ipc-cassette/reused-request-id",         // x-hn-refine c09-cassette-frames
-    "ipc-cassette/tool-call-acked",           // x-hn-refine c09-cassette-frames
-    "ipc-cassette/tool-call-answered",        // x-hn-refine c09-cassette-frames
-    "ipc-cassette/unanswered-request",        // x-hn-refine c09-cassette-frames
-    "ipc-error/negative-id",                  // integer minimum 0 (emitted as i64)
+    "ipc-cassette/response-to-unsent-id",      // x-hn-refine c09-cassette-frames
+    "ipc-cassette/reused-request-id",          // x-hn-refine c09-cassette-frames
+    "ipc-cassette/tool-call-acked",            // x-hn-refine c09-cassette-frames
+    "ipc-cassette/tool-call-answered",         // x-hn-refine c09-cassette-frames
+    "ipc-cassette/unanswered-request",         // x-hn-refine c09-cassette-frames
+    "ipc-error/negative-id",                   // integer minimum 0 (emitted as i64)
     "ipc-host-request/run-start-agents-empty-entries", // minItems
     "ipc-host-request/run-start-context-empty-entries", // minItems
     "ipc-host-request/run-start-context-negative-left-out", // integer minimum 0 (emitted as i64)
@@ -252,6 +255,8 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "local-response/setup-change-too-many-tiers",          // maxItems
     "local-response/setup-change-unreadable-with-more", // extra field of a variant without fields
     "log-event/negative-logical",                       // integer minimum 0
+    "mcp-server/approved-tool-without-definition",      // x-hn-refine mcp-server-tools (Zod only)
+    "mcp-server/tool-not-approved",                     // x-hn-refine mcp-server-tools
     "model-routing/active-with-todo",                   // x-hn-refine c27-active-routing-complete
     "model-routing/cloud-fallback-allowed",             // boolean const (emitted as bool)
     "model-routing/context-tokens-too-small",           // minimum
