@@ -149,7 +149,9 @@ export class McpClient {
       for (const { name: tool, description, inputSchema } of server.tools) {
         const name = toolName(id, tool);
         if (tools.has(name)) throw invalid("two tools have the same name");
-        const { risk, fields } = approved.approved.find((one) => one.name === tool) ?? {};
+        const approval = approved.approved.find((one) => one.name === tool);
+        if (!approval) throw invalid("a tool is not approved");
+        const { risk, fields } = approval;
         tools.set(name, {
           description,
           inputSchema,

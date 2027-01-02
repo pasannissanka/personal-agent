@@ -74,7 +74,7 @@ export interface ToolContext {
   readonly run: RunRecord;
   /**
    * How private the run was before the class of this tool counted for it. The arguments can carry no more than that,
-   * because the run has seen none of the answer yet (C-04).
+   * because the run has seen none of the answer yet. For a pack tool, the class of its steps counts too (C-04).
    */
   readonly markBefore: DataClass;
   /**

@@ -4,8 +4,16 @@ import { type Redacted, redact } from "@hn/log";
 import type { CapabilityManifest, DataClass } from "@hn/spec-schema";
 import { parseToolName } from "@hn/validate";
 import { Egress, type Outbound } from "../../egress/index";
-import { Dispatch, type RunRequest } from "../../harness/dispatch/index";
-import { describeTool, type Json, setup } from "../../harness/dispatch/setup.bun.test";
+import { Dispatch, type RunRequest, type ToolContext } from "../../harness/dispatch/index";
+import {
+  describeTool,
+  type Json,
+  newId,
+  READ,
+  request,
+  type SetupOptions,
+  setup,
+} from "../../harness/dispatch/setup.bun.test";
 import { LaunchError, type LaunchedServer, type ServerOptions } from "../../launcher/index";
 import { type Connector, MAX_ANSWER_BYTES, McpClient, type McpError, remoteServers } from "./index";
 
@@ -139,6 +147,8 @@ interface Options {
   respond?: (said: Json | undefined) => Response;
   secret?: () => Redacted<string> | undefined;
   onLaunch?: () => void;
+  /** Tools of the host beside those of the server. */
+  tools?: SetupOptions["tools"];
 }
 
 /** The client behind the real Dispatch, and for HTTP the real Egress too. */
@@ -158,7 +168,7 @@ async function node(connectors: Connector[], options: Options = {}) {
   const faults: unknown[] = [];
   let client!: McpClient;
   const n = await setup(
-    { secret },
+    { secret, ...(options.tools && { tools: options.tools }) },
     {
       dispatch: (all, { store }) => {
         const egress = new Egress({
@@ -197,9 +207,10 @@ async function node(connectors: Connector[], options: Options = {}) {
     },
   );
   const run = async (over: Partial<RunRequest> = {}, tool = SEARCH) => {
-    const { wire, handle, runId } = await n.running({ tools: [...client.tools.keys()] }, over);
+    const tools = [...client.tools.keys(), ...Object.keys(options.tools ?? {})];
+    const { wire, handle, runId } = await n.running({ tools }, over);
     const call = (args: Json = { query: MARKER }) => wire.call(handle, tool, args);
-    return { call, record: () => n.dispatch.record(runId) };
+    return { call, record: () => n.dispatch.record(runId), wire, handle, runId };
   };
   const codes = () => faults.map((error) => (error as McpError).code);
   return { ...n, ...server, client, run, launched, children, dialled, faults, codes };
@@ -370,6 +381,75 @@ describe.each(KINDS)("a call over %s", (kind, connector) => {
       expect(n.seen).toHaveLength(before);
     },
   );
+
+  /** It may receive shareable data only, and what it says is local_only. */
+  const guarded = (names = ["search"]) =>
+    connector({ data_in: ["shareable"], data_out: "local_only" }, names);
+  const REFUSED = { status: "failed", code: "invalid_args", content: { error: "above_clearance" } };
+  const toolCalls = (methods: unknown[]) => methods.filter((m) => m === "tools/call").length;
+
+  test("C-04 a step of a pack tool gets nothing of what another step reads", async () => {
+    const PACK = "pack__notes__lookup";
+    const inner: Connector = connector({ data_in: ["shareable"], data_out: "shareable" });
+    const n = await node([inner], {
+      tools: {
+        [READ]: { dataClass: "local_only" },
+        [PACK]: {
+          steps: [READ, SEARCH],
+          risk: undefined,
+          dataClass: undefined,
+          run: async (args: Json, context: ToolContext) => {
+            const step = n.client.tools.get(SEARCH);
+            if (!step || "steps" in step) throw new Error("no step");
+            return step.run(args, context);
+          },
+        },
+      },
+    });
+    const run = await n.run({}, PACK);
+    expect(await run.call()).toMatchObject(REFUSED);
+    expect(toolCalls(n.methods())).toBe(0);
+  });
+
+  test("C-04 of two calls at once, the second counts what the first will read", async () => {
+    const n = await node([guarded()]);
+    const { wire, handle } = await n.run();
+    for (const _ of [1, 2])
+      wire.post("tool.call", { handle, call_id: newId(), tool: SEARCH, args: { query: MARKER } });
+    const said = [await wire.answer(), await wire.answer()];
+    expect(said).toContainEqual(expect.objectContaining(REFUSED));
+    expect(said).toContainEqual(expect.objectContaining({ status: "ok" }));
+    expect(toolCalls(n.methods())).toBe(1);
+  });
+
+  test("C-04 an approval does not outlast a rise of the mark", async () => {
+    const n = await node([guarded(["search", "create_page"])]);
+    const run = await n.run({}, "mcp__notes__create_page");
+    const asked = await run.call();
+    expect(asked).toMatchObject({ status: "interrupted" });
+    const search = await run.wire.call(run.handle, SEARCH, { query: MARKER });
+    expect(search).toMatchObject({ status: "ok" });
+    n.approvals.decide(asked.approval_id, "approved");
+    const args = { query: MARKER };
+    const create = "mcp__notes__create_page";
+    const resumed = await run.wire.call(run.handle, create, args, asked.approval_id);
+    expect(resumed).toMatchObject(REFUSED);
+    expect(toolCalls(n.methods())).toBe(1);
+  });
+
+  test("C-04 C-11 a subagent of a run that read the answer cannot call the server", async () => {
+    const n = await node([guarded()]);
+    n.agent("researcher", "Synthetic prompt.");
+    const parent = await n.run();
+    expect(await parent.call()).toMatchObject({ status: "ok" });
+    const over = { parentId: parent.runId, agent: "researcher", tier: "local" as const };
+    const child = await parent.wire.start(
+      request({ ...over, briefClass: "shareable" }, { tools: [SEARCH] }),
+    );
+    const said = await parent.wire.call(child.handle, SEARCH, { query: MARKER });
+    expect(said).toMatchObject(REFUSED);
+    expect(toolCalls(n.methods())).toBe(1);
+  });
 
   const fielded = () => {
     const approved = [{ name: "search", risk: "read" as const, fields: FIELDS }];
