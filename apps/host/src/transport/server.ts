@@ -43,9 +43,21 @@ export type Notice = LocalEvent extends infer E
     : never
   : never;
 
-/** The minor version of the contract that a request, an event or a field (`<method or status>.<name>`) needs. */
+/** The minor version of the contract that a request, an event or a field needs, by its name in `LOCAL_SINCE`. */
 export const minorFor = (name: string): number =>
   Object.hasOwn(LOCAL_SINCE, name) ? LOCAL_SINCE[name as keyof typeof LOCAL_SINCE] : 0;
+
+/** `part` without the fields that came after this minor version. */
+const known = (part: object, name: string, minor: number) =>
+  Object.fromEntries(Object.entries(part).filter(([key]) => minorFor(`${name}.${key}`) <= minor));
+
+/** An older client would refuse the whole answer for a field that it does not know. */
+function knownResult(full: LocalResult, minor: number) {
+  const result = known(full, full.status, minor);
+  if (!("items" in full)) return result;
+  const items = full.items.map((item) => known(item, `${full.status}.items`, minor));
+  return { ...result, items };
+}
 
 /** One connected client. */
 export interface LocalPeer {
@@ -221,11 +233,7 @@ class Client implements LocalPeer {
     this.#open.add(id);
     try {
       const { result: full, after } = await this.#options.handle(call, this);
-      // An older client would refuse the whole answer for a field that it does not know.
-      const result = Object.fromEntries(
-        Object.entries(full).filter(([key]) => minorFor(`${full.status}.${key}`) <= this.#minor),
-      );
-      const frame = { jsonrpc: "2.0", id, result };
+      const frame = { jsonrpc: "2.0", id, result: knownResult(full, this.#minor) };
       const isValid = validate("local-response", frame).ok;
       this.#open.delete(id);
       if (isValid) this.#write(frame);

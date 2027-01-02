@@ -141,6 +141,48 @@ pub enum LocalRequest {
         jsonrpc: LocalRequestSetupApplyJsonrpc,
         params: LocalRequestSetupApplyParams,
     },
+    ///LocalRequestConnectorList
+    #[serde(rename = "connector.list")]
+    ConnectorList {
+        id: i64,
+        jsonrpc: LocalRequestConnectorListJsonrpc,
+        params: LocalRequestConnectorListParams,
+    },
+    ///LocalRequestConnectorPreview
+    #[serde(rename = "connector.preview")]
+    ConnectorPreview {
+        id: i64,
+        jsonrpc: LocalRequestConnectorPreviewJsonrpc,
+        params: LocalRequestConnectorPreviewParams,
+    },
+    ///LocalRequestConnectorApply
+    #[serde(rename = "connector.apply")]
+    ConnectorApply {
+        id: i64,
+        jsonrpc: LocalRequestConnectorApplyJsonrpc,
+        params: LocalRequestConnectorApplyParams,
+    },
+    ///LocalRequestConnectorRemove
+    #[serde(rename = "connector.remove")]
+    ConnectorRemove {
+        id: i64,
+        jsonrpc: LocalRequestConnectorRemoveJsonrpc,
+        params: LocalRequestConnectorRemoveParams,
+    },
+    ///LocalRequestConnectorSignIn
+    #[serde(rename = "connector.sign_in")]
+    ConnectorSignIn {
+        id: i64,
+        jsonrpc: LocalRequestConnectorSignInJsonrpc,
+        params: LocalRequestConnectorSignInParams,
+    },
+    ///LocalRequestConnectorSignInWait
+    #[serde(rename = "connector.sign_in_wait")]
+    ConnectorSignInWait {
+        id: i64,
+        jsonrpc: LocalRequestConnectorSignInWaitJsonrpc,
+        params: LocalRequestConnectorSignInWaitParams,
+    },
     ///LocalRequestStatus
     #[serde(rename = "status")]
     Status {
@@ -667,6 +709,3765 @@ impl ::std::str::FromStr for LocalRequestAskParamsText {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for LocalRequestAskParamsText {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddDataInItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorApplyAddDataInItem {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddDataInItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddDataInItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddDataInItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddDataInItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorApplyAddDataOut`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorApplyAddDataOut {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddDataOut {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddDataOut {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddDataOut {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddDataOut {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorApplyAddDefaultRisk`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorApplyAddDefaultRisk {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "reversible")]
+    Reversible,
+    #[serde(rename = "irreversible")]
+    Irreversible,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddDefaultRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddDefaultRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddDefaultRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+            Self::Reversible => f.write_str("reversible"),
+            Self::Irreversible => f.write_str("irreversible"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddDefaultRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            "reversible" => Ok(Self::Reversible),
+            "irreversible" => Ok(Self::Irreversible),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorApplyAddId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddId(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddId> for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 48usize {
+            return Err("longer than 48 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestConnectorApplyAddId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyAddId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddMcpHttpUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddMcpHttpUrl(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddMcpHttpUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddMcpHttpUrl>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddMcpHttpUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddMcpHttpUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddMcpHttpUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddMcpHttpUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddMcpHttpUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyAddMcpHttpUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddMcpStdioCommandItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddMcpStdioCommandItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddMcpStdioCommandItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddMcpStdioCommandItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddMcpStdioCommandItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddMcpStdioCommandItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddMcpStdioCommandItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddMcpStdioCommandItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddMcpStdioCommandItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorApplyAddMcpStdioCommandItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddMcpStdioFiles`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddMcpStdioFiles(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddMcpStdioFiles {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddMcpStdioFiles>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddMcpStdioFiles) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddMcpStdioFiles {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddMcpStdioFiles {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddMcpStdioFiles {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddMcpStdioFiles {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyAddMcpStdioFiles {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddMcpStdioHostsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddMcpStdioHostsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddMcpStdioHostsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddMcpStdioHostsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddMcpStdioHostsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddMcpStdioHostsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddMcpStdioHostsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddMcpStdioHostsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddMcpStdioHostsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyAddMcpStdioHostsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddMcpStdioSecretsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddMcpStdioSecretsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddMcpStdioSecretsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddMcpStdioSecretsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddMcpStdioSecretsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddMcpStdioSecretsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Z][A-Z0-9_]*$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Z][A-Z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddMcpStdioSecretsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddMcpStdioSecretsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddMcpStdioSecretsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorApplyAddMcpStdioSecretsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddServer`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "kind", deny_unknown_fields)]
+pub enum LocalRequestConnectorApplyAddServer {
+    ///LocalRequestConnectorApplyAddMcpHttp
+    #[serde(rename = "mcp-http")]
+    McpHttp { url: LocalRequestConnectorApplyAddMcpHttpUrl },
+    ///LocalRequestConnectorApplyAddMcpStdio
+    #[serde(rename = "mcp-stdio")]
+    McpStdio {
+        command: ::std::vec::Vec<LocalRequestConnectorApplyAddMcpStdioCommandItem>,
+        files: LocalRequestConnectorApplyAddMcpStdioFiles,
+        hosts: ::std::vec::Vec<LocalRequestConnectorApplyAddMcpStdioHostsItem>,
+        secrets: ::std::vec::Vec<LocalRequestConnectorApplyAddMcpStdioSecretsItem>,
+    },
+}
+///`LocalRequestConnectorApplyAddToolsItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorApplyAddToolsItem {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub fields: ::std::vec::Vec<LocalRequestConnectorApplyAddToolsItemFieldsItem>,
+    pub name: LocalRequestConnectorApplyAddToolsItemName,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub risk: ::std::option::Option<LocalRequestConnectorApplyAddToolsItemRisk>,
+}
+///`LocalRequestConnectorApplyAddToolsItemFieldsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddToolsItemFieldsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddToolsItemFieldsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddToolsItemFieldsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddToolsItemFieldsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddToolsItemFieldsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddToolsItemFieldsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorApplyAddToolsItemFieldsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddToolsItemName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyAddToolsItemName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyAddToolsItemName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyAddToolsItemName>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyAddToolsItemName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Za-z0-9_.-]{1,128}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9_.-]{1,128}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddToolsItemName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddToolsItemName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyAddToolsItemName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyAddToolsItemRisk`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorApplyAddToolsItemRisk {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "reversible")]
+    Reversible,
+    #[serde(rename = "irreversible")]
+    Irreversible,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyAddToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyAddToolsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+            Self::Reversible => f.write_str("reversible"),
+            Self::Irreversible => f.write_str("irreversible"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyAddToolsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            "reversible" => Ok(Self::Reversible),
+            "irreversible" => Ok(Self::Irreversible),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorApplyApproveRef`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyApproveRef(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyApproveRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyApproveRef>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyApproveRef) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyApproveRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyApproveRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyApproveRef {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyApproveRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyApproveRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyApproveToolsItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorApplyApproveToolsItem {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub fields: ::std::vec::Vec<LocalRequestConnectorApplyApproveToolsItemFieldsItem>,
+    pub name: LocalRequestConnectorApplyApproveToolsItemName,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub risk: ::std::option::Option<LocalRequestConnectorApplyApproveToolsItemRisk>,
+}
+///`LocalRequestConnectorApplyApproveToolsItemFieldsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyApproveToolsItemFieldsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyApproveToolsItemFieldsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyApproveToolsItemFieldsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyApproveToolsItemFieldsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestConnectorApplyApproveToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyApproveToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyApproveToolsItemFieldsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyApproveToolsItemFieldsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorApplyApproveToolsItemFieldsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyApproveToolsItemName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyApproveToolsItemName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyApproveToolsItemName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyApproveToolsItemName>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyApproveToolsItemName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyApproveToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Za-z0-9_.-]{1,128}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9_.-]{1,128}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyApproveToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyApproveToolsItemName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyApproveToolsItemName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyApproveToolsItemName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyApproveToolsItemRisk`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorApplyApproveToolsItemRisk {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "reversible")]
+    Reversible,
+    #[serde(rename = "irreversible")]
+    Irreversible,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyApproveToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyApproveToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyApproveToolsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+            Self::Reversible => f.write_str("reversible"),
+            Self::Irreversible => f.write_str("irreversible"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyApproveToolsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            "reversible" => Ok(Self::Reversible),
+            "irreversible" => Ok(Self::Irreversible),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorApplyJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorApplyJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorApplyParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorApplyParams {
+    pub change: LocalRequestConnectorApplyParamsChange,
+    pub change_hash: LocalRequestConnectorApplyParamsChangeHash,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub secrets: ::std::vec::Vec<LocalRequestConnectorApplyParamsSecretsItem>,
+}
+///`LocalRequestConnectorApplyParamsChange`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "action", deny_unknown_fields)]
+pub enum LocalRequestConnectorApplyParamsChange {
+    ///LocalRequestConnectorApplyAdd
+    #[serde(rename = "add")]
+    Add {
+        data_in: ::std::vec::Vec<LocalRequestConnectorApplyAddDataInItem>,
+        data_out: LocalRequestConnectorApplyAddDataOut,
+        default_risk: LocalRequestConnectorApplyAddDefaultRisk,
+        id: LocalRequestConnectorApplyAddId,
+        server: LocalRequestConnectorApplyAddServer,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        tools: ::std::vec::Vec<LocalRequestConnectorApplyAddToolsItem>,
+    },
+    ///LocalRequestConnectorApplyApprove
+    #[serde(rename = "approve")]
+    Approve {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        new_files: ::std::option::Option<bool>,
+        #[serde(rename = "ref")]
+        ref_: LocalRequestConnectorApplyApproveRef,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        tools: ::std::vec::Vec<LocalRequestConnectorApplyApproveToolsItem>,
+    },
+}
+///`LocalRequestConnectorApplyParamsChangeHash`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyParamsChangeHash(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyParamsChangeHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyParamsChangeHash>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyParamsChangeHash) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyParamsChangeHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^sha256:[0-9a-f]{64}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^sha256:[0-9a-f]{64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyParamsChangeHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyParamsChangeHash {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyParamsChangeHash {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyParamsChangeHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyParamsSecretsItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorApplyParamsSecretsItem {
+    pub env: LocalRequestConnectorApplyParamsSecretsItemEnv,
+    pub value: LocalRequestConnectorApplyValue,
+}
+///`LocalRequestConnectorApplyParamsSecretsItemEnv`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyParamsSecretsItemEnv(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyParamsSecretsItemEnv {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyParamsSecretsItemEnv>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyParamsSecretsItemEnv) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyParamsSecretsItemEnv {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Z][A-Z0-9_]*$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Z][A-Z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorApplyParamsSecretsItemEnv {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyParamsSecretsItemEnv {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyParamsSecretsItemEnv {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyParamsSecretsItemEnv {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorApplyValue`
+#[derive(::serde::Serialize, Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorApplyValue(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorApplyValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorApplyValue> for ::std::string::String {
+    fn from(value: LocalRequestConnectorApplyValue) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,4096}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,4096}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LocalRequestConnectorApplyValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorApplyValue {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorApplyValue {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorApplyValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorListJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorListJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorListJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorListJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorListJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorListJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorListParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Default,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorListParams {
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub after: ::std::option::Option<LocalRequestConnectorListParamsAfter>,
+}
+///`LocalRequestConnectorListParamsAfter`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorListParamsAfter(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorListParamsAfter {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorListParamsAfter>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorListParamsAfter) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorListParamsAfter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorListParamsAfter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorListParamsAfter {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorListParamsAfter {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorListParamsAfter {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddDataInItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorPreviewAddDataInItem {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddDataInItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddDataInItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddDataInItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddDataInItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorPreviewAddDataOut`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorPreviewAddDataOut {
+    #[serde(rename = "local_only")]
+    LocalOnly,
+    #[serde(rename = "pseudonymizable")]
+    Pseudonymizable,
+    #[serde(rename = "shareable")]
+    Shareable,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddDataOut {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddDataOut {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddDataOut {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LocalOnly => f.write_str("local_only"),
+            Self::Pseudonymizable => f.write_str("pseudonymizable"),
+            Self::Shareable => f.write_str("shareable"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddDataOut {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local_only" => Ok(Self::LocalOnly),
+            "pseudonymizable" => Ok(Self::Pseudonymizable),
+            "shareable" => Ok(Self::Shareable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorPreviewAddDefaultRisk`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorPreviewAddDefaultRisk {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "reversible")]
+    Reversible,
+    #[serde(rename = "irreversible")]
+    Irreversible,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddDefaultRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddDefaultRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddDefaultRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+            Self::Reversible => f.write_str("reversible"),
+            Self::Irreversible => f.write_str("irreversible"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddDefaultRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            "reversible" => Ok(Self::Reversible),
+            "irreversible" => Ok(Self::Irreversible),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorPreviewAddId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddId(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddId> for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 48usize {
+            return Err("longer than 48 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorPreviewAddId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddMcpHttpUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddMcpHttpUrl(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddMcpHttpUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddMcpHttpUrl>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddMcpHttpUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddMcpHttpUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddMcpHttpUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddMcpHttpUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddMcpHttpUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorPreviewAddMcpHttpUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddMcpStdioCommandItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddMcpStdioCommandItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddMcpStdioCommandItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddMcpStdioCommandItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddMcpStdioCommandItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestConnectorPreviewAddMcpStdioCommandItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddMcpStdioCommandItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddMcpStdioCommandItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddMcpStdioCommandItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewAddMcpStdioCommandItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddMcpStdioFiles`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddMcpStdioFiles(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddMcpStdioFiles {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddMcpStdioFiles>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddMcpStdioFiles) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddMcpStdioFiles {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:\\/|[A-Za-z]:[\\\\/]|\\\\\\\\)\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddMcpStdioFiles {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddMcpStdioFiles {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddMcpStdioFiles {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorPreviewAddMcpStdioFiles {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddMcpStdioHostsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddMcpStdioHostsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddMcpStdioHostsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddMcpStdioHostsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddMcpStdioHostsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddMcpStdioHostsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddMcpStdioHostsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddMcpStdioHostsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddMcpStdioHostsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewAddMcpStdioHostsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddMcpStdioSecretsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddMcpStdioSecretsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddMcpStdioSecretsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddMcpStdioSecretsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddMcpStdioSecretsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestConnectorPreviewAddMcpStdioSecretsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Z][A-Z0-9_]*$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Z][A-Z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddMcpStdioSecretsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddMcpStdioSecretsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddMcpStdioSecretsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewAddMcpStdioSecretsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddServer`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "kind", deny_unknown_fields)]
+pub enum LocalRequestConnectorPreviewAddServer {
+    ///LocalRequestConnectorPreviewAddMcpHttp
+    #[serde(rename = "mcp-http")]
+    McpHttp { url: LocalRequestConnectorPreviewAddMcpHttpUrl },
+    ///LocalRequestConnectorPreviewAddMcpStdio
+    #[serde(rename = "mcp-stdio")]
+    McpStdio {
+        command: ::std::vec::Vec<LocalRequestConnectorPreviewAddMcpStdioCommandItem>,
+        files: LocalRequestConnectorPreviewAddMcpStdioFiles,
+        hosts: ::std::vec::Vec<LocalRequestConnectorPreviewAddMcpStdioHostsItem>,
+        secrets: ::std::vec::Vec<LocalRequestConnectorPreviewAddMcpStdioSecretsItem>,
+    },
+}
+///`LocalRequestConnectorPreviewAddToolsItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorPreviewAddToolsItem {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub fields: ::std::vec::Vec<LocalRequestConnectorPreviewAddToolsItemFieldsItem>,
+    pub name: LocalRequestConnectorPreviewAddToolsItemName,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub risk: ::std::option::Option<LocalRequestConnectorPreviewAddToolsItemRisk>,
+}
+///`LocalRequestConnectorPreviewAddToolsItemFieldsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddToolsItemFieldsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddToolsItemFieldsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddToolsItemFieldsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddToolsItemFieldsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestConnectorPreviewAddToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddToolsItemFieldsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddToolsItemFieldsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewAddToolsItemFieldsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddToolsItemName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewAddToolsItemName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewAddToolsItemName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewAddToolsItemName>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewAddToolsItemName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Za-z0-9_.-]{1,128}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9_.-]{1,128}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddToolsItemName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddToolsItemName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorPreviewAddToolsItemName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewAddToolsItemRisk`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorPreviewAddToolsItemRisk {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "reversible")]
+    Reversible,
+    #[serde(rename = "irreversible")]
+    Irreversible,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewAddToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewAddToolsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+            Self::Reversible => f.write_str("reversible"),
+            Self::Irreversible => f.write_str("irreversible"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewAddToolsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            "reversible" => Ok(Self::Reversible),
+            "irreversible" => Ok(Self::Irreversible),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorPreviewApproveRef`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewApproveRef(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewApproveRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewApproveRef>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewApproveRef) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewApproveRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewApproveRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewApproveRef {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewApproveRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorPreviewApproveRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewApproveToolsItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorPreviewApproveToolsItem {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub fields: ::std::vec::Vec<LocalRequestConnectorPreviewApproveToolsItemFieldsItem>,
+    pub name: LocalRequestConnectorPreviewApproveToolsItemName,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub risk: ::std::option::Option<LocalRequestConnectorPreviewApproveToolsItemRisk>,
+}
+///`LocalRequestConnectorPreviewApproveToolsItemFieldsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewApproveToolsItemFieldsItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewApproveToolsItemFieldsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewApproveToolsItemFieldsItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewApproveToolsItemFieldsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for LocalRequestConnectorPreviewApproveToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:\\/(?:\\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewApproveToolsItemFieldsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewApproveToolsItemFieldsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewApproveToolsItemFieldsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewApproveToolsItemFieldsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewApproveToolsItemName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewApproveToolsItemName(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewApproveToolsItemName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewApproveToolsItemName>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewApproveToolsItemName) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewApproveToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Za-z0-9_.-]{1,128}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9_.-]{1,128}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewApproveToolsItemName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewApproveToolsItemName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewApproveToolsItemName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewApproveToolsItemName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewApproveToolsItemRisk`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorPreviewApproveToolsItemRisk {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "reversible")]
+    Reversible,
+    #[serde(rename = "irreversible")]
+    Irreversible,
+    #[serde(rename = "money")]
+    Money,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewApproveToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewApproveToolsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewApproveToolsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+            Self::Reversible => f.write_str("reversible"),
+            Self::Irreversible => f.write_str("irreversible"),
+            Self::Money => f.write_str("money"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewApproveToolsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            "reversible" => Ok(Self::Reversible),
+            "irreversible" => Ok(Self::Irreversible),
+            "money" => Ok(Self::Money),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorPreviewJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorPreviewJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorPreviewParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorPreviewParams {
+    pub change: LocalRequestConnectorPreviewParamsChange,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub secrets: ::std::vec::Vec<LocalRequestConnectorPreviewParamsSecretsItem>,
+}
+///`LocalRequestConnectorPreviewParamsChange`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(tag = "action", deny_unknown_fields)]
+pub enum LocalRequestConnectorPreviewParamsChange {
+    ///LocalRequestConnectorPreviewAdd
+    #[serde(rename = "add")]
+    Add {
+        data_in: ::std::vec::Vec<LocalRequestConnectorPreviewAddDataInItem>,
+        data_out: LocalRequestConnectorPreviewAddDataOut,
+        default_risk: LocalRequestConnectorPreviewAddDefaultRisk,
+        id: LocalRequestConnectorPreviewAddId,
+        server: LocalRequestConnectorPreviewAddServer,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        tools: ::std::vec::Vec<LocalRequestConnectorPreviewAddToolsItem>,
+    },
+    ///LocalRequestConnectorPreviewApprove
+    #[serde(rename = "approve")]
+    Approve {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        new_files: ::std::option::Option<bool>,
+        #[serde(rename = "ref")]
+        ref_: LocalRequestConnectorPreviewApproveRef,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        tools: ::std::vec::Vec<LocalRequestConnectorPreviewApproveToolsItem>,
+    },
+}
+///`LocalRequestConnectorPreviewParamsSecretsItem`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorPreviewParamsSecretsItem {
+    pub env: LocalRequestConnectorPreviewParamsSecretsItemEnv,
+    pub value: LocalRequestConnectorPreviewValue,
+}
+///`LocalRequestConnectorPreviewParamsSecretsItemEnv`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewParamsSecretsItemEnv(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewParamsSecretsItemEnv {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewParamsSecretsItemEnv>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewParamsSecretsItemEnv) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewParamsSecretsItemEnv {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Z][A-Z0-9_]*$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Z][A-Z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewParamsSecretsItemEnv {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewParamsSecretsItemEnv {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewParamsSecretsItemEnv {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+for LocalRequestConnectorPreviewParamsSecretsItemEnv {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorPreviewValue`
+#[derive(::serde::Serialize, Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorPreviewValue(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorPreviewValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorPreviewValue> for ::std::string::String {
+    fn from(value: LocalRequestConnectorPreviewValue) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,4096}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,4096}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorPreviewValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorPreviewValue {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorPreviewValue {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorPreviewValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorRemoveJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorRemoveJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorRemoveJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorRemoveJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorRemoveJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorRemoveJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorRemoveParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorRemoveParams {
+    #[serde(rename = "ref")]
+    pub ref_: LocalRequestConnectorRemoveParamsRef,
+}
+///`LocalRequestConnectorRemoveParamsRef`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorRemoveParamsRef(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorRemoveParamsRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorRemoveParamsRef>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorRemoveParamsRef) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorRemoveParamsRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorRemoveParamsRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorRemoveParamsRef {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorRemoveParamsRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorRemoveParamsRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorSignInJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorSignInJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorSignInParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorSignInParams {
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub client: ::std::option::Option<LocalRequestConnectorSignInParamsClient>,
+    pub id: LocalRequestConnectorSignInParamsId,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub scopes: ::std::vec::Vec<LocalRequestConnectorSignInParamsScopesItem>,
+    pub url: LocalRequestConnectorSignInParamsUrl,
+}
+///`LocalRequestConnectorSignInParamsClient`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorSignInParamsClient {
+    pub id: LocalRequestConnectorSignInParamsClientId,
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub secret: ::std::option::Option<LocalRequestConnectorSignInSecret>,
+}
+///`LocalRequestConnectorSignInParamsClientId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorSignInParamsClientId(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorSignInParamsClientId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorSignInParamsClientId>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorSignInParamsClientId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInParamsClientId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,2048}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,2048}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInParamsClientId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInParamsClientId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInParamsClientId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorSignInParamsClientId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorSignInParamsId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorSignInParamsId(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorSignInParamsId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorSignInParamsId>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorSignInParamsId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInParamsId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 48usize {
+            return Err("longer than 48 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInParamsId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInParamsId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInParamsId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorSignInParamsId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorSignInParamsScopesItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorSignInParamsScopesItem(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorSignInParamsScopesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorSignInParamsScopesItem>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorSignInParamsScopesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInParamsScopesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[\\x21\\x23-\\x5b\\x5d-\\x7e]+$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[\\x21\\x23-\\x5b\\x5d-\\x7e]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInParamsScopesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInParamsScopesItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInParamsScopesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorSignInParamsScopesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorSignInParamsUrl`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorSignInParamsUrl(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorSignInParamsUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorSignInParamsUrl>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorSignInParamsUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInParamsUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 2048usize {
+            return Err("longer than 2048 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInParamsUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInParamsUrl {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInParamsUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorSignInParamsUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorSignInSecret`
+#[derive(::serde::Serialize, Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorSignInSecret(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorSignInSecret {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorSignInSecret> for ::std::string::String {
+    fn from(value: LocalRequestConnectorSignInSecret) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInSecret {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[\\x21-\\x7e]{1,4096}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[\\x21-\\x7e]{1,4096}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInSecret {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInSecret {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInSecret {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorSignInSecret {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`LocalRequestConnectorSignInWaitJsonrpc`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum LocalRequestConnectorSignInWaitJsonrpc {
+    #[serde(rename = "2.0")]
+    X20,
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInWaitJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInWaitJsonrpc {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInWaitJsonrpc {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X20 => f.write_str("2.0"),
+        }
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInWaitJsonrpc {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "2.0" => Ok(Self::X20),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`LocalRequestConnectorSignInWaitParams`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct LocalRequestConnectorSignInWaitParams {
+    pub sign_in_id: LocalRequestConnectorSignInWaitParamsSignInId,
+}
+///`LocalRequestConnectorSignInWaitParamsSignInId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LocalRequestConnectorSignInWaitParamsSignInId(::std::string::String);
+impl ::std::ops::Deref for LocalRequestConnectorSignInWaitParamsSignInId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl ::std::convert::From<LocalRequestConnectorSignInWaitParamsSignInId>
+for ::std::string::String {
+    fn from(value: LocalRequestConnectorSignInWaitParamsSignInId) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInWaitParamsSignInId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-7][0-9A-HJKMNP-TV-Z]{25}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for LocalRequestConnectorSignInWaitParamsSignInId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::fmt::Display for LocalRequestConnectorSignInWaitParamsSignInId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for LocalRequestConnectorSignInWaitParamsSignInId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LocalRequestConnectorSignInWaitParamsSignInId {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -4582,6 +8383,21 @@ pub mod error {
     }
 }
 impl ::std::fmt::Debug for LocalRequestSetupApplyKey {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::fmt::Debug for LocalRequestConnectorPreviewValue {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::fmt::Debug for LocalRequestConnectorApplyValue {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+impl ::std::fmt::Debug for LocalRequestConnectorSignInSecret {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         f.write_str("[redacted]")
     }

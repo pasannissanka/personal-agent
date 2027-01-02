@@ -1,0 +1,4 @@
+{
+  "code": "invalid_value",
+  "path": ["result", "offered", 0, "server_words", "written_by"]
+}

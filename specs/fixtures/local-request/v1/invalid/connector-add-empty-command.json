@@ -1,0 +1,37 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.preview",
+  "params": {
+    "change": {
+      "action": "add",
+      "id": "notes",
+      "server": {
+        "kind": "mcp-stdio",
+        "files": "/opt/example/notes-server",
+        "command": [],
+        "hosts": ["api.example.com:443"],
+        "secrets": ["NOTES_TOKEN"]
+      },
+      "data_in": ["pseudonymizable"],
+      "data_out": "pseudonymizable",
+      "default_risk": "irreversible",
+      "tools": [
+        {
+          "name": "search",
+          "risk": "read",
+          "fields": ["/results/*/title"]
+        },
+        {
+          "name": "create_page"
+        }
+      ]
+    },
+    "secrets": [
+      {
+        "env": "NOTES_TOKEN",
+        "value": "synthetic-token-not-real"
+      }
+    ]
+  }
+}

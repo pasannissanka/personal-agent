@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { LOCAL_VERSION } from "@hn/spec-schema";
-import { compileProbe, createRng, FakeClock, runProgram, ulid } from "@hn/testkit";
+import { compileProbe, createRng, FakeClock, readFixtureJson, runProgram, ulid } from "@hn/testkit";
 import { validate } from "@hn/validate";
 import {
   connectLocal,
@@ -29,6 +29,21 @@ const ENDED = (text: string): Notice => ({
   method: "run.ended",
   params: { run_id: RUN, end: { outcome: "completed", text } },
 });
+
+const fixture = <T = { method: string; params: Record<string, unknown> }>(name: string) =>
+  readFixtureJson<T>(`${name}.json`);
+const connector = (name: string) => fixture(`local-request/v1/valid/connector-${name}`);
+const LISTS = Object.fromEntries(
+  (["approval", "question"] as const).map((kind) => {
+    const name = `local-response/v1/valid/${kind}s-conversation`;
+    type List = { result: { items: Record<string, unknown>[] } };
+    const { result } = fixture<List>(name);
+    const [item] = result.items;
+    // One with the field and one without.
+    const { conversation_id: _, ...bare } = item ?? {};
+    return [`${kind}.list`, { ...result, items: [item, bare] }];
+  }),
+);
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -72,6 +87,10 @@ async function start(dataDir = tempDir(), host: object = HOST, started: object =
   const handle: LocalHandler = async (call, peer) => {
     calls.push(call);
     peers.push(peer);
+    if (call.method.startsWith("connector."))
+      throw new Error(`handler broke: ${JSON.stringify(call.params)}`);
+    const list = (started as { lists?: typeof LISTS }).lists?.[call.method];
+    if (list) return { result: list as never };
     if (call.method === "approval.list") return new Promise<never>(() => {});
     if (call.method === "stop") throw new Error(`handler broke: ${CANARY} ${dataDir}`);
     if (call.method === "setup.apply") throw new Error(`handler broke: ${call.params.key}`);
@@ -270,6 +289,25 @@ describe("a client", () => {
     }
   });
 
+  test("only a client of 1.5 is told the conversation of an approval or a question", async () => {
+    const node = await start(tempDir(), HOST, { lists: LISTS });
+    for (const minor of [0, 4, 5]) {
+      // A client of 1.0 has no question.list.
+      const methods = minor === 0 ? ["approval.list"] : ["approval.list", "question.list"];
+      const it = await raw(node.dataDir);
+      it.send(hello(LOCAL_VERSION.major, minor) + methods.map((m, i) => frame(i + 1, m)).join(""));
+      await until(() => it.got().length === 1 + methods.length);
+      for (const [i, method] of methods.entries()) {
+        const full = LISTS[method] as { items: Record<string, unknown>[] };
+        const items = full.items.map(({ conversation_id, ...item }) =>
+          minor === 5 && conversation_id ? { ...item, conversation_id } : item,
+        );
+        const answer = it.got().find((a) => a.id === i + 1);
+        expect({ minor, answer: answer?.result }).toEqual({ minor, answer: { ...full, items } });
+      }
+    }
+  });
+
   const ask = { text: "hi", typed: true };
   const SETUP = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
   test.skipIf(WIN).each([
@@ -294,6 +332,13 @@ describe("a client", () => {
           { change: SETUP, change_hash: `sha256:${"0".repeat(64)}`, key: "synthetic-key" },
         ],
       ],
+    ],
+    [
+      4,
+      ["list", "preview-stdio", "apply-add", "remove", "sign-in", "sign-in-wait"].map((name) => {
+        const { method, params } = connector(name);
+        return [method, params] as const;
+      }),
     ],
   ] as const)(
     "a hostd of version 1.%i is not sent a newer request, and serves the others",
@@ -321,9 +366,11 @@ describe("a client", () => {
       cleanups.push(() => void old.close());
       const { connection } = await client(dataDir);
       for (const [method, params] of newer) {
-        await expect(connection.request(method, params)).rejects.toMatchObject({
-          code: "transport.old_host",
-        });
+        await expect(connection.request(method as "status", params as never)).rejects.toMatchObject(
+          {
+            code: "transport.old_host",
+          },
+        );
       }
       expect(await connection.request("status", {})).toEqual(HOST as never);
       expect(await connection.request("ask", ask)).toMatchObject({ status: "started" });
@@ -407,17 +454,27 @@ describe("a client", () => {
       expect(logged).not.toContain(secret);
   });
 
-  test("C-21 a provider's key is in no answer and no log, also when its request is refused", async () => {
+  test("C-21 a secret on its way in is in no answer and no log, also when refused", async () => {
     const node = await start();
     const change = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
     const change_hash = `sha256:${"0".repeat(64)}`;
     const good = { change, change_hash, key: CANARY };
+    const secrets = [{ env: "NOTES_TOKEN", value: CANARY }];
+    const preview = { ...connector("preview-stdio").params, secrets };
+    const apply = { ...connector("apply-add").params, secrets };
+    const signIn = { ...connector("sign-in").params, client: { id: "synthetic", secret: CANARY } };
     for (const [method, params, count] of [
       ["setup.apply", good, 1],
       ["setup.apply", { ...good, stray: 1 }, 0],
       ["setup.apply", { ...good, key: { value: CANARY } }, 0],
       ["setup.preview", { change, key: CANARY }, 0],
       ["setup.preview", { change: { ...change, cloud: CANARY } }, 0],
+      ["connector.preview", preview, 1],
+      ["connector.preview", { ...preview, stray: 1 }, 0],
+      ["connector.apply", apply, 1],
+      ["connector.apply", { ...apply, secrets: [{ env: "lower", value: CANARY }] }, 0],
+      ["connector.sign_in", signIn, 1],
+      ["connector.sign_in", { ...signIn, client: { secret: CANARY } }, 0],
     ] as const) {
       const before = node.calls.length;
       const it = await greeted(node.dataDir);

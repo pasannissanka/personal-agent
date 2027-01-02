@@ -66,13 +66,13 @@ describe("local client contract fixtures", () => {
     [
       "local-request",
       "method",
-      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete surface.read setup.read setup.preview setup.apply status stop",
+      "hello ask run.cancel approval.list approval.decide memory.list memory.promote memory.discard question.list question.answer object.list object.preview object.apply conversation.list conversation.read conversation.delete surface.read setup.read setup.preview setup.apply connector.list connector.preview connector.apply connector.remove connector.sign_in connector.sign_in_wait status stop",
     ],
     ["local-event", "method", "run.progress run.paused run.asked run.ended"],
     [
       "local-response",
       "status",
-      "welcome unsupported_version started approvals memory questions objects conversations conversation surface change setup setup_change setup_applied host ack refused",
+      "welcome unsupported_version started approvals memory questions objects conversations conversation surface change setup setup_change setup_applied connectors connector_change sign_in sign_in_ended host ack refused",
     ],
   ] as const)("%s has a valid fixture for every %s", (id, key, list) => {
     const seen = files(`${id}/v1/valid`).map((f) => {
@@ -82,12 +82,12 @@ describe("local client contract fixtures", () => {
     expect([...new Set(seen)].sort()).toEqual(list.split(" ").sort());
   });
 
-  it("specs maps the three ids to the exports, and the version is 1.4", () => {
+  it("specs maps the three ids to the exports, and the version is 1.5", () => {
     expect(LocalRequest).toBeDefined();
     expect(LocalEvent).toBeDefined();
     expect(LocalResponse).toBeDefined();
     expect(IDS.map((id) => specs[id])).toEqual([LocalRequest, LocalEvent, LocalResponse]);
-    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 4 });
+    expect(LOCAL_VERSION).toEqual({ major: 1, minor: 5 });
   });
 
   it("a hello of another major parses and hostd can refuse it in a typed way", () => {
@@ -208,12 +208,18 @@ describe("local client contract rules", () => {
     }
   });
 
-  it("C-21 only `setup.apply` can carry a key, and no answer or event has a place for one", () => {
+  it("C-21 only requests carry a secret, and no answer or event has a place for one", () => {
     const secret = (id: Id) => emitted(id).filter(([, s]) => s.writeOnly === true);
-    expect(secret("local-request").map(([name]) => name)).toEqual(["key"]);
+    // The provider's key, the secrets of a local server for a preview and an apply, and a client secret.
+    expect(secret("local-request").map(([name]) => name)).toEqual([
+      "key",
+      "value",
+      "value",
+      "secret",
+    ]);
     expect(secret("local-response")).toEqual([]);
     expect(secret("local-event")).toEqual([]);
-    // `key` of `welcome` is the one of the endpoint, `key_stored` a yes or no.
+    // `key` of `welcome` is the one of the endpoint, `key_stored` a yes or no. `secrets` of a server are names.
     const named = [...emitted("local-response"), ...emitted("local-event")].filter(([name]) =>
       /key|secret|token/i.test(name),
     );
@@ -221,6 +227,9 @@ describe("local client contract rules", () => {
       ["key", "string"],
       ["key_stored", "boolean"],
       ["deletes_key", "boolean"],
+      ["secrets", "array"],
+      ["replaces_secrets", "boolean"],
+      ["secrets", "array"],
     ]);
     const key = "synthetic-key-not-real";
     for (const file of ["setup-read", "setup-preview", "status"]) {
@@ -272,6 +281,215 @@ describe("local client contract rules", () => {
     }
   });
 
+  /** Each connector answer fixture, by its name. */
+  const connectorAnswers = () =>
+    files("local-response/v1/valid")
+      .map((f) => valid("local-response", f.replace(/\.json$/, "")))
+      .filter((doc) =>
+        /^(connectors|connector_change|sign_in|sign_in_ended)$/.test(doc.result.status as string),
+      );
+  /** One copy of `value` for each object in it, with `more` added to that object. A JSON Schema can hold anything. */
+  const widened = (value: unknown, more: Doc): unknown[] => {
+    if (typeof value !== "object" || value === null) return [];
+    const inside = Object.entries(value).flatMap(([key, item]) =>
+      key === "input_schema"
+        ? []
+        : widened(item, more).map((wide) =>
+            Array.isArray(value)
+              ? value.map((old, i) => (String(i) === key ? wide : old))
+              : { ...value, [key]: wide },
+          ),
+    );
+    // An object that has such a field already is not widened: that would only change its value.
+    const isNew = !Array.isArray(value) && Object.keys(more).every((key) => !(key in value));
+    return isNew ? [{ ...value, ...more }, ...inside] : inside;
+  };
+
+  it.each(["secret", "token", "client_secret", "access_token", "value"])(
+    "C-21 no object of a connector answer takes a `%s` field",
+    (name) => {
+      const answers = connectorAnswers();
+      expect(answers.length).toBeGreaterThan(5);
+      for (const doc of answers) {
+        const all = widened(doc.result, { [name]: "synthetic-token-not-real" });
+        expect(all.length).toBeGreaterThan(0);
+        for (const result of all) expect(ok("local-response", { ...doc, result })).toBe(false);
+      }
+    },
+  );
+
+  it("C-29 the words of a server stand only in `server_words`, marked as the server's", () => {
+    for (const doc of connectorAnswers()) {
+      for (const result of widened(doc.result, { description: "Synthetic words." })) {
+        expect(ok("local-response", { ...doc, result })).toBe(false);
+      }
+    }
+    // Every string that is no fixed value, by its property name. A pattern alone does not make one harmless.
+    const strings = (schema: unknown, name = ""): string[] => {
+      if (typeof schema !== "object" || schema === null) return [];
+      const s = schema as Doc & { properties?: Doc; items?: unknown };
+      if (s.type === "string" && !("enum" in s) && !("const" in s)) return [name];
+      if (s.type === "object" && "additionalProperties" in s && s.additionalProperties !== false)
+        return [name];
+      return [
+        ...Object.entries(s.properties ?? {}).flatMap(([key, item]) => strings(item, key)),
+        ...strings(s.items, name),
+        ...[s.anyOf, s.oneOf].flatMap((all) =>
+          Array.isArray(all) ? all.flatMap((item) => strings(item, name)) : [],
+        ),
+      ];
+    };
+    const { properties: top } = z.toJSONSchema(LocalResponse) as unknown as {
+      properties: { result: { oneOf: { properties: { status: Doc } }[] } };
+    };
+    const variants = top.result.oneOf.filter((v) =>
+      ["connectors", "connector_change", "sign_in", "sign_in_ended"].includes(
+        v.properties.status.const as string,
+      ),
+    );
+    expect(variants).toHaveLength(4);
+    const byHost = "change_hash ends_at integrity ref replaces sign_in_id";
+    // The user's own setup, choices and sign-in.
+    const byUser = "client_id command fields files hosts id model provider scopes secrets";
+    // The names of tools, and `url`: that of a server is the user's, that of a sign-in comes from the server.
+    const byServer = "gone name url";
+    const marked = "description input_schema";
+    expect([...new Set(variants.flatMap((v) => strings(v)))].sort()).toEqual(
+      [byHost, byUser, byServer, marked].join(" ").split(" ").sort(),
+    );
+  });
+
+  /** Signs that no address of a connector takes, and a user before the host. */
+  const badAddresses = [
+    ...["\u0000", "\u0007", "\u001b", "\u007f", "\n", "\t", " ", "\\", '"', "'", "`", "$(x)", "|"],
+    ...[";", "<", ">", "#", "\u00e9"],
+  ]
+    .map((sign) => `https://mcp.example.com/a${sign}b`)
+    .concat(
+      "https://user@mcp.example.com/mcp",
+      "https://user:synthetic@mcp.example.com/mcp",
+      "https://-mcp.example.com/mcp",
+      "https://.example.com/mcp",
+      "https://mcp.example.com:0/mcp",
+      "https://mcp.example.com\\@other.example.com/",
+      "http://mcp.example.com/mcp",
+    );
+
+  it("C-29 the address of a connector and of a sign-in has no sign for a shell and no user", () => {
+    const { change } = valid("local-request", "connector-preview-http").params as { change: Doc };
+    const [item] = valid("local-response", "connectors").result.items as (Doc & {
+      connector: Doc;
+    })[];
+    /** Every place for the address of a server, with `url` in it. */
+    const server = (url: string) => {
+      const at = { kind: "mcp-http", url };
+      const connector = { ...item?.connector, server: at };
+      return [
+        ok(
+          "local-request",
+          patched("local-request", "connector-preview-http", { change: { ...change, server: at } }),
+        ),
+        ok("local-request", patched("local-request", "connector-sign-in", { url })),
+        ok(
+          "local-response",
+          patched("local-response", "connectors", { items: [{ ...item, connector }] }),
+        ),
+      ];
+    };
+    const signIn = (url: string) =>
+      ok("local-response", patched("local-response", "sign-in", { url }));
+    for (const url of badAddresses) {
+      expect({ url, ok: [...server(url), signIn(url)] }).toEqual({
+        url,
+        ok: [false, false, false, false],
+      });
+      const query = url.replace("/a", "/a?q=");
+      if (query !== url)
+        expect({ url: query, ok: signIn(query) }).toEqual({ url: query, ok: false });
+    }
+    const fine = "https://mcp.example.com:8443/a-b_c.d~e%20f:g@h+i,j=k/";
+    expect(server(fine)).toEqual([true, true, true]);
+    expect(signIn(`${fine}?a=1&b=%2F?c`)).toBe(true);
+    // Only the address of a sign-in has a query.
+    expect(server(`${fine}?a=1`)).toEqual([false, false, false]);
+  });
+
+  it("C-16 `new_files` is only true, and only for an approve", () => {
+    const { change } = valid("local-request", "connector-preview-approve").params as {
+      change: Doc;
+    };
+    const { change: add } = valid("local-request", "connector-preview-stdio").params as {
+      change: Doc;
+    };
+    for (const [of, new_files, want] of [
+      [change, true, true],
+      [change, false, false],
+      [change, "true", false],
+      [change, 1, false],
+      [add, true, false],
+    ] as const) {
+      const doc = patched("local-request", "connector-preview-approve", {
+        change: { ...of, new_files },
+      });
+      expect({ new_files, ok: ok("local-request", doc) }).toEqual({ new_files, ok: want });
+    }
+  });
+
+  it("C-16 a connector is active, or suspended for its tools or its files", () => {
+    const [item] = valid("local-response", "connectors").result.items as Doc[];
+    for (const [state, want] of [
+      ["active", true],
+      ["tools_changed", true],
+      ["files_changed", true],
+      ["suspended", false],
+    ] as const) {
+      const doc = patched("local-response", "connectors", { items: [{ ...item, state }] });
+      expect({ state, ok: ok("local-response", doc) }).toEqual({ state, ok: want });
+    }
+  });
+
+  it("C-04 a connector states both data classes, and neither has a default", () => {
+    const { change } = valid("local-request", "connector-preview-http").params as { change: Doc };
+    for (const name of ["data_in", "data_out"]) {
+      const doc = patched("local-request", "connector-preview-http", {
+        change: { ...change, [name]: undefined },
+      });
+      expect(ok("local-request", doc)).toBe(false);
+    }
+    const schema = JSON.stringify(
+      emitted("local-request").filter(([name]) => /^data_(in|out)$/.test(name)),
+    );
+    expect(schema).not.toContain('"default"');
+  });
+
+  it("C-13 one connector for each apply and remove", () => {
+    const { ref } = valid("local-request", "connector-remove").params;
+    for (const patch of [{ ref: [ref] }, { ref: "all" }, { refs: [ref] }]) {
+      expect(ok("local-request", patched("local-request", "connector-remove", patch))).toBe(false);
+    }
+    const { change } = valid("local-request", "connector-apply-add").params;
+    for (const patch of [{ change: [change] }, { changes: [change] }]) {
+      expect(ok("local-request", patched("local-request", "connector-apply-add", patch))).toBe(
+        false,
+      );
+    }
+  });
+
+  it("C-16 a client cannot say who made a connector, how it runs or what it is pinned to", () => {
+    const { change } = valid("local-request", "connector-preview-stdio").params as {
+      change: Doc & { server: Doc };
+    };
+    for (const name of ["author", "pinned", "integrity", "sandbox", "limits", "fs", "network"]) {
+      for (const wide of [
+        { ...change, [name]: "synthetic" },
+        { ...change, server: { ...change.server, [name]: "synthetic" } },
+      ]) {
+        const doc = patched("local-request", "connector-preview-stdio", { change: wide });
+        expect({ name, ok: ok("local-request", doc) }).toEqual({ name, ok: false });
+      }
+    }
+  });
+
   it("LOCAL_SINCE names only what exists, and nothing newer than LOCAL_VERSION", () => {
     const names = ["local-request", "local-event"].flatMap((id) =>
       files(`${id}/v1/valid`).map((f) => readFixtureJson<Frame>(`${id}/v1/valid/${f}`).method),
@@ -284,6 +502,18 @@ describe("local client contract rules", () => {
       "started.earlier_withheld",
       "host.setup_changed_at",
     ];
+    // A field of each item of a list, as `<status>.items.<field>`.
+    const { properties: top } = z.toJSONSchema(LocalResponse) as unknown as {
+      properties: { result: { oneOf: { properties: Doc & { status: Doc; items?: Doc } }[] } };
+    };
+    const inItems = top.result.oneOf.flatMap(({ properties: p }) =>
+      Object.keys((p.items as { items?: { properties?: Doc } })?.items?.properties ?? {}).map(
+        (key) => `${p.status.const}.items.${key}`,
+      ),
+    );
+    const nested = Object.keys(LOCAL_SINCE).filter((name) => name.includes(".items."));
+    expect(nested).toEqual(["approvals.items.conversation_id", "questions.items.conversation_id"]);
+    for (const name of nested) expect(inItems).toContain(name);
     expect(LOCAL_SINCE).toMatchObject({
       "conversation.list": 2,
       "conversation.read": 2,
@@ -296,9 +526,17 @@ describe("local client contract rules", () => {
       "setup.preview": 4,
       "setup.apply": 4,
       "host.setup_changed_at": 4,
+      "connector.list": 5,
+      "connector.preview": 5,
+      "connector.apply": 5,
+      "connector.remove": 5,
+      "connector.sign_in": 5,
+      "connector.sign_in_wait": 5,
+      "approvals.items.conversation_id": 5,
+      "questions.items.conversation_id": 5,
     });
     for (const [name, minor] of Object.entries(LOCAL_SINCE)) {
-      expect([...fields, ...names]).toContain(name);
+      expect([...fields, ...nested, ...names]).toContain(name);
       expect(minor).toBeLessThanOrEqual(LOCAL_VERSION.minor);
     }
   });

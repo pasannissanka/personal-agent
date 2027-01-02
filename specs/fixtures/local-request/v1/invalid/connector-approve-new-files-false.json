@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.preview",
+  "params": {
+    "change": {
+      "action": "approve",
+      "ref": "01JD0000000000000000000007",
+      "new_files": false
+    },
+    "secrets": [
+      {
+        "env": "NOTES_TOKEN",
+        "value": "synthetic-token-not-real"
+      }
+    ]
+  }
+}

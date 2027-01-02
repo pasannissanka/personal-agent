@@ -99,13 +99,12 @@ function follow(node: HostNode, peer: LocalPeer) {
     onAnswer: (answer) => show((run_id) => noticesOf(peer, run_id, answer)),
   };
   const started = (run_id: string): Reply => {
-    const conversation_id = node.sessions.conversationOf(run_id);
     const earlier_withheld = node.sessions.isEarlierWithheld(run_id);
     return {
       result: {
         status: "started",
         run_id,
-        ...(conversation_id && { conversation_id }),
+        ...inConversation(node, run_id),
         ...(earlier_withheld !== undefined && { earlier_withheld }),
       },
       after: () => {
@@ -178,6 +177,12 @@ function shownArgs({ proposals }: HostNode, { tool, args, basis }: Pending) {
   return { ...args, records, is_stale: isStale };
 }
 
+/** The conversation of a run, when it has one. */
+const inConversation = ({ sessions }: HostNode, run: string) => {
+  const conversation_id = sessions.conversationOf(run);
+  return conversation_id ? { conversation_id } : {};
+};
+
 function listApprovals(node: HostNode, after: string | undefined): Reply {
   const all = node.pending().flatMap((pending) => {
     const { id, root, run, tool, risk } = pending;
@@ -193,6 +198,7 @@ function listApprovals(node: HostNode, after: string | undefined): Reply {
             args: shownArgs(node, pending),
             risk,
             reason: reasonOf(tool, risk, run.untrusted),
+            ...inConversation(node, root),
           },
         ];
   });
@@ -207,6 +213,7 @@ function listQuestions(node: HostNode, after: string | undefined): Reply {
     text: asked.question,
     choices: asked.choices ?? [],
     untrusted: run.untrusted,
+    ...inConversation(node, root),
   }));
   return { result: { status: "questions", ...page(all, after, ({ id }) => id) } };
 }
@@ -411,6 +418,13 @@ export function localHandler(
         const secret = key === undefined ? undefined : redact(key);
         return changeSetup(node, () => node.setups.apply(change, change_hash, secret));
       }
+      case "connector.list":
+      case "connector.preview":
+      case "connector.apply":
+      case "connector.remove":
+      case "connector.sign_in":
+      case "connector.sign_in_wait":
+        return refused("unsupported");
       case "status":
         return status(node);
       case "stop":

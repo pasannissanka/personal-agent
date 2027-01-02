@@ -5,8 +5,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@hn/log";
 import type { LogEvent } from "@hn/spec-schema";
-import { launchUnjailed, localRouting, type ModelScript, serveModel } from "@hn/testkit";
+import {
+  createRng,
+  FakeClock,
+  launchUnjailed,
+  localRouting,
+  type ModelScript,
+  readFixtureJson,
+  serveModel,
+  ulid,
+} from "@hn/testkit";
 import { LaunchError } from "../launcher/index";
+import { coreChecks } from "../registry/core-pack";
+import { contentHash, Registry } from "../registry/index";
 import {
   connectLocal,
   type LocalCall,
@@ -16,7 +27,7 @@ import {
 } from "../transport/index";
 import { type Io, runCli } from "./index";
 import { HOST_VERSION } from "./local";
-import { marksOf, openLog } from "./node";
+import { type HostNode, marksOf, openLog, openNode } from "./node";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
 const CANARY = "zzcanaryqqqqqqqq";
@@ -698,4 +709,106 @@ test("hn status says why agents cannot start, and that there is no routing", asy
       "models: no usable model-routing.json; run `hn setup`",
     ],
   ]);
+}, 30_000);
+
+/** Works on the database while no hostd runs. */
+async function offline(dataDir: string, work: (node: HostNode) => void) {
+  const node = await openNode({
+    dataDir,
+    log: createLogger({ sink: () => {}, now: () => 0 }),
+    keys: { newKey: "file", credentials: [] },
+    launch: async () => {
+      throw new Error("nothing starts here");
+    },
+  });
+  try {
+    work(node);
+  } finally {
+    await node.close();
+  }
+}
+
+/** Every `memory` call waits for the user from now on. */
+function askForMemory({ store, log }: HostNode) {
+  const clock = new FakeClock();
+  const rng = createRng("local");
+  const stamp = () => ({
+    id: ulid(rng, clock),
+    clock: { physical: clock.now(), logical: 0, node: "node-test" },
+  });
+  const registry = new Registry({ store, log, stamp, checks: coreChecks });
+  const claim = {
+    kind: "permission" as const,
+    id: "ask-memory",
+    version: "1.0.0",
+    author: "user" as const,
+    body: { rules: [{ effect: "ask", tools: ["memory"] }] },
+  };
+  const object = { ...claim, state: "draft", content_hash: contentHash(claim) };
+  const ref = registry.submit(object, "user");
+  for (const to of ["validated", "shadow", "active"] as const)
+    registry.changeState(ref, to, "user");
+}
+
+test("an approval and a question name the conversation of their run, if it has one", async () => {
+  const BRIEF = "Synthetic brief of the helper.";
+  const dataDir = tempDir();
+  await offline(dataDir, askForMemory);
+  const next: ModelScript["next"] = ({ messages }) => {
+    const asked = JSON.stringify(messages.filter((m) => m.role === "user"));
+    if (messages.some((m) => m.role === "tool")) return "Noted.";
+    const memory = { tool: "memory", args: { action: "write", text: "synthetic note" } };
+    if (asked.includes(BRIEF) || asked.includes("remember this")) return memory;
+    if (asked.includes("ask me"))
+      return { tool: "ask_user", args: { question: "Which synthetic day?" } };
+    if (asked.includes("hand it on"))
+      return { tool: "run_subagent", args: { agent: "coordinator", brief: BRIEF } };
+    return "Hello.";
+  };
+  const node = await hostd({ dataDir, script: { next } });
+  const me = await node.client();
+  /** Asks in a conversation that has a turn already, so that its id is not the run's. */
+  async function waiting(text: string) {
+    const { conversation_id } = await converse(me, "hello");
+    const result = await me.request("ask", { text, typed: true, conversation_id });
+    if (result.status !== "started") throw new Error(JSON.stringify(result));
+    const { run_id } = result;
+    await until(() =>
+      me.events.some(
+        (e) =>
+          (e.method === "run.paused" || e.method === "run.asked") && e.params.run_id === run_id,
+      ),
+    );
+    return { run_id, conversation_id };
+  }
+  const approval = await waiting("remember this");
+  const question = await waiting("ask me");
+  // Last: a waiting subagent keeps the one open question.
+  const delegated = await waiting("hand it on");
+  const approvals = await me.request("approval.list", {});
+  expect(approvals).toMatchObject({ items: [approval, delegated] });
+  expect(await me.request("question.list", {})).toMatchObject({ items: [question] });
+
+  await me.request("stop", {});
+  await node.code;
+  await offline(dataDir, ({ store }) => {
+    store.run("UPDATE run SET conversation = NULL");
+  });
+  const later = await (await hostd({ dataDir })).client();
+  for (const method of ["approval.list", "question.list"] as const) {
+    const list = await later.request(method, {});
+    if (!("items" in list)) throw new Error(list.status);
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).not.toHaveProperty("conversation_id");
+  }
+}, 30_000);
+
+test("every connector request is unsupported for now", async () => {
+  const me = await (await hostd()).client();
+  for (const name of ["list", "preview-stdio", "apply-add", "remove", "sign-in", "sign-in-wait"]) {
+    const { method, params } = readFixtureJson<{ method: "connector.list"; params: object }>(
+      `local-request/v1/valid/connector-${name}.json`,
+    );
+    expect(await me.request(method, params)).toEqual({ status: "refused", code: "unsupported" });
+  }
 }, 30_000);

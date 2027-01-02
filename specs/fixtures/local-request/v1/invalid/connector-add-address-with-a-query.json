@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.preview",
+  "params": {
+    "change": {
+      "action": "add",
+      "id": "calendar",
+      "server": {
+        "kind": "mcp-http",
+        "url": "https://mcp.example.com/mcp?key=synthetic"
+      },
+      "data_in": ["pseudonymizable"],
+      "data_out": "pseudonymizable",
+      "default_risk": "irreversible"
+    }
+  }
+}

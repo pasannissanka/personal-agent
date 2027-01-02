@@ -1,0 +1,22 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.apply",
+  "params": {
+    "change": {
+      "action": "approve",
+      "ref": "01JD0000000000000000000007",
+      "tools": [
+        {
+          "name": "search",
+          "risk": "read",
+          "fields": ["/results/*/title"]
+        },
+        {
+          "name": "create_page"
+        }
+      ]
+    },
+    "change_hash": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  }
+}

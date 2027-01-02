@@ -23,7 +23,11 @@ Users add integrations the way Claude's custom connectors work: paste a remote M
 - **Only approved tools:** the manifest names them by the server's own names. Any other tool of the server is never offered.
 - **How private its answers are:** `data_out`, one class for the connector, never less private than `data_in` ([ADR-0057](../adr/README.md#adr-0057), [C-04](../../CONSTRAINTS.md#c-04)). The user chooses it. A tool can also list the `fields` of its answers that may be used; hostd withholds an answer in another form.
 - **Risk per tool:** the manifest sets a default risk class, and an approved tool can have its own, so the Approvals inbox applies automatically ([04](04-tools-permissions-hooks.md)).
-- **Not built yet:** hostd connects no registered server (`WS02-P5-01`).
+- **Adding and approving** go through the local contract 1.5, in two steps ([ADR-0060](../adr/README.md#adr-0060)). `connector.preview` reads the server's tools and says what would be in force: the address, the tools with their risk, `data_in`, `data_out`, and the cloud models that may get the answers. `connector.apply` takes only the hash of that, and hostd reads the server again first.
+  - The server's words stand in `server_words`, marked `written_by: server`. Only names of tools and the address of a sign-in stand elsewhere, in harmless characters. Clients show them as plain text ([C-29](../../CONSTRAINTS.md#c-29)).
+  - `connector.list` also shows suspended connectors. `connector.preview` with `approve` shows each tool as new, the same or changed, with what was approved before, and the tools that are gone. When the files of a local server have changed, hostd starts them only after the user has said so (`new_files`), and without the stored secrets.
+  - `connector.sign_in` gives the address to open in the browser, and `connector.sign_in_wait` is answered when that sign-in has ended. A sign-in counts only for that id and exactly that address. A client secret and the secrets of a local server can only be written ([C-21](../../CONSTRAINTS.md#c-21)).
+- **Not built yet:** hostd connects no registered server and answers each of these requests with `unsupported` (`WS02-P5-01`, sign-in `WS02-P5-02`).
 - **Tool search:** MCP tools load on demand rather than all at once.
 
 ## Capability manifest

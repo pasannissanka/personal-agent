@@ -1,0 +1,10 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "sign_in",
+    "sign_in_id": "01JD0000000000000000000007",
+    "url": "https://auth.example.com/authorize?state=a|b",
+    "ends_at": "2027-01-02T10:10:00+00:00"
+  }
+}

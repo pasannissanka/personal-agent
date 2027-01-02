@@ -248,110 +248,121 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "local-event/run-asked-nothing",                       // minItems
     "local-request/setup-preview-port-too-high",           // maximum
     "local-request/setup-preview-price-too-high",          // maximum
-    "local-response/question-too-many-choices",            // maxItems
-    "local-response/setup-applied-too-many-unchecked",     // maxItems
-    "local-response/setup-change-too-many-checks",         // maxItems
-    "local-response/setup-change-too-many-free-models",    // maxItems
-    "local-response/setup-change-too-many-tiers",          // maxItems
+    "local-request/connector-add-empty-command",           // minItems
+    "local-request/connector-add-empty-data-in",           // minItems
+    "local-request/connector-add-no-tools-in-list",        // minItems
+    "local-request/connector-add-too-many-hosts",          // maxItems
+    "local-request/connector-add-too-many-secret-names",   // maxItems
+    "local-request/connector-add-too-many-tools",          // maxItems
+    "local-request/connector-approve-new-files-false",     // const of a boolean
+    "local-request/connector-preview-too-many-secrets",    // maxItems
+    "local-request/connector-sign-in-too-many-scopes",     // maxItems
+    "local-response/connectors-too-many-models",           // maxItems
+    "local-response/sign-in-ended-with-a-message", // extra field of an adjacently tagged enum
+    "local-response/question-too-many-choices",    // maxItems
+    "local-response/setup-applied-too-many-unchecked", // maxItems
+    "local-response/setup-change-too-many-checks", // maxItems
+    "local-response/setup-change-too-many-free-models", // maxItems
+    "local-response/setup-change-too-many-tiers",  // maxItems
     "local-response/setup-change-unreadable-with-more", // extra field of a variant without fields
-    "log-event/negative-logical",                       // integer minimum 0
-    "mcp-server/approved-tool-without-definition",      // x-hn-refine mcp-server-tools (Zod only)
-    "mcp-server/tool-not-approved",                     // x-hn-refine mcp-server-tools
-    "model-routing/active-with-todo",                   // x-hn-refine c27-active-routing-complete
-    "model-routing/cloud-fallback-allowed",             // boolean const (emitted as bool)
-    "model-routing/context-tokens-too-small",           // minimum
+    "log-event/negative-logical",                  // integer minimum 0
+    "mcp-server/approved-tool-without-definition", // x-hn-refine mcp-server-tools (Zod only)
+    "mcp-server/tool-not-approved",                // x-hn-refine mcp-server-tools
+    "model-routing/active-with-todo",              // x-hn-refine c27-active-routing-complete
+    "model-routing/cloud-fallback-allowed",        // boolean const (emitted as bool)
+    "model-routing/context-tokens-too-small",      // minimum
     "model-routing/local-only-job-falls-back-to-cloud", // x-hn-refine c04-routing-clearance
-    "model-routing/local-only-job-on-cloud-tier",       // x-hn-refine c04-routing-clearance
-    "model-routing/negative-weekly-budget",             // number minimum
-    "model-routing/queue-not-last",                     // x-hn-refine c04-routing-clearance
-    "proposal/create-without-required-field",           // x-hn-refine proposal-fields
-    "proposal/envelope-data-class",                     // x-hn-refine proposal-fields
-    "proposal/envelope-trust",                          // x-hn-refine proposal-fields
-    "proposal/hidden-in-metrics",                       // x-hn-refine proposal-fields
-    "proposal/null-for-required-field",                 // x-hn-refine proposal-fields
-    "proposal/record-changed-twice",                    // x-hn-refine proposal-changes
-    "proposal/unknown-field",                           // x-hn-refine proposal-fields
-    "proposal/update-without-fields",                   // x-hn-refine proposal-changes
-    "query/field-twice",                                // x-hn-refine query-gives
-    "query/gives-nothing",                              // x-hn-refine query-gives
-    "query/empty-totals",                               // x-hn-refine query-gives
-    "query/limit-too-high",                             // integer maximum
-    "query/no-fields",                                  // minItems
-    "query/op-not-for-kind",                            // x-hn-refine query-gives
-    "query/order-by-list",                              // x-hn-refine query-gives
-    "query/sql-as-field",                               // x-hn-refine query-gives
-    "query/sql-as-shown-field",                         // x-hn-refine query-gives
-    "query/sum-of-a-text",                              // x-hn-refine query-gives
-    "query/sum-of-money",                               // x-hn-refine query-gives
-    "query/today-for-a-text",                           // x-hn-refine query-gives
-    "query/today-too-far",                              // integer maximum
-    "query/today-too-long-ago",                         // integer minimum
-    "query/too-many-conditions",                        // maxItems
-    "query/too-many-fields",                            // maxItems
-    "query/too-many-totals",                            // x-hn-refine query-gives
-    "query/total-called-rows",                          // x-hn-refine query-gives
-    "query/trust-as-field",                             // x-hn-refine query-gives
-    "solve-request/fixed-block-after-the-horizon",      // x-hn-refine solve-request-references
-    "solve-request/gap-names-a-task-twice",             // x-hn-refine solve-request-references
-    "solve-request/gap-of-one-task",                    // minItems
-    "solve-request/horizon-too-long",                   // integer maximum
-    "solve-request/id-used-twice",                      // x-hn-refine solve-request-references
-    "solve-request/negative-seed",                      // integer minimum 0
-    "solve-request/negative-start",                     // integer minimum 0
-    "solve-request/no-tasks",                           // minItems
-    "solve-request/no-window",                          // minItems
-    "solve-request/priority-too-high",                  // integer maximum
-    "solve-request/rule-names-no-task",                 // x-hn-refine solve-request-references
-    "solve-request/task-before-itself",                 // x-hn-refine solve-request-references
-    "solve-request/window-after-the-horizon",           // x-hn-refine solve-request-references
-    "solve-result/conflict-names-one-twice",            // x-hn-refine solve-result-ids
-    "solve-result/empty-conflict",                      // minItems
-    "solve-result/placed-and-unplaced",                 // x-hn-refine solve-result-ids
-    "solve-result/placed-twice",                        // x-hn-refine solve-result-ids
-    "surface/no-components",                            // minItems
-    "surface/too-many-components",                      // maxItems
-    "surface-component/no-children",                    // minItems
-    "surface-component/progress-of-zero",               // number exclusiveMinimum
-    "surface-component/too-many-children",              // maxItems
-    "surface-component/too-many-rows",                  // integer maximum
-    "tool-args-ask-user/five-choices",                  // maxItems
-    "tool-args-ask-user/one-choice",                    // minItems
-    "tool-args-propose/record-changed-twice",           // x-hn-refine proposal-changes
-    "tool-args-propose/unknown-field",                  // x-hn-refine proposal-fields
-    "tool-args-query/field-of-another-type",            // x-hn-refine tool-args-query-fields
-    "tool-args-query/limit-too-high",                   // integer maximum
-    "tool-args-query/op-not-for-kind",                  // x-hn-refine tool-args-query-fields
-    "tool-args-query/order-by-ref",                     // x-hn-refine tool-args-query-fields
-    "tool-args-query/order-by-unknown-field",           // x-hn-refine tool-args-query-fields
-    "tool-args-query/prototype-as-field",               // x-hn-refine tool-args-query-fields
-    "tool-args-query/sql-as-field",                     // x-hn-refine tool-args-query-fields
-    "tool-args-query/too-many-conditions",              // maxItems
-    "tool-args-query/trust-as-field",                   // x-hn-refine tool-args-query-fields
-    "tool-args-query/wrong-value-kind",                 // x-hn-refine tool-args-query-fields
-    "tool-args-solve/between-backwards",                // x-hn-refine tool-args-solve-references
-    "tool-args-solve/between-outside-window",           // x-hn-refine tool-args-solve-references
-    "tool-args-solve/empty-between",                    // minItems
-    "tool-args-solve/end-before-start",                 // x-hn-refine tool-args-solve-references
-    "tool-args-solve/fixed-twice",                      // x-hn-refine tool-args-solve-references
-    "tool-args-solve/gap-names-a-task-twice",           // x-hn-refine tool-args-solve-references
-    "tool-args-solve/gap-of-one-task",                  // minItems
-    "tool-args-solve/length-too-high",                  // integer maximum
-    "tool-args-solve/no-tasks",                         // minItems
-    "tool-args-solve/priority-too-high",                // integer maximum
-    "tool-args-solve/rule-names-fixed-record",          // x-hn-refine tool-args-solve-references
-    "tool-args-solve/rule-names-unknown-task",          // x-hn-refine tool-args-solve-references
-    "tool-args-solve/task-also-fixed",                  // x-hn-refine tool-args-solve-references
-    "tool-args-solve/task-before-itself",               // x-hn-refine tool-args-solve-references
-    "tool-args-solve/task-twice",                       // x-hn-refine tool-args-solve-references
-    "tool-args-solve/too-many-between",                 // maxItems
-    "tool-args-solve/too-many-fixed",                   // maxItems
-    "tool-args-solve/too-many-rules",                   // maxItems
-    "tool-args-solve/too-many-tasks",                   // maxItems
-    "tool-args-solve/window-too-long",                  // x-hn-refine tool-args-solve-references
-    "trait-actionable/negative-effort",                 // minimum
-    "trait-located/lat-out-of-range",                   // number minimum/maximum
-    "trait-located/lon-out-of-range",                   // number minimum/maximum
-    "ui-catalog-entry/no-states",                       // minItems
+    "model-routing/local-only-job-on-cloud-tier",  // x-hn-refine c04-routing-clearance
+    "model-routing/negative-weekly-budget",        // number minimum
+    "model-routing/queue-not-last",                // x-hn-refine c04-routing-clearance
+    "proposal/create-without-required-field",      // x-hn-refine proposal-fields
+    "proposal/envelope-data-class",                // x-hn-refine proposal-fields
+    "proposal/envelope-trust",                     // x-hn-refine proposal-fields
+    "proposal/hidden-in-metrics",                  // x-hn-refine proposal-fields
+    "proposal/null-for-required-field",            // x-hn-refine proposal-fields
+    "proposal/record-changed-twice",               // x-hn-refine proposal-changes
+    "proposal/unknown-field",                      // x-hn-refine proposal-fields
+    "proposal/update-without-fields",              // x-hn-refine proposal-changes
+    "query/field-twice",                           // x-hn-refine query-gives
+    "query/gives-nothing",                         // x-hn-refine query-gives
+    "query/empty-totals",                          // x-hn-refine query-gives
+    "query/limit-too-high",                        // integer maximum
+    "query/no-fields",                             // minItems
+    "query/op-not-for-kind",                       // x-hn-refine query-gives
+    "query/order-by-list",                         // x-hn-refine query-gives
+    "query/sql-as-field",                          // x-hn-refine query-gives
+    "query/sql-as-shown-field",                    // x-hn-refine query-gives
+    "query/sum-of-a-text",                         // x-hn-refine query-gives
+    "query/sum-of-money",                          // x-hn-refine query-gives
+    "query/today-for-a-text",                      // x-hn-refine query-gives
+    "query/today-too-far",                         // integer maximum
+    "query/today-too-long-ago",                    // integer minimum
+    "query/too-many-conditions",                   // maxItems
+    "query/too-many-fields",                       // maxItems
+    "query/too-many-totals",                       // x-hn-refine query-gives
+    "query/total-called-rows",                     // x-hn-refine query-gives
+    "query/trust-as-field",                        // x-hn-refine query-gives
+    "solve-request/fixed-block-after-the-horizon", // x-hn-refine solve-request-references
+    "solve-request/gap-names-a-task-twice",        // x-hn-refine solve-request-references
+    "solve-request/gap-of-one-task",               // minItems
+    "solve-request/horizon-too-long",              // integer maximum
+    "solve-request/id-used-twice",                 // x-hn-refine solve-request-references
+    "solve-request/negative-seed",                 // integer minimum 0
+    "solve-request/negative-start",                // integer minimum 0
+    "solve-request/no-tasks",                      // minItems
+    "solve-request/no-window",                     // minItems
+    "solve-request/priority-too-high",             // integer maximum
+    "solve-request/rule-names-no-task",            // x-hn-refine solve-request-references
+    "solve-request/task-before-itself",            // x-hn-refine solve-request-references
+    "solve-request/window-after-the-horizon",      // x-hn-refine solve-request-references
+    "solve-result/conflict-names-one-twice",       // x-hn-refine solve-result-ids
+    "solve-result/empty-conflict",                 // minItems
+    "solve-result/placed-and-unplaced",            // x-hn-refine solve-result-ids
+    "solve-result/placed-twice",                   // x-hn-refine solve-result-ids
+    "surface/no-components",                       // minItems
+    "surface/too-many-components",                 // maxItems
+    "surface-component/no-children",               // minItems
+    "surface-component/progress-of-zero",          // number exclusiveMinimum
+    "surface-component/too-many-children",         // maxItems
+    "surface-component/too-many-rows",             // integer maximum
+    "tool-args-ask-user/five-choices",             // maxItems
+    "tool-args-ask-user/one-choice",               // minItems
+    "tool-args-propose/record-changed-twice",      // x-hn-refine proposal-changes
+    "tool-args-propose/unknown-field",             // x-hn-refine proposal-fields
+    "tool-args-query/field-of-another-type",       // x-hn-refine tool-args-query-fields
+    "tool-args-query/limit-too-high",              // integer maximum
+    "tool-args-query/op-not-for-kind",             // x-hn-refine tool-args-query-fields
+    "tool-args-query/order-by-ref",                // x-hn-refine tool-args-query-fields
+    "tool-args-query/order-by-unknown-field",      // x-hn-refine tool-args-query-fields
+    "tool-args-query/prototype-as-field",          // x-hn-refine tool-args-query-fields
+    "tool-args-query/sql-as-field",                // x-hn-refine tool-args-query-fields
+    "tool-args-query/too-many-conditions",         // maxItems
+    "tool-args-query/trust-as-field",              // x-hn-refine tool-args-query-fields
+    "tool-args-query/wrong-value-kind",            // x-hn-refine tool-args-query-fields
+    "tool-args-solve/between-backwards",           // x-hn-refine tool-args-solve-references
+    "tool-args-solve/between-outside-window",      // x-hn-refine tool-args-solve-references
+    "tool-args-solve/empty-between",               // minItems
+    "tool-args-solve/end-before-start",            // x-hn-refine tool-args-solve-references
+    "tool-args-solve/fixed-twice",                 // x-hn-refine tool-args-solve-references
+    "tool-args-solve/gap-names-a-task-twice",      // x-hn-refine tool-args-solve-references
+    "tool-args-solve/gap-of-one-task",             // minItems
+    "tool-args-solve/length-too-high",             // integer maximum
+    "tool-args-solve/no-tasks",                    // minItems
+    "tool-args-solve/priority-too-high",           // integer maximum
+    "tool-args-solve/rule-names-fixed-record",     // x-hn-refine tool-args-solve-references
+    "tool-args-solve/rule-names-unknown-task",     // x-hn-refine tool-args-solve-references
+    "tool-args-solve/task-also-fixed",             // x-hn-refine tool-args-solve-references
+    "tool-args-solve/task-before-itself",          // x-hn-refine tool-args-solve-references
+    "tool-args-solve/task-twice",                  // x-hn-refine tool-args-solve-references
+    "tool-args-solve/too-many-between",            // maxItems
+    "tool-args-solve/too-many-fixed",              // maxItems
+    "tool-args-solve/too-many-rules",              // maxItems
+    "tool-args-solve/too-many-tasks",              // maxItems
+    "tool-args-solve/window-too-long",             // x-hn-refine tool-args-solve-references
+    "trait-actionable/negative-effort",            // minimum
+    "trait-located/lat-out-of-range",              // number minimum/maximum
+    "trait-located/lon-out-of-range",              // number minimum/maximum
+    "ui-catalog-entry/no-states",                  // minItems
 ];
 
 #[test]
@@ -405,4 +416,29 @@ fn c_21_the_type_of_a_providers_key_never_prints_it() {
     // It is still sent.
     let sent = serde_json::to_string(&request).expect("serializes");
     assert!(sent.contains(key.as_str()));
+}
+
+#[test]
+fn c_21_the_types_of_a_connectors_secrets_never_print_them() {
+    use hn_specs::generated::local_request::LocalRequest;
+    let dir = latest_version_dir(&fixtures_dir().join("local-request"))
+        .expect("local-request fixtures")
+        .join("valid");
+    for (file, secret) in [
+        ("connector-preview-stdio", "synthetic-token-not-real"),
+        ("connector-apply-add", "synthetic-token-not-real"),
+        (
+            "connector-sign-in-client",
+            "synthetic-client-secret-not-real",
+        ),
+    ] {
+        let text = read(&dir.join(format!("{file}.json")));
+        let request: LocalRequest = serde_json::from_str(&text).expect("a valid fixture");
+        let printed = format!("{request:?}");
+        assert!(!printed.contains(secret), "{printed}");
+        assert!(printed.contains("[redacted]"), "{printed}");
+        // It is still sent.
+        let sent = serde_json::to_string(&request).expect("serializes");
+        assert!(sent.contains(secret));
+    }
 }

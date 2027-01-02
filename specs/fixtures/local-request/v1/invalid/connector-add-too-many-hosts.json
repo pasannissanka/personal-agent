@@ -1,0 +1,71 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.preview",
+  "params": {
+    "change": {
+      "action": "add",
+      "id": "notes",
+      "server": {
+        "kind": "mcp-stdio",
+        "files": "/opt/example/notes-server",
+        "command": ["node", "$SELF/server.js"],
+        "hosts": [
+          "h0.example.com:443",
+          "h1.example.com:443",
+          "h2.example.com:443",
+          "h3.example.com:443",
+          "h4.example.com:443",
+          "h5.example.com:443",
+          "h6.example.com:443",
+          "h7.example.com:443",
+          "h8.example.com:443",
+          "h9.example.com:443",
+          "h10.example.com:443",
+          "h11.example.com:443",
+          "h12.example.com:443",
+          "h13.example.com:443",
+          "h14.example.com:443",
+          "h15.example.com:443",
+          "h16.example.com:443",
+          "h17.example.com:443",
+          "h18.example.com:443",
+          "h19.example.com:443",
+          "h20.example.com:443",
+          "h21.example.com:443",
+          "h22.example.com:443",
+          "h23.example.com:443",
+          "h24.example.com:443",
+          "h25.example.com:443",
+          "h26.example.com:443",
+          "h27.example.com:443",
+          "h28.example.com:443",
+          "h29.example.com:443",
+          "h30.example.com:443",
+          "h31.example.com:443",
+          "h32.example.com:443"
+        ],
+        "secrets": ["NOTES_TOKEN"]
+      },
+      "data_in": ["pseudonymizable"],
+      "data_out": "pseudonymizable",
+      "default_risk": "irreversible",
+      "tools": [
+        {
+          "name": "search",
+          "risk": "read",
+          "fields": ["/results/*/title"]
+        },
+        {
+          "name": "create_page"
+        }
+      ]
+    },
+    "secrets": [
+      {
+        "env": "NOTES_TOKEN",
+        "value": "synthetic-token-not-real"
+      }
+    ]
+  }
+}
