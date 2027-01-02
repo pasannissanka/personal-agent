@@ -28,6 +28,7 @@ describe("pinOf", () => {
   });
 });
 
+const SELF = ["$SELF/server"];
 const roots: string[] = [];
 afterAll(() => {
   for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
@@ -52,9 +53,9 @@ const CHANGED = expect.objectContaining({ name: "McpError", code: "mcp.files_cha
 describe.skipIf(process.platform === "win32")("integrityOf", () => {
   test("is the same for the same files in another place", async () => {
     const [a, b] = [tree(), tree()];
-    const hash = await integrityOf(a.files, "$SELF/server");
+    const hash = await integrityOf(a.files, SELF);
     expect(hash).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
-    expect(await integrityOf(b.files, "$SELF/server")).toBe(hash);
+    expect(await integrityOf(b.files, SELF)).toBe(hash);
   });
 
   test.each<[string, (t: Tree) => void]>([
@@ -73,24 +74,83 @@ describe.skipIf(process.platform === "win32")("integrityOf", () => {
     ],
   ])("changes with %s", async (_, change) => {
     const t = tree();
-    const before = await integrityOf(t.files, "$SELF/server");
+    const before = await integrityOf(t.files, SELF);
     change(t);
-    expect(await integrityOf(t.files, "$SELF/server")).not.toBe(before);
+    expect(await integrityOf(t.files, SELF)).not.toBe(before);
   });
 
   test("covers a program outside the files", async () => {
     const t = tree();
-    const before = await integrityOf(t.files, t.outside);
+    const before = await integrityOf(t.files, [t.outside]);
     fs.writeFileSync(t.outside, "synthetic other runtime");
-    expect(await integrityOf(t.files, t.outside)).not.toBe(before);
+    expect(await integrityOf(t.files, [t.outside])).not.toBe(before);
   });
+
+  /** A fifo beside the files. */
+  const fifo = async (t: Tree) => {
+    const path = join(t.files, "..", "pipe");
+    expect((await runProgram("mkfifo", [path])).code).toBe(0);
+    return path;
+  };
+
+  test("covers a file that an argument names", async () => {
+    const t = tree();
+    const command = [...SELF, "--quiet", t.outside];
+    const before = await integrityOf(t.files, command);
+    fs.writeFileSync(t.outside, "synthetic other script");
+    expect(await integrityOf(t.files, command)).not.toBe(before);
+  });
+
+  test("ignores an argument that names no file", async () => {
+    const t = tree();
+    const args = ["--quiet", "runtime", join(t.files, "..", "gone"), `--config=${t.outside}`];
+    expect(await integrityOf(t.files, [...SELF, ...args])).toBe(await integrityOf(t.files, SELF));
+  });
+
+  test.each<[string, (t: Tree) => string | Promise<string>]>([
+    ["a directory", (t) => join(t.files, "..")],
+    ["a device", () => "/dev/zero"],
+    ["a fifo", fifo],
+  ])("refuses an argument that is %s", async (_, path) => {
+    const t = tree();
+    const command = [...SELF, await path(t)];
+    await expect(integrityOf(t.files, command)).rejects.toEqual(CHANGED);
+  });
+
+  test("covers what a link that leads out of the files leads to", async () => {
+    const t = tree();
+    fs.symlinkSync("../runtime", t.at("out"));
+    const before = await integrityOf(t.files, SELF);
+    fs.writeFileSync(t.outside, "synthetic other runtime");
+    expect(await integrityOf(t.files, SELF)).not.toBe(before);
+  });
+
+  test.each<[string, (t: Tree) => string | Promise<string>]>([
+    ["a directory", (t) => join(t.files, "..")],
+    ["a device", () => "/dev/zero"],
+    ["a fifo", fifo],
+  ])("refuses a link that leads out to %s", async (_, target) => {
+    const t = tree();
+    fs.symlinkSync(await target(t), t.at("out"));
+    await expect(integrityOf(t.files, SELF)).rejects.toEqual(CHANGED);
+  });
+
+  test("takes a link to a directory among the files", async () => {
+    const t = tree();
+    fs.symlinkSync("lib", t.at("alias"));
+    await expect(integrityOf(t.files, SELF)).resolves.toMatch(/^sha512-/);
+  });
+
+  test("refuses a device as the program, and does not read it", async () => {
+    await expect(integrityOf(tree().files, ["/dev/zero"])).rejects.toEqual(CHANGED);
+  }, 2000);
 
   test("refuses what it cannot read, and another kind of file", async () => {
     const t = tree();
     const gone = join(t.files, "..", "gone");
-    await expect(integrityOf(gone, "$SELF/server")).rejects.toEqual(CHANGED);
-    await expect(integrityOf(t.files, gone)).rejects.toEqual(CHANGED);
+    await expect(integrityOf(gone, SELF)).rejects.toEqual(CHANGED);
+    await expect(integrityOf(t.files, [gone])).rejects.toEqual(CHANGED);
     expect((await runProgram("mkfifo", [t.at("pipe")])).code).toBe(0);
-    await expect(integrityOf(t.files, "$SELF/server")).rejects.toEqual(CHANGED);
+    await expect(integrityOf(t.files, SELF)).rejects.toEqual(CHANGED);
   });
 });

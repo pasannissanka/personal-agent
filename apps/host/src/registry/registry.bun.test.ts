@@ -636,15 +636,24 @@ describe("a server whose tools have changed", () => {
     expect(snapshot(n)).toEqual(before);
   });
 
-  test.each<[string, ReturnType<typeof tool>]>([
-    ["too large", tool("x".repeat(2 * 1024 * 1024))],
-    ["too deep", tool("x", JSON.parse(`${'{"a":'.repeat(100_000)}1${"}".repeat(100_000)}`))],
-    ["with the key __proto__", tool("x", JSON.parse('{"__proto__":{"a":1}}'))],
+  test.each<[string, ReturnType<typeof tool>[] | undefined]>([
+    ["too large", [tool("x".repeat(2 * 1024 * 1024))]],
+    ["too deep", [tool("x", JSON.parse(`${'{"a":'.repeat(100_000)}1${"}".repeat(100_000)}`))]],
+    ["with the key __proto__", [tool("x", JSON.parse('{"__proto__":{"a":1}}'))]],
+    ["not given", undefined],
   ])("C-16 it is suspended also when its tools are %s", async (_, found) => {
     const { n, ref } = await active();
-    n.registry.suspend(ref, [found]);
+    n.registry.suspend(ref, found);
     expect(n.registry.get(ref)?.state).toBe("deprecated");
-    expect(n.registry.suspension(ref)).toEqual({ tools: [] });
+    expect(n.registry.suspension(ref)).toEqual({});
+    expect(events(n.store).at(-1)?.payload).toEqual({});
+  });
+
+  test("an empty list of tools is kept as one", async () => {
+    const { n, ref } = await active();
+    n.registry.suspend(ref, []);
+    expect(n.registry.suspension(ref)).toStrictEqual({ tools: [] });
+    expect(events(n.store).at(-1)?.payload).toEqual({ tools: [] });
   });
 
   test("only the user brings it back, and then it is not suspended", async () => {

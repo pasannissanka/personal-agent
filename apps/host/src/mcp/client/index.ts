@@ -43,8 +43,9 @@ export interface McpClientOptions {
   /**
    * The approved tools of a connector are not what the user approved. It is not used again, and this has to last:
    * `found` is what the server has for them now, for the user to compare. One that is missing there is gone or unusable.
+   * Undefined when nobody may see it, because it holds a secret. Must be done when it returns.
    */
-  onSuspend?: (id: string, found: ToolDefinition[]) => void;
+  onSuspend?: (id: string, found: ToolDefinition[] | undefined) => void;
   /** For tests. In milliseconds. */
   now?: () => number;
 }
@@ -150,7 +151,7 @@ async function openSession(
   let session: Session;
   if (manifest.kind === "mcp-stdio") {
     const [exe = "", ...args] = manifest.command;
-    if ((await integrityOf(files, exe)) !== manifest.integrity)
+    if ((await integrityOf(files, manifest.command)) !== manifest.integrity)
       throw new McpError("mcp.files_changed", "the files are not the approved ones");
     const child = await start({ ...launch, exe, args, files, manifest, secrets });
     session = new StdioSession(child, (error) => onFault?.(error));
@@ -179,7 +180,7 @@ export async function readConnectorTools(
 ): Promise<ToolDefinition[]> {
   const session = await openSession(options, connector, secrets, runId);
   try {
-    const tools = await readTools(session, runId);
+    const tools = await readTools(session, runId, Date.now);
     if (holdsSecret(tools, Object.values(secrets)))
       throw new McpError("mcp.secret_in_answer", "the server sent its own secret back");
     return tools;
@@ -333,11 +334,13 @@ export class McpClient {
     for (let readings = 0; ; readings++) {
       if (server.isSuspended) throw new McpError("mcp.unavailable", "the connector is suspended");
       const { open, session } = await this.#session(server, context);
+      // Another session can have found the change.
+      if (server.isSuspended) continue;
       const isFresh =
         open.readAt !== undefined &&
         !session.hasNewTools &&
-        this.#now() - open.readAt <= READ_AGAIN_MS;
-      if (isFresh && !open.reading && !server.isSuspended) return session;
+        Math.abs(this.#now() - open.readAt) <= READ_AGAIN_MS;
+      if (isFresh && !open.reading) return session;
       if (readings === MAX_READINGS)
         throw new McpError("mcp.unavailable", "the tools of the server keep changing");
       open.reading ??= this.#read(server, open, session, context.runId).finally(() => {
@@ -355,24 +358,30 @@ export class McpClient {
       session.hasNewTools = false;
       const readAt = this.#now();
       const names = new Set(server.tools.map(({ name }) => name));
-      const found = (await readTools(session, runId)).filter(({ name }) => names.has(name));
-      if (holdsSecret(found, given))
-        throw new McpError("mcp.secret_in_answer", "the server sent its own secret back");
+      const found = (await readTools(session, runId, () => this.#now())).filter(({ name }) =>
+        names.has(name),
+      );
       if (pinOf(found) !== manifest.tools.pinned) {
-        this.#suspend(server, found);
+        this.#suspend(server, holdsSecret(found, given) ? undefined : found);
         throw new McpError("mcp.tools_changed", "an approved tool has changed");
       }
       open.readAt = readAt;
     } catch (error) {
       if (server.session === open) server.session = undefined;
-      if (session instanceof StdioSession) this.#retire(session);
-      else void session.close();
+      this.#end(session);
       throw error;
     }
   }
 
-  #suspend(server: Server, found: ToolDefinition[]): void {
+  #suspend(server: Server, found: ToolDefinition[] | undefined): void {
+    if (server.isSuspended) return;
     server.isSuspended = true;
+    // It can be a newer one than the session that showed the change.
+    server.session?.opening.then(
+      (session) => this.#end(session),
+      () => {},
+    );
+    server.session = undefined;
     for (const { name } of server.tools) this.#tools.delete(toolName(server.manifest.id, name));
     try {
       this.#options.onSuspend?.(server.manifest.id, found);
@@ -410,6 +419,11 @@ export class McpClient {
     }
   }
 
+  #end(session: Session): void {
+    if (session instanceof StdioSession) this.#retire(session);
+    else void session.close();
+  }
+
   #retire(session: StdioSession): void {
     this.#retired.add(session);
     session
@@ -428,7 +442,7 @@ export class McpClient {
   }
 
   #now(): number {
-    return (this.#options.now ?? performance.now.bind(performance))();
+    return (this.#options.now ?? Date.now)();
   }
 
   #fault(error: unknown): void {

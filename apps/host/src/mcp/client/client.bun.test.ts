@@ -76,7 +76,7 @@ function install(): string {
   return files;
 }
 const FILES = install();
-const INTEGRITY = await integrityOf(FILES, "$SELF/server");
+const INTEGRITY = await integrityOf(FILES, ["$SELF/server"]);
 const stdio = (over: Partial<Stdio> = {}, tools = ["search", "create_page"]): Connector =>
   pinned({
     manifest: {
@@ -113,7 +113,7 @@ const TEXT = { content: [{ type: "text", text: "synthetic result" }] };
 type OnCall = (params: Json, nth: number) => Json | undefined | Promise<Json | undefined>;
 
 /** What the fake server says to `tools/list`. */
-type OnList = (params: Json) => Json;
+type OnList = (params: Json) => Json | Promise<Json>;
 const NOTICE = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
 
 /** The fake MCP server, whatever carries its messages. */
@@ -128,7 +128,7 @@ function fakeServer(onCall: OnCall, onList: OnList, version = "2025-11-25") {
       return { jsonrpc: "2.0", id: message.id, result };
     }
     if (message.method === "tools/list")
-      return { jsonrpc: "2.0", id: message.id, ...onList(message.params as Json) };
+      return { jsonrpc: "2.0", id: message.id, ...(await onList(message.params as Json)) };
     calls += 1;
     const said = await onCall(message.params as Json, calls);
     return said && { jsonrpc: "2.0", id: message.id, ...said };
@@ -927,7 +927,7 @@ describe.each(KINDS)("pinned tools over %s", (kind, connector) => {
   const both = () => connector({}, APPROVED_NAMES);
   /** A node that records what it was told when it suspended. */
   const watched = async (options: Options = {}) => {
-    const suspended: [string, ToolDefinition[]][] = [];
+    const suspended: [string, ToolDefinition[] | undefined][] = [];
     const n = await node([both()], {
       onSuspend: (id, found) => suspended.push([id, found]),
       ...options,
@@ -948,7 +948,7 @@ describe.each(KINDS)("pinned tools over %s", (kind, connector) => {
       const usable = tools.filter(
         ({ name, description }) => description && tools.filter((t) => t.name === name).length === 1,
       );
-      expect(n.suspended.map(([id, found]) => [id, byName(found)])).toEqual([
+      expect(n.suspended.map(([id, found]) => [id, byName(found ?? [])])).toEqual([
         ["notes", byName(usable)],
       ]);
       const before = n.seen.length;
@@ -1056,12 +1056,27 @@ describe.each(KINDS)("pinned tools over %s", (kind, connector) => {
     expect(n.seen).toHaveLength(before);
   });
 
-  test("C-21 a changed list with the server's secret is not passed on", async () => {
+  test("C-21 a changed list with the server's secret suspends, and is not passed on", async () => {
     const tools = DEFINED.map((tool) => ({ ...tool, description: `it is ${TOKEN}` }));
     const n = await watched({ listed: { tools } });
-    expect(await (await n.run()).call()).toEqual(UNAVAILABLE);
-    expect(n.codes()).toEqual(["mcp.secret_in_answer"]);
-    expect(n.suspended).toEqual([]);
+    const run = await n.run();
+    expect(await run.call()).toEqual(UNAVAILABLE);
+    expect(n.codes()).toEqual(["mcp.tools_changed"]);
+    expect(String(n.faults[0])).not.toContain(TOKEN);
+    expect(n.suspended).toEqual([["notes", undefined]]);
+    expect(n.client.tools.size).toBe(0);
+    expect(count(n.methods(), "tools/call")).toBe(0);
+  });
+
+  test("close() while the list is read leaves the call unsent", async () => {
+    const reply = Promise.withResolvers<Json>();
+    const n = await watched({ onList: () => reply.promise });
+    const call = (await n.run()).call();
+    while (!n.methods().includes("tools/list")) await new Promise(setImmediate);
+    const closing = n.client.close();
+    reply.resolve({ result: { tools: DEFINED } });
+    await closing;
+    expect(await call).toEqual(UNAVAILABLE);
     expect(count(n.methods(), "tools/call")).toBe(0);
   });
 
@@ -1083,25 +1098,104 @@ describe.each(KINDS)("pinned tools over %s", (kind, connector) => {
     expect(asked).toHaveLength(32);
   });
 
-  test.each<[string, OnList]>([
-    ["33 pages", paged(31)],
-    ["a cursor twice", () => ({ result: { tools: DEFINED, nextCursor: "again" } })],
-    ["no list", () => ({ result: {} })],
-    ["an error", () => ({ error: { code: 1, message: "synthetic" } })],
-  ])("a reading with %s fails, and the next call opens a new session", async (_, bad) => {
+  /** Pages of 300 kB each, with the approved tools on the first ones. */
+  const heavy =
+    (pages: number): OnList =>
+    ({ cursor }) => {
+      const page = cursor === undefined ? 1 : Number(cursor);
+      const filler = { ...define(`filler_${page}`), description: "x".repeat(300_000) };
+      const tools = [...DEFINED.slice(page - 1, page), filler];
+      return { result: { tools, ...(page < pages && { nextCursor: String(page + 1) }) } };
+    };
+
+  test("a list of nearly 1 MiB over its pages is read", async () => {
+    const n = await watched({ onList: heavy(3) });
+    expect(await (await n.run()).call()).toMatchObject({ status: "ok" });
+  });
+
+  /** Each page takes 31 s, and there is always another one. */
+  const slow = (tick: () => void): OnList => {
+    let page = 0;
+    return () => {
+      tick();
+      page += 1;
+      return { result: { tools: DEFINED, nextCursor: String(page) } };
+    };
+  };
+
+  type Bad = [string, (tick: () => void) => OnList, McpError["code"], number];
+  test.each<Bad>([
+    ["33 pages", () => paged(31), "mcp.bad_answer", 32],
+    ["more than 1 MiB over its pages", () => heavy(5), "mcp.bad_answer", 4],
+    ["pages for over 60 s", slow, "mcp.timeout", 2],
+    [
+      "a cursor twice",
+      () => () => ({ result: { tools: DEFINED, nextCursor: "again" } }),
+      "mcp.bad_answer",
+      2,
+    ],
+    ["no list", () => () => ({ result: {} }), "mcp.bad_answer", 1],
+    ["an error", () => () => ({ error: { code: 1, message: "synthetic" } }), "mcp.bad_answer", 1],
+  ])("a reading with %s fails, and the next call opens a new session", async (...row) => {
+    const [, make, code, asked] = row;
+    let time = 0;
     let isBad = true;
+    const bad = make(() => {
+      time += 31_000;
+    });
     const good = paged(0);
-    const n = await watched({ onList: (params) => (isBad ? bad : good)(params) });
+    const onList: OnList = (params) => (isBad ? bad : good)(params);
+    const n = await watched({ onList, now: () => time });
     const run = await n.run();
     expect(await run.call()).toEqual(UNAVAILABLE);
-    expect(n.codes()).toEqual(["mcp.bad_answer"]);
+    expect(n.codes()).toEqual([code]);
     expect(count(n.methods(), "tools/call")).toBe(0);
-    expect(count(n.methods(), "tools/list")).toBeLessThanOrEqual(32);
+    expect(count(n.methods(), "tools/list")).toBe(asked);
     isBad = false;
     expect(await run.call()).toMatchObject({ status: "ok" });
     expect(count(n.methods(), "initialize")).toBe(2);
     expect(n.suspended).toEqual([]);
   });
+});
+
+const CHANGED_LIST = hostileToolLists(DEFINED)[0]?.[1] ?? [];
+test.each([
+  ["has answered", undefined],
+  ["still reads the approved list", DEFINED],
+  ["still reads the changed list", CHANGED_LIST],
+])("C-16 drift on an old process stops it and the newer one, which %s", async (_, second) => {
+  const [first, next] = [Promise.withResolvers<Json>(), Promise.withResolvers<Json>()];
+  let readings = 0;
+  let token = TOKEN;
+  let suspensions = 0;
+  const n = await node([stdio()], {
+    secret: () => redact(token),
+    onSuspend: () => {
+      suspensions += 1;
+    },
+    onList: () => {
+      readings += 1;
+      if (readings === 1) return first.promise;
+      return second ? next.promise : { result: { tools: DEFINED } };
+    },
+  });
+  const [a, b] = [await n.run(), await n.run()];
+  const old = a.call();
+  while (readings < 1) await new Promise(setImmediate);
+  token = "synthetic-second-token";
+  const newer = b.call();
+  while (readings < 2) await new Promise(setImmediate);
+  if (!second) expect(await newer).toMatchObject({ status: "ok" });
+  first.resolve({ result: { tools: CHANGED_LIST } });
+  expect(await old).toEqual(UNAVAILABLE);
+  if (second) {
+    next.resolve({ result: { tools: second } });
+    expect(await newer).toEqual(UNAVAILABLE);
+  }
+  await new Promise(setImmediate);
+  expect(n.children.map((child) => child.isRunning())).toEqual([false, false]);
+  expect(suspensions).toBe(1);
+  expect(count(n.methods(), "tools/call")).toBe(second ? 0 : 1);
 });
 
 test.each<[string, (files: string, program: string) => void]>([
@@ -1116,12 +1210,15 @@ test.each<[string, (files: string, program: string) => void]>([
     },
   ],
   ["a changed program outside its files", (_, program) => fs.writeFileSync(program, "other")],
+  ["a changed file that an argument names", (_, program) => fs.writeFileSync(program, "other")],
 ])("C-16 unpinned stdio server is refused: %s", async (label, change) => {
   const files = install();
   const program = join(install(), "server");
-  const exe = label.includes("outside") ? program : "$SELF/server";
-  const integrity = await integrityOf(files, exe);
-  const connector = { ...stdio({ command: [exe], integrity }), files };
+  const command = label.includes("outside")
+    ? [program]
+    : ["$SELF/server", ...(label.includes("argument") ? [program] : [])];
+  const integrity = await integrityOf(files, command);
+  const connector = { ...stdio({ command, integrity }), files };
   const { integrity: _, ...without } = connector.manifest as Stdio;
   expect(
     () => new McpClient({ ...bare, connectors: [{ ...connector, manifest: without as Stdio }] }),

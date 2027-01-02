@@ -33,7 +33,7 @@ while :; do
 done`,
       { mode: 0o755 },
     );
-    const integrity = await integrityOf(files, "$SELF/server");
+    const integrity = await integrityOf(files, ["$SELF/server"]);
     const faults: unknown[] = [];
     const client = new McpClient({
       connectors: [

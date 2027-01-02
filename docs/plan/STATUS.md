@@ -31,7 +31,7 @@ One lane, in the order to work in: [accelerated-plan.md](accelerated-plan.md#a5-
 | --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ------ |
 | 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | done   |
 | 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | done   |
-| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo   |
+| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | done   |
 | 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo   |
 | 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo   |
 | 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo   |

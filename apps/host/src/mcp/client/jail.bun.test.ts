@@ -43,7 +43,7 @@ test.skipIf(!jail)(
     fs.writeFileSync(join(root, "server.ts"), SERVER);
     compileProgram(join(root, "server.ts"), join(files, "server"));
     fs.writeFileSync(join(cgroup, "cgroup.subtree_control"), "+memory +pids +cpu");
-    const integrity = await integrityOf(files, "$SELF/server");
+    const integrity = await integrityOf(files, ["$SELF/server"]);
     const faults: unknown[] = [];
     const client = new McpClient({
       connectors: [

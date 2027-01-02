@@ -35,8 +35,6 @@ The app ships **specifications**, not use cases: the core data model, registry o
 
 The spec `mcp-server` holds the [capability manifest](08-integrations.md#capability-manifest) and, for each tool that the manifest approves, the name, the description and the arguments that the user approved. The descriptions are the server's words and stay untrusted ([C-29](../../CONSTRAINTS.md#c-29)). It names secrets and never holds one ([C-21](../../CONSTRAINTS.md#c-21)).
 
-A server whose approved tools have changed is suspended: it becomes `deprecated`, and the event `registry_object.drifted` after it holds what the server has now. Only the user puts an `mcp_server` in force, also one that was suspended ([C-16](../../CONSTRAINTS.md#c-16)).
-
 ## The body of a `query`
 
 The spec `query` holds names, literal values and numbers: no SQL, no expression and no code ([C-15](../../CONSTRAINTS.md#c-15)).

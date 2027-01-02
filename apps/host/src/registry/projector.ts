@@ -160,7 +160,7 @@ function drifted(store: Store, event: LogEvent): void {
   const isSuspended = row?.kind === "mcp_server" && row.state === "deprecated";
   if (!isSuspended || event.trust !== "untrusted")
     throw invalidEvent("only a server that is not in force has drifted");
-  if (!Array.isArray(tools) || Object.keys(rest).length > 0)
+  if ((tools !== undefined && !Array.isArray(tools)) || Object.keys(rest).length > 0)
     throw invalidEvent("the payload is a list of tools");
 }
 
