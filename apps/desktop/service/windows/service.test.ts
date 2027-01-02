@@ -17,7 +17,14 @@ describe.skipIf(!isOn)("the installed task", () => {
   const log = join(root, "hostd.log");
   let llm: Awaited<ReturnType<typeof serveModel>> | undefined;
 
-  const hn = (...args: string[]) => as(OWNER, `& '${root}\\hn.exe' ${args.join(" ")}`);
+  // Bun would run this script before our code, or in its place. Forward slashes: it splits BUN_OPTIONS at spaces.
+  const slashed = shared.replaceAll("\\", "/");
+  const [script, mark] = [`${slashed}/mark.js`, `${slashed}/mark`];
+  const bun = { BUN_OPTIONS: `--preload ${script}`, BUN_BE_BUN: "1" };
+  const inShell = Object.entries(bun)
+    .map(([name, value]) => `$env:${name} = '${value}'`)
+    .join("; ");
+  const hn = (...args: string[]) => as(OWNER, `${inShell}; & '${root}\\hn.exe' ${args.join(" ")}`);
 
   const agentsCanStart = () =>
     until(
@@ -66,6 +73,12 @@ describe.skipIf(!isOn)("the installed task", () => {
 
   beforeAll(async () => {
     await users.create();
+    fs.writeFileSync(script, `require("node:fs").appendFileSync(${JSON.stringify(mark)}, "ran");`);
+    // As variables of the user, so that the task and its hostd get them at each logon.
+    for (const [name, value] of Object.entries(bun)) {
+      const set = `[Environment]::SetEnvironmentVariable('${name}', '${value}', 'User')`;
+      expect((await as(OWNER, set)).code).toBe(0);
+    }
     const { version } = await Bun.file(join(import.meta.dir, "../../package.json")).json();
     fs.cpSync(process.env.HN_BUNDLE ?? "", join(shared, version), { recursive: true });
     for (const program of ["hn-starter.exe", "hn.exe"]) {
@@ -113,6 +126,7 @@ describe.skipIf(!isOn)("the installed task", () => {
     expect(out).toContain("The gym is at 15:30.");
     // As it was typed: no shell has read it on the way.
     expect(JSON.stringify(scripted.requests)).toContain(question);
+    expect(fs.existsSync(mark)).toBe(false);
     const [starter] = await named("starter.exe");
     const [hostd] = await named("hostd.exe");
     expect(hostd?.parent).toBe(starter?.id as number);
@@ -122,7 +136,8 @@ describe.skipIf(!isOn)("the installed task", () => {
     const look = join(shared, "look.ps1");
     fs.writeFileSync(
       look,
-      `Get-Process hostd, starter | ForEach-Object { "[$($_.Name)$($_.MainWindowHandle)]" } | Out-File '${seen}' -Encoding Ascii`,
+      // The last line shows that the session, and so the task, has the variable.
+      `& { Get-Process hostd, starter | ForEach-Object { "[$($_.Name)$($_.MainWindowHandle)]" }; "[BUN_BE_BUN=$env:BUN_BE_BUN]" } | Out-File '${seen}' -Encoding Ascii`,
     );
     await as(
       OWNER,
@@ -136,10 +151,10 @@ describe.skipIf(!isOn)("the installed task", () => {
       "the windows are listed",
       async () =>
         fs.existsSync(seen) &&
-        fs.readFileSync(seen, "utf8").includes("starter") &&
+        fs.readFileSync(seen, "utf8").includes("BUN_BE_BUN") &&
         fs.readFileSync(seen, "utf8"),
     );
-    expect(windows.trim().split(/\s+/)).toEqual(["[hostd0]", "[starter0]"]);
+    expect(windows.trim().split(/\s+/)).toEqual(["[hostd0]", "[starter0]", "[BUN_BE_BUN=1]"]);
   });
 
   it("C-21 the node key is in the credential store and is still there after a new logon", async () => {

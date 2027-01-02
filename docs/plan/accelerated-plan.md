@@ -316,7 +316,7 @@ The rules of A1 and the section on few CI runs hold, with these changes:
 - **Google has a Calendar MCP server** with read-only scopes and a client of the user's own project ([guide](https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server)). It needs no verified client of ours. Not confirmed: whether it takes a way back to the user's own machine (`WS02-P5-02`).
 - **Nothing replaces names before data goes to a cloud model,** although [privacy.md](../design/privacy.md) says so. What the user types goes there as it is, too (`WS03-P5-01`).
 - **An approval names its run and not its conversation** (`WS01-P5-02`).
-- **A new plan can lie on top of blocks of an earlier one** (seen in the try of step A4). No card has it yet.
+- **A new plan can lie on top of blocks of an earlier one** (seen in the try of step A4). The prompts avoid it since #229, and a second try passed. hostd does not enforce it, and no card has that yet.
 - **A pack cannot be installed as a whole.** hostd takes queries and surfaces only from the core pack, and a user adds one agent or rule at a time.
 
 Not in A5: the pack-architect with its catalog tools, `core.PackDraft`, evals through the real hostd (`WS11-P1-04`) and its 40 intents, of which 2 exist; rules in packs, for which ADR-0028 is still Proposed; the quarantined reader and Gmail, which need a local model that passes its evals; Drive; writing to a calendar; and local servers that need the network, which need an ADR first. The pack-architect is the natural next step if the Mac is still not there.

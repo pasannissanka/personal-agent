@@ -20,4 +20,6 @@ divide() {
 }
 
 if [ -w "$top/cgroup.procs" ]; then divide 2> /dev/null; fi
+# As in service/linux/start.sh: with some of Bun's own variables hostd would run other code.
+for name in $(env | sed -n 's/^\(BUN_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
 exec /usr/lib/homenode/hostd "$@"
