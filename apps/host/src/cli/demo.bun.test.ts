@@ -93,6 +93,9 @@ describe.skipIf(!jail)("in the real jail", () => {
     }
     await build("host", join(root, "hostd"));
     await build("agentd", join(root, "agentd"));
+    // A built hostd starts only the programs beside it.
+    fs.copyFileSync(jail, join(root, "hn-jail"));
+    fs.copyFileSync(join(dirname(jail), "engined"), join(root, "engined"));
     compileProbe(join(root, "probe"));
     llm = await serveModel();
   }, 120_000);
@@ -110,9 +113,6 @@ describe.skipIf(!jail)("in the real jail", () => {
       HN_DATA_DIR: dataDir,
       HN_NODE_KEY_PLACE: "file",
       HN_LLAMA_PORT: String(port),
-      HN_JAIL_BIN: jail,
-      HN_AGENTD_BIN: join(root, "agentd"),
-      HN_ENGINED_BIN: join(dirname(jail), "engined"),
       HN_CGROUP: cgroup,
     };
     const run = async (file: string, args: string[]) => {

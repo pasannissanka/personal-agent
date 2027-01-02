@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { localRouting, serveModel } from "@hn/testkit";
 import { installersIn } from "../test/installers";
 import { testUsers } from "../test/windows";
+import { FIRST_SCREEN } from "./first-screen";
 
 const folder = process.env.HN_INSTALLERS;
 
@@ -128,6 +129,25 @@ describe.skipIf(process.platform !== "win32" || !folder)("the setup.exe", () => 
     expect((await hn("ask", "'When is the gym?'")).out).toContain("The gym is at 15:30.");
     expect(fs.existsSync(join(app, "hn-desktop.exe"))).toBe(true);
     expect((await entry()).out.trim()).toBe(older);
+  });
+
+  it("the app opens and shows its first screen, with what the node says", async () => {
+    const [look, seen] = [join(shared, "window.ps1"), join(shared, "window.txt")];
+    fs.copyFileSync(join(import.meta.dir, "window.ps1"), look);
+    // Only a program in the same session sees its windows.
+    const started = await as(
+      OWNER,
+      `$ErrorActionPreference = 'Stop'
+       $look = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ${look} -App "${join(app, "hn-desktop.exe")}" -Text "${FIRST_SCREEN}" -Out ${seen}'
+       $action = New-ScheduledTaskAction -Execute powershell.exe -Argument $look
+       $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+       Register-ScheduledTask hn-look -Action $action -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive) -Force | Out-Null
+       Start-ScheduledTask hn-look`,
+    );
+    expect(started).toEqual({ code: 0, out: "" });
+    await until("the window was read", async () => fs.existsSync(seen), 180_000);
+    // Only an answer of hostd brings it.
+    expect(fs.readFileSync(seen, "utf8").split(/\r?\n/)).toContain(FIRST_SCREEN);
   });
 
   it("a newer version goes beside the old one, and hostd goes on until its next start", async () => {

@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "@hn/log";
+import type { ShownRecord } from "@hn/spec-runtime";
 import type { DataClass } from "@hn/spec-schema";
 import {
   createRng,
@@ -15,6 +16,7 @@ import {
   ulid,
 } from "@hn/testkit";
 import type { RunRecord } from "../harness/dispatch/index";
+import type { ShownRecord as Told } from "../harness/proposals/index";
 import { LaunchError } from "../launcher/index";
 import { coreChecks } from "../registry/core-pack";
 import { contentHash, Registry } from "../registry/index";
@@ -253,6 +255,7 @@ test("C-13 an approved run goes on in a fresh agentd, and its one approval is us
     status: "started",
     run_id: run,
     conversation_id: run,
+    earlier_withheld: false,
   });
   expect(await node.me.endOf(run)).toEqual(completed);
   await sleep(100);
@@ -269,7 +272,12 @@ test("the connection that asked and the one that decided both hear the rest of t
   const { run, id } = await node.me.pause();
   const other = await client(node.dataDir);
   const before = node.me.events.length;
-  expect(await other.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
+  expect(await other.decide(id)).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+    earlier_withheld: false,
+  });
   await node.me.endOf(run);
   await other.endOf(run);
   await sleep(100);
@@ -285,6 +293,7 @@ test("C-13 a rejected call does not run, the run still completes, and the approv
     status: "started",
     run_id: run,
     conversation_id: run,
+    earlier_withheld: false,
   });
   expect(await node.me.endOf(run)).toEqual(completed);
   expect((await node.me.notes()).items).toEqual([]);
@@ -313,7 +322,12 @@ test("a decision while another question is open is busy, and nothing is decided"
     const result = await node.me.decide(id);
     return result.status === "refused" ? undefined : result;
   });
-  expect(answer).toEqual({ status: "started", run_id: run, conversation_id: run });
+  expect(answer).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+    earlier_withheld: false,
+  });
   expect(await node.me.endOf(run)).toEqual(completed);
 }, 30_000);
 
@@ -347,6 +361,7 @@ test("a kept decision is tried 3 times; the same one tries again, the opposite o
     status: "started",
     run_id: run,
     conversation_id: run,
+    earlier_withheld: false,
   });
   expect(await node.me.endOf(run)).toEqual(completed);
   expect((await node.me.notes()).items).toHaveLength(1);
@@ -379,7 +394,12 @@ test("an approval survives a restart of hostd, and the answer arrives after it",
   await node.start();
   const me = await client(node.dataDir);
   expect((await me.approvals()).items).toMatchObject([{ id, run_id: run, args: ARGS }]);
-  expect(await me.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
+  expect(await me.decide(id)).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+    earlier_withheld: false,
+  });
   expect(await me.endOf(run)).toEqual(completed);
   expect((await me.notes()).items).toMatchObject([{ text: NOTE }]);
 }, 30_000);
@@ -393,7 +413,12 @@ test("a subagent that waits keeps the question open, and goes on in the same age
   expect(await node.me.ask("me too")).toEqual(refused("busy"));
   const before = node.state.launched;
   const other = await client(node.dataDir);
-  expect(await other.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
+  expect(await other.decide(id)).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+    earlier_withheld: false,
+  });
   expect(await node.me.endOf(run)).toEqual(completed);
   expect(await other.endOf(run)).toEqual(completed);
   await sleep(100);
@@ -784,7 +809,12 @@ test("C-13 the same decision again during a held launch is refused too when ever
 test("C-13 the same decision again during a held launch: both are started and hear the end", async () => {
   const { node, run, other, before, release, answers } = await decidedTwice();
   release();
-  const started = { status: "started", run_id: run, conversation_id: run } as const;
+  const started = {
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+    earlier_withheld: false,
+  } as const;
   expect(await answers).toEqual([started, started]);
   expect(await node.me.endOf(run)).toEqual(completed);
   expect(await other.endOf(run)).toEqual(completed);
@@ -861,7 +891,12 @@ test("C-19 the reason of a call of a run that has read untrusted text says so", 
   const { run, id } = await me.pause();
   const [before] = (await me.approvals()).items;
   expect(before?.reason).not.toContain(sentence);
-  expect(await me.decide(id)).toEqual({ status: "started", run_id: run, conversation_id: run });
+  expect(await me.decide(id)).toEqual({
+    status: "started",
+    run_id: run,
+    conversation_id: run,
+    earlier_withheld: false,
+  });
   const after = await until(async () => (await me.approvals()).items.at(0));
   expect(after.args).toEqual(ARGS);
   expect(after.reason).toContain(sentence);
@@ -1001,6 +1036,9 @@ test("C-13 hn approvals shows a Proposal in plain words, hn approve writes it, m
   expect(paused.method).toBe("run.paused");
 
   const { items } = await me.approvals();
+  // What hostd tells is what hn and the app read. The compiler checks it.
+  const told: Told = { type: "task", name: "", old: { title: '"Synthetic old title"' } };
+  const read: ShownRecord = told;
   expect(items).toMatchObject([
     {
       run_id: run,
@@ -1008,7 +1046,7 @@ test("C-13 hn approvals shows a Proposal in plain words, hn approve writes it, m
       risk: "reversible",
       args: {
         ...RENAME,
-        records: { [TASK]: { type: "task", old: { title: '"Synthetic old title"' } } },
+        records: { [TASK]: { type: read.type, old: read.old } },
       },
     },
   ]);

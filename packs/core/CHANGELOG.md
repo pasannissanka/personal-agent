@@ -13,10 +13,14 @@ live eval run) · patch = wording only (still needs a replay re-record).
 
 ## pack.json
 
+- 0.10.0 · 2027-01-02 · brings `agents/coordinator.md` 0.8.0; queries and surfaces stay the same · why: hostd installs a changed prompt only with a new version · eval: n/a (no prompt)
+- 0.9.0 · 2027-01-02 · brings `agents/coordinator.md` 0.7.0; queries and surfaces stay the same · why: hostd installs a changed prompt only with a new version · eval: n/a (no prompt)
 - 0.8.0 · 2026-12-30 · adds the surface `today` 0.1.0 and its queries `plan-today`, `events-today` and `open-tasks` 0.1.0; no prompt changes · why: the app shows the day from the records, whichever pack or person made them (WS05-P3-01) · eval: n/a (no prompt)
 
 ## agents/coordinator.md
 
+- 0.8.0 · 2027-01-02 · when it plans without a subagent, it moves the unlocked block that a record already has, and does not add a second one; the description of `solve` now also asks for unlocked blocks of other records in `fixed` · why: a new plan could lie on top of an earlier one · eval: n/a (draft), no live run
+- 0.7.0 · 2027-01-02 · proposes a stated shift or appointment of a certain day, and a stated task, as records, where what repeats stays a note; says that `fixed` is a list only in `solve`; adds a `plan_block` only for a plan that the user asked for · why: with 0.6.0 Claude Haiku 5.5 did not store the shifts that the user told it, so Today had none, and it placed the tasks without being asked · eval: n/a (draft)
 - 0.6.0 · 2026-12-28 · says where the earlier turns of the conversation stand, that they are only for understanding the message, that "tomorrow" in one counts from its `asked_at`, and that an earlier answer can be out of date · why: a question can now go on with a conversation (WS02-P4-07) · eval: n/a (draft), no live run
 - 0.5.1 · 2026-12-27 · takes the date only from the line outside every fence; a time zone in the notes comes first; puts the name of the zone into a brief and says that the offset can be another one on another day · why: a note can start with "Today is" too, and the offset changes with summer time (WS04-P4-04) · eval: n/a (draft), no live run
 - 0.5.0 · 2026-12-27 · counts days from the line with the date, the time and the time zone that every run now has; puts the zone and the offset into a brief; asks only when it cannot tell for which day · why: the prompt still said that no date is given (WS04-P4-04) · eval: n/a (draft), no live run

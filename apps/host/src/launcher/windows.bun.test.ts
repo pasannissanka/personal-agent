@@ -58,6 +58,8 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
     ]);
     buildApp("agentd", join(root, "agentd.exe"));
     buildApp("host", join(root, "hostd.exe"));
+    // A built hostd starts only the programs beside it.
+    fs.copyFileSync(jail, join(root, "hn-jail.exe"));
   }, 120_000);
   afterEach(async () => {
     await child?.stop();
@@ -307,8 +309,7 @@ describe.skipIf(!IS_WINDOWS || !jail)("launcher with the real hn-jail on Windows
       HN_DATA_DIR: dataDir,
       HN_NODE_KEY_PLACE: "file",
       HN_LLAMA_PORT: String(llm.port),
-      HN_JAIL_BIN: jail,
-      HN_AGENTD_BIN: join(root, "agentd"),
+      HN_JAIL_BIN: "", // CI sets it, and hostd would refuse it
     };
     const hostd = (...args: string[]) => runProgram(join(root, "hostd.exe"), args, { env });
     let isOver = false;

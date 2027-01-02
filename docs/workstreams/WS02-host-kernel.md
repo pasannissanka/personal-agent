@@ -462,6 +462,80 @@ tasks:
     gate: P4-GATE-04
     size: S
     security: false
+  - id: WS02-P2-09
+    title: "An installed hostd ignores Bun's own variables"
+    phase: P2
+    depends_on: [WS02-P2-07]
+    paths: ["apps/host/src/cli/**", "apps/host/src/main.ts", "apps/host/src/launcher/**", "apps/desktop/**", "docs/guides/dev-setup.md", "docs/security/threat-model.md"]
+    acceptance:
+      - "With `BUN_OPTIONS` or `BUN_BE_BUN` set, a built hostd, `hn` or agentd runs no other code than its own. A test starts the built bundle with each variable and a script that would leave a mark, on Linux and on Windows"
+      - "Where Bun reads the variable before our code runs, the starter and the service clear it. What then stays open for someone who starts hostd by hand is written into the threat model"
+      - "The children of hostd get neither variable (C-06)"
+      - "A hostd from a checkout still works with both"
+    gate: P2-GATE-01
+    size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P5-01
+    title: "hostd connects registered servers, and hn connectors"
+    phase: P5
+    depends_on: [WS06-P5-01, WS01-P5-02]
+    paths: ["apps/host/src/cli/**", "apps/host/src/mcp/**", "apps/host/src/registry/**", "apps/host/src/egress/**", "apps/host/src/harness/dispatch/**", "apps/host/src/harness/permissions/**", "docs/guides/dev-setup.md", "docs/architecture/08-integrations.md"]
+    acceptance:
+      - "`hn connectors add`, `list`, `approve` and `remove` work with a running hostd. `add` shows the preview and asks. Only the user can add one: an agent or a pack cannot"
+      - "The gateway and the table of tools take a new or removed connector without a restart. A run that is under way keeps the connectors that it began with, but never one that is suspended or removed (test)"
+      - "Every call goes through permissions, hooks, approvals and the run's mark, as for other tools. A tool without a risk of its own in the manifest has the default one (C-04, C-12, C-13)"
+      - "The gateway reaches only the hosts of the manifest, and each request is in the egress log (C-03)"
+      - "Removing a connector also removes its secrets from the vault. Tests use a stand-in server and no real one"
+    gate: P5-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P5-02
+    title: "Sign in to a connector in the browser"
+    phase: P5
+    depends_on: [WS11-P5-01]
+    paths: ["docs/adr/**", "apps/host/src/cli/**", "apps/host/src/egress/**", "apps/host/src/vault/**", "apps/host/src/mcp/client/**", "packages/testkit/**", "docs/security/threat-model.md", "docs/architecture/08-integrations.md"]
+    acceptance:
+      - "First, within a day: the maintainer's own Google project shows whether Google takes an address on the user's own machine as the way back from the browser. If not, stop and tell the maintainer"
+      - "ADR-0058 says how the code comes back to hostd, who else on the machine could take it, and what stops them. It stays Proposed until the maintainer accepts it"
+      - "OAuth 2.1 with PKCE, a `state` for each try, the address of the server as `resource` (RFC 8707), and a check of `iss` when it is there (RFC 9207). Each has a test that fails without it"
+      - "hostd listens only on the loopback address, only while the sign-in is open, for one answer and for at most some minutes"
+      - "The user brings the id of a registered client. hostd does not register itself at a server"
+      - "Every request of the sign-in goes through the gateway (C-03). Code, token and client secret reach the vault and nothing else (C-21)"
+    gate: P5-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P5-03
+    title: "Tokens belong to one server and renew themselves"
+    phase: P5
+    depends_on: [WS02-P5-02]
+    paths: ["apps/host/src/egress/**", "apps/host/src/vault/**", "apps/host/src/mcp/client/**", "apps/host/src/cli/**", "packages/testkit/**", "docs/architecture/07-sandbox-and-egress.md"]
+    acceptance:
+      - "A token is stored with its issuer and its server. The gateway adds it to requests to that server only, also after a redirect or when the address of the connector changes (C-03, test)"
+      - "The gateway renews a token shortly before it ends and once after a refusal. Calls that come together cause one renewal. A new refresh token takes the place of the old one in one step, so that a power cut loses neither (test)"
+      - "When renewing fails for good, the connector says that the user must sign in again. Other failures do not ask for that"
+      - "Removing a connector asks the server to end the token, and removes it from the vault also when the server does not answer"
+    gate: P5-GATE-03
+    size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS02-P4-09
+    title: "hostd installs a pack, all of it or nothing"
+    phase: P4
+    depends_on: [WS01-P4-05]
+    paths: ["apps/host/src/registry/**", "apps/host/src/store/**", "apps/host/src/cli/**", "apps/host/src/harness/permissions/**", "docs/architecture/05-registry.md", "docs/guides/dev-setup.md"]
+    acceptance:
+      - "`hn packs add`, `list`, `back` and `remove`. `add` takes the registry form as JSON. hostd never reads the files of a pack folder (C-30)"
+      - "All objects of a pack come into force in one step, or none does, also after a power cut (test)"
+      - "Queries and surfaces of a user's pack are allowed now. They keep their own names: none can take the place of one of the core pack or of another pack (test)"
+      - "Going back brings the version before into force as a whole. Removing a pack keeps the records that it made, and says so"
+      - "A pack that no longer passes its checks after an update is switched off as a whole. hostd still starts"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS02 Host kernel

@@ -1,4 +1,5 @@
 /** What a local client can ask of a running hostd (ADR-0046). */
+import { redact } from "@hn/log";
 import pkg from "../../package.json";
 import { parseProposal } from "../harness/proposals/index";
 import { answerIn, cut, type Turn } from "../harness/sessions/index";
@@ -99,8 +100,14 @@ function follow(node: HostNode, peer: LocalPeer) {
   };
   const started = (run_id: string): Reply => {
     const conversation_id = node.sessions.conversationOf(run_id);
+    const earlier_withheld = node.sessions.isEarlierWithheld(run_id);
     return {
-      result: { status: "started", run_id, ...(conversation_id && { conversation_id }) },
+      result: {
+        status: "started",
+        run_id,
+        ...(conversation_id && { conversation_id }),
+        ...(earlier_withheld !== undefined && { earlier_withheld }),
+      },
       after: () => {
         show = (tell) => {
           for (const notice of tell(run_id)) peer.send(notice);
@@ -337,6 +344,7 @@ function budgetOf(node: HostNode) {
 async function status(node: HostNode): Promise<Reply> {
   const code = await node.launchFault();
   const { routing } = node;
+  const { changedAt } = node.setups;
   const tiers = (["local", "small", "large"] as const).flatMap((tier) => {
     const { provider, models } = routing?.tiers[tier] ?? {};
     return provider && models ? [{ tier, provider, model: models.text }] : [];
@@ -348,8 +356,23 @@ async function status(node: HostNode): Promise<Reply> {
       agents: code === undefined ? { status: "ready" } : { status: "unavailable", code },
       routing: routing ? { version: routing.version, status: routing.status, tiers } : null,
       ...budgetOf(node),
+      ...(changedAt !== undefined && { setup_changed_at: isoTime(changedAt) }),
     },
   };
+}
+
+/** The user is authenticated by the endpoint, as in `changeMemory`, and agrees to the hash of a preview (ADR-0055). */
+async function changeSetup(
+  { fault }: HostNode,
+  change: () => LocalResult | Promise<LocalResult>,
+): Promise<Reply> {
+  try {
+    return { result: await change() };
+  } catch (error) {
+    // For example a full disk. The old setup is still there, or the next start finishes the new one.
+    fault(error);
+    return refused("unsupported");
+  }
 }
 
 /** `stopping` is aborted when hostd is about to stop, for whatever reason. `stop` makes it stop. */
@@ -378,10 +401,16 @@ export function localHandler(
         return typeof surface === "string" ? refused(surface) : { result: surface };
       }
       case "setup.read":
-      case "setup.preview":
-      case "setup.apply":
-        // Not built yet (WS02-P3-02): `hn setup` changes the setup while hostd is stopped.
-        return refused("unsupported");
+        return { result: node.setups.read() };
+      case "setup.preview": {
+        const { change } = call.params;
+        return changeSetup(node, () => node.setups.preview(change));
+      }
+      case "setup.apply": {
+        const { change, change_hash, key } = call.params;
+        const secret = key === undefined ? undefined : redact(key);
+        return changeSetup(node, () => node.setups.apply(change, change_hash, secret));
+      }
       case "status":
         return status(node);
       case "stop":

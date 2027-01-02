@@ -24,9 +24,12 @@
   },
   "main": "src/main.tsx",
   "dependencies": {
+    "@hn/spec-renderer": "workspace:*",
+    "@hn/spec-runtime": "workspace:*",
     "@hn/spec-schema": "workspace:*",
     "@hn/tokens": "workspace:*",
     "@hn/ui-catalog": "workspace:*",
+    "@hn/validate": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-native": "catalog:",

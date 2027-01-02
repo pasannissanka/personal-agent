@@ -1,0 +1,17 @@
+# The commands of the app (src/page.rs). `tauri.conf.json` gives the first two to the main window, and the last one to
+# the small window for the setup (C-15, ADR-0055). While the app has permissions of its own, Tauri refuses every command
+# and window that no capability names.
+[[permission]]
+identifier = "hostd"
+description = "Lets the page ask hostd for what src/hostd/bridge.rs lets pass."
+commands.allow = ["hostd"]
+
+[[permission]]
+identifier = "open-setup"
+description = "Lets the page show the window for the setup, and tell it nothing."
+commands.allow = ["open_setup"]
+
+[[permission]]
+identifier = "setup"
+description = "Lets the page read and change the setup, as src/hostd/setup.rs lets it pass."
+commands.allow = ["setup"]

@@ -3,6 +3,7 @@
  * from hostd, so a closed window, a lost connection or an answer from a terminal leaves nothing out.
  */
 import type { Bridge, Notice, Result } from "../bridge";
+import { all } from "../lists";
 import { SAID, type Say, type Step, whyBudget, whyNotSent, whyRefused } from "./words";
 
 type ItemOf<S extends Result["status"]> = Extract<
@@ -11,6 +12,7 @@ type ItemOf<S extends Result["status"]> = Extract<
 >["items"][number];
 export type Turn = ItemOf<"conversation">;
 export type Question = ItemOf<"questions">;
+export type Started = Extract<Result, { status: "started" }>;
 export type UserAnswer = { kind: "text"; text: string } | { kind: "choice"; index: number };
 
 export interface TalkState {
@@ -36,6 +38,8 @@ export interface TalkState {
   trouble: Say | undefined;
   /** Why a run failed, where more than its code is known. */
   why: Readonly<Record<string, Say>>;
+  /** The runs whose model may not see something said earlier (C-04). Only the answer that starts a run says so. */
+  withheld: Readonly<Record<string, true>>;
   /** What the user has typed: the question under `""`, and answers under the id of their question. */
   drafts: Readonly<Record<string, string>>;
 }
@@ -54,6 +58,7 @@ const NOTHING: TalkState = {
   kept: undefined,
   trouble: undefined,
   why: {},
+  withheld: {},
   drafts: {},
 };
 /** What another conversation starts with. */
@@ -90,22 +95,10 @@ export function isWaiting(state: TalkState): boolean {
   );
 }
 
-/** A new conversation would hide a run that works, and hostd takes no other question meanwhile. */
-export const canStartNew = (state: TalkState) =>
-  !state.sending && state.turns.length > 0 && (!openTurn(state) || isWaiting(state));
-
-/** Every page of a list. */
-async function all<T extends { id: string }>(
-  read: (from: { after?: string }) => Promise<{ items: T[]; more: boolean } | undefined>,
-): Promise<T[]> {
-  const items: T[] = [];
-  for (;;) {
-    const after = items.at(-1)?.id;
-    const page = await read(after === undefined ? {} : { after });
-    items.push(...(page?.items ?? []));
-    if (!page?.more || page.items.length === 0) return items;
-  }
-}
+/** Another conversation would hide a run that works, and hostd takes no other question meanwhile. */
+export const canLeave = (state: TalkState) =>
+  !state.sending && (!openTurn(state) || isWaiting(state));
+export const canStartNew = (state: TalkState) => state.turns.length > 0 && canLeave(state);
 
 export class Talk {
   #state = NOTHING;
@@ -163,21 +156,24 @@ export class Talk {
 
   /** Sends what is in the field. Only the user's Enter or press of Send comes here (C-19). */
   async ask(): Promise<void> {
-    const { conversation, drafts, sending } = this.#state;
+    const { drafts, sending } = this.#state;
     const text = drafts[""] ?? "";
     if (sending || openTurn(this.#state) || text.trim() === "") return;
     if (text.length > MAX_TEXT) {
       this.#set({ trouble: SAID.tooLong });
       return;
     }
-    // Else it would start a new conversation, and then the last one would take its place.
-    if (!this.#state.isRead) {
-      this.#set({ trouble: whyNotSent("") });
-      return;
-    }
     const at = Date.now();
     this.#unsure = undefined;
     this.#set({ sending: { text, at }, trouble: undefined });
+    // Else it would start a new conversation, and then the last one would take its place.
+    if (!this.#state.isRead) await this.#looking;
+    const { conversation, isRead } = this.#state;
+    // A run that still goes on in the last conversation is on the screen now.
+    if (!isRead || openTurn(this.#state)) {
+      this.#set({ sending: undefined, ...(!isRead && { trouble: whyNotSent("") }) });
+      return;
+    }
     const params = { text, typed: true, ...(conversation && { conversation_id: conversation }) };
     try {
       const result = await this.#bridge.request("ask", params);
@@ -186,6 +182,7 @@ export class Talk {
         const asked_at = new Date(at).toISOString();
         const turn: Turn = { run_id, asked_at, question: { text, typed: true }, end: null };
         this.#turn += 1;
+        this.#note(result);
         this.#set({
           conversation: conversation_id,
           turns: [...this.#state.turns, turn],
@@ -224,6 +221,7 @@ export class Talk {
         // It can be a question of another conversation, which is the one that goes on now.
         if (result.conversation_id !== this.#state.conversation) this.#leave();
         this.#turn += 1;
+        this.#note(result);
         const questions = this.#state.questions.filter(({ id }) => id !== question.id);
         this.#set({ conversation: result.conversation_id, drafts, questions, kept: undefined });
       } else if (result.status === "refused") {
@@ -264,6 +262,41 @@ export class Talk {
     this.#unsure = undefined;
     this.#leave();
     void this.look();
+  }
+
+  /** The user has chosen an earlier conversation. */
+  choose(conversation: string): void {
+    if (conversation === this.#state.conversation || canLeave(this.#state))
+      this.#goTo(conversation);
+  }
+
+  /** hostd shows this conversation no more. */
+  forget(conversation: string): void {
+    const { conversation: current, kept, turns } = this.#state;
+    if (conversation === current) {
+      this.#unsure = undefined;
+      this.#leave();
+      if (turns.some(({ run_id }) => run_id === kept?.question.run_id)) {
+        this.#set({ kept: undefined });
+      }
+    }
+    // Its questions are gone too.
+    void this.look();
+  }
+
+  /** The user has decided about a call, and its conversation goes on. hostd works on one question at a time. */
+  goOn(started: Started): void {
+    this.#note(started);
+    this.#goTo(started.conversation_id);
+  }
+
+  #goTo(conversation: string | undefined): void {
+    if (conversation !== undefined && conversation !== this.#state.conversation) {
+      this.#unsure = undefined;
+      this.#leave();
+      this.#set({ conversation });
+    }
+    if (this.#isOpen) void this.look();
   }
 
   async readEarlier(): Promise<void> {
@@ -388,6 +421,11 @@ export class Talk {
     const host = await this.#bridge.request("status", {});
     const why = host.status === "host" ? whyBudget(host.budget) : undefined;
     if (why) this.#set({ why: { ...this.#state.why, [last.run_id]: why } });
+  }
+
+  #note({ run_id, earlier_withheld }: Started): void {
+    if (!earlier_withheld) return;
+    this.#set({ withheld: { ...this.#state.withheld, [run_id]: true } });
   }
 
   #leave(): void {

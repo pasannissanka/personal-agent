@@ -303,14 +303,15 @@ describe("what waits for the user", () => {
 });
 
 describe("a window that opens again", () => {
-  it("asks hostd for nothing before the user opens Ask", async () => {
+  it("asks hostd for nothing about Ask before the user opens it", async () => {
     const { bridge, node } = falseNode();
     const box = document.createElement("div");
     const root = createRoot(box);
     act(() => root.render(<App bridge={bridge} />));
     act(() => node.tell({ kind: "node", state: "running" }));
     await pass(10_000);
-    expect(node.calls).toEqual([]);
+    const methods = new Set(node.calls.map(({ method }) => method));
+    expect([...methods].sort()).toEqual(["approval.list", "surface.read"]);
     act(() => root.unmount());
   });
 
@@ -390,7 +391,7 @@ describe("a window that opens again", () => {
 
 describe("what can go wrong", () => {
   it.each([
-    ["no_routing", undefined, "No model is set up", "hn setup"],
+    ["no_routing", undefined, "No model is set up", "Set up models and budgets"],
     ["busy", undefined, "Your node works on another question", "when that one is done"],
     ["stopping", undefined, "Your node is stopping", "when it runs"],
     ["no_agent", undefined, "The main agent is missing", "Install"],
@@ -420,6 +421,30 @@ describe("what can go wrong", () => {
     await askIt(screen, "Keep me");
     expect(screen.main()).toContain("Your question was not sent");
     expect(screen.field().value).toBe("Keep me");
+  });
+
+  it("a question sent while the last conversation is still read goes on with it", async () => {
+    const past = falseNode();
+    const last = past.has("The last one");
+    let resolve = (_: Result) => {};
+    const list = new Promise<Result>((done) => {
+      resolve = done;
+    });
+    past.node.next["conversation.list"] = [list];
+    const screen = await open(past);
+    await askIt(screen, "So quick");
+    await screen.key({});
+    expect(past.node.asked("ask")).toEqual([]);
+    expect(screen.main()).not.toContain("was not sent");
+    const at = new Date().toISOString();
+    const first_question = { text: "The last one", typed: true };
+    const item = { id: last, started_at: at, last_at: at, first_question };
+    await act(async () => resolve({ status: "conversations", items: [item], more: false }));
+    await pass();
+    const params = { text: "So quick", typed: true, conversation_id: last };
+    expect(past.node.asked("ask")).toEqual([{ method: "ask", params }]);
+    expect(screen.main()).toContain("The last one");
+    expect(screen.field().value).toBe("");
   });
 
   it("starts no new conversation while the last one could not be read", async () => {
@@ -490,9 +515,9 @@ describe("what can go wrong", () => {
 
   it.each([
     [5, 5, 20, "The budget for these 8 hours is spent", "starts again on"],
-    [5, 1, 20, "The model refused the question", "hn setup"],
+    [5, 1, 20, "The model refused the question", "Set up models and budgets"],
     [5, 1, 1, "The budget for this week is spent", "starts again on"],
-    [null, 0, 20, "Paid models are off", "hn setup"],
+    [null, 0, 20, "Paid models are off", "Set up models and budgets"],
   ])(
     "with a budget of %s, of which %s is spent, and %s for the week: %s",
     async (limit, spent, week, title, next) => {

@@ -1,29 +1,52 @@
 # Status
 
-Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A4
-Current task: WS08-P3-03 is next in lane 1 of step A4; WS02-P3-02 is next in lane 2
+Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A5
+Current task: the first card of step A5, WS02-P2-09
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
-Updated: 2026-12-31
+Updated: 2027-01-02
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
 ## Phases
 
-| Phase | Title                                   | Weeks | Milestone | Status                        | Gate review |
-| ----- | --------------------------------------- | ----- | --------- | ----------------------------- | ----------- |
-| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial)  | —           |
-| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                          | 2026-12-26  |
-| P2    | Desktop ship + service                  | 3     | M2        | in progress (macOS in step B) | —           |
-| P3    | Clients + surfaces                      | 6     | M3        | in progress (step A4)         | —           |
-| P4    | Runtime registry + agents               | 5     | M4        | not started                   | —           |
-| P5    | Connectors                              | 4     | M5        | not started                   | —           |
-| P6    | Hardening to v1                         | 4     | M6        | not started                   | —           |
-| P7    | v1.1 skills import                      | 3     | M7        | not started                   | —           |
+| Phase | Title                                   | Weeks | Milestone | Status                         | Gate review |
+| ----- | --------------------------------------- | ----- | --------- | ------------------------------ | ----------- |
+| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial)   | —           |
+| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                           | 2026-12-26  |
+| P2    | Desktop ship + service                  | 3     | M2        | in progress (macOS in step B)  | —           |
+| P3    | Clients + surfaces                      | 6     | M3        | in progress (phones in step C) | —           |
+| P4    | Runtime registry + agents               | 5     | M4        | in progress (step A5)          | —           |
+| P5    | Connectors                              | 4     | M5        | in progress (step A5)          | —           |
+| P6    | Hardening to v1                         | 4     | M6        | not started                    | —           |
+| P7    | v1.1 skills import                      | 3     | M7        | not started                    | —           |
 
 Status values: not started · in progress · gate review · done · re-baselined.
 
-## Current step: A4, desktop UI
+## Current step: A5, connectors and packs
+
+One lane, in the order to work in: [accelerated-plan.md](accelerated-plan.md#a5-connectors-and-packs). "Needs" names only cards of this step.
+
+| #   | Task       | Title                                                                   | Needs                  | Security | Status |
+| --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ------ |
+| 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | todo   |
+| 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | todo   |
+| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo   |
+| 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo   |
+| 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo   |
+| 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo   |
+| 7   | WS02-P5-02 | Sign in to a connector in the browser                                   | WS11-P5-01             | yes      | todo   |
+| 8   | WS02-P5-03 | Tokens belong to one server and renew themselves                        | WS02-P5-02             | yes      | todo   |
+| 9   | WS04-P5-01 | Agents find and use the tools of connectors                             | WS02-P5-01             | yes      | todo   |
+| 10  | WS06-P5-02 | Google Calendar, read-only                                              | WS02-P5-03, WS04-P5-01 | yes      | todo   |
+| 11  | WS11-P5-02 | The exit of step A5: a plan around the real calendar                    | WS06-P5-02             | no       | todo   |
+| 12  | WS05-P4-02 | One check of queries and surfaces, for our packs and for generated ones | —                      | yes      | todo   |
+| 13  | WS01-P4-05 | A pack as one change: the spec, and local contract 1.6                  | WS05-P4-02, WS01-P5-02 | yes      | todo   |
+| 14  | WS02-P4-09 | hostd installs a pack, all of it or nothing                             | WS01-P4-05             | yes      | todo   |
+| 15  | WS05-P4-03 | The day planner as a real pack                                          | WS02-P4-09             | yes      | todo   |
+| 16  | WS03-P5-01 | Names are replaced before data goes to a cloud model                    | WS06-P5-02             | yes      | todo   |
+
+## Step A4, done 2027-01-01: desktop UI
 
 Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a4). Each lane is in the order to work in. "Needs" names only cards of this step.
 
@@ -32,21 +55,21 @@ Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a4). Each l
 | 1    | WS08-P3-01 | The Expo app in the window of the desktop app                      | —                      | yes      | done   |
 | 1    | WS10-P3-01 | Bridge: the page talks to hostd through the app                    | WS08-P3-01             | yes      | done   |
 | 1    | WS08-P3-02 | Ask: a question, its progress and its answer                       | WS10-P3-01             | no       | done   |
-| 1    | WS08-P3-03 | Approvals: what, why, and yes or no                                | WS08-P3-02             | yes      | todo   |
-| 1    | WS08-P3-04 | Today                                                              | WS05-P3-01, WS08-P3-03 | no       | todo   |
-| 1    | WS11-P3-01 | The exit of step A4 in the real window                             | WS08-P3-04             | no       | todo   |
-| 1    | WS08-P3-05 | Settings: the state of the node, and memory                        | WS10-P3-01             | yes      | todo   |
-| 1    | WS08-P3-07 | Settings: change the model, the key and the budgets                | WS08-P3-05, WS02-P3-02 | yes      | todo   |
-| 1    | WS08-P3-06 | Conversations: find, read and delete                               | WS08-P3-02, WS01-P3-02 | yes      | todo   |
+| 1    | WS08-P3-03 | Approvals: what, why, and yes or no                                | WS08-P3-02             | yes      | done   |
+| 1    | WS08-P3-04 | Today                                                              | WS05-P3-01, WS08-P3-03 | yes      | done   |
+| 1    | WS11-P3-01 | The exit of step A4 in the real window                             | WS08-P3-04             | no       | done   |
+| 1    | WS08-P3-05 | Settings: the state of the node, and memory                        | WS10-P3-01             | yes      | done   |
+| 1    | WS08-P3-07 | Settings: change the model, the key and the budgets                | WS08-P3-05, WS02-P3-02 | yes      | done   |
+| 1    | WS08-P3-06 | Conversations: find, read and delete                               | WS08-P3-02, WS01-P3-02 | yes      | done   |
 | 2    | WS01-P3-02 | Query objects, and local contract 1.3: surfaces                    | —                      | yes      | done   |
 | 2    | WS02-P3-01 | hostd runs registered queries and serves a surface                 | WS01-P3-02             | yes      | done   |
 | 2    | WS05-P3-01 | The Today surface and its queries in the core pack                 | WS02-P3-01             | no       | done   |
 | 2    | WS01-P3-03 | Decide how the app changes the setup, and local contract 1.4       | WS01-P3-02             | yes      | done   |
-| 2    | WS02-P3-02 | hostd changes its model setup while it runs                        | WS01-P3-03             | yes      | todo   |
-| 2    | WS02-P2-07 | An installed hostd starts only the programs beside it              | —                      | yes      | todo   |
-| 2    | WS03-P2-08 | Windows: the solver counts for the agents beside it from its start | —                      | yes      | todo   |
-| 2    | WS11-P2-02 | Install smoke in the nightly run                                   | —                      | yes      | todo   |
-| 2    | WS02-P4-08 | hn: conversations, and the right advice in a container             | —                      | no       | todo   |
+| 2    | WS02-P3-02 | hostd changes its model setup while it runs                        | WS01-P3-03             | yes      | done   |
+| 2    | WS02-P2-07 | An installed hostd starts only the programs beside it              | —                      | yes      | done   |
+| 2    | WS03-P2-08 | Windows: the solver counts for the agents beside it from its start | —                      | yes      | done   |
+| 2    | WS11-P2-02 | Install smoke in the nightly run                                   | —                      | yes      | done   |
+| 2    | WS02-P4-08 | hn: conversations, and the right advice in a container             | —                      | no       | done   |
 
 ## Step A3, done 2026-12-29: tray, services and UI foundation
 
@@ -273,6 +296,20 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-02 | The cards of step A5 are written: connectors first, with the Google Calendar read-only, then packs as one unit. One lane. The maintainer chose this order on the same day, because the Mac is not there yet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 2027-01-02 | The day planner 0.4.0 (reference pack), the main agent 0.8.0 and the description of `solve` treat blocks of an earlier plan as taken, also when they are not locked, unless their task is placed again. Before, a new plan could lie on top of them. The try with the cloud model is open.                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2027-01-02 | The maintainer's try of step A4 with a cloud model, on Windows with Claude Haiku 5.5 and Sonnet 5.6: setup, Ask, Approvals, the plan and Today work in the window. The shifts were kept as a note and not as records, so Today showed none. The main agent's prompt 0.7.0 makes them records (a follow-up of WS05-P4-01), and a second try the same day shows them in Today. Open: a new plan can lie on top of blocks of an earlier one.                                                                                                                                                                                                                                             |
+| 2027-01-01 | WS08-P3-06 done: in Ask, the button Conversations opens a list. The user finds an earlier one by the words of its first question, opens it and goes on with it, or deletes it after a question that says what stays. hostd fills `earlier_withheld`: when the model of a run may not see something said earlier, Ask and `hn ask` say so, and the model does not hear of it (C-04). The page may now send `conversation.delete` (TB10).                                                                                                                                                                                                                                               |
+| 2027-01-01 | WS02-P4-08 done: `hn conversations` lists the conversations, shows one and deletes one after a question, which says what stays. In a container, `hn status` and the other commands name what works there (`compose.yaml`, `docker compose`) and not the service `homenode`. With it, lane 2 of step A4 is done.                                                                                                                                                                                                                                                                                                                                                                       |
+| 2027-01-01 | WS08-P3-07 done: the app changes the models, the key and the budgets. Settings opens a small window with a page, a command and a permission of its own (ADR-0055). The user fills in a form, sees what hostd says about the change (where which data goes, what it may cost, which server gets a small call), and only then types the key and agrees. When the small call fails, the window says why, and the setup before stays. The main page can only open that window. Settings shows when the setup last changed, and Ask and Approvals lead there instead of to `hn setup`.                                                                                                     |
+| 2027-01-01 | WS11-P2-02 done: the nightly on `main` builds both installers on Linux and Windows and tries them on new machines, as CI does on a PR that changes the app. There the installed app now also opens, and the test reads "Nothing is planned yet" in its window, as a screen reader would; only an answer of the installed hostd brings that text. Both systems passed in a [trial of the two jobs](https://github.com/pasannissanka/personal-agent/actions/runs/53086925509) on a branch. Of P2-GATE-01, macOS is missing (step B).                                                                                                                                                    |
+| 2026-12-31 | WS08-P3-05 done: Settings in the desktop window. It shows the version, whether agents can start, the model and provider of each tier, and what is spent and left of the 8 hours and of the week. It lists the notes with their whole text, agent and data class; the user promotes or discards one at a time, and is asked before a note is discarded. Agents and rules are read-only and name the command that changes them; one that the page cannot read whole is not shown in part. The app now lets the page send `memory.list`, `memory.promote`, `memory.discard` and `object.list`. Ask and Approvals no longer say to stop the node before `hn setup`.                       |
+| 2026-12-31 | WS03-P2-08 done: on Windows, what hostd sends to engined counts for every run whose child is up before engined starts, and until it is gone. Before, it counted only once engined had answered. Linux is unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 2026-12-31 | WS11-P3-01 done: the exit of step A4 in the real window. On Linux a test installs the day planner with `hn agents add`; then the page tells Ask about two shifts and three tasks, approves them, asks for a plan, approves it and reads the blocks around the shift in Today. hostd, agentd and engined run in the real jail, and only the model is a script. CI runs it on PRs that change the app, and the nightly on every `main`. On Windows the page reaches the real hostd and draws Today. The test drives the page from inside its own program, so no build has a port or a switch for it. Still open for P3-GATE-02: the maintainer's try with a cloud model.                |
+| 2026-12-31 | WS02-P2-07 done: a built hostd starts only the hn-jail, agentd and engined in its own folder. With `HN_JAIL_BIN`, `HN_AGENTD_BIN` or `HN_ENGINED_BIN` set it ends with 78 and names the variable. A hostd from a checkout still takes them.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-12-31 | WS08-P3-04 done: Today in the desktop window. It draws the surface that hostd serves, once that has passed its check, and nothing of one that fails. It reads again when it opens, when a run ends, waits or goes on after a tool, when the window comes to the front, and at midnight. While hostd is away it keeps what it had and says from when that is. With no plan it says how to begin. Left for a later card: a block of the plan shows its kind, such as "task", and not the name of the task, because the query does not give it.                                                                                                                                          |
+| 2026-12-31 | WS02-P3-02 done: hostd changes its models, provider, key, prices, budgets and local port while it runs, by `setup.read`, `setup.preview` and `setup.apply` (ADR-0055). It checks new servers with one small call first; until then the key is only in memory. `setup-change.json` makes the switch all or nothing: a test cuts the power at each step. A question under way ends with the setup and key that it began with, or stops at a lower budget; then the old key is deleted. The gateway gives no key that a setup stored to another address. `hn setup` has the running hostd make the change, else it uses the same code itself, and now checks before it stores anything.  |
+| 2026-12-31 | WS08-P3-03 done: Approvals in the desktop window. It shows each call that waits with its agent, tool, risk, reason and all its arguments, and a Proposal change by change, in the same words as `hn approvals`; that code is now in `@hn/spec-runtime`. The number that waits stands beside the name, on every screen. Each call has its own yes and no. A yes first reads the list again, and is not sent when the call has changed since the user read it. The calls keep their order while the user looks, and a press right after a change counts for nothing. The script of the page grows from 0.4 to 1.0 MB, because the shared package brings Zod.                            |
 | 2026-12-31 | WS01-P3-03 done: ADR-0055 is accepted, and the local contract is 1.4. `setup.read`, `setup.preview` and `setup.apply` change the models, the provider and the budgets in two steps, and `status` can say when that last happened. A provider's key goes in with `setup.apply` and never comes back. The generated Rust types hide such a field when they are printed. hostd answers `unsupported` until WS02-P3-02.                                                                                                                                                                                                                                                                   |
 | 2026-12-30 | WS08-P3-02 done: Ask in the desktop window. The user asks, sees which agent works, on what and for how long, can stop it, and gets the answer as plain text. Questions of agents are answered there, and an approval leads to its place. The page keeps nothing of its own: it reads the conversation from hostd again after each event and connection. A run that waits for the user cannot be stopped yet: hostd has no way for it.                                                                                                                                                                                                                                                 |
 | 2026-12-30 | WS05-P3-01 done: the core pack 0.8.0 brings the surface `today` with three queries: the plan blocks of today, the shifts and appointments of today, and the open tasks. Codegen fails when the surface does not fit its queries. A block or appointment without an end is not shown yet.                                                                                                                                                                                                                                                                                                                                                                                              |

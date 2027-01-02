@@ -47,7 +47,7 @@ tasks:
     title: "Approvals: what, why, and yes or no"
     phase: P3
     depends_on: [WS08-P3-02]
-    paths: ["apps/client/**", "packages/spec-runtime/**", "apps/host/src/cli/**"]
+    paths: ["apps/client/**", "packages/spec-runtime/**", "apps/host/src/cli/**", "apps/desktop/src-tauri/tests/page.rs", "apps/desktop/src-tauri/tests/config.rs", "apps/host/src/harness/permissions/rules.test.ts"]
     acceptance:
       - "The list shows what waits, from hostd and never from a surface: the agent, the tool, the risk and the reason. The number that waits stands beside the name of the screen"
       - "A Proposal is shown change by change in plain words: what it was, what it becomes and why. The words of the model are marked as such. `hn approvals` and the screen use the same code, which moves from the host to `@hn/spec-runtime`"
@@ -63,7 +63,7 @@ tasks:
     title: "Today"
     phase: P3
     depends_on: [WS05-P3-01, WS08-P3-03]
-    paths: ["apps/client/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/src/hostd/bridge.rs", "apps/desktop/src-tauri/tests/**", "apps/desktop/README.md", "docs/security/threat-model.md", "docs/architecture/09-generated-ui.md", ".github/workflows/ci.yml"]
     acceptance:
       - "The screen draws the Today surface that hostd serves, through `resolveSurface` and `SurfaceView`. It has no layout of its own for the plan"
       - "It asks again after an approval, at the end of a run, when the window comes to the front and at midnight. While hostd is away it keeps what it had and says from when that is"
@@ -72,12 +72,13 @@ tasks:
       - "The screen writes nothing: records change only through a Proposal and its approval"
     gate: P3-GATE-02
     size: S
-    security: false
+    security: true
+    labels: ["risk:security"]
   - id: WS08-P3-05
     title: "Settings: the state of the node, and memory"
     phase: P3
     depends_on: [WS10-P3-01]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "apps/desktop/README.md", "docs/security/threat-model.md", "Cargo.lock"]
     acceptance:
       - "It shows the version, whether agents can start, the model of each tier and its provider, and what is spent and left of the 8 hours and of the week, with the time of the reset (ADR-0047)"
       - "It lists the notes and the candidates with their agent and data class. The user promotes or discards one at a time, and sees the whole text before (C-19)"
@@ -91,7 +92,7 @@ tasks:
     title: "Conversations: find, read and delete"
     phase: P3
     depends_on: [WS08-P3-02, WS01-P3-02]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "apps/host/src/harness/**", "apps/host/src/cli/**"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "apps/host/src/harness/**", "apps/host/src/cli/**", "docs/security/threat-model.md", "apps/desktop/README.md", "docs/architecture/03-context-and-memory.md"]
     acceptance:
       - "The user finds an earlier conversation, reads it and goes on with it"
       - "Deleting asks first and says what it does: the conversation is never shown or sent to a model again, but its text stays in the event log of this node, and saved notes stay"
@@ -104,7 +105,7 @@ tasks:
     title: "Settings: change the model, the key and the budgets"
     phase: P3
     depends_on: [WS08-P3-05, WS02-P3-02]
-    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "docs/guides/dev-setup.md"]
+    paths: ["apps/client/**", "apps/desktop/src-tauri/**", "docs/guides/dev-setup.md", "docs/security/threat-model.md", "apps/desktop/README.md", "apps/desktop/AGENTS.md"]
     acceptance:
       - "A user who has only installed the app can set up a local model server or a cloud provider without a terminal"
       - "The key is entered in the way that ADR-0055 decides. It is never shown again, and never in a log, an error, the store of the page or a screenshot of a test (C-21)"

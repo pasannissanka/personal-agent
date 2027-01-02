@@ -1,15 +1,16 @@
 /**
  * hostd module `cli`: hostd itself and `hn`. Owning workstream: WS02. Constraints: C-06, C-19, C-24, C-26.
- * `hn replay` and `hn setup` open the node themselves, so hostd must be stopped. The others talk to the running hostd.
+ * `hn replay` opens the node itself, so hostd must be stopped. `hn setup` does it when no hostd runs. The others talk to the
+ * running hostd.
  * Architecture: docs/architecture/01-trust-zones-and-processes.md (see CONSTRAINTS.md for rules).
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { createLogger } from "@hn/log";
 import { Ulid } from "@hn/spec-schema";
 import type { Dial } from "../egress/index";
-import { LaunchError, launch, runEngined } from "../launcher/index";
+import { LaunchError, launch, programsOf, runEngined } from "../launcher/index";
 import { listenLocal } from "../transport/index";
 import type { StartMarks } from "../update/index";
 import { addAgent, agents, removeAgent } from "./agents";
@@ -26,6 +27,7 @@ import {
   stopHost,
   type Terminal,
 } from "./client";
+import { conversations, deleteConversation, showConversation } from "./conversations";
 import { HOST_VERSION, localHandler } from "./local";
 import { CliError, codeOf, type LogOptions, type NodeOptions, openLog, openNode } from "./node";
 import { openPrompt, type Prompt } from "./prompt";
@@ -46,7 +48,12 @@ export interface Io {
   launch?: NodeOptions["launch"];
   prompt?: Prompt;
   dialRemote?: Dial;
+  isBuilt?: boolean;
+  isContainer?: boolean;
 }
+
+/** The files that Docker and Podman put into every container. */
+const CONTAINER_MARKS = ["/.dockerenv", "/run/.containerenv"];
 
 const TICK_MS = 30_000;
 /** EX_CONFIG of sysexits.h. A service manager must not start hostd again after it (ADR-0054). */
@@ -54,12 +61,18 @@ const BAD_SETTING = 78;
 /** What only a change by the user can mend: a setting, or the choice of the data directory. */
 const SETTING_CODES: ReadonlySet<string | undefined> = new Set([
   "cli.bad_setting",
+  "launcher.program_variable",
   "transport.unsafe_directory",
   "transport.visible_to_children",
   "transport.path_too_long",
 ]);
 const USAGE = `usage: hn ask <text>            ask the main agent of the running hostd
        hn ask --continue <text> go on with the last conversation; without it each question starts fresh
+       hn conversations         list your conversations, the latest first
+       hn conversations show <id>
+                                show the questions and answers of one
+       hn conversations delete <id>
+                                delete one, after a question
        hn approvals             list the calls that wait for your approval
        hn approve <id>          allow one of them; its run goes on
        hn reject <id>           refuse one of them; its run goes on without it
@@ -105,14 +118,11 @@ const dataDirOf = ({ env }: Io) => resolve(env.HN_DATA_DIR || join(homedir(), ".
 export function optionsOf(io: Io): NodeOptions {
   const { env, err } = io;
   const dataDir = dataDirOf(io);
-  const beside = (name: string) => join(dirname(process.execPath), name);
-  const jail = env.HN_JAIL_BIN || beside("hn-jail");
-  const exe = env.HN_AGENTD_BIN || beside("agentd");
-  const engined = env.HN_ENGINED_BIN || beside("engined");
+  const { jail, agentd, engined } = programsOf(env, io.isBuilt);
   const cgroup = env.HN_CGROUP;
   const place = { jail, dataDir, ...(cgroup && { cgroup }) };
   const { llamaServerPort, nodeKeyPlace } = settingsOf(io, dataDir);
-  const start = io.launch ?? (() => launch({ kind: "agentd", exe, ...place }));
+  const start = io.launch ?? (() => launch({ kind: "agentd", exe: agentd, ...place }));
   /** A client gets only the code. This names what is missing on the machine. */
   const explained = async <T>(work: Promise<T>): Promise<T> => {
     try {
@@ -128,6 +138,8 @@ export function optionsOf(io: Io): NodeOptions {
     // Weaker than the keychain, so only on request (ADR-0037).
     ...(nodeKeyPlace === "file" && { keys: { newKey: "file" } }),
     ...(llamaServerPort !== undefined && { llamaServerPort }),
+    ...(env.HN_LLAMA_PORT && { isPortFixed: true }),
+    ...(io.dialRemote && { dialRemote: io.dialRemote }),
     launch: () => explained(start()),
     solve: (request, signal) => explained(runEngined({ exe: engined, signal, ...place }, request)),
   };
@@ -245,6 +257,7 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
   const terminal: Terminal = {
     ...io,
     dataDir: dataDirOf(io),
+    isContainer: io.isContainer ?? CONTAINER_MARKS.some((file) => existsSync(file)),
     readLine: (question) => readLine(io, question),
   };
   const text = rest.join(" ").trim();
@@ -267,6 +280,12 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
     return note && changeMemory(note, rest[0], terminal);
   }
   const change = { ...terminal, confirm: (question: string) => confirm(io, question) };
+  if (command === "conversations" && rest.length > 0) {
+    const conversation = onlyId(rest.slice(1));
+    if (!conversation) return undefined;
+    if (rest[0] === "show") return showConversation(conversation, terminal);
+    return rest[0] === "delete" ? deleteConversation(conversation, change) : undefined;
+  }
   if (command === "agents" && rest.length === 2 && rest[1]) {
     if (rest[0] === "add") return addAgent(rest[1], change);
     return rest[0] === "remove" ? removeAgent(rest[1], change) : undefined;
@@ -280,6 +299,7 @@ function clientCommand([command, ...rest]: readonly string[], io: Io) {
   if (rest.length > 0) return undefined;
   if (command === "agents") return agents(terminal);
   if (command === "rules") return rules(terminal);
+  if (command === "conversations") return conversations(terminal);
   if (command === "approvals") return approvals(terminal);
   if (command === "questions") return questions(terminal);
   if (command === "memory") return memory(terminal);

@@ -5,7 +5,7 @@ mod support;
 use support::{App, WAIT};
 
 #[test]
-fn c_15_the_one_command_of_the_app_needs_a_capability() {
+fn c_15_the_commands_of_the_app_need_a_capability() {
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/gen/schemas/acl-manifests.json"
@@ -19,12 +19,13 @@ fn c_15_the_one_command_of_the_app_needs_a_capability() {
         .expect("the app's own")
         .keys()
         .collect();
-    assert_eq!(names, ["hostd"]);
-    let commands = &permissions["hostd"]["commands"];
-    assert_eq!(
-        commands,
-        &serde_json::json!({ "allow": ["hostd"], "deny": [] })
-    );
+    assert_eq!(names, ["hostd", "open-setup", "setup"]);
+    for name in names {
+        let command = name.replace('-', "_");
+        let commands = &permissions[name]["commands"];
+        let expected = serde_json::json!({ "allow": [command], "deny": [] });
+        assert_eq!(commands, &expected);
+    }
 }
 
 // One test: the app allows one instance for each user.

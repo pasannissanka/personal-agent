@@ -1,4 +1,5 @@
 /** The commands of `hn` that are local clients of the running hostd (ADR-0046). They never open the node themselves. */
+import { proposalLines, proposalOf, visible } from "@hn/spec-runtime";
 import {
   connectLocal,
   type LocalConnection,
@@ -7,8 +8,7 @@ import {
   TransportError,
 } from "../transport/index";
 import { failedVersion } from "../update/index";
-import { budgetLines } from "./budget";
-import { isShownProposal, proposalLines } from "./proposal-view";
+import { budgetLines, localTime } from "./budget";
 
 export interface Terminal {
   dataDir: string;
@@ -17,6 +17,8 @@ export interface Terminal {
   err: (line: string) => void;
   /** Aborted when the user stops `hn`. */
   stop: AbortSignal;
+  /** `hn` and hostd run in a container, where the advice for an installation does not fit. */
+  isContainer?: boolean;
   /** Asks the person at the terminal. Undefined when nobody types there, or they gave no answer. */
   readLine?: (question: string) => Promise<string | undefined>;
 }
@@ -41,19 +43,8 @@ const HOW_TO_START =
 export const printable = (text: string) =>
   text.replace(/(?![\n\t])[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "");
 
-/**
- * For what the user decides about: a character that a terminal acts on or does not show is written as its code, so that
- * the user sees that it is there.
- */
-export const visible = (text: string) =>
-  text.replace(
-    /(?![\n ])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Zs}\u2800]/gu,
-    (char) =>
-      Array.from(
-        { length: char.length },
-        (_, at) => `\\u${char.charCodeAt(at).toString(16).padStart(4, "0")}`,
-      ).join(""),
-  );
+const HOW_TO_START_CONTAINER =
+  "No hostd runs on this data directory. On the host, `docker compose up -d` starts it, and `docker compose logs` says why it ended.";
 
 const isNotRunning = (error: unknown) =>
   error instanceof TransportError && error.code === "transport.not_running";
@@ -67,14 +58,28 @@ const NO_AGENTS: Readonly<Record<string, string>> = {
   "launcher.no_limits": "hostd has no cgroup of its own. Start it as the service homenode.",
 };
 
-function whyRefused({ code, detail }: Refusal): string {
+const OUR_COMPOSE = "Start the container with the compose.yaml of Home Node";
+const NO_NAMESPACE = `The container lets the jail make no namespace. ${OUR_COMPOSE}, which names its seccomp profile, and where the host uses AppArmor, load the profile of Home Node there.`;
+/** The same in a container (docs/ops/docker.md). */
+const NO_AGENTS_CONTAINER: Readonly<Record<string, string>> = {
+  "jail.userns_blocked": NO_NAMESPACE,
+  "jail.bwrap_failed": NO_NAMESPACE,
+  "jail.bwrap_missing": "The image has no bubblewrap. Build it again.",
+  "jail.landlock_too_old": "The jail needs Linux 6.7 or later on the host of the container.",
+  "launcher.no_limits": `hostd cannot make cgroups in this container. ${OUR_COMPOSE}, with Docker 28 or later on a host with cgroup v2.`,
+  "launcher.no_status": `The jail did not start. The container must not have no-new-privileges. ${OUR_COMPOSE}.`,
+};
+const adviceFor = (code: string, { isContainer }: Terminal): string | undefined =>
+  (isContainer ? NO_AGENTS_CONTAINER : NO_AGENTS)[code];
+
+function whyRefused({ code, detail }: Refusal, terminal: Terminal): string {
   switch (code) {
     case "busy":
       return "hostd works on another question. Try again when it is done; `hn approvals` and `hn questions` show whether it waits for you.";
     case "no_routing":
       return "There is no active model-routing.json in the data directory.";
     case "agents_unavailable":
-      return `No agent can start here: ${detail ?? code}. ${NO_AGENTS[detail ?? ""] ?? "The output of hostd can say more."}`;
+      return `No agent can start here: ${detail ?? code}. ${adviceFor(detail ?? "", terminal) ?? "The output of hostd can say more."}`;
     case "not_found":
       return "There is no such approval. `hn approvals` lists what waits.";
     case "not_pending":
@@ -103,8 +108,9 @@ async function connect(terminal: Terminal, onEvent?: (notice: Notice) => void) {
   try {
     return await connectLocal({ dataDir: terminal.dataDir, ...(onEvent && { onEvent }) });
   } catch (error) {
-    if (isNotRunning(error)) terminal.err(`transport.not_running: ${HOW_TO_START}`);
-    else throw error;
+    if (!isNotRunning(error)) throw error;
+    const how = terminal.isContainer ? HOW_TO_START_CONTAINER : HOW_TO_START;
+    terminal.err(`transport.not_running: ${how}`);
     return undefined;
   }
 }
@@ -112,8 +118,8 @@ async function connect(terminal: Terminal, onEvent?: (notice: Notice) => void) {
 const UNEXPECTED = "hostd gave an unexpected answer.";
 
 /** For an answer that is not the one that was asked for. */
-export function reject(answer: LocalResult, { err }: Terminal): 1 {
-  err(answer.status === "refused" ? whyRefused(answer) : UNEXPECTED);
+export function reject(answer: LocalResult, terminal: Terminal): 1 {
+  terminal.err(answer.status === "refused" ? whyRefused(answer, terminal) : UNEXPECTED);
   return 1;
 }
 
@@ -180,7 +186,8 @@ async function follow(
     async (connection) => {
       const answer = await start(connection);
       if (answer.status !== "started") return refuse(answer, terminal);
-      const { run_id } = answer;
+      const { run_id, earlier_withheld } = answer;
+      if (earlier_withheld) err(WITHHELD);
       // A run goes on without its client. When it is over already, its end is on the way.
       const cancel = () => void connection.request("run.cancel", { run_id }).catch(() => {});
       stop.addEventListener("abort", cancel, { once: true });
@@ -209,6 +216,10 @@ async function follow(
     onEvent,
   );
 }
+
+/** The model does not hear of it (C-04). */
+const WITHHELD =
+  "A part of this conversation was left out: this model may not see it. The agent does not know that.";
 
 /** Asks for the words that the user typed as arguments. Nothing else may come here: hostd trusts them (C-19). */
 export async function ask(
@@ -265,19 +276,21 @@ export async function all<T extends { id: string; ref?: string }>(
 const allApprovals = ({ request }: LocalConnection) =>
   all<Approval>((from) => request("approval.list", from));
 
-const showApproval = ({ id, tool, agent, risk, reason, args }: Approval) =>
-  visible(
+function showApproval({ id, tool, agent, risk, reason, args }: Approval): string {
+  const proposal = proposalOf(tool, args);
+  return visible(
     [
       id,
       `  tool: ${tool}`,
       `  agent: ${agent}`,
       `  risk: ${risk}`,
       ...(reason === undefined ? [] : [`  reason: ${reason}`]),
-      ...(tool === "propose" && isShownProposal(args)
-        ? proposalLines(args).map((line) => `  ${line}`)
+      ...(proposal
+        ? proposalLines(proposal).map((line) => `  ${line}`)
         : [`  arguments: ${JSON.stringify(args, null, 2).replaceAll("\n", "\n  ")}`]),
     ].join("\n"),
   );
+}
 
 async function showPause(
   connection: LocalConnection,
@@ -495,20 +508,24 @@ export async function status(terminal: Terminal): Promise<number> {
         ? "agents: can start here"
         : `agents: cannot start here (${agents.code})`,
     );
-    const why = agents.status === "ready" ? undefined : NO_AGENTS[agents.code];
+    const why = agents.status === "ready" ? undefined : adviceFor(agents.code, terminal);
     if (why) out(`  ${why}`);
     if (questions.length > 0) {
       out(`questions: ${questions.length} open; \`hn questions\` shows them`);
       for (const { id, agent } of questions) out(visible(`  ${id}, from ${agent}`));
     }
     if (!routing) {
-      out("models: no usable model-routing.json; stop hostd and run `hn setup`");
+      out("models: no usable model-routing.json; run `hn setup`");
       return 0;
     }
     out(`models: routing ${routing.version}, ${routing.status}`);
     for (const { tier, provider, model } of routing.tiers)
       out(printable(`  ${tier}: ${provider}, ${model}`));
     for (const line of budgetLines(host.budget)) out(line);
+    // So that the user notices a change that another program made (ADR-0055).
+    if (host.setup_changed_at) {
+      out(`models last changed: ${localTime(host.setup_changed_at)}`);
+    }
     return 0;
   } finally {
     connection.close();

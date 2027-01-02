@@ -142,6 +142,22 @@ tasks:
     gate: P4-GATE-04
     size: S
     security: false
+  - id: WS04-P5-01
+    title: "Agents find and use the tools of connectors"
+    phase: P5
+    depends_on: [WS02-P5-01]
+    paths: ["packages/harness-core/**", "apps/agentd/**", "packs/core/**", "specs/fixtures/packs/day-planner/**", "specs/fixtures/packs/day-planner.agent.json", "apps/host/src/registry/core-pack.json", "apps/host/src/registry/core-pack.bun.test.ts", "apps/host/src/harness/**", "apps/host/src/mcp/server/**", "packages/spec-schema/**", "specs/**", "crates/hn-specs/**", "evals/suites/routing/**", "docs/architecture/02-harness.md"]
+    acceptance:
+      - "An agent sees which connectors there are, in the user's words. It gets the definitions of their tools when it looks for them, and not all of them in every prompt. The PR says how many tokens a prompt has with none and with 50 tools"
+      - "An agent reaches only connectors that its definition allows. A subagent gets no more than its parent (C-11)"
+      - "Descriptions, answers and errors of a server reach the model only fenced (C-29)"
+      - "The main agent and the day planner read appointments from a connected calendar before they plan, and keep them free. Without a calendar they work as before"
+      - "An appointment from a connector is not copied into the records without a Proposal that the user approves (C-13)"
+      - "Prompt and pack version are raised, with a CHANGELOG entry and cases in the routing suite (C-27)"
+    gate: P5-GATE-02
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS04 Harness runtime

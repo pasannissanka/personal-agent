@@ -23,6 +23,15 @@
 # apps/host/src/transport/** (C-23)
 /apps/host/src/transport/** @OWNER
 
+# apps/host/src/cli/models.ts (C-04, C-21)
+/apps/host/src/cli/models.ts @OWNER
+
+# apps/host/src/cli/setup-files.ts (C-21)
+/apps/host/src/cli/setup-files.ts @OWNER
+
+# apps/host/src/cli/setups.ts (C-03, C-04, C-21)
+/apps/host/src/cli/setups.ts @OWNER
+
 # apps/host/src/harness/permissions/** (C-10, C-11, C-12, C-13)
 /apps/host/src/harness/permissions/** @OWNER
 

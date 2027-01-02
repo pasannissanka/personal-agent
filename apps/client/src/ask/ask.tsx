@@ -6,8 +6,11 @@ import { type ScrollViewInstance, View } from "react-native";
 import type { NodeState } from "../bridge";
 import { Notice, Trouble } from "../node";
 import { Page, READABLE } from "../page";
+import { Conversations } from "./conversations";
 import { Field } from "./field";
+import type { Past } from "./past";
 import {
+  canLeave,
   canStartNew,
   isWaiting,
   openTurn,
@@ -16,29 +19,45 @@ import {
   type TalkState,
   type Turn,
 } from "./talk";
-import { agentName, clock, duration, plain, SAID, stepText, whyFailed } from "./words";
+import { agentName, clock, duration, plain, SAID, stepText, WITHHELD, whyFailed } from "./words";
 
 /** After this long the screen says that a model on this computer is slow, and that nothing is wrong. */
 const LONG = 20_000;
 
 export function Ask(props: {
   talk: Talk;
+  past: Past;
   node: NodeState | undefined;
   theme: Theme;
   isWide: boolean;
   onApprovals: () => void;
 }) {
-  const { talk, node, theme, isWide, onApprovals } = props;
+  const { talk, past, node, theme, isWide, onApprovals } = props;
   const { color, space, size } = theme;
   const state = useSyncExternalStore(talk.subscribe, talk.snapshot);
   useEffect(() => talk.open(), [talk]);
   const run = openTurn(state);
   const last = state.turns.at(-1);
   const page = useRef<ScrollViewInstance>(null);
+  const [isListOpen, setListOpen] = useState(false);
   // Whatever is new stands at the end.
-  const end = `${last?.run_id} ${last?.end?.outcome} ${state.questions.length} ${state.approvals} ${state.sending?.at} ${state.trouble?.[0]}`;
+  const end = `${isListOpen} ${last?.run_id} ${last?.end?.outcome} ${state.questions.length} ${state.approvals} ${state.sending?.at} ${state.trouble?.[0]}`;
   useEffect(() => page.current?.scrollToEnd({ animated: false }), [end]);
   const isEmpty = state.isRead && !last && !state.sending;
+  if (isListOpen) {
+    return (
+      <Conversations
+        {...{ past, node, theme, isWide }}
+        current={state.conversation}
+        isBusy={!canLeave(state)}
+        onOpen={(id) => {
+          talk.choose(id);
+          setListOpen(false);
+        }}
+        onBack={() => setListOpen(false)}
+      />
+    );
+  }
   return (
     <View style={{ flex: 1 }}>
       <Page ref={page} theme={theme} isWide={isWide}>
@@ -55,7 +74,13 @@ export function Ask(props: {
         ) : null}
         <View role="log" aria-label="Conversation" style={{ gap: space.l }}>
           {state.turns.map((turn) => (
-            <TurnView key={turn.run_id} turn={turn} why={state.why[turn.run_id]} theme={theme} />
+            <TurnView
+              key={turn.run_id}
+              turn={turn}
+              why={state.why[turn.run_id]}
+              isWithheld={state.withheld[turn.run_id] === true}
+              theme={theme}
+            />
           ))}
           {state.sending ? <Asked text={state.sending.text} theme={theme} /> : null}
         </View>
@@ -109,6 +134,7 @@ export function Ask(props: {
               state={canStartNew(state) ? undefined : "disabled"}
               onPress={() => talk.startNew()}
             />
+            <Button label="Conversations" emphasis="quiet" onPress={() => setListOpen(true)} />
             <Text
               text={
                 run
@@ -141,12 +167,18 @@ function Asked({ text, at, theme }: { text: string; at?: string; theme: Theme })
   );
 }
 
-function TurnView(props: { turn: Turn; why: readonly [string, string] | undefined; theme: Theme }) {
-  const { turn, why, theme } = props;
+function TurnView(props: {
+  turn: Turn;
+  why: readonly [string, string] | undefined;
+  isWithheld: boolean;
+  theme: Theme;
+}) {
+  const { turn, why, isWithheld, theme } = props;
   const { question, asked_at, end } = turn;
   return (
     <View style={{ gap: theme.space.m }}>
       <Asked text={question.text} at={asked_at} theme={theme} />
+      {isWithheld ? <Text text={WITHHELD} variant="label" tone="warning" /> : null}
       <End end={end} why={why} theme={theme} />
     </View>
   );

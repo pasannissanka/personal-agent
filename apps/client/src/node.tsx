@@ -3,22 +3,28 @@ import type { Theme } from "@hn/tokens";
 import { Text } from "@hn/ui-catalog";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import type { Talk } from "./ask/talk";
-import type { Bridge, NodeState } from "./bridge";
+import type { Bridge, NodeState, Notice as Told } from "./bridge";
 
-/** Undefined until it is known. `talk` hears everything too, because the bridge has only one listener. */
+interface Hearer {
+  hear(notice: Told): void;
+  close(): void;
+}
+
+/** Undefined until it is known. `hearers` hear everything too, because the bridge has only one listener. */
 export function useNodeState(
   bridge: Bridge | undefined,
-  talk: Talk | undefined,
+  hearers: readonly Hearer[],
 ): NodeState | undefined {
   const [state, setState] = useState<NodeState>();
   useEffect(() => {
     bridge?.listen((notice) => {
       if (notice.kind === "node") setState(notice.state);
-      talk?.hear(notice);
+      for (const hearer of hearers) hearer.hear(notice);
     });
-    return () => talk?.close();
-  }, [bridge, talk]);
+    return () => {
+      for (const hearer of hearers) hearer.close();
+    };
+  }, [bridge, hearers]);
   return state;
 }
 

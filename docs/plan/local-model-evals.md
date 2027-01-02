@@ -32,7 +32,7 @@ Three things are missing for this today:
 
 1. **No agent can answer from `local_only` data, not even on the local tier.** The jobs `main_agent` and `subagent_default` stop at `pseudonymizable`. hostd withholds such a record from the run.
 2. **A question that needs both kinds of data has no path.** What a subagent has seen counts for its parent (`WS03-P4-01`), so a cloud main agent could not go on after a private subagent. Proposal for an ADR: hostd starts a local run with read tools only, its answer goes straight to the user, and the cloud run learns only that the question was answered on the node.
-3. **Names are not replaced yet** before `pseudonymizable` data goes to a cloud model, although [privacy.md](../design/privacy.md) promises it. No card has it. It has to be built before the cloud half is measured, because stand-ins for names can change the answers.
+3. **Names are not replaced yet** before `pseudonymizable` data goes to a cloud model, although [privacy.md](../design/privacy.md) promises it. `WS03-P5-01` of step A5 does that. It has to be done before the cloud half is measured, because stand-ins for names can change the answers.
 
 The ADR comes first. It touches C-04, so it needs a `sandbox-reviewer` pass and the maintainer's yes.
 
@@ -97,7 +97,7 @@ At the 30 s for a reader case that the suite plans with, 100 cases three times t
 | --- | ------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------- |
 | 1   | Evals through the real hostd (`WS11-P1-04`, open since P1)                                              | WS11       | Before the reader of P5                |
 | 2   | Round 1 for the reader only, which picks a **provisional** model                                        | WS11, WS06 | With the reader of P5                  |
-| 3   | Names replaced before data goes to the cloud; needs its own ADR and card                                | WS03       | Before the first connector             |
+| 3   | Names replaced before data goes to the cloud (`WS03-P5-01`, ADR-0061)                                   | WS03       | Step A5                                |
 | 4   | ADR: how private questions are routed; then the private answer in hostd                                 | WS04, WS03 | Start of step E                        |
 | 5   | Cases: about 100 each for `reader` and `private-answer`, 120 for `routing`; the other suites filled up  | WS11       | Step E; today a suite has 1 to 8 cases |
 | 6   | A runner that tries several models, and measures time and memory                                        | WS11       | Step E                                 |

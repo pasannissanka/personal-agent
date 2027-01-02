@@ -20,6 +20,8 @@ import { marksOf, openLog } from "./node";
 
 const MAIN = join(import.meta.dir, "../../../agentd/src/main.ts");
 const CANARY = "zzcanaryqqqqqqqq";
+const WITHHELD =
+  "A part of this conversation was left out: this model may not see it. The agent does not know that.";
 const WIN = process.platform === "win32";
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -42,12 +44,17 @@ function tempDir(): string {
 }
 
 /** `hn <args>` as a client of the hostd of `dataDir`. */
-function hn(args: string[], dataDir: string, stop = new AbortController().signal) {
+function hn(
+  args: string[],
+  dataDir: string,
+  stop = new AbortController().signal,
+  isContainer = false,
+) {
   const out: string[] = [];
   const err: string[] = [];
   const env = { HN_DATA_DIR: dataDir, HN_NODE_KEY_PLACE: "file" };
   const io = { out: (l: string) => void out.push(l), err: (l: string) => void err.push(l) };
-  return { out, err, done: runCli(args, { ...io, env, stop }) };
+  return { out, err, done: runCli(args, { ...io, env, stop, isContainer }) };
 }
 
 interface Setup {
@@ -58,10 +65,18 @@ interface Setup {
   jail?: string;
   /** Whether hostd knows where the model is. */
   port?: boolean;
+  /** One that a hostd before it has used. */
+  dataDir?: string;
 }
 /** `hn` without arguments, once it takes clients. */
-async function hostd({ script, routing = true, launch, jail, port = true }: Setup = {}) {
-  const dataDir = tempDir();
+async function hostd({
+  script,
+  routing = true,
+  launch,
+  jail,
+  port = true,
+  dataDir = tempDir(),
+}: Setup = {}) {
   if (routing)
     fs.writeFileSync(join(dataDir, "model-routing.json"), JSON.stringify(localRouting()));
   const llm = await serveModel(script);
@@ -128,6 +143,7 @@ test("status says what is in force; stop is acknowledged and ends hostd", async 
       window: { limit_usd: 5, spent_usd: 0, resets_at: null },
       week: { limit_usd: null, spent_usd: 0, resets_at: expect.any(String) },
     },
+    setup_changed_at: expect.any(String),
   });
   expect(await me.request("stop", {})).toEqual({ status: "ack" });
   expect(await node.code).toBe(0);
@@ -333,18 +349,6 @@ test("a surface that is not in force is not found", async () => {
   });
 }, 30_000);
 
-test("C-21 hostd does not take a setup yet, and repeats nothing of it", async () => {
-  const me = await (await hostd()).client();
-  const change = { local: { model: "synthetic-local", port: 8080 }, cloud: null };
-  const change_hash = `sha256:${"0".repeat(64)}`;
-  const none = { status: "refused", code: "unsupported" } as const;
-  expect(await me.request("setup.read", {})).toEqual(none);
-  expect(await me.request("setup.preview", { change })).toEqual(none);
-  expect(await me.request("setup.apply", { change, change_hash, key: "synthetic-key" })).toEqual(
-    none,
-  );
-}, 30_000);
-
 test("a conversation is busy while its run works; how it ended is read back", async () => {
   const node = await hostd({ script: { silent: "hold" } });
   const me = await node.client();
@@ -404,6 +408,51 @@ test("hn ask --continue goes on with the last conversation; without it a questio
   expect(next).not.toContain("older synthetic words");
   expect(next).not.toContain("--continue");
   expect(await asked("fresh", "one")).not.toContain(EARLIER);
+}, 30_000);
+
+test("C-04 canary: a model that may not see an earlier answer does not get it; only the user is told", async () => {
+  const answers = [CANARY, "synthetic answer"];
+  const before = await hostd({ script: { next: () => answers.shift() ?? "" } });
+  const me = await before.client();
+  const first = await me.request("ask", { text: "first synthetic question", typed: true });
+  if (first.status !== "started") throw new Error(first.status);
+  expect(first.earlier_withheld).toBe(false);
+  await me.endOf(first.run_id);
+  const next = { text: "and then", typed: true, conversation_id: first.run_id };
+  const second = await me.request("ask", next);
+  // This model may see all of it.
+  expect(second).toMatchObject({ status: "started", earlier_withheld: false });
+  if (second.status === "started") await me.endOf(second.run_id);
+  expect(system(before, before.llm.requests.length - 1)).toContain(CANARY);
+  await me.request("stop", {});
+  await before.code;
+
+  // As if a subagent of the first run had read something that stays on this node.
+  const { dataDir } = before;
+  const { store, close } = await openLog({
+    dataDir,
+    log: createLogger({ sink: () => {}, now: () => 0 }),
+    keys: { newKey: "file", credentials: [] },
+  });
+  store.run("UPDATE run SET mark = 'local_only' WHERE id = ?", first.run_id);
+  close();
+  const node = await hostd({ dataDir, routing: false, script: { next: () => "ok" } });
+  const again = hn(["ask", "--continue", "once", "more"], dataDir);
+  expect([await again.done, again.out, again.err]).toEqual([
+    0,
+    ["ok"],
+    [WITHHELD, "coordinator: thinking"],
+  ]);
+  const sent = JSON.stringify(node.llm.requests);
+  expect(sent).toContain("first synthetic question");
+  expect(sent).toContain("synthetic answer");
+  for (const hidden of [CANARY, WITHHELD, "earlier_withheld"]) {
+    expect(sent.includes(hidden)).toBe(false);
+  }
+  // A new conversation has nothing to leave out.
+  const fresh = hn(["ask", "something", "else"], dataDir);
+  expect(await fresh.done).toBe(0);
+  expect(fresh.err).not.toContain(WITHHELD);
 }, 30_000);
 
 // hn as a client.
@@ -489,6 +538,30 @@ test("C-07 hn ask and hn status name the cause when the jail refuses; hostd prin
     expect.stringContaining("AppArmor profile"),
   ]);
   expect(node.said).toContain("user namespaces[31m are off");
+}, 30_000);
+
+test("in a container, hn names what works there and not the service", async () => {
+  const launch = async () => {
+    throw new LaunchError("launcher.no_limits", "no cgroup here");
+  };
+  const node = await hostd({ launch });
+  const said = async (command: string[], isContainer: boolean, dataDir = node.dataDir) => {
+    const run = hn(command, dataDir, undefined, isContainer);
+    await run.done;
+    return [...run.out, ...run.err].join("\n");
+  };
+  for (const command of [["status"], ["ask", "hi"]]) {
+    const outside = await said(command, false);
+    expect(outside).toContain("launcher.no_limits");
+    expect(outside).toContain("Start it as the service homenode.");
+    const inside = await said(command, true);
+    expect(inside).toContain("launcher.no_limits");
+    expect(inside).toContain("compose.yaml");
+    expect(inside).not.toContain("service homenode");
+  }
+  const empty = tempDir();
+  expect(await said(["ask", "hi"], false, empty)).toContain("in another terminal");
+  expect(await said(["ask", "hi"], true, empty)).toContain("docker compose up -d");
 }, 30_000);
 
 test("C-07 without a jail nothing is launched, and there is no answer", async () => {
@@ -606,6 +679,7 @@ test("hn status says what hostd has in force", async () => {
       "  small: example-cloud, cloud:example-small",
       "  large: example-cloud, cloud:example-large",
       "budget: none is set for the week, so paid calls are off",
+      expect.stringMatching(/^models last changed: .*\d\d:\d\d/),
     ],
   ]);
 }, 30_000);
@@ -621,7 +695,7 @@ test("hn status says why agents cannot start, and that there is no routing", asy
     [
       `hostd: running, version ${HOST_VERSION}`,
       "agents: cannot start here (launcher.refused)",
-      "models: no usable model-routing.json; stop hostd and run `hn setup`",
+      "models: no usable model-routing.json; run `hn setup`",
     ],
   ]);
 }, 30_000);

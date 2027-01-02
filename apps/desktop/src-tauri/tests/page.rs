@@ -4,9 +4,11 @@ mod node;
 mod web;
 
 use hn_desktop::window;
-use node::{Data, answer, false_hostd, key, welcome_of};
+use node::{Data, answer, false_hostd, key, refused, result_of, welcome_of};
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::task::JoinHandle;
 use web::{ask, wait_for, with_page};
 
 /// Left, top, width and height of each element.
@@ -55,6 +57,24 @@ fn is_laid_out(app: &AppHandle) {
     assert_eq!(ask(app, "main", heading), json!("28px"));
 }
 
+/// What hostd serves, and nothing of a record is more than text. The check of the page needs no code from text (C-15).
+fn c_29_today_is_the_surface_of_hostd(app: &AppHandle) {
+    let shown = "document.querySelector('main').textContent.includes('Synthetic task') || null";
+    wait_for(app, "main", shown);
+    let texts = "[...document.querySelectorAll('main h1, main [role=listitem]')].map((one) => one.textContent)";
+    assert_eq!(
+        ask(app, "main", texts),
+        json!([
+            "Today",
+            "Plan",
+            "Shifts and appointments",
+            "Open tasks",
+            TASK
+        ])
+    );
+    assert_eq!(boxes(app, "main img").len(), 0);
+}
+
 fn opens_a_place(app: &AppHandle) {
     ask(
         app,
@@ -64,7 +84,24 @@ fn opens_a_place(app: &AppHandle) {
     let open = "document.querySelector('main h1').textContent === 'Approvals' || null";
     wait_for(app, "main", open);
     let current = "document.querySelector('[aria-current=page]').textContent";
-    assert_eq!(ask(app, "main", current), json!("Approvals"));
+    assert_eq!(ask(app, "main", current), json!("Approvals1"));
+}
+
+/// The call that waits is on the screen, and hostd gets the yes for it.
+fn c_13_a_yes_is_for_the_call_on_the_screen(app: &AppHandle) {
+    let shown = "document.querySelector('main [role=group][aria-label*=wants]')?.textContent";
+    let shown = wait_for(app, "main", shown);
+    let shown = shown.as_str().unwrap();
+    assert!(shown.contains("mcp__notes__create_page"), "{shown}");
+    assert!(shown.contains("\"title\": \"Synthetic page\""), "{shown}");
+    // A press right after the list has changed counts for nothing.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let yes = "[...document.querySelectorAll('main button')].filter((button) => button.textContent === 'Yes')";
+    assert_eq!(ask(app, "main", &format!("{yes}.length")), json!(1));
+    ask(app, "main", &format!("({yes}[0].click(), true)"));
+    let nothing_waits =
+        "document.querySelector('[aria-current=page]').textContent === 'Approvals' || null";
+    wait_for(app, "main", nothing_waits);
 }
 
 /// Tries what a page that went wrong would try. Each says "refused", or what it got.
@@ -261,18 +298,134 @@ fn a_long_answer_and_long_events_arrive_whole(app: &AppHandle, long: &str) {
 }
 
 fn c_15_the_page_cannot_stop_the_node(app: &AppHandle) {
-    for method in ["stop", "memory.list"] {
+    for method in ["stop", "setup.read"] {
         let request = json!({ "method": method, "params": {} }).to_string();
         assert_eq!(hostd(app, &request), json!({ "error": "not_allowed" }));
     }
 }
 
+/// Only the small window changes the setup. The main page can open it, and cannot ask for anything else (ADR-0055).
+fn c_21_only_the_window_for_the_setup_may_change_it(app: &AppHandle) {
+    let read = json!({ "method": "setup.read", "params": {} }).to_string();
+    let call = |window: &str, command: &str, args: Value| {
+        let invoke = format!(
+            "(delete window.got, window.__TAURI_INTERNALS__.invoke('{command}', {args})\
+             .then(() => {{ window.got = 'done' }}, (error) => {{ window.got = String(error) }}), true)"
+        );
+        assert_eq!(ask(app, window, &invoke), json!(true));
+        let got = wait_for(app, window, "window.got ?? null");
+        got.as_str().unwrap().to_owned()
+    };
+    let got = call("main", "setup", json!({ "request": read }));
+    assert!(got.contains("not allowed"), "{got}");
+    assert!(app.get_webview_window("setup").is_none());
+    assert_eq!(call("main", "open_setup", json!({})), "done");
+    wait_for(
+        app,
+        "setup",
+        "document.querySelector('main [role=heading]')?.textContent === 'Models and budgets' || null",
+    );
+    // Its own page, and nothing of the main one.
+    assert_eq!(ask(app, "setup", "location.pathname"), "/setup.html");
+    assert_eq!(boxes(app, "nav").len(), 1);
+    let places = "document.querySelectorAll('nav').length";
+    assert_eq!(ask(app, "setup", places), json!(0));
+    // The one hostd of this test talks to the main page.
+    let got = call("setup", "setup", json!({ "request": status() }));
+    assert_eq!(got, "not_allowed");
+    for (command, args) in [
+        ("hostd", json!({ "request": status() })),
+        ("open_setup", json!({})),
+    ] {
+        let got = call("setup", command, args);
+        assert!(got.contains("not allowed"), "{command}: {got}");
+    }
+}
+
+/// A false hostd that answers each request by its method, because the page asks what waits whenever something happens.
+/// It takes only a yes to the one call that waits.
+async fn talk(stream: impl AsyncRead + AsyncWrite + Unpin, started: String, conversation: Value) {
+    let mut stream = BufReader::new(stream);
+    let mut waits = result_of(include_str!(
+        "../../../../specs/fixtures/local-response/v1/valid/approvals.json"
+    ));
+    let yes = json!({ "approval_id": waits["items"][0]["id"], "decision": "approved" });
+    loop {
+        let mut line = String::new();
+        if stream.read_line(&mut line).await.unwrap_or(0) == 0 {
+            return;
+        }
+        let request: Value = serde_json::from_str(&line).unwrap();
+        let id = request["id"].as_i64().unwrap();
+        let run = json!({ "status": "started", "run_id": RUN });
+        let answers = match request["method"].as_str().unwrap() {
+            "hello" => welcome_of(&key(), 1, 4),
+            "surface.read" => answer(id, today()),
+            "approval.list" => answer(id, waits.clone()),
+            "approval.decide" if request["params"] == yes => {
+                waits["items"] = json!([]);
+                answer(id, run)
+            }
+            "ask" => answer(id, run) + &started,
+            "conversation.read" => answer(id, conversation.clone()),
+            _ => refused(id),
+        };
+        // The page may have left on purpose.
+        let _ = stream.write_all(answers.as_bytes()).await;
+    }
+}
+
+const TASK: &str = "Synthetic task <img src=x>";
+
+/// The surface that ships, with one task.
+fn today() -> Value {
+    let mut body: Value =
+        serde_json::from_str(include_str!("../../../../packs/core/surfaces/today.json")).unwrap();
+    // hostd keeps it beside the body.
+    body.as_object_mut().unwrap().remove("version");
+    let result = |rows: Value| json!({ "data": { "rows": rows }, "data_class": "local_only", "as_of": "2026-03-02T08:00:00Z" });
+    json!({
+        "status": "surface",
+        "id": "today",
+        "version": "1.0.0",
+        "body": body,
+        "results": {
+            "plan": result(json!([])),
+            "events": result(json!([])),
+            "tasks": result(json!([{ "title": TASK }])),
+        }
+    })
+}
+
 const RUN: &str = "01JZ0000000000000000000000";
 
-fn serve(data: &Data, answers: Vec<String>) -> tokio::task::JoinHandle<Vec<Value>> {
+#[cfg(unix)]
+fn listen(data: &Data) -> impl Future<Output = tokio::net::UnixStream> + use<> {
+    let listener = tokio::net::UnixListener::bind(data.local("hostd.sock")).unwrap();
+    async move { listener.accept().await.unwrap().0 }
+}
+
+#[cfg(windows)]
+fn listen(
+    data: &Data,
+) -> impl Future<Output = tokio::net::windows::named_pipe::NamedPipeServer> + use<> {
+    let name = format!(r"\\.\pipe\homenode-{:032x}", std::process::id());
+    let server = tokio::net::windows::named_pipe::ServerOptions::new()
+        .first_pipe_instance(true)
+        .create(&name)
+        .unwrap();
+    std::fs::write(data.local("pipe"), name).unwrap();
+    async move {
+        server.connect().await.unwrap();
+        server
+    }
+}
+
+fn serve(data: &Data, started: String, conversation: Value) -> JoinHandle<()> {
     let runtime = tauri::async_runtime::handle();
     let _inside = runtime.inner().enter();
-    false_hostd(data, answers)
+    let page = listen(data);
+    tokio::spawn(async move { talk(page.await, started, conversation).await })
 }
 
 #[test]
@@ -282,26 +435,27 @@ fn c_03_c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
         let params = json!({ "run_id": RUN, "end": end });
         json!({ "jsonrpc": "2.0", "method": "run.ended", "params": params }).to_string() + "\n"
     };
-    let started = answer(2, json!({ "status": "started", "run_id": RUN }))
-        + &ended(json!({ "outcome": "completed", "text": long }))
+    let started = ended(json!({ "outcome": "completed", "text": long }))
         + &ended(json!({ "outcome": "cancelled" }));
     let file = include_str!("../../../../specs/fixtures/local-response/v1/valid/conversation.json");
-    let mut conversation = serde_json::from_str::<Value>(file).unwrap()["result"].take();
+    let mut conversation = result_of(file);
     conversation["items"][0]["question"]["text"] = json!(long);
 
     let data = Data::with_key();
     let folder = data.0.clone();
-    let talk = vec![welcome_of(&key(), 1, 3), started, answer(3, conversation)];
-    let hostd = serve(&data, talk);
+    let hostd = serve(&data, started, conversation);
     with_page(folder, move |app| {
         is_laid_out(app);
+        c_29_today_is_the_surface_of_hostd(app);
         opens_a_place(app);
+        c_13_a_yes_is_for_the_call_on_the_screen(app);
         c_15_the_page_loads_and_runs_nothing_else(app);
         assert_eq!(ask(app, "main", NOTICE), json!(""));
         a_long_answer_and_long_events_arrive_whole(app, &long);
         c_15_the_page_cannot_stop_the_node(app);
         about_is_laid_out(app);
         c_15_only_the_main_window_has_the_command(app);
+        c_21_only_the_window_for_the_setup_may_change_it(app);
         // Loaded again, the page listens again.
         ask(app, "main", "(location.reload(), true)");
         wait_for(app, "main", "window.heard ? null : true");
@@ -309,7 +463,9 @@ fn c_03_c_15_the_page_works_in_the_real_web_view_and_nothing_else_does() {
         notice_is(app, "Your node is not running");
         // As after an update.
         let old = vec![welcome_of(&key(), 1, 2)];
-        let _old = serve(&data, old);
+        let runtime = tauri::async_runtime::handle();
+        let _inside = runtime.inner().enter();
+        let _old = false_hostd(&data, old);
         notice_is(app, "Your node has to start again");
     });
 }

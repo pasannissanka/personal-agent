@@ -71,9 +71,18 @@ hn setup
 ```
 
 It asks for a model server on this machine, such as `llama-server`, or for a cloud provider with its address, models, prices, budgets for 8 hours
-and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both budgets paid calls stay off. It writes `model-routing.json` and
-`model-providers.json`, asks before it replaces one, writes `settings.json`, and makes one small call. The key is not shown and goes to the vault, never into a file or an argument (C-21).
+and for a week ([ADR-0047](../adr/README.md#adr-0047)), and key. Without both budgets paid calls stay off. It shows what the new setup does, asks before it
+replaces another one, and makes one small call to each server. Only when they answer does it store the setup: in `model-routing.json`, `model-providers.json` and
+`settings.json`, all of them or none. The key is not shown and goes to the vault, never into a file or an argument (C-21).
 In a script, give the answers as lines on stdin, in the order of the questions. A wrong answer then ends it.
+
+It works while hostd runs, too: hostd makes the change, checks only what is new, and uses it at once ([ADR-0055](../adr/README.md#adr-0055)). A question that is being answered
+ends with the setup that it began with, or stops at a lower budget; one that waits for you goes on with the new setup. What you change by hand in the files
+counts from the next start, or from the next change. A tier's stricter `maxDataClass` and jobs of your own stay after a change (a job that is just like the shipped one follows the tiers that are set up), and a key serves only the address that you gave it for.
+A file `setup-change.json` is a change that is not finished; hostd finishes it at its next start.
+
+Without a terminal, use the desktop app, once hostd runs (step 4): under Settings, "Set up models and budgets" opens a small window for it. It asks for the same,
+shows which data goes to which model and what it may cost before you agree, and makes the same small call. You type the key there, and no window shows it again.
 
 **4. Start hostd**, now and at each login:
 
@@ -93,6 +102,7 @@ Without `hn setup` it starts too, but answers no question; `hn status` says so.
 
 `settings.json` in the data directory has two settings, both optional. The variables win over it. hostd refuses the file when it has any
 other setting or a wrong value, so it cannot name another `hn-jail`, `agentd` or `engined` (C-07), and it is no place for a secret (C-21).
+Only a hostd that runs from the checkout (`bun apps/host/src/main.ts`) takes other programs, from `HN_JAIL_BIN`, `HN_AGENTD_BIN` and `HN_ENGINED_BIN`. A built one starts those in its own folder, and does not start while one of these variables is set.
 
 | Setting           | Variable            | Value                                                                            |
 | ----------------- | ------------------- | -------------------------------------------------------------------------------- |
@@ -110,10 +120,20 @@ hn ask "gym is at 15:30 on weekdays"
 ```
 
 `hn ask` prints each step of the run to stderr and the answer to stdout. Ctrl+C cancels the run. `hn ask --continue <text>` goes on with the last conversation; without it each question starts fresh. `hn replay` needs hostd stopped.
+Your conversations stay until you delete them:
+
+```sh
+hn conversations              # each with its id, the time of its latest question and its first question
+hn conversations show <id>    # its questions and answers
+hn conversations delete <id>  # asks first
+```
+
+A deleted conversation is never shown or sent to a model again. Its text stays in the event log of this node, and saved notes stay.
+
 For paid models, `hn status` shows what is spent and left of the 8-hour window and of the week, and when each resets, in your time zone.
 A window opens with the first paid call. Without a budget for both, it says that paid calls are off.
 
-The window of the desktop app does the same under Ask: it shows which agent works and for how long, takes your answers to its questions, and goes on with the last conversation until you choose New conversation.
+The window of the desktop app does the same under Ask: it shows which agent works and for how long, takes your answers to its questions, and goes on with the last conversation until you choose New conversation. Approvals there shows what `hn approvals` shows, with a yes and a no for each call.
 
 **6. Approvals and memory.** A call that needs your approval pauses its run, also over a restart of hostd:
 
@@ -195,8 +215,22 @@ hn approve <id>    # the times come from engined, not from the model
 hn ask "What is planned for 2 March 2026?"
 ```
 
-Give the date and the offset: no agent is told what day it is yet. `llama-server` needs a context of at least 16,384 tokens
+Without a date and an offset, an agent takes today and the time zone of your machine. `llama-server` needs a context of at least 16,384 tokens
 for this (`-c 16384`), because the tools alone take about 6,000. `pnpm specs:gen` writes the JSON file from the pack, so change the pack and not the file.
+
+**10. The same in the window of the app.** Steps 1, 2 and 4 give you a hostd, and the app can set up its model (step 3). The window cannot add an agent yet, so step 9's first line, `hn agents add …`, stays in the terminal. Then:
+
+1. Open the app ([how to build it](../../apps/desktop/README.md#the-app)). Today says that nothing is planned. When it says that your node is not running, choose Start in the menu of the tray.
+2. Under Ask, write your shifts and what you have to do: "I work today from 9 to 15 and tomorrow from 14 to 22. I have to water the plants, 30 minutes, and sort the papers, an hour."
+3. The answer says that it waits for you. Approvals shows each record with its values. Choose Yes when they are right; nothing is stored before. After a No, tell Ask what to change.
+4. Ask "Plan my days around my shifts". The day planner reads the shifts and tasks, and engined finds the times. The plan waits under Approvals too.
+5. After your Yes, Today shows the blocks of today between your shifts. A block shows its kind, such as "task", and not yet the name of the task. Tomorrow's blocks show tomorrow.
+
+`apps/desktop/src-tauri/tests/path.rs` does all of this with the installed service and a script for a model (`e2e/src/plan-my-days.ts`). After step 2 and `pnpm --filter @hn/client build`, with your own service stopped and not enabled:
+
+```sh
+bash e2e/plan-my-days.sh    # needs xvfb and dbus-run-session; uses a data directory of its own
+```
 
 | `agents: cannot start here (…)` | Meaning                                               |
 | ------------------------------- | ----------------------------------------------------- |
@@ -226,13 +260,13 @@ Then in PowerShell, as yourself and not as an administrator:
 ```powershell
 powershell -ExecutionPolicy Bypass -File apps\desktop\service\windows\install.ps1 apps\desktop\dist\0.0.0
 Set-Alias hn "$env:LOCALAPPDATA\Programs\Home Node\hn.exe"
-hn setup                                         # choose the models, while hostd is stopped
+hn setup                                         # choose the models
 Start-ScheduledTask "Home Node $env:USERNAME"    # from now on it starts at each logon
 hn status
 ```
 
 `hn stop` ends hostd. Do that before you install another build of the same version. `-Start` also starts hostd after the first install. `install.ps1 -Remove` takes the programs and the task away, but not your data. The log and what a failure means: [hostd on Windows](../ops/windows-service.md).
-Steps 5 to 9 above work in the same way.
+Steps 5 to 10 above work in the same way; the test at the end of step 10 is for Linux only.
 
 ## engined with CP-SAT (Linux)
 

@@ -86,7 +86,7 @@ jobs:
           flag jail '^(crates/(hn-jail|engined|hn-specs)|specs/fixtures/solve-(request|result)|apps/agentd|apps/desktop/(bundle|service)|packages/(harness-core|llm|spec-schema|validate))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|apps/host/(package\.json|src/main\.ts))$|^apps/host/(src/(launcher|egress|mcp|transport|harness/(dispatch|solver))|fixtures/launcher)/|^packages/testkit/src/boundary-probe|^\.github/(workflows|actions)/'
           # The desktop app: its own crate, its page with what draws it, what its client and its tray rely on, and what
           # every Rust build takes.
-          flag desktop '^(apps/desktop/(bundle|service|src-tauri)|apps/client|packages/(client-store|spec-renderer|tokens|ui-catalog)|apps/host/src/(cli|transport)|crates/hn-specs|specs/fixtures/local-(event|response))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|pnpm-(lock|workspace)\.yaml|packages/spec-schema/src/index\.ts)$|^\.github/(workflows|actions)/'
+          flag desktop '^(apps/desktop/(bundle|service|src-tauri)|apps/client|packages/(client-store|spec-(renderer|runtime)|tokens|ui-catalog|validate)|packs/core/surfaces|apps/host/src/(cli|transport)|crates/hn-specs|e2e|specs/fixtures/(local-(event|response)|packs))/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|pnpm-(lock|workspace)\.yaml|packages/(spec-schema/src/index|testkit/src/model-stand-in)\.ts)$|^\.github/(workflows|actions)/'
           # The installers: the app, the bundle, how hostd is started, and what decides how all of it is built.
           flag installer '^apps/(client|desktop)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|mise\.toml|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/(workflows|actions)/'
 
@@ -388,6 +388,10 @@ jobs:
             --ignored --exact a_run_goes_on_and_finishes_when_the_tray_quits | tee "$RUNNER_TEMP/control" ||
             { journalctl --user -u homenode --no-pager -n 100; exit 1; }
           grep -q ' 1 passed' "$RUNNER_TEMP/control"
+      - name: A user plans their days in the window, with the installed service
+        # P3-GATE-02, with a script for a model. The nightly runs it on every main, whatever has changed.
+        if: runner.os == 'Linux'
+        run: bash e2e/plan-my-days.sh
 
   installers:
     # Unsigned test builds, which stay in this run (WS10-P2-08). Of the same commit twice: the second one has the next

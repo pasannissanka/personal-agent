@@ -19,6 +19,31 @@ function useNoDrop() {
   return ref;
 }
 
+/** How a field looks, here and in the window for the setup. */
+export function fieldStyle(theme: Theme, isFocused: boolean, isReadOnly: boolean) {
+  const { color, space, radius, size, type } = theme;
+  const { size: fontSize, line } = type.style.body;
+  return {
+    padding: space.s,
+    borderRadius: radius.s,
+    borderWidth: size.line,
+    borderColor: color.line.control,
+    backgroundColor: color.surface.card,
+    color: isReadOnly ? color.text.secondary : color.text.primary,
+    fontFamily: type.family.text,
+    fontSize,
+    lineHeight: line,
+    ...(isFocused
+      ? {
+          outlineColor: color.line.focus,
+          outlineStyle: "solid" as const,
+          outlineWidth: size.mark,
+          outlineOffset: -size.line,
+        }
+      : {}),
+  } as const;
+}
+
 /** Enter sends, and Shift with Enter starts a new line. */
 export function Field(props: {
   theme: Theme;
@@ -30,10 +55,9 @@ export function Field(props: {
   onSend: () => void;
 }) {
   const { theme, label, value, lines, isReadOnly = false, onChange, onSend } = props;
-  const { color, space, radius, size, type } = theme;
+  const { color } = theme;
   const [isFocused, setFocused] = useState(false);
   const ref = useNoDrop();
-  const { size: fontSize, line } = type.style.body;
   return (
     <TextInput
       ref={ref}
@@ -59,25 +83,7 @@ export function Field(props: {
       }}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={{
-        padding: space.s,
-        borderRadius: radius.s,
-        borderWidth: size.line,
-        borderColor: color.line.control,
-        backgroundColor: color.surface.card,
-        color: isReadOnly ? color.text.secondary : color.text.primary,
-        fontFamily: type.family.text,
-        fontSize,
-        lineHeight: line,
-        ...(isFocused
-          ? {
-              outlineColor: color.line.focus,
-              outlineStyle: "solid",
-              outlineWidth: size.mark,
-              outlineOffset: -size.line,
-            }
-          : {}),
-      }}
+      style={fieldStyle(theme, isFocused, isReadOnly)}
     />
   );
 }

@@ -39,6 +39,37 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS06-P5-01
+    title: "Pin a connector's tools, and suspend it when they change"
+    phase: P5
+    depends_on: [WS01-P5-01]
+    paths: ["apps/host/src/mcp/client/**", "apps/host/src/registry/**", "packages/testkit/**", "docs/architecture/08-integrations.md", "CONSTRAINTS.md"]
+    acceptance:
+      - "hostd reads the whole list of tools at install and makes one hash of names, descriptions and arguments. The order of the list does not change it"
+      - "It reads the list again at each new session, and when the server says that it has changed. Another hash for an approved tool suspends the connector before the next call, and no run is offered its tools (test `C-16 tool definition drift suspends server`)"
+      - "A suspended connector keeps the old and the new definitions, so that the user can see the difference. Only the user brings it back"
+      - "A local server without `integrity`, or with files that do not match it, does not start (test `C-16 unpinned stdio server is refused`)"
+      - "C-16 in CONSTRAINTS.md says what is now enforced. Skill scripts stay `stub (P7)`"
+    gate: P5-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS06-P5-02
+    title: "Google Calendar, read-only"
+    phase: P5
+    depends_on: [WS02-P5-03, WS04-P5-01]
+    paths: ["docs/adr/**", "apps/host/src/mcp/client/**", "apps/host/src/cli/**", "specs/fixtures/capability-manifest/**", "packages/testkit/**", "docs/guides/**", "docs/design/privacy.md", "docs/architecture/08-integrations.md"]
+    acceptance:
+      - "ADR-0059 first: Google's own Calendar MCP server with the user's own Google project, beside the way of ADR-0022. It stays Proposed until the maintainer accepts it"
+      - "A manifest for the calendar ships as an example. It asks for read-only scopes and approves only tools that read. The tools that create, change, delete or answer an event are never offered, also when the server lists them (test)"
+      - "hostd leaves out attendees, descriptions, places and links before an agent sees an answer. What stays is the title, the time, the calendar and the id. An answer in another form than expected is withheld and not passed on (C-04, test with canaries in each field)"
+      - "The preview says in plain words that titles can hold names, and to which cloud model they go"
+      - "When Google's server does not take our version of MCP, the client learns the version 2026-07-28 and goes back to the older one where needed. If that is more than this card can hold, it becomes one of its own"
+      - "A guide leads the user through the Google project. All test data is synthetic (C-28)"
+    gate: P5-GATE-03
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS06 Integrations

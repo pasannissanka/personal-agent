@@ -175,7 +175,7 @@ Known gaps, closed by review:
 
 ### C-04 — local_only data never leaves the node (per-run taint)
 
-- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory ([threat model](docs/security/threat-model.md)). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out, and every later one until no child is left. What hostd asks engined counts for the others once engined has answered.
+- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory ([threat model](docs/security/threat-model.md)). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out, and every later one until no child is left. What hostd asks engined counts for all of them before engined starts.
 - **Why:** This is the product's core privacy promise (overview data classes: Gmail and full-Drive content, DMs, bank data, booking references, tokens).
 - **Enforced by:**
   - test `C-04 every spec field declares a data class` in tools/spec-lint
@@ -188,6 +188,9 @@ Known gaps, closed by review:
   - test `C-04 C-19 a run that starts or resumes takes part from then on` in apps/host
   - test `C-04 C-19 without a word about it, dispatch shares the marks of the launcher's children on Windows` in apps/host, run by ci `jail` on Windows
   - test `C-04 C-19 a server is beside every run while it is up, with what it may have` in apps/host, run by ci `jail` on Windows
+  - test `C-04 C-19 the children beside engined have its marks before it starts, and only then` in apps/host
+  - test `C-04 C-19 what a child is about to get counts until it is gone, also when the others go first` in apps/host
+  - test `C-04 C-19 without a word about it, engined counts for the launcher's children on Windows` in apps/host, run by ci `jail` on Windows
   - test `C-04 context assembly drops local_only canaries` in packages/harness-core (stub P4, with the context layers of WS04-P4; until then an agent's context holds only what the host sent it)
   - test `C-04 retrieval clearance leakage is zero` in evals retrieval suite (stub P4)
   - test `C-04 egress-audit finds no local_only canary` in tools/egress-audit (stub P5)

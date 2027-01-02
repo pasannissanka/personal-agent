@@ -9,16 +9,22 @@ type Budget = Extract<Result, { status: "host" }>["budget"];
 export type Step = Extract<LocalEvent, { method: "run.progress" }>["params"]["step"];
 
 const RESTART = "In the menu of the tray icon, choose Stop and then Start.";
+export const SETUP = "Set up models and budgets";
+export const TO_SETUP = `Open Settings and choose “${SETUP}”.`;
 const KEPT = "Your text is still in the field.";
 
 const NO_AGENTS: Readonly<Record<string, string>> = {
   "jail.userns_blocked":
     "This system does not let Home Node lock its agents in. On Ubuntu that takes the AppArmor profile that the installer brings: install Home Node again.",
-  "jail.bwrap_missing": "Install the package bubblewrap, and send your question again.",
+  "jail.bwrap_missing": "Install the package bubblewrap, and try again.",
   "jail.landlock_too_old": "Agents need Linux 6.7 or later. Update your system.",
   "launcher.no_limits":
     "The node was not started as a service. Stop it where it runs, and choose Start in the menu of the tray icon.",
 };
+
+/** What to do when no agent can start, by the code of hostd. */
+export const whyNoAgents = (code: string | undefined) =>
+  `${NO_AGENTS[code ?? ""] ?? RESTART}${code ? ` The code is ${code}.` : ""}`;
 
 export function whyRefused({ code, detail }: Refusal): Say {
   switch (code) {
@@ -28,17 +34,11 @@ export function whyRefused({ code, detail }: Refusal): Say {
         `Send yours again when that one is done. ${KEPT}`,
       ];
     case "no_routing":
-      return [
-        "No model is set up",
-        `Choose Stop in the menu of the tray icon, run “hn setup” in a terminal, and choose Start. ${KEPT}`,
-      ];
+      return ["No model is set up", `${TO_SETUP} ${KEPT}`];
     case "no_agent":
       return ["The main agent is missing", `Install Home Node again. ${KEPT}`];
     case "agents_unavailable":
-      return [
-        "No agent can start on this computer",
-        `${NO_AGENTS[detail ?? ""] ?? RESTART} ${KEPT}${detail ? ` The code is ${detail}.` : ""}`,
-      ];
+      return ["No agent can start on this computer", `${whyNoAgents(detail)} ${KEPT}`];
     case "stopping":
       return ["Your node is stopping", `Send your question again when it runs. ${KEPT}`];
     case "not_found":
@@ -87,6 +87,34 @@ export const SAID = {
   notRead: ["The conversation could not be read", "The page tries again by itself."],
 } as const satisfies Record<string, Say>;
 
+/** Under a question. The model does not hear of it (C-04). */
+export const WITHHELD =
+  "A part of this conversation was left out here, because the model may not see it. The agent does not know that.";
+
+/** Said before a conversation is deleted. */
+export const DELETE = [
+  "Delete this conversation?",
+  "It is never shown or sent to a model again. If it waits for you, its run ends. Its text stays in the event log of this node, and saved notes stay.",
+] as const satisfies Say;
+
+export const DELETED = {
+  done: [
+    "The conversation is deleted",
+    "Its text is still in the event log of this node. Notes that an agent saved are under Memory in Settings.",
+  ],
+  gone: ["This conversation is gone", "It was deleted already."],
+  busy: [
+    "An agent works in this conversation",
+    "Nothing was deleted. Stop the run, or try again when it is done.",
+  ],
+  notSent: ["Nothing was deleted", "Try again."],
+  unsure: [
+    "Your node did not answer",
+    "The conversation may be deleted. If it still stands here when the list is read again, it is not.",
+  ],
+  refused: (code: string): Say => ["Nothing was deleted", `Try again. The code is ${code}.`],
+} as const satisfies Record<string, Say | ((code: string) => Say)>;
+
 /** On the clock and in the time zone of who reads it. */
 export const clock = (at: string | number) =>
   new Date(at).toLocaleString("en-GB", {
@@ -104,7 +132,7 @@ export function whyBudget(budget: Budget): Say | undefined {
   if (!window.limit_usd || !week.limit_usd) {
     return [
       "Paid models are off",
-      "They need a budget for 8 hours and one for the week. Stop your node, and set both with “hn setup” in a terminal.",
+      `They need a budget for 8 hours and one for the week. ${TO_SETUP}`,
     ];
   }
   const spent = [week, window].find((part) => part.spent_usd >= (part.limit_usd ?? 0));
@@ -113,7 +141,7 @@ export function whyBudget(budget: Budget): Say | undefined {
   const until = typeof spent.resets_at === "string" ? ` on ${clock(spent.resets_at)}` : "";
   return [
     `The budget for ${name} is spent`,
-    `It starts again${until}. Until then, ask again with a local model, or set a higher budget with “hn setup” in a terminal.`,
+    `It starts again${until}. Until then, ask again with a local model, or set a higher budget. ${TO_SETUP}`,
   ];
 }
 
@@ -124,7 +152,7 @@ const FAILURES: Readonly<Record<string, Say>> = {
   ],
   LLM_REFUSED: [
     "The model refused the question",
-    "Check the model and its key with “hn setup” in a terminal. Then ask again.",
+    `Check the model and its key. ${TO_SETUP} Then ask again.`,
   ],
   LLM_BAD_RESPONSE: ["The model gave an answer that nobody can read", "Ask again."],
   MODEL_BEHAVIOR: [

@@ -12,11 +12,15 @@ fn config() -> Value {
 }
 
 #[test]
-fn c_15_only_the_main_window_may_call_the_app_and_only_for_hostd() {
+fn c_15_c_21_each_window_has_only_the_commands_that_it_needs() {
     let config = config();
     // No address: it holds for the pages of the app only.
-    let page = json!({ "identifier": "page", "windows": ["main"], "permissions": ["hostd"] });
-    assert_eq!(config["app"]["security"]["capabilities"], json!([page]));
+    let capabilities = json!([
+        { "identifier": "page", "windows": ["main"], "permissions": ["hostd", "open-setup"] },
+        // The only one that can send a key (ADR-0055).
+        { "identifier": "setup", "windows": ["setup"], "permissions": ["setup"] },
+    ]);
+    assert_eq!(config["app"]["security"]["capabilities"], capabilities);
     assert_eq!(config["app"]["withGlobalTauri"], json!(false));
     // Tauri would read more of them there.
     assert!(!root().join("capabilities").exists());
@@ -182,8 +186,15 @@ fn c_15_the_pages_have_one_script_file_and_no_address() {
     };
     let element = format!("<script src=\"{name}\" defer></script>");
 
-    // The names of XML and a link in React's errors. The rules of the window let it load neither.
-    let known = ["http://www.w3.org/", "https://react.dev/errors/"];
+    // The names of XML and JSON Schema, a link in React's errors, and what Zod puts around an IPv6 address to check it.
+    // The rules of the window let it load none of them.
+    let known = [
+        "http://www.w3.org/",
+        "http://json-schema.org/draft-",
+        "https://json-schema.org/draft/",
+        "https://react.dev/errors/",
+        "http://[${",
+    ];
     for (at, _) in script.match_indices("://") {
         let start = script[..at].rfind(|c: char| !c.is_ascii_alphabetic());
         let address = &script[start.map_or(0, |start| start + 1)..];
@@ -199,10 +210,11 @@ fn c_15_the_pages_have_one_script_file_and_no_address() {
         "app.css",
         "icon.svg",
         "index.html",
+        "setup.html",
     ];
     assert_eq!(names, expected.map(|name| format!("/{name}")));
     for (name, text) in &others {
-        let count = usize::from(name == "/index.html");
+        let count = usize::from(name == "/index.html" || name == "/setup.html");
         assert_eq!(text.matches(&element).count(), count, "{name}");
         let text = text
             .replace(&element, "")

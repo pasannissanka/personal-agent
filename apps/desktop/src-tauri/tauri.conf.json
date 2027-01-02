@@ -7,7 +7,10 @@
     "windows": [],
     "withGlobalTauri": false,
     "security": {
-      "capabilities": [{ "identifier": "page", "windows": ["main"], "permissions": ["hostd"] }],
+      "capabilities": [
+        { "identifier": "page", "windows": ["main"], "permissions": ["hostd", "open-setup"] },
+        { "identifier": "setup", "windows": ["setup"], "permissions": ["setup"] }
+      ],
       "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "freezePrototype": true
     }
