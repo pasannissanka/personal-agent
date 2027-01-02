@@ -1,0 +1,45 @@
+{
+  "id": "notes",
+  "kind": "mcp-stdio",
+  "command": ["npx", "@example/notes-mcp-server@1.0.0"],
+  "integrity": "sha512-2zRkE4jFm0/I+wNqA429lXohUXK55cWm060rjMXAiwbbMhvAxUoeSbPC6XNtYKNq3gfSCs1EHGpLsanCQ3nvJQ==",
+  "sandbox": "os",
+  "fs": {
+    "read": ["$SELF"],
+    "write": ["$SELF", "$TMP"]
+  },
+  "network": {
+    "allow": ["api.notes.example.test:443"]
+  },
+  "secrets": [
+    {
+      "env": "NOTES_TOKEN",
+      "vault": "notes/oauth"
+    }
+  ],
+  "data_in": ["shareable", "pseudonymizable"],
+  "data_out": "pseudonymizable",
+  "tools": {
+    "pinned": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "default_risk": "irreversible",
+    "approved": [
+      {
+        "name": "search",
+        "risk": "read"
+      },
+      {
+        "name": "create_page",
+        "risk": "reversible"
+      },
+      {
+        "name": "create page"
+      }
+    ]
+  },
+  "limits": {
+    "mem_mb": 512,
+    "pids": 64,
+    "cpu_s": 30,
+    "call_timeout_s": 60
+  }
+}

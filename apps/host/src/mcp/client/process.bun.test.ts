@@ -44,7 +44,12 @@ done`,
             network: { allow: [] },
             secrets: [],
             data_in: ["shareable"],
-            tools: { pinned: `sha256:${"0".repeat(64)}`, default_risk: "read", risk: {} },
+            data_out: "shareable",
+            tools: {
+              pinned: `sha256:${"0".repeat(64)}`,
+              default_risk: "read",
+              approved: [{ name: "search" }],
+            },
             limits: { mem_mb: 512, pids: 64, cpu_s: 30, call_timeout_s: 10 },
           },
           tools: [

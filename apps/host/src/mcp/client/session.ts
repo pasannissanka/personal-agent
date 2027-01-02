@@ -13,7 +13,9 @@ export type McpErrorCode =
   | "mcp.bad_answer"
   /** The server has forgotten the session, and did not do what was asked. */
   | "mcp.no_session"
-  | "mcp.secret_in_answer";
+  | "mcp.secret_in_answer"
+  /** Not the form that the approved fields say, so nothing of it goes on. */
+  | "mcp.other_form";
 
 /** Messages never hold anything that a server said, or an address (C-21, C-26). */
 export class McpError extends Error {

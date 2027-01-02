@@ -1,0 +1,70 @@
+{
+  "manifest": {
+    "id": "example-calendar",
+    "kind": "mcp-http",
+    "url": "https://mcp.calendar.example.test/v1",
+    "sandbox": "container",
+    "fs": {
+      "read": [],
+      "write": []
+    },
+    "network": {
+      "allow": ["mcp.calendar.example.test:443"]
+    },
+    "secrets": [],
+    "data_in": ["pseudonymizable"],
+    "data_out": "pseudonymizable",
+    "tools": {
+      "pinned": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "default_risk": "irreversible",
+      "approved": [
+        {
+          "name": "list_events",
+          "risk": "read",
+          "fields": [
+            "/events/*/summary",
+            "/events/*/start/dateTime",
+            "/events/*/end/dateTime",
+            "/nextPageToken"
+          ]
+        },
+        {
+          "name": "create-event",
+          "risk": "reversible"
+        }
+      ]
+    },
+    "limits": {
+      "mem_mb": 16,
+      "pids": 1,
+      "cpu_s": 1,
+      "call_timeout_s": 3600
+    }
+  },
+  "tools": [
+    {
+      "name": "list_events",
+      "description": "List the events of a calendar.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "create-event",
+      "description": "Create an event.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

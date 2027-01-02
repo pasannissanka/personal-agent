@@ -21,7 +21,6 @@ import {
   specs,
   TOOL_ID,
   TOOL_NAME_GRAMMAR,
-  ToolName,
 } from "./index";
 
 // WS01-P0-04: IPC kernel API envelopes (C-09, C-10, C-13, C-29) and the capability manifest (C-14, C-16, C-21).
@@ -101,6 +100,7 @@ const LATEST: Record<string, number> = {
   "ipc-agent-request": 1,
   "ipc-response": 1,
   "ipc-cassette": 1,
+  "capability-manifest": 1,
 };
 const dirOf = (id: string): string => `${id}/v${LATEST[id] ?? 0}`;
 
@@ -111,10 +111,7 @@ const RESULT_STATUSES = ["ack", "ok", "interrupted", "failed", "denied", "answer
 /** Property-name tokens that would carry a caller identity; identity is the socket (C-09). */
 const IDENTITY_TOKENS = new Set(["caller", "pid", "uid", "peer", "process"]);
 
-/** 40 characters: with `mcp__` and `__`, a tool key of 17 makes exactly 64. */
-const LONG_SERVER_ID = "synthetic-notes-server-for-length-checks";
-
-const C14_LENGTH = "c14-mcp-tool-name-length";
+const MANIFEST_RULES = ["c04-answer-class", "manifest-approved-tools"];
 const REFINE_KEY = "x-hn-refine";
 
 const HASH = `sha256:${"0123456789abcdef".repeat(4)}`;
@@ -264,10 +261,11 @@ const issuesOf = (id: string, value: unknown): ExpectedIssue[] =>
     path: i.path.map((p) => (typeof p === "number" ? p : String(p))),
   }));
 
-/** A notes-stdio manifest with the given server id and tool risk map. */
-function manifest(id: string, risk: Record<string, string>): JsonObject {
+/** A notes-stdio manifest with the given server id and approved tool names. */
+function manifest(id: string, ...names: string[]): JsonObject {
   const doc = validDoc("capability-manifest", "notes-stdio.json");
-  return { ...doc, id, tools: { ...(doc.tools as JsonObject), risk } };
+  const approved = names.map((name) => ({ name }));
+  return { ...doc, id, tools: { ...(doc.tools as JsonObject), approved } };
 }
 
 /** The notes-stdio manifest with one replaced secret entry. */
@@ -366,25 +364,16 @@ describe("IPC and capability fixtures (specs/fixtures/<id>, latest version)", ()
 });
 
 describe("Zod-only refinements (x-hn-refine)", () => {
-  it("REFINEMENTS names the C-14 length refinement with a one-line rule", () => {
-    expect(Object.keys(REFINEMENTS)).toContain(C14_LENGTH);
+  it("REFINEMENTS names each manifest rule with a one-line rule", () => {
+    expect(Object.keys(REFINEMENTS)).toEqual(expect.arrayContaining(MANIFEST_RULES));
     for (const [id, rule] of Object.entries(REFINEMENTS)) {
       expect({ id, rule }).toEqual({ id, rule: expect.stringMatching(/^\S[^\n]*$/) });
     }
   });
 
-  it("capability-manifest JSON Schema lists the C-14 length refinement in x-hn-refine", () => {
+  it("capability-manifest JSON Schema lists its refinements in x-hn-refine", () => {
     const declared = jsonSchema(spec("capability-manifest"))[REFINE_KEY];
-    expect(declared).toEqual(expect.arrayContaining([C14_LENGTH]));
-  });
-
-  it("tool-name-too-long.expect.json is tagged with the C-14 length refinement", () => {
-    const tagged = refineCases().map(({ c, refine }) => ({ spec: c.spec, file: c.file, refine }));
-    expect(tagged).toContainEqual({
-      spec: "capability-manifest",
-      file: "tool-name-too-long.json",
-      refine: C14_LENGTH,
-    });
+    expect(declared).toEqual(MANIFEST_RULES);
   });
 
   it("every .expect.json refine is a REFINEMENTS key listed in its spec's x-hn-refine", () => {
@@ -830,41 +819,58 @@ describe("capability manifest (C-14, C-16, C-21)", () => {
 
   it("C-14 capability manifest tool names", () => {
     expect(validOf("capability-manifest").length).toBeGreaterThanOrEqual(2);
-    for (const c of validOf("capability-manifest")) {
-      const doc = c.doc as JsonObject;
-      const id = String(doc.id);
-      expect({ file: c.file, id: TOOL_ID.test(id) }).toEqual({ file: c.file, id: true });
-      const keys = Object.keys(at(doc, "tools", "risk") as JsonObject);
-      expect(keys.length).toBeGreaterThan(0);
-      for (const k of keys) {
-        const name = `mcp__${id}__${k}`;
-        expect({ name, key: TOOL_ID.test(k) }).toEqual({ name, key: true });
-        expect({ name, ok: ToolName.safeParse(name).success }).toEqual({ name, ok: true });
+    // The server's own names: those that are no C-14 name are allowed, and hostd makes one from them.
+    for (const name of ["search", "listEvents", "calendar.events.list", "a__b", "k".repeat(128)]) {
+      expect({ name, ok: parses("capability-manifest", manifest("notes", name)) }).toEqual({
+        name,
+        ok: true,
+      });
+    }
+    for (const name of ["", "search page", "notes/search", "k".repeat(129)]) {
+      expect(issuesOf("capability-manifest", manifest("notes", name))).toEqual([
+        { code: "invalid_format", path: ["tools", "approved", 0, "name"] },
+      ]);
+    }
+  });
+
+  it("C-04 data_out is required and not less private than data_in", () => {
+    const doc = validDoc("capability-manifest", "notes-stdio.json");
+    const { data_out: _omit, ...unstated } = doc;
+    expect(issuesOf("capability-manifest", unstated)).toContainEqual({
+      code: "invalid_value",
+      path: ["data_out"],
+    });
+    const order = ["shareable", "pseudonymizable", "local_only"];
+    for (const [sent, data_in] of order.entries()) {
+      for (const [answered, data_out] of order.entries()) {
+        const value = { ...doc, data_in: ["shareable", data_in], data_out };
+        expect({ data_in, data_out, issues: issuesOf("capability-manifest", value) }).toEqual({
+          data_in,
+          data_out,
+          issues: answered < sent ? [{ code: "custom", path: ["data_out"] }] : [],
+        });
       }
     }
   });
 
-  it("C-14 a risk key containing __ is rejected at its path", () => {
-    const issues = issuesOf("capability-manifest", manifest("notes", { a__b: "read" }));
-    expect(issues.length).toBeGreaterThan(0);
-    expect(issues.some((i) => JSON.stringify(i.path) === '["tools","risk","a__b"]')).toBe(true);
-  });
-
-  it("C-14 mcp__<id>__<key> of exactly 64 characters is accepted, 65 rejected with a custom issue", () => {
-    const ok = "k".repeat(17);
-    const long = "k".repeat(18);
-    expect(`mcp__${LONG_SERVER_ID}__${ok}`).toHaveLength(64);
-    expect(issuesOf("capability-manifest", manifest(LONG_SERVER_ID, { [ok]: "read" }))).toEqual([]);
-    expect(issuesOf("capability-manifest", manifest(LONG_SERVER_ID, { [long]: "read" }))).toEqual([
-      { code: "custom", path: ["tools", "risk", long] },
-    ]);
+  it("no field of a tool equals or begins another, segment by segment", () => {
+    const withFields = (...fields: string[]) => {
+      const doc = manifest("notes", "search");
+      const tools = { ...(doc.tools as JsonObject), approved: [{ name: "search", fields }] };
+      return issuesOf("capability-manifest", { ...doc, tools });
+    };
+    const later = [{ code: "custom", path: ["tools", "approved", 0, "fields", 1] }];
+    expect(withFields("/a/b", "/a/b")).toEqual(later);
+    expect(withFields("/a", "/a/b")).toEqual(later);
+    expect(withFields("/a/*/c", "/a")).toEqual(later);
+    expect(withFields("/a/b", "/a/bc", "/a/*/b")).toEqual([]);
   });
 
   it("server id is 1..48 characters and matches TOOL_ID", () => {
-    expect(parses("capability-manifest", manifest("a".repeat(48), { k: "read" }))).toBe(true);
-    expect(parses("capability-manifest", manifest("a".repeat(49), { k: "read" }))).toBe(false);
-    expect(parses("capability-manifest", manifest("", { k: "read" }))).toBe(false);
-    expect(parses("capability-manifest", manifest("bad__id", { k: "read" }))).toBe(false);
+    expect(parses("capability-manifest", manifest("a".repeat(48), "k"))).toBe(true);
+    expect(parses("capability-manifest", manifest("a".repeat(49), "k"))).toBe(false);
+    expect(parses("capability-manifest", manifest("", "k"))).toBe(false);
+    expect(parses("capability-manifest", manifest("bad__id", "k"))).toBe(false);
   });
 
   it("C-16 mcp-stdio requires a full sha512 integrity pin", () => {

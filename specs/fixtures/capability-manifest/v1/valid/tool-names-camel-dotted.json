@@ -1,0 +1,43 @@
+{
+  "id": "example-calendar",
+  "kind": "mcp-http",
+  "url": "https://mcp.calendar.example.test/v1",
+  "sandbox": "container",
+  "fs": {
+    "read": [],
+    "write": []
+  },
+  "network": {
+    "allow": ["mcp.calendar.example.test:443"]
+  },
+  "secrets": [],
+  "data_in": ["shareable"],
+  "data_out": "shareable",
+  "tools": {
+    "pinned": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "default_risk": "irreversible",
+    "approved": [
+      {
+        "name": "listEvents",
+        "risk": "read",
+        "fields": ["/_meta/@odata.count", "/items/*/$ref", "/*/title"]
+      },
+      {
+        "name": "calendar.events.list",
+        "risk": "read"
+      },
+      {
+        "name": "create__page"
+      },
+      {
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "limits": {
+    "mem_mb": 16,
+    "pids": 1,
+    "cpu_s": 1,
+    "call_timeout_s": 3600
+  }
+}

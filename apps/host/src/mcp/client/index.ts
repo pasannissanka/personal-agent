@@ -11,6 +11,7 @@ import { parseToolName, validate } from "@hn/validate";
 import type { Egress, Remote } from "../../egress/index";
 import type { HostTool, ToolContext, ToolResult, ToolTable } from "../../harness/dispatch/index";
 import { launchServer, type ServerOptions } from "../../launcher/index";
+import { approvedFields } from "./fields";
 import { holdsSecret } from "./secrets";
 import { HttpSession, handshake, isObject, McpError, type Session, StdioSession } from "./session";
 
@@ -22,7 +23,7 @@ export { MAX_ANSWER_BYTES, McpError, type McpErrorCode } from "./session";
  */
 export interface Connector {
   readonly manifest: CapabilityManifest;
-  /** Its approved tools, with the names that the server has for them. The rest is the server's text for the model. */
+  /** One for each of `tools.approved`, by the same name. The rest is the server's text, as the user approved it. */
   readonly tools: readonly ({ readonly name: string } & Pick<
     HostTool,
     "description" | "inputSchema"
@@ -72,7 +73,7 @@ function toolName(server: string, tool: string): string {
 type Secrets = Record<string, Redacted<string>>;
 
 interface Server extends Connector {
-  /** The most private class that it may receive (C-04). */
+  /** The most private class that it may receive (C-04). `data_out` is the class of its answers. */
   readonly clearance: DataClass;
   /** The secrets that it was given, newest last. It can repeat an old one long after a new one took its place. */
   readonly given: Redacted<string>[];
@@ -83,14 +84,18 @@ const MAX_SECRETS = 10;
 /** Each one is looked for in every answer, which takes hostd's time. Room for those in use and at least two before. */
 const MAX_GIVEN = 3 * MAX_SECRETS;
 
-/** What `run.start` takes. One tool that breaks it would stop every run that may use the tool. */
-const MAX_DESCRIPTION = 16_384;
-
 const invalid = (detail: string) => new McpError("mcp.invalid_connector", detail);
 
 function serverOf(connector: Connector): Server {
   const { manifest, files } = connector;
-  if (!validate("capability-manifest", manifest).ok) throw invalid("the manifest is not valid");
+  const tools = connector.tools.map(({ name, description, inputSchema }) => ({
+    name,
+    description,
+    input_schema: inputSchema,
+  }));
+  // Also that the tools are exactly those that the manifest approves.
+  if (!validate("mcp-server", { manifest, tools }).ok)
+    throw invalid("the manifest or a tool is not valid");
   const { kind, data_in, network, secrets } = manifest;
   // From the most to the least private.
   const clearance = DataClass.options.find((dataClass) => data_in.includes(dataClass));
@@ -107,6 +112,17 @@ function serverOf(connector: Connector): Server {
       throw invalid("its address is not among the hosts that the user approved");
   }
   return { ...connector, clearance, given: [] };
+}
+
+/** Throws when the answer has another form, because then nobody knows what is in it. */
+function onlyFields(answer: Record<string, unknown>, fields: readonly string[]) {
+  const { content, structuredContent } = answer;
+  const left = approvedFields(
+    { content: Array.isArray(content) ? content : [], structuredContent },
+    fields,
+  );
+  if (!left) throw new McpError("mcp.other_form", "an answer does not have the approved fields");
+  return { structuredContent: left };
 }
 
 /** Written by the host alone. */
@@ -127,22 +143,19 @@ export class McpClient {
     const tools = new Map<string, HostTool>();
     for (const connector of options.connectors) {
       const server = serverOf(connector);
-      const { id, tools: risks } = server.manifest;
+      const { id, data_out: dataClass, tools: approved } = server.manifest;
       if (this.#servers.has(id)) throw invalid("two servers have the same id");
       this.#servers.set(id, server);
       for (const { name: tool, description, inputSchema } of server.tools) {
-        if (description === "" || description.length > MAX_DESCRIPTION)
-          throw invalid("a tool has no description, or one that is too long");
         const name = toolName(id, tool);
         if (tools.has(name)) throw invalid("two tools have the same name");
-        const risk = Object.hasOwn(risks.risk, tool) ? risks.risk[tool] : undefined;
+        const { risk, fields } = approved.approved.find((one) => one.name === tool) ?? {};
         tools.set(name, {
           description,
           inputSchema,
-          risk: risk ?? risks.default_risk,
-          // The manifest does not say how private its answers are. This is the best guess (OQ-17).
-          dataClass: server.clearance,
-          run: (args, context) => this.#call(server, tool, args, context),
+          risk: risk ?? approved.default_risk,
+          dataClass,
+          run: (args, context) => this.#call(server, { name: tool, fields }, args, context),
         });
       }
     }
@@ -160,13 +173,14 @@ export class McpClient {
 
   async #call(
     server: Server,
-    name: string,
+    { name, fields }: { name: string; fields: readonly string[] | undefined },
     args: Record<string, unknown>,
     context: ToolContext,
   ): Promise<ToolResult> {
-    const { clearance: dataClass } = server;
+    const { clearance, manifest } = server;
+    const { data_out: dataClass } = manifest;
     // Also for a tool that only reads: its arguments can carry whatever the run has seen (C-04).
-    if (DataClass.options.indexOf(context.run.mark) < DataClass.options.indexOf(dataClass))
+    if (DataClass.options.indexOf(context.run.mark) < DataClass.options.indexOf(clearance))
       return { ...own, status: "failed", code: "invalid_args", content: ABOVE_CLEARANCE };
     const unavailable = { ...own, status: "failed", code: "unavailable" } as const;
     let session: Session;
@@ -177,7 +191,7 @@ export class McpClient {
       return unavailable;
     }
 
-    let content: Record<string, unknown>;
+    let content: Record<string, unknown> | undefined;
     let status: "ok" | "failed";
     try {
       const params = { name, arguments: args };
@@ -197,6 +211,7 @@ export class McpClient {
       }
       if (holdsSecret(content, server.given))
         throw new McpError("mcp.secret_in_answer", "the server sent its own secret back");
+      if (fields) content = status === "ok" ? onlyFields(content, fields) : undefined;
     } catch (error) {
       this.#fault(error);
       const code = error instanceof McpError ? error.code : undefined;
@@ -211,7 +226,7 @@ export class McpClient {
     // Never trusted: the server wrote it (C-19, C-29).
     return status === "ok"
       ? { status, content, dataClass }
-      : { status, code: "tool_error", content, dataClass };
+      : { status, code: "tool_error", ...(content && { content }), dataClass };
   }
 
   /** Reads the server's secrets for this call. Dispatch then looks for them in its result too. */

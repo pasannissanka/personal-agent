@@ -1,0 +1,5 @@
+{
+  "code": "custom",
+  "path": ["tools", 2, "name"],
+  "refine": "mcp-server-tools"
+}

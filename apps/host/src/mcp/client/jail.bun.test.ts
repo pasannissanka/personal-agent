@@ -49,7 +49,12 @@ test.skipIf(!jail)(
             network: { allow: [] },
             secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],
             data_in: ["shareable"],
-            tools: { pinned: `sha256:${"0".repeat(64)}`, default_risk: "read", risk: {} },
+            data_out: "shareable",
+            tools: {
+              pinned: `sha256:${"0".repeat(64)}`,
+              default_risk: "read",
+              approved: [{ name: "look" }, { name: "leak" }],
+            },
             limits: { mem_mb: 1024, pids: 64, cpu_s: 30, call_timeout_s: 30 },
           },
           tools: [

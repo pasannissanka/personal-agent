@@ -27,6 +27,7 @@ pub mod local_event;
 pub mod local_request;
 pub mod local_response;
 pub mod log_event;
+pub mod mcp_server;
 pub mod model_routing;
 pub mod proposal;
 pub mod query;
@@ -83,6 +84,7 @@ pub const SPEC_IDS: &[&str] = &[
     "local-request",
     "local-response",
     "log-event",
+    "mcp-server",
     "model-routing",
     "proposal",
     "query",
@@ -150,6 +152,7 @@ pub fn parse(spec_id: &str, json: &str) -> ::std::result::Result<(), ParseError>
         "local-request" => ::serde_json::from_str::<local_request::LocalRequest>(json).map(drop).map_err(ParseError::Json),
         "local-response" => ::serde_json::from_str::<local_response::LocalResponse>(json).map(drop).map_err(ParseError::Json),
         "log-event" => ::serde_json::from_str::<log_event::LogEvent>(json).map(drop).map_err(ParseError::Json),
+        "mcp-server" => ::serde_json::from_str::<mcp_server::McpServer>(json).map(drop).map_err(ParseError::Json),
         "model-routing" => ::serde_json::from_str::<model_routing::ModelRouting>(json).map(drop).map_err(ParseError::Json),
         "proposal" => ::serde_json::from_str::<proposal::Proposal>(json).map(drop).map_err(ParseError::Json),
         "query" => ::serde_json::from_str::<query::Query>(json).map(drop).map_err(ParseError::Json),

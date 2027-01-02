@@ -31,6 +31,10 @@ The app ships **specifications**, not use cases: the core data model, registry o
 - **Signed:** packs are signed user data on the node; a pack that fails validation is disabled and never crashes the node ([C-22](../../CONSTRAINTS.md#c-22)).
 - **User data never migrates through agent-written code:** only declarative lenses, shadow-run and shown as a diff first ([C-17](../../CONSTRAINTS.md#c-17)).
 
+## The body of an `mcp_server`
+
+The spec `mcp-server` holds the [capability manifest](08-integrations.md#capability-manifest) and, for each tool that the manifest approves, the name, the description and the arguments that the user approved. The descriptions are the server's words and stay untrusted ([C-29](../../CONSTRAINTS.md#c-29)). It names secrets and never holds one ([C-21](../../CONSTRAINTS.md#c-21)).
+
 ## The body of a `query`
 
 The spec `query` holds names, literal values and numbers: no SQL, no expression and no code ([C-15](../../CONSTRAINTS.md#c-15)).

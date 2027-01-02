@@ -1,7 +1,7 @@
 # Status
 
 Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A5
-Current task: the second card of step A5, WS01-P5-01
+Current task: the third card of step A5, WS06-P5-01
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
 Updated: 2027-01-02
@@ -27,24 +27,24 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 One lane, in the order to work in: [accelerated-plan.md](accelerated-plan.md#a5-connectors-and-packs). "Needs" names only cards of this step.
 
-| #   | Task       | Title                                                                   | Needs                  | Security | Status      |
-| --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ----------- |
-| 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | done        |
-| 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | in progress |
-| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo        |
-| 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo        |
-| 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo        |
-| 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo        |
-| 7   | WS02-P5-02 | Sign in to a connector in the browser                                   | WS11-P5-01             | yes      | todo        |
-| 8   | WS02-P5-03 | Tokens belong to one server and renew themselves                        | WS02-P5-02             | yes      | todo        |
-| 9   | WS04-P5-01 | Agents find and use the tools of connectors                             | WS02-P5-01             | yes      | todo        |
-| 10  | WS06-P5-02 | Google Calendar, read-only                                              | WS02-P5-03, WS04-P5-01 | yes      | todo        |
-| 11  | WS11-P5-02 | The exit of step A5: a plan around the real calendar                    | WS06-P5-02             | no       | todo        |
-| 12  | WS05-P4-02 | One check of queries and surfaces, for our packs and for generated ones | —                      | yes      | todo        |
-| 13  | WS01-P4-05 | A pack as one change: the spec, and local contract 1.6                  | WS05-P4-02, WS01-P5-02 | yes      | todo        |
-| 14  | WS02-P4-09 | hostd installs a pack, all of it or nothing                             | WS01-P4-05             | yes      | todo        |
-| 15  | WS05-P4-03 | The day planner as a real pack                                          | WS02-P4-09             | yes      | todo        |
-| 16  | WS03-P5-01 | Names are replaced before data goes to a cloud model                    | WS06-P5-02             | yes      | todo        |
+| #   | Task       | Title                                                                   | Needs                  | Security | Status |
+| --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ------ |
+| 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | done   |
+| 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | done   |
+| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo   |
+| 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo   |
+| 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo   |
+| 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo   |
+| 7   | WS02-P5-02 | Sign in to a connector in the browser                                   | WS11-P5-01             | yes      | todo   |
+| 8   | WS02-P5-03 | Tokens belong to one server and renew themselves                        | WS02-P5-02             | yes      | todo   |
+| 9   | WS04-P5-01 | Agents find and use the tools of connectors                             | WS02-P5-01             | yes      | todo   |
+| 10  | WS06-P5-02 | Google Calendar, read-only                                              | WS02-P5-03, WS04-P5-01 | yes      | todo   |
+| 11  | WS11-P5-02 | The exit of step A5: a plan around the real calendar                    | WS06-P5-02             | no       | todo   |
+| 12  | WS05-P4-02 | One check of queries and surfaces, for our packs and for generated ones | —                      | yes      | todo   |
+| 13  | WS01-P4-05 | A pack as one change: the spec, and local contract 1.6                  | WS05-P4-02, WS01-P5-02 | yes      | todo   |
+| 14  | WS02-P4-09 | hostd installs a pack, all of it or nothing                             | WS01-P4-05             | yes      | todo   |
+| 15  | WS05-P4-03 | The day planner as a real pack                                          | WS02-P4-09             | yes      | todo   |
+| 16  | WS03-P5-01 | Names are replaced before data goes to a cloud model                    | WS06-P5-02             | yes      | todo   |
 
 ## Step A4, done 2027-01-01: desktop UI
 
@@ -296,6 +296,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-02 | WS01-P5-01 done: a connector's manifest states how private its answers are (`data_out`), names the approved tools, and can name the fields of an answer that may be used ([ADR-0057](../adr/README.md#adr-0057), which answers OQ-17). The MCP client takes the class from there, offers no other tool, and withholds an answer in another form. The body of an `mcp_server` is the new spec `mcp-server`. hostd still connects no real server.                                                                                                                                                                                                                                       |
 | 2027-01-02 | WS02-P2-09 done: an installed hostd gets none of Bun's own variables. The starters on Linux and Windows, `hn` and the start of the container remove every variable that begins with `BUN_`. With `BUN_OPTIONS` or `BUN_BE_BUN` Bun runs other code before ours. A hostd started by its path stays open to them, and a test notices when Bun changes that ([threat model](../security/threat-model.md#residual-risks)).                                                                                                                                                                                                                                                                |
 | 2027-01-02 | The cards of step A5 are written: connectors first, with the Google Calendar read-only, then packs as one unit. One lane. The maintainer chose this order on the same day, because the Mac is not there yet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 2027-01-02 | The day planner 0.4.0 (reference pack), the main agent 0.8.0 and the description of `solve` treat blocks of an earlier plan as taken, also when they are not locked, unless their task is placed again. Before, a new plan could lie on top of them. The maintainer tried it on Windows with Claude Haiku 5.5 the same day: it passed.                                                                                                                                                                                                                                                                                                                                                |
