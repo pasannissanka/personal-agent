@@ -73,6 +73,11 @@ export interface ToolContext {
   /** The run as it was when the call started. */
   readonly run: RunRecord;
   /**
+   * How private the run was before the class of this tool counted for it. The arguments can carry no more than that,
+   * because the run has seen none of the answer yet (C-04).
+   */
+  readonly markBefore: DataClass;
+  /**
    * The most private class that the run may see and its model may too. A tool that chooses what it returns leaves out
    * what is above it (C-04).
    */

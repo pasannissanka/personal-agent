@@ -231,7 +231,7 @@ describe.skipIf(!jail)("launcher with the real hn-jail", () => {
       manifest: {
         kind: "mcp-stdio",
         sandbox: "os",
-        data_in: ["shareable"],
+        data_out: "shareable",
         fs: { read: ["$SELF"], write: ["$TMP"] },
         network: { allow: ["api.notes.example.test:443"] },
         secrets: [{ env: "NOTES_TOKEN", vault: "notes/oauth" }],

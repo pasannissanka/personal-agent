@@ -71,7 +71,7 @@ test.skipIf(!jail)(
     const token = "synthetic-notes-token";
     const context = {
       runId: "run-synthetic",
-      run: { mark: "shareable" },
+      markBefore: "shareable",
       secret: () => redact(token),
     } as unknown as ToolContext;
     const call = async (name: string) => {

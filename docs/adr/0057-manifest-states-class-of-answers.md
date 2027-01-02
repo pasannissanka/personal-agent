@@ -45,7 +45,7 @@ A connector's manifest states the class of its answers in a new required field, 
 - **Limit:** a run that has read answers more private than `data_in` cannot call that server again, because its next call could carry them. For a calendar both are `pseudonymizable`. Mail is `local_only` in [privacy.md](../design/privacy.md) and needs the quarantined reader first. Whether some of it may become `pseudonymizable` is decided before the first mail connector, and not before names are replaced (`WS03-P5-01`).
 - **Limit:** a field that stays, such as a title, can still hold a name (`WS03-P5-01`).
 - **Contract:** `capability-manifest` gets version 1. Nobody has a manifest of version 0, so there is no upcaster.
-- **Code outside the card's paths:** `apps/host/src/launcher` counts a running local server as private as its `data_in`. It has to take `data_out`, else a program beside it on Windows could get its data under a lower class.
+- **Code outside the card's paths:** `apps/host/src/launcher` counts a running local server as private as its `data_in`. It has to take `data_out`, else a program beside it on Windows could get its data under a lower class. And `apps/host/src/harness/dispatch` has to tell the client how private the run was before the call, because it counts the class of the answers first. The maintainer allowed both.
 - **Follow-up:** `WS06-P5-01` (pinning), `WS01-P5-02` and `WS02-P5-01` (preview and `hn connectors`), `WS06-P5-02` (calendar).
 
 ## Revisit when

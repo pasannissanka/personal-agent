@@ -180,7 +180,7 @@ export class McpClient {
     const { clearance, manifest } = server;
     const { data_out: dataClass } = manifest;
     // Also for a tool that only reads: its arguments can carry whatever the run has seen (C-04).
-    if (DataClass.options.indexOf(context.run.mark) < DataClass.options.indexOf(clearance))
+    if (DataClass.options.indexOf(context.markBefore) < DataClass.options.indexOf(clearance))
       return { ...own, status: "failed", code: "invalid_args", content: ABOVE_CLEARANCE };
     const unavailable = { ...own, status: "failed", code: "unavailable" } as const;
     let session: Session;

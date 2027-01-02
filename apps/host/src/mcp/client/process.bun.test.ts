@@ -66,7 +66,7 @@ done`,
     if (!tool || !("run" in tool)) throw new Error("no such tool");
     const context = {
       runId: "run-synthetic",
-      run: { mark: "shareable" },
+      markBefore: "shareable",
     } as unknown as ToolContext;
     const call = () => tool.run({ query: "x".repeat(900_000) }, context);
     try {

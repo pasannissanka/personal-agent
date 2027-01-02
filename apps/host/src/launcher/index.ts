@@ -7,7 +7,6 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync, promises } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
-import { DataClass } from "@hn/spec-schema";
 import { childrenUp, type Marks } from "./beside";
 import { cpuTime, killCgroup, type Limits, makeCgroup, ownCgroup } from "./cgroup";
 import {
@@ -238,8 +237,8 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
     items: [...items, ...manifest.secrets.map(({ env }) => `secret:${env}`)],
     secrets,
     stdio: "pipe",
-    // It is not hostd's, and has what its service gives it: as private as what it may receive, as in its answers.
-    marks: { mark: clearanceOf(manifest), untrusted: true },
+    // It is not hostd's, and has what its service gives it: as private as its answers.
+    marks: { mark: manifest.data_out ?? "local_only", untrusted: true },
     prepare: async (own) => {
       try {
         // Links stay as they are: in the jail, one that leads out of $SELF leads nowhere.
@@ -259,10 +258,6 @@ export async function launchServer(options: ServerOptions): Promise<LaunchedServ
     call: (work) => limitedCall(running, manifest.limits, work),
   };
 }
-
-/** The most private class that the server may receive. */
-const clearanceOf = ({ data_in }: ServerManifest): DataClass =>
-  DataClass.options.find((dataClass) => data_in?.includes(dataClass)) ?? "local_only";
 
 /** Well above the slowest request, which took 13 seconds. engined's own limit counts steps, not time. */
 const ENGINE_MS = 60_000;
