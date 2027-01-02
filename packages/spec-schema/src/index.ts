@@ -2715,7 +2715,7 @@ export const SolveToolArgs = z
     ).meta({ description: "The records to find times for. Each id once, and not also in fixed." }),
     fixed: classed(z.array(recordId()).max(128), P).optional().meta({
       description:
-        "Ids of all records in the window that cannot move: every shift, calendar_event with fixed true and plan_block with locked true, also those that began before the window. Find them with query first.",
+        "Ids of all records in the window that cannot move: every shift, calendar_event with fixed true, plan_block with locked true, and any other plan_block, except the one that moves with a record in tasks, also those that began before the window. Find them with query first.",
     }),
     rules: classed(
       z
