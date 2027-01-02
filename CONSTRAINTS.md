@@ -175,13 +175,17 @@ Known gaps, closed by review:
 
 ### C-04 — local_only data never leaves the node (per-run taint)
 
-- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory ([threat model](docs/security/threat-model.md)). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out, and every later one until no child is left. What hostd asks engined counts for all of them before engined starts.
+- **Rule:** Data classed `local_only` never leaves the node, not even pseudonymized. Every spec field declares a data class, and there is no default. The host records the highest data class each run has seen and blocks egress above the destination's clearance: the model tier's maximum class in `apps/host/config/model-routing.default.json`, or a connector's `data_in`. A connector's manifest also states the class of its answers in `data_out`, never less private than `data_in`; hostd refuses a manifest without it and guesses nothing. Every answer of the connector marks the run with that class. Context assembly filters by clearance, and the `/llm` proxy checks again as a backstop. `search` never offers `local_only` chunks to a run that calls cloud models. On Windows two hostile children that are up together can share files and memory ([threat model](docs/security/threat-model.md)). So there hostd counts all children that are up as one: what one run or stdio MCP server has seen marks every run whose child is up, before the data goes out, and every later one until no child is left. What hostd asks engined counts for all of them before engined starts.
 - **Why:** This is the product's core privacy promise (overview data classes: Gmail and full-Drive content, DMs, bank data, booking references, tokens).
 - **Enforced by:**
   - test `C-04 every spec field declares a data class` in tools/spec-lint
   - test `C-04 taint blocks egress above clearance` in apps/host
   - test `C-04 whatever it asks for, no canary leaves and every request is counted` (property) in apps/host
   - test `C-04 a result above the clearance is withheld and still marks the run` in apps/host
+  - test `C-04 data_out is required and not less private than data_in` in packages/spec-schema
+  - test `C-04 a manifest states how private its answers are, no less than what it receives` in apps/host
+  - test `C-04 taint blocks a call above what the server may receive, also of a read tool` in apps/host
+  - test `C-04 an answer with %s is withheld as a whole` in apps/host
   - test `C-04 C-19 view gives own and global entries up to the clearance` in apps/host
   - test `C-04 C-19 the marks of children that are up together only rise, and end with the last one` in apps/host
   - test `C-04 C-19 the others have the marks before the data goes to the child` in apps/host
@@ -196,7 +200,7 @@ Known gaps, closed by review:
   - test `C-04 egress-audit finds no local_only canary` in tools/egress-audit (stub P5)
 - **Status:** `enforced` (egress, tool results and memory). Context layers and retrieval are `stub (P4)`, the egress-audit corpus is `stub (P5)`.
 - **Sensitive paths:** `apps/host/src/egress/**`, `apps/host/src/store/**`, `apps/host/config/model-routing.default.json`, `packages/harness-core/src/context/**`
-- **ADR:** ADR-0018, ADR-0025, ADR-0052
+- **ADR:** ADR-0018, ADR-0025, ADR-0052, ADR-0057
 
 <a id="c-05"></a>
 
