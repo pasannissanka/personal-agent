@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 #[test]
-fn hostd_gets_none_of_buns_own_variables() {
+fn c07_hostd_gets_none_of_buns_own_variables() {
     let root = std::env::temp_dir().join(format!("hn-variables-{}", std::process::id()));
     let version = root.join("versions/1.0.0");
     fs::create_dir_all(&version).unwrap();

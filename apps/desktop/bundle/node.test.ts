@@ -178,7 +178,7 @@ describe.skipIf(!bundle)("the bundle", () => {
     }, 60_000);
 
     test.skipIf(process.platform !== "linux")(
-      "the starter runs no code but that of hostd",
+      "C-07 the starter runs no code but that of hostd",
       async () => {
         const folder = join(root, `starter-${name}`);
         fs.mkdirSync(join(folder, "versions"), { recursive: true });

@@ -5,7 +5,8 @@
 set -eu
 export LC_ALL=C
 # Bun reads its own variables before any code of hostd runs, and with some of them it runs other code (C-07).
-for name in $(env | sed -n 's/^\(BUN_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+names="$(env)" && names="$(printf '%s\n' "$names" | sed -n 's/^\(BUN_[A-Za-z0-9_]*\)=.*/\1/p')" || exit 78
+for name in $names; do unset "$name"; done
 root="$(dirname "$(readlink -f "$0")")"
 data="${HN_DATA_DIR:-${HOME:-}/.homenode}"
 marks="$data/version-marks"
