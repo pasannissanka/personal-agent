@@ -177,6 +177,7 @@ test("the protocol: run.asked, one page of questions, and an answer that is no c
     text: ASK.question,
     choices: ASK.choices,
     untrusted: false,
+    conversation_id: run_id,
   } as never);
   const question_id = item?.id as string;
   const give = (id: string, index: number) =>

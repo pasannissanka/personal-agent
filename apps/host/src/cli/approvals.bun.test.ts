@@ -236,6 +236,7 @@ test("approval.list has the waiting calls, oldest first, with run, agent, exact 
     args: ARGS,
     risk: "draft",
     reason: expect.stringMatching(/\S/),
+    conversation_id: run,
   });
   expect(await node.me.approvals()).toEqual({
     status: "approvals",
