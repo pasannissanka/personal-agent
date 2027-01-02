@@ -1,4 +1,4 @@
-Status: target design (v1) · Implemented: the host's MCP client over stdio and HTTP (`apps/host/src/mcp/client`); install, pinning, OAuth and the quarantined reader from P5
+Status: target design (v1) · Implemented: the host's MCP client over stdio and HTTP (`apps/host/src/mcp/client`); it checks files and tools against what was approved; install, OAuth and the quarantined reader from P5
 
 # 08 — Integrations
 
@@ -15,11 +15,15 @@ Users add integrations the way Claude's custom connectors work: paste a remote M
 - **The host is the only MCP client.** It holds the tokens, launches local servers in sandboxes, and re-exports approved tools to agentd through its `node` MCP server. agentd never sees a token.
 - **Tokens are bound to their server** (RFC 8707 resource indicators) and attached only by the egress gateway ([07](07-sandbox-and-egress.md)).
 - **Pinning and drift:** tool definitions are hash-pinned at install. A changed definition **suspends** the server until the user approves a diff ([C-16](../../CONSTRAINTS.md#c-16)).
+  - `tools.pinned` is one hash of the names, descriptions and arguments of the approved tools, in any order. Other tools of the server are never offered, so they may come, change and go.
+  - hostd reads the whole list in each new session before the first call, again when the server says that it changed, and again before a call when the last reading is over an hour old. A difference stops the connector before that call, and its tools are offered to no new run.
+  - `integrity` is one hash of every file, directory, link and executable bit (not on Windows) in the server's directory, and of each file outside it that a link leads to or that is a word of the command (`--import=/some/file` is not looked into). hostd compares it before each start. An update of such a file, for example of Node.js, needs a new approval. What these files load in turn, like libraries of the system, is not part of it. A link or an argument that leads to a directory outside is refused.
+  - A suspended server becomes `deprecated` in the registry. Its object keeps the approved tools, and the event `registry_object.drifted` holds what the server has now, unless that is too large or holds a secret. Only the user puts an `mcp_server` in force, also one that was suspended.
 - **Every tool result is tainted:** it goes through the quarantined reader or is fenced as untrusted input, never treated as instructions ([C-29](../../CONSTRAINTS.md#c-29)).
 - **Only approved tools:** the manifest names them by the server's own names. Any other tool of the server is never offered.
 - **How private its answers are:** `data_out`, one class for the connector, never less private than `data_in` ([ADR-0057](../adr/README.md#adr-0057), [C-04](../../CONSTRAINTS.md#c-04)). The user chooses it. A tool can also list the `fields` of its answers that may be used; hostd withholds an answer in another form.
 - **Risk per tool:** the manifest sets a default risk class, and an approved tool can have its own, so the Approvals inbox applies automatically ([04](04-tools-permissions-hooks.md)).
-- **Not built yet:** the client checks neither `integrity` nor `tools.pinned` (`WS06-P5-01`). Until it does, hostd connects no real server.
+- **Not built yet:** hostd connects no registered server (`WS02-P5-01`).
 - **Tool search:** MCP tools load on demand rather than all at once.
 
 ## Capability manifest

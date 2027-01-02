@@ -8,6 +8,8 @@ import { RegistryError } from "./errors";
 export const TYPE = "registry_object";
 export const SUBMITTED = `${TYPE}.submitted`;
 export const STATE_CHANGED = `${TYPE}.state_changed`;
+/** What a suspended server has in place of the approved tools. Follows the change of its state at once (C-16). */
+export const DRIFTED = `${TYPE}.drifted`;
 
 const NEXT: Record<RegistryState, readonly RegistryState[]> = {
   draft: ["validated", "retired"],
@@ -130,19 +132,36 @@ function changeState(store: Store, event: LogEvent): void {
   // An agent can propose an object, never put it in force (C-15).
   if (event.trust === "untrusted") throw invalidEvent("an untrusted source cannot change a state");
   const ref = event.entity_ref.id;
-  const row = store.get("SELECT state FROM registry_object WHERE ref = ?", ref);
+  const row = store.get("SELECT kind, state FROM registry_object WHERE ref = ?", ref);
   if (!row) throw new RegistryError("registry.not_found", "there is no such object");
   const from = row.state as RegistryState;
   if (!NEXT[from].includes(to.data)) {
     throw new RegistryError("registry.illegal_transition", `${from} to ${to.data}`);
   }
   if (to.data === "active") {
+    // Also one that is suspended: only the user can approve what it has now (C-16).
+    if (row.kind === "mcp_server" && event.trust !== "user")
+      throw invalidEvent("only the user puts a server in force");
     if (activeVersion(store, ref)) {
       throw new RegistryError("registry.already_active", "another version is active");
     }
     requireName(store, ref);
   }
   store.run("UPDATE registry_object SET state = ? WHERE ref = ?", to.data, ref);
+}
+
+/** Changes no state: the log alone keeps it. Its text is the server's, so nobody may trust it. */
+function drifted(store: Store, event: LogEvent): void {
+  const { tools, ...rest } = event.payload;
+  const row = store.get(
+    "SELECT kind, state FROM registry_object WHERE ref = ?",
+    event.entity_ref.id,
+  );
+  const isSuspended = row?.kind === "mcp_server" && row.state === "deprecated";
+  if (!isSuspended || event.trust !== "untrusted")
+    throw invalidEvent("only a server that is not in force has drifted");
+  if ((tools !== undefined && !Array.isArray(tools)) || Object.keys(rest).length > 0)
+    throw invalidEvent("the payload is a list of tools");
 }
 
 /** The reference of the active version of the same object as `ref`. */
@@ -160,10 +179,11 @@ export const registryProjector: Projector = {
       key: ["ref"],
     },
   ],
-  handles: (kind) => kind === SUBMITTED || kind === STATE_CHANGED,
+  handles: (kind) => [SUBMITTED, STATE_CHANGED, DRIFTED].includes(kind),
   apply(store, event) {
     if (event.entity_ref.type !== TYPE) throw invalidEvent("the reference has another type");
     if (event.kind === SUBMITTED) submit(store, event);
+    else if (event.kind === DRIFTED) drifted(store, event);
     else changeState(store, event);
   },
 };

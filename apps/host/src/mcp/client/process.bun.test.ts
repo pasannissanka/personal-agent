@@ -3,7 +3,7 @@ import nodeFs, * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "../../harness/dispatch/index";
-import { McpClient } from "./index";
+import { integrityOf, McpClient, pinOf } from "./index";
 
 // A real process, because the pipe to one queues differently from a stream in memory.
 test.skipIf(process.platform === "win32")(
@@ -17,7 +17,10 @@ test.skipIf(process.platform === "win32")(
     const statfs = spyOn(nodeFs, "statfsSync");
     statfs.mockReturnValue({ type: 0x63677270 } as unknown as fs.StatsFs); // "it is a cgroup v2"
     // In place of hn-jail and the server: it answers every id that may come, and never reads.
-    const result = '{"protocolVersion":"2025-11-25","content":[]}';
+    const tools = [
+      { name: "search", description: "Synthetic tool.", inputSchema: { type: "object" } },
+    ];
+    const result = JSON.stringify({ protocolVersion: "2025-11-25", content: [], tools });
     fs.writeFileSync(
       jail,
       `#!/bin/sh
@@ -30,6 +33,7 @@ while :; do
 done`,
       { mode: 0o755 },
     );
+    const integrity = await integrityOf(files, ["$SELF/server"]);
     const faults: unknown[] = [];
     const client = new McpClient({
       connectors: [
@@ -38,7 +42,7 @@ done`,
             id: "notes",
             kind: "mcp-stdio",
             command: ["$SELF/server"],
-            integrity: `sha512-${"A".repeat(86)}==`,
+            integrity,
             sandbox: "os",
             fs: { read: ["$SELF"], write: ["$TMP"] },
             network: { allow: [] },
@@ -46,15 +50,13 @@ done`,
             data_in: ["shareable"],
             data_out: "shareable",
             tools: {
-              pinned: `sha256:${"0".repeat(64)}`,
+              pinned: pinOf(tools),
               default_risk: "read",
               approved: [{ name: "search" }],
             },
             limits: { mem_mb: 512, pids: 64, cpu_s: 30, call_timeout_s: 10 },
           },
-          tools: [
-            { name: "search", description: "Synthetic tool.", inputSchema: { type: "object" } },
-          ],
+          tools,
           files,
         },
       ],

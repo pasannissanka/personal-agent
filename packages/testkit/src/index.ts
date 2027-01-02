@@ -33,6 +33,7 @@ export {
   readFixtureJson,
   readRepoFile,
 } from "./fixtures";
+export { hostileToolLists } from "./hostile-mcp";
 export {
   CassetteMismatch,
   CassettePlayer,

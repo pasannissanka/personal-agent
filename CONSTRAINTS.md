@@ -56,7 +56,7 @@ Phases: P0 foundations and spike · P1 host kernel and sandboxed runtime · P2 d
 | [C-13](#c-13)                                                      | approvals bound to call hash; money never automated                          | kernel tests; validator                                                    | enforced  |
 | [C-14](#c-14)                                                      | tool-name grammar                                                            | validator unit tests + fixtures                                            | stub (P0) |
 | [C-15](#c-15)                                                      | no runtime-minted executable code                                            | Biome `noGlobalEval`; depcruise `C-15-client-no-webview`                   | enforced  |
-| [C-16](#c-16)                                                      | MCP servers/scripts pinned; drift suspends                                   | host tests; hostile MCP corpus                                             | stub (P5) |
+| [C-16](#c-16)                                                      | MCP servers/scripts pinned; drift suspends                                   | host tests; hostile MCP corpus                                             | enforced  |
 | [C-17](#c-17)                                                      | user data migrates only via lenses                                           | validator and kernel tests                                                 | stub (P4) |
 | [C-18](#c-18)                                                      | specs/dist generated only; spec-schema imports only zod                      | depcruise `C-18-spec-schema-only-zod`; repo-guard `generated`; specs:check | enforced  |
 | [C-19](#c-19)                                                      | tainted runs write candidate memory only; memory rendered as data            | kernel tests                                                               | enforced  |
@@ -398,10 +398,10 @@ Known gaps, closed by review:
 - **Rule:** `mcp-stdio` servers are pinned by integrity hash, and an unpinned server is refused. Tool definitions are hash-pinned at install. If a definition changes, the server is suspended until the user approves the diff. From v1.1, skill scripts are hash-pinned at import, and a changed script needs re-approval.
 - **Why:** If a server or script could change after approval, the approved capability manifest would mean nothing.
 - **Enforced by:**
-  - test `C-16 unpinned stdio server is refused` in apps/host (stub P5)
-  - test `C-16 tool definition drift suspends server` in apps/host with the testkit hostile MCP corpus (stub P5)
+  - test `C-16 unpinned stdio server is refused` in apps/host
+  - test `C-16 tool definition drift suspends server` in apps/host with the testkit hostile MCP corpus
   - test `C-16 changed skill script requires re-approval` in apps/host (stub P7)
-- **Status:** `stub (P5)`
+- **Status:** `enforced` (connectors). Before each start hostd compares the directory of a local server, and each file outside it that a link leads to or that is a word of its command. What those files load in turn, such as libraries of the system, is not compared. The files are copied after the check, and the copy is not checked again. The name, description and arguments of the approved tools are compared in each new session, when hostd reads from the server that its list changed, and when the last reading is over an hour old. Until then a change can go unnoticed; agents see only the approved text. No registered server is connected yet, and a suspension lasts over a restart once `WS02-P5-01` connects the registry. Skill scripts are `stub (P7)`.
 - **Sensitive paths:** `apps/host/src/mcp/client/**`, `apps/host/src/registry/**`
 - **ADR:** ADR-0006, ADR-0029
 

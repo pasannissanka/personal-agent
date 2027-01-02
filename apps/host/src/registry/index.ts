@@ -4,6 +4,7 @@
  */
 import type {
   LogEvent,
+  McpServer,
   RegistryAuthor,
   RegistryKind,
   RegistryObject,
@@ -13,6 +14,7 @@ import type { EventLog, Row, Store } from "../store/index";
 import { RegistryError } from "./errors";
 import {
   activeVersion,
+  DRIFTED,
   packOf,
   parseObject,
   STATE_CHANGED,
@@ -45,6 +47,8 @@ export interface RegistryOptions {
   /** A kind without a check cannot leave `draft`: the object spec does not look into the body. */
   checks?: Partial<Record<RegistryKind, BodyCheck>>;
 }
+
+type ServerTool = McpServer["tools"][number];
 
 /** States that say the host has checked the object. */
 const CHECKED: readonly RegistryState[] = ["validated", "shadow", "active"];
@@ -88,6 +92,42 @@ export class Registry {
     }
     events.push(this.#event(STATE_CHANGED, { state: to }, by, ref));
     log.append(events);
+  }
+
+  /**
+   * Takes a server out of force because its tools are not the approved ones. `tools` is what it has now, in the form of
+   * the spec `mcp-server`, or undefined when nobody may see it. The object keeps the old ones. Only the user brings it
+   * back (C-16).
+   */
+  suspend(ref: string, tools: readonly ServerTool[] | undefined): void {
+    const object = this.get(ref);
+    if (object?.kind !== "mcp_server" || object.state !== "active")
+      throw new RegistryError("registry.illegal_transition", "it is not a server in force");
+    const suspend = (payload: LogEvent["payload"]) =>
+      this.#options.log.append([
+        this.#event(STATE_CHANGED, { state: "deprecated" }, "system", ref),
+        this.#event(DRIFTED, payload, "untrusted", ref),
+      ]);
+    try {
+      suspend(tools ? { tools } : {});
+    } catch {
+      // The server chooses the text. What the log cannot hold must not keep the server in force.
+      suspend({});
+    }
+  }
+
+  /**
+   * What a suspended server has in place of its approved tools, without `tools` when that could not be kept. Undefined
+   * for any other object. Reads the whole log, so not for every call.
+   */
+  suspension(ref: string): { tools?: ServerTool[] } | undefined {
+    const row = this.#options.store.get(
+      "SELECT body FROM event WHERE json_extract(body, '$.entity_ref.id') = ? AND json_extract(body, '$.entity_ref.type') = ? ORDER BY seq DESC LIMIT 1",
+      ref,
+      TYPE,
+    );
+    const event = row && (JSON.parse(String(row.body)) as LogEvent);
+    return event?.kind === DRIFTED ? event.payload : undefined;
   }
 
   get(ref: string): RegistryObject | undefined {

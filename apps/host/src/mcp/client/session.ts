@@ -15,7 +15,11 @@ export type McpErrorCode =
   | "mcp.no_session"
   | "mcp.secret_in_answer"
   /** Not the form that the approved fields say, so nothing of it goes on. */
-  | "mcp.other_form";
+  | "mcp.other_form"
+  /** An approved tool is no longer what the user approved (C-16). */
+  | "mcp.tools_changed"
+  /** The files of a local server are not the approved ones, so it does not start (C-16). */
+  | "mcp.files_changed";
 
 /** Messages never hold anything that a server said, or an address (C-21, C-26). */
 export class McpError extends Error {
@@ -34,6 +38,8 @@ export type Reply = { result: Json } | { error: Json };
 export interface Session {
   /** Whether it is over, so that the next call needs a new one. */
   readonly hasEnded: boolean;
+  /** Whether the server has said that its list of tools changed. Whoever reads the list sets it back before. */
+  hasNewTools: boolean;
   request(method: string, params: Json, runId: string): Promise<Reply>;
   notify(method: string, runId: string): Promise<void>;
   close(): Promise<void>;
@@ -134,8 +140,11 @@ export async function handshake(session: Session, runId: string): Promise<void> 
   await session.notify("notifications/initialized", runId);
 }
 
+const saysNewTools = ({ method }: Json): boolean => method === "notifications/tools/list_changed";
+
 /** One JSON message per line. */
 export class StdioSession implements Session {
+  hasNewTools = false;
   readonly #server: LaunchedServer;
   readonly #onFault: (error: unknown) => void;
   readonly #open = new Map<number, (reply: Reply) => void>();
@@ -248,6 +257,7 @@ export class StdioSession implements Session {
 
   #hear(message: Json): void {
     const { id, method } = message;
+    if (saysNewTools(message)) this.hasNewTools = true;
     if (typeof id !== "number" && typeof id !== "string") return;
     if (method === "ping") this.#send({ id, result: {} });
     else if (method !== undefined)
@@ -261,6 +271,7 @@ export class StdioSession implements Session {
 
 /** Streamable HTTP: every message is a POST, answered with JSON or an event stream. */
 export class HttpSession implements Session {
+  hasNewTools = false;
   readonly #url: string;
   readonly #mcp: Egress["mcp"];
   readonly #timeoutMs: number;
@@ -284,7 +295,9 @@ export class HttpSession implements Session {
     this.#lastId += 1;
     const id = this.#lastId;
     const reply = await this.#post({ id, method, params }, runId, (chunks, isStream) =>
-      readReply(chunks, isStream, id),
+      readReply(chunks, isStream, id, (message) => {
+        if (saysNewTools(message)) this.hasNewTools = true;
+      }),
     );
     if (method === "initialize" && "result" in reply)
       this.#headers["mcp-protocol-version"] = String(reply.result.protocolVersion);
@@ -353,11 +366,13 @@ async function readReply(
   chunks: AsyncIterable<Uint8Array>,
   isStream: boolean,
   id: number,
+  hear: (message: Json) => void,
 ): Promise<Reply> {
-  const find = (text: string) =>
-    messagesIn(text)
-      .map((message) => replyTo(id, message))
-      .find((reply) => reply !== undefined);
+  const find = (text: string) => {
+    const messages = messagesIn(text);
+    messages.forEach(hear);
+    return messages.map((message) => replyTo(id, message)).find((reply) => reply !== undefined);
+  };
   const lines = new Lines(MAX_ANSWER_BYTES);
   const whole = new Bytes();
   let data: string[] = [];
