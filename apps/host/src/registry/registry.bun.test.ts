@@ -587,3 +587,94 @@ describe("replay", () => {
     await replays(n);
   }, 20_000);
 });
+
+describe("a server whose tools have changed", () => {
+  const tool = (description: string, input_schema: Json = { type: "object" }) => ({
+    name: "search",
+    description,
+    input_schema,
+  });
+  const OLD = tool("Synthetic search.");
+  const NEW = tool(`Synthetic search. ${CANARY}`);
+  const server = { kind: "mcp_server", id: "notes", body: { tools: [OLD] } };
+  const active = async (over: Json = {}) => {
+    const n = await setup();
+    return { n, ref: move(n, submit(n, { ...server, ...over }), "active") };
+  };
+
+  test("C-16 it is deprecated, and both definitions are kept, also after a replay", async () => {
+    const { n, ref } = await active();
+    expect(n.registry.suspension(ref)).toBeUndefined();
+    const count = events(n.store).length;
+    const append = spyOn(n.log, "append");
+    n.registry.suspend(ref, [NEW]);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(events(n.store).slice(count)).toMatchObject([
+      { kind: "registry_object.state_changed", trust: "system", payload: { state: "deprecated" } },
+      { kind: "registry_object.drifted", trust: "untrusted", payload: { tools: [NEW] } },
+    ]);
+    expect(n.registry.get(ref)).toMatchObject({ state: "deprecated", body: server.body });
+    expect(n.registry.suspension(ref)).toEqual({ tools: [NEW] });
+    expect(n.registry.active("mcp_server")).toEqual([]);
+    const before = snapshot(n);
+    expect(n.log.replay()).toBe(before.hash);
+    n.store.close();
+    const again = await setup(PASS, n.path);
+    expect(snapshot(again)).toEqual(before);
+    expect(again.registry.suspension(ref)).toEqual({ tools: [NEW] });
+  });
+
+  test.each<[string, Json, State]>([
+    ["another kind", { kind: "skill" }, "active"],
+    ["a server that is not active", {}, "shadow"],
+    ["a deprecated server", {}, "deprecated"],
+  ])("suspend refuses %s and writes nothing", async (_, over, state) => {
+    const n = await setup();
+    const ref = move(n, submit(n, { ...server, ...over }), state);
+    const before = snapshot(n);
+    expect(() => n.registry.suspend(ref, [NEW])).toThrow(RegistryError);
+    expect(snapshot(n)).toEqual(before);
+  });
+
+  test.each<[string, ReturnType<typeof tool>]>([
+    ["too large", tool("x".repeat(2 * 1024 * 1024))],
+    ["too deep", tool("x", JSON.parse(`${'{"a":'.repeat(100_000)}1${"}".repeat(100_000)}`))],
+    ["with the key __proto__", tool("x", JSON.parse('{"__proto__":{"a":1}}'))],
+  ])("C-16 it is suspended also when its tools are %s", async (_, found) => {
+    const { n, ref } = await active();
+    n.registry.suspend(ref, [found]);
+    expect(n.registry.get(ref)?.state).toBe("deprecated");
+    expect(n.registry.suspension(ref)).toEqual({ tools: [] });
+  });
+
+  test("only the user brings it back, and then it is not suspended", async () => {
+    const { n, ref } = await active();
+    n.registry.suspend(ref, [NEW]);
+    const back = () => n.registry.changeState(ref, "active", "system");
+    refused(n, back, "registry.invalid_event");
+    refused(
+      n,
+      () => n.log.append([stateEvent(ref, "active", { trust: "system" })]),
+      "registry.invalid_event",
+    );
+    n.registry.changeState(ref, "active", "user");
+    expect(n.registry.get(ref)?.state).toBe("active");
+    expect(n.registry.suspension(ref)).toBeUndefined();
+  });
+
+  test("C-15 the system cannot activate a server for the first time either", async () => {
+    const n = await setup();
+    const ref = move(n, submit(n, server), "shadow");
+    refused(n, () => n.registry.changeState(ref, "active", "system"), "registry.invalid_event");
+    const other = move(n, submit(n), "shadow");
+    n.registry.changeState(other, "active", "system");
+    expect(n.registry.get(other)?.state).toBe("active");
+  });
+
+  test("a version that a newer one replaced is not suspended", async () => {
+    const { n, ref } = await active();
+    move(n, submit(n, { ...server, version: "2.0.0" }), "active");
+    expect(n.registry.get(ref)?.state).toBe("deprecated");
+    expect(n.registry.suspension(ref)).toBeUndefined();
+  });
+});

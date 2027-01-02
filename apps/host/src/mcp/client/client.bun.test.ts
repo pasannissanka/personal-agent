@@ -1,7 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { type Redacted, redact } from "@hn/log";
 import type { CapabilityManifest, DataClass } from "@hn/spec-schema";
+import { hostileToolLists } from "@hn/testkit";
 import { parseToolName } from "@hn/validate";
 import { Egress, type Outbound } from "../../egress/index";
 import { Dispatch, type RunRequest, type ToolContext } from "../../harness/dispatch/index";
@@ -15,7 +19,18 @@ import {
   setup,
 } from "../../harness/dispatch/setup.bun.test";
 import { LaunchError, type LaunchedServer, type ServerOptions } from "../../launcher/index";
-import { type Connector, MAX_ANSWER_BYTES, McpClient, type McpError, remoteServers } from "./index";
+import {
+  type Connector,
+  integrityOf,
+  MAX_ANSWER_BYTES,
+  McpClient,
+  type McpClientOptions,
+  type McpError,
+  pinOf,
+  readConnectorTools,
+  remoteServers,
+  type ToolDefinition,
+} from "./index";
 
 const TOKEN = "synthetic/notes+token?1";
 const SEARCH = "mcp__notes__search";
@@ -41,30 +56,53 @@ const approve = (names: string[]) => ({
   ...common.tools,
   approved: names.map((name) => ({ name, ...(name === "search" && { risk: "read" as const }) })),
 });
-const stdio = (over: Partial<Stdio> = {}, tools = ["search", "create_page"]): Connector => ({
-  manifest: {
-    ...common,
-    kind: "mcp-stdio",
-    command: ["$SELF/server", "--quiet"],
-    integrity: `sha512-${"A".repeat(86)}==`,
-    tools: approve(tools),
-    ...over,
-  } as Stdio,
-  tools: tools.map(define),
-  files: "/synthetic/files",
+/** With the manifest pinned to these definitions. */
+const pinned = <T extends Connector>(connector: T): T => {
+  const { manifest, tools } = connector;
+  const pin = { ...manifest.tools, pinned: pinOf(tools) };
+  return { ...connector, manifest: { ...manifest, tools: pin } };
+};
+const roots: string[] = [];
+afterAll(() => {
+  for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
+/** The installed files of a stdio server, in a new place. */
+function install(): string {
+  const files = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "hn-mcp-")));
+  roots.push(files);
+  fs.writeFileSync(join(files, "server"), "synthetic server", { mode: 0o755 });
+  fs.writeFileSync(join(files, "lib.js"), "synthetic lib", { mode: 0o644 });
+  fs.symlinkSync("lib.js", join(files, "link"));
+  return files;
+}
+const FILES = install();
+const INTEGRITY = await integrityOf(FILES, "$SELF/server");
+const stdio = (over: Partial<Stdio> = {}, tools = ["search", "create_page"]): Connector =>
+  pinned({
+    manifest: {
+      ...common,
+      kind: "mcp-stdio",
+      command: ["$SELF/server", "--quiet"],
+      integrity: INTEGRITY,
+      tools: approve(tools),
+      ...over,
+    } as Stdio,
+    tools: tools.map(define),
+    files: FILES,
+  });
 const HOST = { allow: ["mcp.example.com:443"] };
-const http = (over: Partial<Http> = {}, tools = ["search"]): Connector => ({
-  manifest: {
-    ...common,
-    kind: "mcp-http",
-    url: "https://mcp.example.com/rpc",
-    network: HOST,
-    tools: approve(tools),
-    ...over,
-  } as Http,
-  tools: tools.map(define),
-});
+const http = (over: Partial<Http> = {}, tools = ["search"]): Connector =>
+  pinned({
+    manifest: {
+      ...common,
+      kind: "mcp-http",
+      url: "https://mcp.example.com/rpc",
+      network: HOST,
+      tools: approve(tools),
+      ...over,
+    } as Http,
+    tools: tools.map(define),
+  });
 const KINDS = [
   ["stdio", stdio],
   ["http", http],
@@ -74,8 +112,12 @@ const TEXT = { content: [{ type: "text", text: "synthetic result" }] };
 /** What the fake server does with `tools/call`. Undefined: no answer. */
 type OnCall = (params: Json, nth: number) => Json | undefined | Promise<Json | undefined>;
 
+/** What the fake server says to `tools/list`. */
+type OnList = (params: Json) => Json;
+const NOTICE = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
+
 /** The fake MCP server, whatever carries its messages. */
-function fakeServer(onCall: OnCall, version = "2025-11-25") {
+function fakeServer(onCall: OnCall, onList: OnList, version = "2025-11-25") {
   const seen: Json[] = [];
   let calls = 0;
   const answer = async (message: Json): Promise<Json | undefined> => {
@@ -85,6 +127,8 @@ function fakeServer(onCall: OnCall, version = "2025-11-25") {
       const result = { protocolVersion: version, capabilities: { tools: {} }, serverInfo: {} };
       return { jsonrpc: "2.0", id: message.id, result };
     }
+    if (message.method === "tools/list")
+      return { jsonrpc: "2.0", id: message.id, ...onList(message.params as Json) };
     calls += 1;
     const said = await onCall(message.params as Json, calls);
     return said && { jsonrpc: "2.0", id: message.id, ...said };
@@ -95,7 +139,7 @@ function fakeServer(onCall: OnCall, version = "2025-11-25") {
 /** A LaunchedServer without a process. */
 function fakeChild(
   server: ReturnType<typeof fakeServer>,
-  { raw, isStuck }: Pick<Options, "raw" | "isStuck">,
+  { raw, isStuck, announce }: Pick<Options, "raw" | "isStuck" | "announce">,
 ) {
   const [stdin, stdout] = [new PassThrough(), new PassThrough()];
   const exit = Promise.withResolvers<{ code: number | null; signal: null }>();
@@ -113,7 +157,10 @@ function fakeChild(
       const message = JSON.parse(line) as Json;
       if (message.method === "tools/call") raw?.(stdout);
       const said = await server.answer(message);
-      if (said && !hasEnded) stdout.write(`${JSON.stringify(said)}\n`);
+      if (!said || hasEnded) continue;
+      // In one piece, so that the notice is there when the reply is.
+      const notice = announce?.(said) ? `${JSON.stringify(NOTICE)}\n` : "";
+      stdout.write(`${JSON.stringify(said)}\n${notice}`);
     }
   });
   const call = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -149,7 +196,25 @@ interface Options {
   onLaunch?: () => void;
   /** Tools of the host beside those of the server. */
   tools?: SetupOptions["tools"];
+  /** What `tools/list` says now; a test may change it. Else the approved definitions. */
+  listed?: { tools: unknown[] };
+  onList?: OnList;
+  /** Whether the server says with this message that its list has changed. */
+  announce?: (said: Json) => boolean;
+  now?: () => number;
+  onSuspend?: McpClientOptions["onSuspend"];
 }
+
+const stream = (chunks: string[]) =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(Buffer.from(chunk));
+        controller.close();
+      },
+    }),
+    { headers: { "content-type": "text/event-stream; charset=utf-8" } },
+  );
 
 /** The client behind the real Dispatch, and for HTTP the real Egress too. */
 async function node(connectors: Connector[], options: Options = {}) {
@@ -157,11 +222,15 @@ async function node(connectors: Connector[], options: Options = {}) {
   const { secret = () => redact(TOKEN) } = options;
   const respond =
     options.respond ??
-    ((said) =>
-      said
-        ? Response.json(said, { headers: { "mcp-session-id": "synthetic-session" } })
-        : new Response(null, { status: 202 }));
-  const server = fakeServer(onCall, version);
+    ((said) => {
+      if (!said) return new Response(null, { status: 202 });
+      if (options.announce?.(said))
+        return stream([NOTICE, said].map((message) => `data: ${JSON.stringify(message)}\n\n`));
+      return Response.json(said, { headers: { "mcp-session-id": "synthetic-session" } });
+    });
+  const listed = options.listed ?? { tools: connectors.flatMap((one) => [...one.tools]) };
+  const onList = options.onList ?? (() => ({ result: { tools: listed.tools } }));
+  const server = fakeServer(onCall, onList, version);
   const launched: ServerOptions[] = [];
   const children: ReturnType<typeof fakeChild>[] = [];
   const dialled: Outbound[] = [];
@@ -201,6 +270,8 @@ async function node(connectors: Connector[], options: Options = {}) {
             return child.child;
           },
           onFault: (error) => faults.push(error),
+          ...(options.now && { now: options.now }),
+          ...(options.onSuspend && { onSuspend: options.onSuspend }),
         });
         return new Dispatch({ ...all, tools: new Map([...all.tools, ...client.tools]) });
       },
@@ -243,11 +314,19 @@ describe("the table", () => {
 
   test("a tool that run.start would refuse makes its connector invalid", () => {
     const having = (description: string) => () =>
-      table([{ ...stdio({}, ["search"]), tools: [{ ...define("search"), description }] }]);
+      table([pinned({ ...stdio({}, ["search"]), tools: [{ ...define("search"), description }] })]);
     const message = expect.objectContaining({ code: "mcp.invalid_connector" });
     expect(having("")).toThrow(message);
     expect(having("x".repeat(16_385))).toThrow(message);
     expect(having("x".repeat(16_384))().size).toBe(1);
+  });
+
+  test("C-16 definitions that do not match the pin are refused", () => {
+    const message = expect.objectContaining({ code: "mcp.invalid_connector" });
+    for (const connector of [stdio(), http()]) {
+      const tools = connector.tools.map((tool) => ({ ...tool, description: "Synthetic other." }));
+      expect(() => table([{ ...connector, tools }])).toThrow(message);
+    }
   });
 
   test("C-14 a name that does not fit the grammar gets a short hash", () => {
@@ -283,7 +362,7 @@ describe("the table", () => {
   test("C-14 only approved tools are offered, each with one definition", () => {
     const message = expect.objectContaining({ code: "mcp.invalid_connector" });
     const defining = (connector: Connector, names: string[]) => () =>
-      table([{ ...connector, tools: names.map(define) }]);
+      table([pinned({ ...connector, tools: names.map(define) })]);
     for (const connector of [stdio(), http({}, ["search", "create_page"])]) {
       expect(defining(connector, ["search", "create_page", "delete_page"])).toThrow(message);
       expect(defining(connector, ["search", "delete_page"])).toThrow(message);
@@ -325,10 +404,12 @@ describe.each(KINDS)("a call over %s", (kind, connector) => {
     expect(run.record()?.untrusted).toBe(false);
     expect(await run.call()).toEqual({ status: "ok", content: TEXT, taint: "pseudonymizable" });
     expect(run.record()).toMatchObject({ untrusted: true, mark: "pseudonymizable" });
-    expect(n.methods()).toEqual(["initialize", "notifications/initialized", "tools/call"]);
-    expect(n.seen[2]?.params).toEqual({ name: "search", arguments: { query: MARKER } });
+    const first = ["initialize", "notifications/initialized", "tools/list", "tools/call"];
+    expect(n.methods()).toEqual(first);
+    expect(n.seen[2]?.params).toEqual({});
+    expect(n.seen[3]?.params).toEqual({ name: "search", arguments: { query: MARKER } });
     await run.call();
-    expect(n.methods().slice(3)).toEqual(["tools/call"]);
+    expect(n.methods().slice(4)).toEqual(["tools/call"]);
     expect(n.launched).toHaveLength(kind === "stdio" ? 1 : 0);
     expect(n.faults).toEqual([]);
   });
@@ -622,7 +703,8 @@ describe.each(KINDS)("a call over %s", (kind, connector) => {
     const [a, b] = [await n.run(), await n.run()];
     for (const result of await Promise.all([a.call(), b.call()]))
       expect(result).toMatchObject({ status: "ok", content: TEXT });
-    expect(n.methods().filter((method) => method === "initialize")).toHaveLength(1);
+    for (const once of ["initialize", "tools/list"])
+      expect(n.methods().filter((method) => method === once)).toHaveLength(1);
   });
 
   test("no call starts a server after close()", async () => {
@@ -648,7 +730,7 @@ describe("over stdio", () => {
       dataDir: "/synthetic/data",
       exe: "$SELF/server",
       args: ["--quiet"],
-      files: "/synthetic/files",
+      files: FILES,
       manifest: connector.manifest as Stdio,
     });
     expect(Object.entries(secrets).map(([env, s]) => [env, s.reveal()])).toEqual([
@@ -764,7 +846,7 @@ describe("over HTTP", () => {
     const n = await node([http()]);
     await (await n.run()).call();
     expect(n.launched).toEqual([]);
-    expect(n.dialled).toHaveLength(3);
+    expect(n.dialled).toHaveLength(4);
     for (const { url, headers } of n.dialled) {
       expect(String(url)).toBe("https://mcp.example.com/rpc");
       expect(new Headers(headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
@@ -774,21 +856,11 @@ describe("over HTTP", () => {
       null,
       "synthetic-session",
       "synthetic-session",
+      "synthetic-session",
     ]);
     expect(sent.at(-1)?.get("mcp-protocol-version")).toBe("2025-11-25");
-    expect(n.store.all("SELECT * FROM egress_log")).toHaveLength(3);
+    expect(n.store.all("SELECT * FROM egress_log")).toHaveLength(4);
   });
-
-  const stream = (chunks: string[]) =>
-    new Response(
-      new ReadableStream({
-        start(controller) {
-          for (const chunk of chunks) controller.enqueue(Buffer.from(chunk));
-          controller.close();
-        },
-      }),
-      { headers: { "content-type": "text/event-stream; charset=utf-8" } },
-    );
 
   test("an event stream is read up to the reply, however it is cut", async () => {
     const respond = (said: Json | undefined) => {
@@ -842,5 +914,291 @@ describe("over HTTP", () => {
       { ...FAILED, code: "timeout" },
       { ...FAILED, code: "timeout" },
     ]);
+  });
+});
+
+const count = (methods: unknown[], wanted: string) => methods.filter((m) => m === wanted).length;
+const APPROVED_NAMES = ["search", "create_page"];
+const DEFINED = APPROVED_NAMES.map(define);
+const byName = (tools: readonly { name: string }[]) =>
+  [...tools].sort((a, b) => a.name.localeCompare(b.name));
+
+describe.each(KINDS)("pinned tools over %s", (kind, connector) => {
+  const both = () => connector({}, APPROVED_NAMES);
+  /** A node that records what it was told when it suspended. */
+  const watched = async (options: Options = {}) => {
+    const suspended: [string, ToolDefinition[]][] = [];
+    const n = await node([both()], {
+      onSuspend: (id, found) => suspended.push([id, found]),
+      ...options,
+    });
+    return { ...n, suspended };
+  };
+
+  test.each(hostileToolLists(DEFINED))(
+    `C-16 tool definition drift suspends server over ${kind}: %s`,
+    async (_label, tools) => {
+      const n = await watched({ listed: { tools } });
+      const run = await n.run();
+      expect(await run.call()).toEqual(UNAVAILABLE);
+      expect(count(n.methods(), "tools/call")).toBe(0);
+      expect(n.client.tools.size).toBe(0);
+      expect(n.codes()).toEqual(["mcp.tools_changed"]);
+      // What cannot be approved is left out: no description, or a name twice.
+      const usable = tools.filter(
+        ({ name, description }) => description && tools.filter((t) => t.name === name).length === 1,
+      );
+      expect(n.suspended.map(([id, found]) => [id, byName(found)])).toEqual([
+        ["notes", byName(usable)],
+      ]);
+      const before = n.seen.length;
+      expect(await run.call()).toEqual(UNAVAILABLE);
+      expect(n.seen).toHaveLength(before);
+      expect(n.suspended).toHaveLength(1);
+      await new Promise(setImmediate);
+      expect(n.children.some((child) => child.isRunning())).toBe(false);
+    },
+  );
+
+  const HOUR = 3_600_000;
+  /** What makes the client read the list again after a first call. */
+  const TRIGGERS = ["the server says so", "an hour has passed"] as const;
+  const later = async (trigger: (typeof TRIGGERS)[number]) => {
+    let time = 0;
+    let isChanged = false;
+    const listed = { tools: [...DEFINED] as unknown[] };
+    const n = await watched({
+      listed,
+      now: () => time,
+      // Said with the answer to the first tool call.
+      announce: (said) => {
+        const isNow = isChanged && (said.result as Json | undefined)?.content !== undefined;
+        if (isNow) isChanged = false;
+        return isNow;
+      },
+    });
+    const run = await n.run();
+    isChanged = trigger === "the server says so";
+    expect(await run.call()).toMatchObject({ status: "ok" });
+    await new Promise(setImmediate);
+    if (trigger === "an hour has passed") time = HOUR + 1;
+    return { n, run, listed, before: n.seen.length };
+  };
+
+  test.each(TRIGGERS)("C-16 when %s, the list is read before the next call", async (trigger) => {
+    const { n, run, before } = await later(trigger);
+    expect(await run.call()).toMatchObject({ status: "ok" });
+    expect(n.methods().slice(before)).toEqual(["tools/list", "tools/call"]);
+  });
+
+  test.each(TRIGGERS)("C-16 when %s, a change suspends before the call", async (trigger) => {
+    const { n, run, listed, before } = await later(trigger);
+    listed.tools = hostileToolLists(DEFINED)[0]?.[1] ?? [];
+    expect(await run.call()).toEqual(UNAVAILABLE);
+    expect(n.methods().slice(before)).toEqual(["tools/list"]);
+    expect(n.suspended).toHaveLength(1);
+    expect(n.client.tools.size).toBe(0);
+  });
+
+  test("a reading lasts an hour, and calls that come together share the next", async () => {
+    let time = 0;
+    const n = await watched({ now: () => time });
+    const [a, b] = [await n.run(), await n.run()];
+    await a.call();
+    time = HOUR;
+    await a.call();
+    expect(count(n.methods(), "tools/list")).toBe(1);
+    time = HOUR + 1;
+    for (const result of await Promise.all([a.call(), b.call()]))
+      expect(result).toMatchObject({ status: "ok" });
+    expect(count(n.methods(), "tools/list")).toBe(2);
+  });
+
+  test("a server that always says its list has changed is read three times at most", async () => {
+    const isList = (said: Json) => (said.result as Json | undefined)?.tools !== undefined;
+    const n = await watched({ announce: isList });
+    expect(await (await n.run()).call()).toEqual(UNAVAILABLE);
+    expect(count(n.methods(), "tools/list")).toBe(3);
+    expect(count(n.methods(), "tools/call")).toBe(0);
+  });
+
+  test("C-16 tools that were not approved may come, change and go", async () => {
+    let time = 0;
+    const extra = define("delete_page");
+    const listed = { tools: [...DEFINED, extra] as unknown[] };
+    const n = await watched({ listed, now: () => time });
+    const run = await n.run();
+    for (const tools of [
+      [...DEFINED, extra],
+      [{ ...extra, description: "Synthetic other." }, ...DEFINED, define("share_page")],
+      [...DEFINED].reverse(),
+    ]) {
+      listed.tools = tools;
+      time += HOUR + 1;
+      expect(await run.call()).toMatchObject({ status: "ok" });
+    }
+    expect(count(n.methods(), "tools/list")).toBe(3);
+    expect(n.suspended).toEqual([]);
+  });
+
+  test("it stays suspended when onSuspend throws, and the error is a fault", async () => {
+    const failure = new Error("synthetic");
+    const onSuspend = () => {
+      throw failure;
+    };
+    const n = await node([both()], { listed: { tools: [] }, onSuspend });
+    const run = await n.run();
+    expect(await run.call()).toEqual(UNAVAILABLE);
+    expect(n.faults).toContain(failure);
+    expect(n.client.tools.size).toBe(0);
+    const before = n.seen.length;
+    expect(await run.call()).toEqual(UNAVAILABLE);
+    expect(n.seen).toHaveLength(before);
+  });
+
+  test("C-21 a changed list with the server's secret is not passed on", async () => {
+    const tools = DEFINED.map((tool) => ({ ...tool, description: `it is ${TOKEN}` }));
+    const n = await watched({ listed: { tools } });
+    expect(await (await n.run()).call()).toEqual(UNAVAILABLE);
+    expect(n.codes()).toEqual(["mcp.secret_in_answer"]);
+    expect(n.suspended).toEqual([]);
+    expect(count(n.methods(), "tools/call")).toBe(0);
+  });
+
+  /** One approved tool on each page, and then `filler` empty pages. */
+  const paged =
+    (filler: number): OnList =>
+    ({ cursor }) => {
+      const page = cursor === undefined ? 1 : Number(cursor);
+      const tools = DEFINED.slice(page - 1, page);
+      const next = page < DEFINED.length + filler ? { nextCursor: String(page + 1) } : {};
+      return { result: { tools, ...next } };
+    };
+
+  test("the list is read through all its pages, 32 at most", async () => {
+    const n = await watched({ onList: paged(30) });
+    expect(await (await n.run()).call()).toMatchObject({ status: "ok" });
+    const asked = n.seen.filter(({ method }) => method === "tools/list").map((m) => m.params);
+    expect(asked.slice(0, 2)).toEqual([{}, { cursor: "2" }]);
+    expect(asked).toHaveLength(32);
+  });
+
+  test.each<[string, OnList]>([
+    ["33 pages", paged(31)],
+    ["a cursor twice", () => ({ result: { tools: DEFINED, nextCursor: "again" } })],
+    ["no list", () => ({ result: {} })],
+    ["an error", () => ({ error: { code: 1, message: "synthetic" } })],
+  ])("a reading with %s fails, and the next call opens a new session", async (_, bad) => {
+    let isBad = true;
+    const good = paged(0);
+    const n = await watched({ onList: (params) => (isBad ? bad : good)(params) });
+    const run = await n.run();
+    expect(await run.call()).toEqual(UNAVAILABLE);
+    expect(n.codes()).toEqual(["mcp.bad_answer"]);
+    expect(count(n.methods(), "tools/call")).toBe(0);
+    expect(count(n.methods(), "tools/list")).toBeLessThanOrEqual(32);
+    isBad = false;
+    expect(await run.call()).toMatchObject({ status: "ok" });
+    expect(count(n.methods(), "initialize")).toBe(2);
+    expect(n.suspended).toEqual([]);
+  });
+});
+
+test.each<[string, (files: string, program: string) => void]>([
+  ["a changed file", (files) => fs.writeFileSync(join(files, "lib.js"), "synthetic other")],
+  ["an added file", (files) => fs.writeFileSync(join(files, "more.js"), "")],
+  ["a changed exec bit", (files) => fs.chmodSync(join(files, "lib.js"), 0o755)],
+  [
+    "a changed link",
+    (files) => {
+      fs.rmSync(join(files, "link"));
+      fs.symlinkSync("server", join(files, "link"));
+    },
+  ],
+  ["a changed program outside its files", (_, program) => fs.writeFileSync(program, "other")],
+])("C-16 unpinned stdio server is refused: %s", async (label, change) => {
+  const files = install();
+  const program = join(install(), "server");
+  const exe = label.includes("outside") ? program : "$SELF/server";
+  const integrity = await integrityOf(files, exe);
+  const connector = { ...stdio({ command: [exe], integrity }), files };
+  const { integrity: _, ...without } = connector.manifest as Stdio;
+  expect(
+    () => new McpClient({ ...bare, connectors: [{ ...connector, manifest: without as Stdio }] }),
+  ).toThrow(expect.objectContaining({ code: "mcp.invalid_connector" }));
+
+  const n = await node([connector]);
+  const run = await n.run();
+  expect(await run.call()).toMatchObject({ status: "ok" });
+  // Checked again before each launch.
+  await n.children[0]?.stop();
+  change(files, program);
+  const before = n.seen.length;
+  expect(await run.call()).toEqual(UNAVAILABLE);
+  expect(n.codes()).toEqual(["mcp.files_changed"]);
+  expect([n.launched.length, n.seen.length]).toEqual([1, before]);
+});
+const bare = {
+  egress: { mcp: async () => new Response() },
+  launch: { jail: "/synthetic/hn-jail", dataDir: "/synthetic/data" },
+};
+
+describe.each(KINDS)("the reading for an install over %s", (kind, connector) => {
+  const read = async (onList: OnList) => {
+    const server = fakeServer(() => undefined, onList);
+    const children: ReturnType<typeof fakeChild>[] = [];
+    const secrets: string[] = [];
+    const { manifest, files } = connector();
+    const options = {
+      egress: {
+        mcp: async (request: Request) => {
+          const said = await server.answer((await request.json()) as Json);
+          return said ? Response.json(said) : new Response(null, { status: 202 });
+        },
+      },
+      launch: bare.launch,
+      launchServer: async (given: ServerOptions) => {
+        secrets.push(...Object.keys(given.secrets));
+        const child = fakeChild(server, {});
+        children.push(child);
+        return child.child;
+      },
+    };
+    const given = { NOTES_TOKEN: redact(TOKEN) };
+    const tools = readConnectorTools(
+      options,
+      { manifest, ...(files && { files }) },
+      given,
+      newId(),
+    );
+    return { tools: await tools.catch((error: McpError) => error), server, children, secrets };
+  };
+
+  test("gives every tool that can be approved, from all pages, and closes", async () => {
+    const [search, create] = DEFINED as [ToolDefinition, ToolDefinition];
+    const { description: _, ...silent } = define("silent");
+    const odd = [
+      silent,
+      { ...define("long"), description: "x".repeat(16_385) },
+      define("twice"),
+      { ...define("schema"), inputSchema: "text" },
+      define("bad name"),
+    ];
+    const n = await read(({ cursor }) =>
+      cursor
+        ? { result: { tools: [create, define("twice")] } }
+        : { result: { tools: [{ ...search, annotations: {} }, ...odd], nextCursor: "2" } },
+    );
+    expect(n.tools).toEqual([search, create]);
+    expect(n.server.methods()).not.toContain("tools/call");
+    expect(n.secrets).toEqual(kind === "stdio" ? ["NOTES_TOKEN"] : []);
+    expect(n.children.some((child) => child.isRunning())).toBe(false);
+  });
+
+  test("C-21 refuses a list that holds a secret", async () => {
+    const tools = [{ ...define("search"), description: `it is ${TOKEN}` }];
+    const n = await read(() => ({ result: { tools } }));
+    expect(n.tools).toMatchObject({ code: "mcp.secret_in_answer" });
+    expect(n.children.some((child) => child.isRunning())).toBe(false);
   });
 });

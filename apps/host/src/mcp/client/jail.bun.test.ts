@@ -5,11 +5,17 @@ import { join } from "node:path";
 import { redact } from "@hn/log";
 import { compileProgram } from "@hn/testkit";
 import type { ToolContext } from "../../harness/dispatch/index";
-import { McpClient } from "./index";
+import { integrityOf, McpClient, pinOf } from "./index";
 
 const jail = process.env.HN_JAIL_BIN ?? "";
 const cgroup = process.env.HN_TEST_CGROUP ?? "";
 if (jail && !cgroup) throw new Error("HN_JAIL_BIN is set, so HN_TEST_CGROUP must be too");
+
+const TOOLS = ["look", "leak"].map((name) => ({
+  name,
+  description: "Synthetic tool.",
+  inputSchema: { type: "object" },
+}));
 
 /** A small stdio MCP server. Its tool says whether it got its secret, and `leak` says the secret. */
 const SERVER = `
@@ -18,10 +24,12 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) continue;
   const token = process.env.NOTES_TOKEN ?? "";
-  const text = params.name === "leak" ? token : JSON.stringify({ length: token.length, ...params.arguments });
+  const text = params?.name === "leak" ? token : JSON.stringify({ length: token.length, ...params?.arguments });
   const result = method === "initialize"
     ? { protocolVersion: params.protocolVersion, capabilities: {}, serverInfo: {} }
-    : { content: [{ type: "text", text }] };
+    : method === "tools/list"
+      ? { tools: ${JSON.stringify(TOOLS)} }
+      : { content: [{ type: "text", text }] };
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
 }`;
 
@@ -35,6 +43,7 @@ test.skipIf(!jail)(
     fs.writeFileSync(join(root, "server.ts"), SERVER);
     compileProgram(join(root, "server.ts"), join(files, "server"));
     fs.writeFileSync(join(cgroup, "cgroup.subtree_control"), "+memory +pids +cpu");
+    const integrity = await integrityOf(files, "$SELF/server");
     const faults: unknown[] = [];
     const client = new McpClient({
       connectors: [
@@ -43,7 +52,7 @@ test.skipIf(!jail)(
             id: "notes",
             kind: "mcp-stdio",
             command: ["$SELF/server"],
-            integrity: `sha512-${"A".repeat(86)}==`,
+            integrity,
             sandbox: "os",
             fs: { read: ["$SELF"], write: ["$TMP"] },
             network: { allow: [] },
@@ -51,16 +60,13 @@ test.skipIf(!jail)(
             data_in: ["shareable"],
             data_out: "shareable",
             tools: {
-              pinned: `sha256:${"0".repeat(64)}`,
+              pinned: pinOf(TOOLS),
               default_risk: "read",
               approved: [{ name: "look" }, { name: "leak" }],
             },
             limits: { mem_mb: 1024, pids: 64, cpu_s: 30, call_timeout_s: 30 },
           },
-          tools: [
-            { name: "look", description: "Synthetic tool.", inputSchema: { type: "object" } },
-            { name: "leak", description: "Synthetic tool.", inputSchema: { type: "object" } },
-          ],
+          tools: TOOLS,
           files,
         },
       ],
