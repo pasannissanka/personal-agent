@@ -1487,7 +1487,7 @@
                             "url": {
                               "type": "string",
                               "maxLength": 2048,
-                              "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                              "pattern": "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
                               "x-hn-data-class": "local_only"
                             }
                           },
@@ -1690,6 +1690,11 @@
                         ],
                         "additionalProperties": false
                       },
+                      "x-hn-data-class": "shareable"
+                    },
+                    "new_files": {
+                      "type": "boolean",
+                      "const": true,
                       "x-hn-data-class": "shareable"
                     }
                   },
@@ -1796,7 +1801,7 @@
                             "url": {
                               "type": "string",
                               "maxLength": 2048,
-                              "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                              "pattern": "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
                               "x-hn-data-class": "local_only"
                             }
                           },
@@ -1999,6 +2004,11 @@
                         ],
                         "additionalProperties": false
                       },
+                      "x-hn-data-class": "shareable"
+                    },
+                    "new_files": {
+                      "type": "boolean",
+                      "const": true,
                       "x-hn-data-class": "shareable"
                     }
                   },
@@ -2134,7 +2144,7 @@
             "url": {
               "type": "string",
               "maxLength": 2048,
-              "pattern": "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+              "pattern": "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
               "x-hn-data-class": "local_only"
             },
             "client": {

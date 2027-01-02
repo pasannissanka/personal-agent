@@ -25,8 +25,8 @@ Users add integrations the way Claude's custom connectors work: paste a remote M
 - **Risk per tool:** the manifest sets a default risk class, and an approved tool can have its own, so the Approvals inbox applies automatically ([04](04-tools-permissions-hooks.md)).
 - **Adding and approving** go through the local contract 1.5, in two steps ([ADR-0050](../adr/README.md#adr-0050)). `connector.preview` reads the server's tools and says what would be in force: the address, the tools with their risk, `data_in`, `data_out`, and the cloud models that may get the answers. `connector.apply` takes only the hash of that, and hostd reads the server again first.
   - The server's words stand only in `server_words`, marked `written_by: server`. Clients show them as plain text ([C-29](../../CONSTRAINTS.md#c-29)).
-  - `connector.list` also shows suspended connectors. `connector.preview` with `approve` shows each tool as new, the same or changed, with what was approved before, and the tools that are gone.
-  - `connector.sign_in` gives the address to open in the browser, and `connector.sign_in_wait` is answered when that sign-in has ended. A client secret and the secrets of a local server can only be written ([C-21](../../CONSTRAINTS.md#c-21)).
+  - `connector.list` also shows suspended connectors. `connector.preview` with `approve` shows each tool as new, the same or changed, with what was approved before, and the tools that are gone. When the files of a local server have changed, hostd starts them only after the user has said so (`new_files`), and without the stored secrets.
+  - `connector.sign_in` gives the address to open in the browser, and `connector.sign_in_wait` is answered when that sign-in has ended. A sign-in counts only for that id and exactly that address. A client secret and the secrets of a local server can only be written ([C-21](../../CONSTRAINTS.md#c-21)).
 - **Not built yet:** hostd connects no registered server and answers each of these requests with `unsupported` (`WS02-P5-01`, sign-in `WS02-P5-02`).
 - **Tool search:** MCP tools load on demand rather than all at once.
 

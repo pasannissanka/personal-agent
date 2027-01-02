@@ -36,12 +36,16 @@
               "name": "create_page",
               "risk": "irreversible"
             }
-          ]
+          ],
+          "access": {
+            "client_id": "synthetic-client",
+            "scopes": ["calendar.read"]
+          }
         }
       },
       {
         "ref": "01JD0000000000000000000009",
-        "state": "suspended",
+        "state": "tools_changed",
         "sign_in": "not_needed",
         "connector": {
           "id": "notes",
@@ -69,7 +73,42 @@
               "name": "create_page",
               "risk": "irreversible"
             }
-          ]
+          ],
+          "access": null
+        }
+      },
+      {
+        "ref": "01JD000000000000000000000A",
+        "state": "files_changed",
+        "sign_in": "not_needed",
+        "connector": {
+          "id": "mail-notes",
+          "server": {
+            "kind": "mcp-stdio",
+            "files": "/opt/example/notes-server",
+            "command": ["node", "$SELF/server.js"],
+            "hosts": ["api.example.com:443"],
+            "secrets": ["NOTES_TOKEN"]
+          },
+          "data_in": ["pseudonymizable"],
+          "data_out": "local_only",
+          "cloud": {
+            "allowed": false,
+            "models": []
+          },
+          "default_risk": "irreversible",
+          "tools": [
+            {
+              "name": "search",
+              "risk": "read",
+              "fields": ["/results/*/title"]
+            },
+            {
+              "name": "create_page",
+              "risk": "irreversible"
+            }
+          ],
+          "access": null
         }
       }
     ],

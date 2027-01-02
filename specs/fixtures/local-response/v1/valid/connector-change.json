@@ -28,7 +28,8 @@
           "name": "search",
           "risk": "read"
         }
-      ]
+      ],
+      "access": null
     },
     "files_changed": false,
     "offered": [
@@ -48,9 +49,12 @@
             }
           }
         },
-        "change": "new"
+        "change": "new",
+        "effect": "ask"
       }
     ],
-    "gone": []
+    "gone": [],
+    "integrity": null,
+    "replaces_secrets": false
   }
 }

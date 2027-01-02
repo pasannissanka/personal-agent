@@ -31,7 +31,8 @@
           "name": "create_page",
           "risk": "irreversible"
         }
-      ]
+      ],
+      "access": null
     },
     "files_changed": true,
     "offered": [
@@ -53,7 +54,8 @@
           }
         },
         "change": "same",
-        "description": "Synthetic."
+        "description": "Synthetic.",
+        "effect": "ask"
       },
       {
         "name": "create_page",
@@ -86,9 +88,12 @@
               }
             }
           }
-        }
+        },
+        "effect": "ask"
       }
     ],
-    "gone": ["delete_page"]
+    "gone": ["delete_page"],
+    "integrity": "sha512-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa==",
+    "replaces_secrets": false
   }
 }

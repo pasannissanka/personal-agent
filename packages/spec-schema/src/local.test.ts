@@ -228,6 +228,7 @@ describe("local client contract rules", () => {
       ["key_stored", "boolean"],
       ["deletes_key", "boolean"],
       ["secrets", "array"],
+      ["replaces_secrets", "boolean"],
       ["secrets", "array"],
     ]);
     const key = "synthetic-key-not-real";
@@ -323,19 +324,18 @@ describe("local client contract rules", () => {
         expect(ok("local-response", { ...doc, result })).toBe(false);
       }
     }
-    // Every string that can hold any text, by its property name.
-    const free = (schema: unknown, name = ""): string[] => {
+    // Every string that is no fixed value, by its property name. A pattern alone does not make one harmless.
+    const strings = (schema: unknown, name = ""): string[] => {
       if (typeof schema !== "object" || schema === null) return [];
       const s = schema as Doc & { properties?: Doc; items?: unknown };
-      if (s.type === "string" && !("pattern" in s) && !("enum" in s) && !("const" in s))
-        return [name];
+      if (s.type === "string" && !("enum" in s) && !("const" in s)) return [name];
       if (s.type === "object" && "additionalProperties" in s && s.additionalProperties !== false)
         return [name];
       return [
-        ...Object.entries(s.properties ?? {}).flatMap(([key, item]) => free(item, key)),
-        ...free(s.items, name),
+        ...Object.entries(s.properties ?? {}).flatMap(([key, item]) => strings(item, key)),
+        ...strings(s.items, name),
         ...[s.anyOf, s.oneOf].flatMap((all) =>
-          Array.isArray(all) ? all.flatMap((item) => free(item, name)) : [],
+          Array.isArray(all) ? all.flatMap((item) => strings(item, name)) : [],
         ),
       ];
     };
@@ -348,14 +348,104 @@ describe("local client contract rules", () => {
       ),
     );
     expect(variants).toHaveLength(4);
-    // `command`, `provider` and `model` are the user's own setup.
-    expect([...new Set(variants.flatMap((v) => free(v)))].sort()).toEqual([
-      "command",
-      "description",
-      "input_schema",
-      "model",
-      "provider",
-    ]);
+    const byHost = "change_hash ends_at integrity ref replaces sign_in_id";
+    // The user's own setup, choices and sign-in.
+    const byUser = "client_id command fields files hosts id model provider scopes secrets";
+    // The names of tools, and `url`: that of a server is the user's, that of a sign-in comes from the server.
+    const byServer = "gone name url";
+    const marked = "description input_schema";
+    expect([...new Set(variants.flatMap((v) => strings(v)))].sort()).toEqual(
+      [byHost, byUser, byServer, marked].join(" ").split(" ").sort(),
+    );
+  });
+
+  /** Signs that no address of a connector takes, and a user before the host. */
+  const badAddresses = [
+    ...["\u0000", "\u0007", "\u001b", "\u007f", "\n", "\t", " ", "\\", '"', "'", "`", "$(x)", "|"],
+    ...[";", "<", ">", "#", "\u00e9"],
+  ]
+    .map((sign) => `https://mcp.example.com/a${sign}b`)
+    .concat(
+      "https://user@mcp.example.com/mcp",
+      "https://user:synthetic@mcp.example.com/mcp",
+      "https://-mcp.example.com/mcp",
+      "https://.example.com/mcp",
+      "https://mcp.example.com:0/mcp",
+      "https://mcp.example.com\\@other.example.com/",
+      "http://mcp.example.com/mcp",
+    );
+
+  it("C-29 the address of a connector and of a sign-in has no sign for a shell and no user", () => {
+    const { change } = valid("local-request", "connector-preview-http").params as { change: Doc };
+    const [item] = valid("local-response", "connectors").result.items as (Doc & {
+      connector: Doc;
+    })[];
+    /** Every place for the address of a server, with `url` in it. */
+    const server = (url: string) => {
+      const at = { kind: "mcp-http", url };
+      const connector = { ...item?.connector, server: at };
+      return [
+        ok(
+          "local-request",
+          patched("local-request", "connector-preview-http", { change: { ...change, server: at } }),
+        ),
+        ok("local-request", patched("local-request", "connector-sign-in", { url })),
+        ok(
+          "local-response",
+          patched("local-response", "connectors", { items: [{ ...item, connector }] }),
+        ),
+      ];
+    };
+    const signIn = (url: string) =>
+      ok("local-response", patched("local-response", "sign-in", { url }));
+    for (const url of badAddresses) {
+      expect({ url, ok: [...server(url), signIn(url)] }).toEqual({
+        url,
+        ok: [false, false, false, false],
+      });
+      const query = url.replace("/a", "/a?q=");
+      if (query !== url)
+        expect({ url: query, ok: signIn(query) }).toEqual({ url: query, ok: false });
+    }
+    const fine = "https://mcp.example.com:8443/a-b_c.d~e%20f:g@h+i,j=k/";
+    expect(server(fine)).toEqual([true, true, true]);
+    expect(signIn(`${fine}?a=1&b=%2F?c`)).toBe(true);
+    // Only the address of a sign-in has a query.
+    expect(server(`${fine}?a=1`)).toEqual([false, false, false]);
+  });
+
+  it("C-16 `new_files` is only true, and only for an approve", () => {
+    const { change } = valid("local-request", "connector-preview-approve").params as {
+      change: Doc;
+    };
+    const { change: add } = valid("local-request", "connector-preview-stdio").params as {
+      change: Doc;
+    };
+    for (const [of, new_files, want] of [
+      [change, true, true],
+      [change, false, false],
+      [change, "true", false],
+      [change, 1, false],
+      [add, true, false],
+    ] as const) {
+      const doc = patched("local-request", "connector-preview-approve", {
+        change: { ...of, new_files },
+      });
+      expect({ new_files, ok: ok("local-request", doc) }).toEqual({ new_files, ok: want });
+    }
+  });
+
+  it("C-16 a connector is active, or suspended for its tools or its files", () => {
+    const [item] = valid("local-response", "connectors").result.items as Doc[];
+    for (const [state, want] of [
+      ["active", true],
+      ["tools_changed", true],
+      ["files_changed", true],
+      ["suspended", false],
+    ] as const) {
+      const doc = patched("local-response", "connectors", { items: [{ ...item, state }] });
+      expect({ state, ok: ok("local-response", doc) }).toEqual({ state, ok: want });
+    }
   });
 
   it("C-04 a connector states both data classes, and neither has a default", () => {

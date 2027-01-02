@@ -31,7 +31,8 @@
           "name": "create_page",
           "risk": "irreversible"
         }
-      ]
+      ],
+      "access": null
     },
     "files_changed": true,
     "offered": [
@@ -52,7 +53,8 @@
             }
           }
         },
-        "change": "same"
+        "change": "same",
+        "effect": "ask"
       },
       {
         "name": "create_page",
@@ -70,9 +72,12 @@
             }
           }
         },
-        "change": "changed"
+        "change": "changed",
+        "effect": "ask"
       }
     ],
-    "gone": ["delete_page"]
+    "gone": ["delete_page"],
+    "integrity": "sha512-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa==",
+    "replaces_secrets": false
   }
 }

@@ -1003,6 +1003,8 @@ const networkHost = () =>
 const envName = () => classed(z.string().regex(/^[A-Z][A-Z0-9_]*$/), S);
 const stdioCommand = (dataClass: DataClass) =>
   classed(z.array(z.string().min(1).max(1024)).min(1), dataClass);
+/** The hash of the files of a local server (C-16). */
+const filesHash = () => classed(z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/), S);
 
 // ==== Local clients: hn, tray, desktop UI <-> hostd (ADR-0046) ====================================
 // JSON-RPC 2.0 shaped, newline-delimited, on an endpoint that only the user can open. A frame carries no run handle
@@ -1189,10 +1191,24 @@ const serverFiles = () =>
       .regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/),
     L,
   );
+/**
+ * The address of a remote server. No sign of it means anything to a shell but `%` and `=`: no space, quote,
+ * backslash, `$`, `|`, query or user.
+ */
+const connectorUrl = () =>
+  classed(
+    z
+      .string()
+      .max(2048)
+      .regex(
+        /^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\/[A-Za-z0-9._~%:@+,=/-]*)?$/,
+      ),
+    L,
+  );
 const connectorServer = () =>
   classed(
     z.discriminatedUnion("kind", [
-      z.object({ kind: classed(z.literal("mcp-http"), S), url: setupUrl() }).strict(),
+      z.object({ kind: classed(z.literal("mcp-http"), S), url: connectorUrl() }).strict(),
       z
         .object({
           kind: classed(z.literal("mcp-stdio"), S),
@@ -1234,6 +1250,10 @@ const connectorChange = classed(
         action: classed(z.literal("approve"), S),
         ref: classed(Ulid, S),
         tools: approvedTools().optional(),
+        // The files of a local server have changed, and the user agrees that hostd starts them as they are now.
+        // Without it hostd refuses with `invalid_connector`, detail `connector.files_changed`, and starts nothing.
+        // Changed files never get the stored secrets before the user has applied the change, only those of `secrets`.
+        new_files: classed(z.literal(true), S).optional(),
       })
       .strict(),
   ]),
@@ -1250,6 +1270,8 @@ const scopeToken = z
   .string()
   .max(256)
   .regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/);
+const clientId = () => classed(z.string().regex(/^[\x21-\x7e]{1,2048}$/), L);
+const scopes = () => classed(z.array(scopeToken).max(32), S);
 
 const localRequest = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
   z
@@ -1354,20 +1376,21 @@ export const LocalRequest = z.discriminatedUnion("method", [
   // Begins a sign-in at a server. It can come before the connector is added, because hostd may need it to read the
   // tools, and hostd throws it away if the connector is never added. When a connector with this id exists, `url` has
   // to be its own. Without `client` or `scopes` hostd takes those of the last time. It never registers itself at a
-  // server.
+  // server. What it gives counts only for this id and exactly this `url`. For another address hostd says
+  // `sign_in_needed`.
   localRequest("connector.sign_in", {
     id: connectorId(),
-    url: setupUrl(),
+    url: connectorUrl(),
     client: classed(
       z
         .object({
-          id: classed(z.string().regex(/^[\x21-\x7e]{1,2048}$/), L),
+          id: clientId(),
           secret: secretValue().optional(),
         })
         .strict(),
       L,
     ).optional(),
-    scopes: classed(z.array(scopeToken).max(32), S).optional(),
+    scopes: scopes().optional(),
   }),
   // Answered when that sign-in has ended, which can take minutes. It is a request and not an event, so that a client
   // that connects again can still hear of it.
@@ -1687,7 +1710,10 @@ const hostVersion = () => classed(z.string().max(64).regex(SEMVER), S);
 
 /** A tool with the risk that counts for it. */
 const toolTerms = approvedTool.extend({ risk: classed(RiskClass, S) });
-/** A connector as it is, or would be, in force. No words of the server are in it. */
+/**
+ * A connector as it is, or would be, in force. The names of its tools are the server's too, kept harmless by their
+ * characters. No other words of the server are in it.
+ */
 const connectorView = () =>
   classed(
     z
@@ -1714,6 +1740,11 @@ const connectorView = () =>
         default_risk: classed(RiskClass, S),
         // The approved ones.
         tools: classed(z.array(toolTerms).max(128), S),
+        // As which client and for what the user signed in. Null without a sign-in.
+        access: classed(
+          z.object({ client_id: clientId(), scopes: scopes() }).strict().nullable(),
+          L,
+        ),
       })
       .strict(),
     L,
@@ -1721,8 +1752,8 @@ const connectorView = () =>
 const localConnector = z
   .object({
     ref: classed(Ulid, S),
-    // A suspended one is not used until the user approves its changes (C-16).
-    state: classed(z.enum(["active", "suspended"]), S),
+    // `tools_changed` and `files_changed` are suspended: not used until the user approves the changes (C-16).
+    state: classed(z.enum(["active", "tools_changed", "files_changed"]), S),
     sign_in: classed(z.enum(["not_needed", "needed", "done"]), S),
     connector: connectorView(),
   })
@@ -1744,7 +1775,14 @@ const offeredTerms = {
   fields: approvedTool.shape.fields,
   server_words: serverWords(),
 };
-const offeredTool = { name: mcpToolName(), approved: classed(z.boolean(), S), ...offeredTerms };
+const offeredTool = {
+  name: mcpToolName(),
+  approved: classed(z.boolean(), S),
+  ...offeredTerms,
+  // What the rules in force now say to a call of it, for its risk. A client must point out `allow` for a tool that
+  // does more than read.
+  effect: ruleEffect(),
+};
 /**
  * A tool that the server offers and a manifest could approve. Left out are those without a valid name or description,
  * with arguments that are no object or nest too deep, and those listed twice. `change` compares with what the user
@@ -1913,13 +1951,18 @@ export const LocalResponse = z
         z
           .object({
             status: classed(z.literal("connector_change"), S),
-            // Of the change and of all that is said here. Null when no tool is approved: nothing to agree to.
+            // Of the change and of all that is said here, so also of the files and the words of every tool. Not of the
+            // secrets. Null when no tool is approved: nothing to agree to.
             change_hash: classed(changeHash.nullable(), L),
             // The connector that would no longer be in force. Null when there is none.
             replaces: classed(Ulid.nullable(), S),
             connector: connectorView(),
             // Only for a local server: its files are not those that were approved before.
             files_changed: classed(z.boolean(), S),
+            // The hash of the files that were started. Null for a remote server.
+            integrity: classed(filesHash().nullable(), S),
+            // An `approve` whose `secrets` take the place of the stored ones.
+            replaces_secrets: classed(z.boolean(), S),
             offered: classed(z.array(offered), L),
             // Approved before, and the server no longer has them in a usable form.
             gone: classed(z.array(mcpToolName()).max(128), S),
@@ -1930,12 +1973,16 @@ export const LocalResponse = z
           .object({
             status: classed(z.literal("sign_in"), S),
             sign_in_id: classed(Ulid, S),
-            // The client opens it in the user's browser. It holds no secret, token or code.
+            // It holds no secret, token or code. The client opens it in the user's browser. Its address comes from the
+            // server's own data, so the client shows the host to the user first and never opens it through a shell
+            // (C-29).
             url: classed(
               z
                 .string()
                 .max(8192)
-                .regex(/^https:\/\/[^\s/@?#]+(?:\/[^\s?#]*)?(?:\?[^\s#]*)?$/),
+                .regex(
+                  /^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\/[A-Za-z0-9._~%:@+,=/-]*)?(?:\?[A-Za-z0-9._~%:@+,=/?&-]*)?$/,
+                ),
               L,
             ),
             ends_at: classed(Timestamp, P),
@@ -2054,7 +2101,9 @@ export const LocalResponse = z
                 "unsupported",
                 // Since 1.5, only to the requests for connectors. `detail`: `connector.id_taken`,
                 // `connector.bad_tools`, `connector.private_data` (data would leave the node, or `data_out` is less
-                // private than `data_in`), `connector.bad_server` or `connector.secrets` (missing or unexpected).
+                // private than `data_in`), `connector.bad_server`, `connector.secrets` (missing or unexpected),
+                // `connector.too_large` (the approved tools are larger than hostd can keep) or
+                // `connector.files_changed` (an `approve` without `new_files`).
                 "invalid_connector",
                 // Since 1.5. The server takes no request before the user has signed in.
                 "sign_in_needed",
@@ -2388,7 +2437,7 @@ export const CapabilityManifest = z
         kind: classed(z.literal("mcp-stdio"), S),
         ...manifestCommon,
         command: stdioCommand(S),
-        integrity: classed(z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/), S),
+        integrity: filesHash(),
       })
       .strict(),
     z

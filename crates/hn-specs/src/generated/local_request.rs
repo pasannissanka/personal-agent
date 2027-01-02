@@ -1009,14 +1009,14 @@ impl ::std::convert::TryFrom<&str> for LocalRequestConnectorApplyAddMcpHttpUrl {
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
         {
             ::regress::Regex::with_flags(
-                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
                     "u",
                 )
                 .unwrap()
         });
         if PATTERN.find(value).is_none() {
             return Err(
-                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                "doesn't match pattern \"^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$\""
                     .into(),
             );
         }
@@ -1984,6 +1984,12 @@ pub enum LocalRequestConnectorApplyParamsChange {
     ///LocalRequestConnectorApplyApprove
     #[serde(rename = "approve")]
     Approve {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        new_files: ::std::option::Option<bool>,
         #[serde(rename = "ref")]
         ref_: LocalRequestConnectorApplyApproveRef,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
@@ -2624,14 +2630,14 @@ impl ::std::convert::TryFrom<&str> for LocalRequestConnectorPreviewAddMcpHttpUrl
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
         {
             ::regress::Regex::with_flags(
-                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
                     "u",
                 )
                 .unwrap()
         });
         if PATTERN.find(value).is_none() {
             return Err(
-                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                "doesn't match pattern \"^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$\""
                     .into(),
             );
         }
@@ -3603,6 +3609,12 @@ pub enum LocalRequestConnectorPreviewParamsChange {
     ///LocalRequestConnectorPreviewApprove
     #[serde(rename = "approve")]
     Approve {
+        #[serde(
+            default,
+            deserialize_with = "::json_serde::deserialize_some",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        new_files: ::std::option::Option<bool>,
         #[serde(rename = "ref")]
         ref_: LocalRequestConnectorPreviewApproveRef,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
@@ -4224,14 +4236,14 @@ impl ::std::convert::TryFrom<&str> for LocalRequestConnectorSignInParamsUrl {
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
         {
             ::regress::Regex::with_flags(
-                    "^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$",
+                    "^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$",
                     "u",
                 )
                 .unwrap()
         });
         if PATTERN.find(value).is_none() {
             return Err(
-                "doesn't match pattern \"^https:\\/\\/[^\\s/@?#]+(?:\\/[^\\s?#]*)?$\""
+                "doesn't match pattern \"^https:\\/\\/[A-Za-z0-9][A-Za-z0-9.-]*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:\\/[A-Za-z0-9._~%:@+,=/-]*)?$\""
                     .into(),
             );
         }

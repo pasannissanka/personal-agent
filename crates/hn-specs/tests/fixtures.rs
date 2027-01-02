@@ -254,6 +254,7 @@ const KNOWN_TYPIFY_GAPS: &[&str] = &[
     "local-request/connector-add-too-many-hosts",          // maxItems
     "local-request/connector-add-too-many-secret-names",   // maxItems
     "local-request/connector-add-too-many-tools",          // maxItems
+    "local-request/connector-approve-new-files-false",     // const of a boolean
     "local-request/connector-preview-too-many-secrets",    // maxItems
     "local-request/connector-sign-in-too-many-scopes",     // maxItems
     "local-response/connectors-too-many-models",           // maxItems

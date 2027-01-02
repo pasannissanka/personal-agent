@@ -36,13 +36,17 @@
               "name": "create_page",
               "risk": "irreversible"
             }
-          ]
+          ],
+          "access": {
+            "client_id": "synthetic-client",
+            "scopes": ["calendar.read"]
+          }
         },
         "token": "synthetic-token-not-real"
       },
       {
         "ref": "01JD0000000000000000000009",
-        "state": "suspended",
+        "state": "tools_changed",
         "sign_in": "not_needed",
         "connector": {
           "id": "notes",
@@ -70,7 +74,8 @@
               "name": "create_page",
               "risk": "irreversible"
             }
-          ]
+          ],
+          "access": null
         }
       }
     ],
