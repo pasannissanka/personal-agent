@@ -1,7 +1,7 @@
 ---
 id: ADR-0060
 title: Let the user add and approve connectors from a local client
-status: Proposed
+status: Accepted
 date: 2027-01-02
 deciders: [maintainer]
 source: WS01-P5-02
