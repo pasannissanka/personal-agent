@@ -1,0 +1,108 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "connector_change",
+    "change_hash": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "replaces": "01JD0000000000000000000007",
+    "connector": {
+      "id": "notes",
+      "server": {
+        "kind": "mcp-stdio",
+        "files": "/opt/example/notes-server",
+        "command": ["node", "$SELF/server.js"],
+        "hosts": ["api.example.com:443"],
+        "secrets": ["NOTES_TOKEN"]
+      },
+      "data_in": ["pseudonymizable"],
+      "data_out": "local_only",
+      "cloud": {
+        "allowed": false,
+        "models": []
+      },
+      "default_risk": "irreversible",
+      "tools": [
+        {
+          "name": "search",
+          "risk": "read",
+          "fields": ["/results/*/title"]
+        },
+        {
+          "name": "create_page",
+          "risk": "irreversible"
+        }
+      ]
+    },
+    "files_changed": true,
+    "offered": [
+      {
+        "name": "search",
+        "approved": true,
+        "risk": "read",
+        "fields": ["/results/*/title"],
+        "server_words": {
+          "written_by": "server",
+          "description": "Finds synthetic pages.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "change": "same",
+        "before": {
+          "risk": "irreversible",
+          "server_words": {
+            "written_by": "server",
+            "description": "Makes a synthetic page.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "create_page",
+        "approved": true,
+        "risk": "reversible",
+        "server_words": {
+          "written_by": "server",
+          "description": "Finds synthetic pages.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "change": "changed",
+        "before": {
+          "risk": "irreversible",
+          "server_words": {
+            "written_by": "server",
+            "description": "Makes a synthetic page.",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "gone": ["delete_page"]
+  }
+}

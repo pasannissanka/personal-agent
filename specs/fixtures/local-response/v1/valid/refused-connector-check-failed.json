@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "refused",
+    "code": "check_failed",
+    "detail": "connector.unreachable"
+  }
+}

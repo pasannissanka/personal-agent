@@ -1,0 +1,56 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "connector_change",
+    "change_hash": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "replaces": null,
+    "connector": {
+      "id": "calendar",
+      "server": {
+        "kind": "mcp-http",
+        "url": "https://mcp.example.com/mcp"
+      },
+      "data_in": ["pseudonymizable"],
+      "data_out": "pseudonymizable",
+      "cloud": {
+        "allowed": true,
+        "models": [
+          {
+            "provider": "example-cloud",
+            "model": "synthetic-small"
+          }
+        ]
+      },
+      "default_risk": "irreversible",
+      "tools": [
+        {
+          "name": "search",
+          "risk": "read"
+        }
+      ]
+    },
+    "files_changed": false,
+    "offered": [
+      {
+        "name": "search",
+        "approved": true,
+        "risk": "read",
+        "server_words": {
+          "written_by": "server",
+          "description": "Finds synthetic pages.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "change": "new"
+      }
+    ],
+    "gone": []
+  }
+}

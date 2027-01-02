@@ -972,6 +972,38 @@ export const IpcError = z
   .strict();
 export type IpcError = z.infer<typeof IpcError>;
 
+// ==== Parts of a connector that its manifest and the local specs share =============================
+
+/** A tool's name as its MCP server gives it (MCP 2025-11-25). Not a C-14 name: hostd makes that one. */
+const mcpToolName = () => classed(z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/), S);
+
+/**
+ * A path to a value in an answer: `/` before each segment, `*` for each item of a list, else a key. A key starts
+ * with at most one `_`, so `__proto__` is none, and there are no `~` escapes.
+ */
+const FIELD_PATH = /^(?:\/(?:\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$/;
+
+/** A tool that may be offered. With `fields`, only those values of its answers go on. */
+const approvedTool = z
+  .object({
+    name: mcpToolName(),
+    risk: classed(RiskClass, S).optional(),
+    fields: classed(z.array(z.string().regex(FIELD_PATH)).min(1).max(64), S).optional(),
+  })
+  .strict();
+
+const connectorId = () => classed(z.string().min(1).max(48).regex(TOOL_ID), S);
+/** A host and a port. */
+const networkHost = () =>
+  z
+    .string()
+    .regex(
+      /^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$/,
+    );
+const envName = () => classed(z.string().regex(/^[A-Z][A-Z0-9_]*$/), S);
+const stdioCommand = (dataClass: DataClass) =>
+  classed(z.array(z.string().min(1).max(1024)).min(1), dataClass);
+
 // ==== Local clients: hn, tray, desktop UI <-> hostd (ADR-0046) ====================================
 // JSON-RPC 2.0 shaped, newline-delimited, on an endpoint that only the user can open. A frame carries no run handle
 // and names no caller. hostd never accepts one of these from a child's socket (C-09). Errors use `ipc-error`.
@@ -980,11 +1012,13 @@ export type IpcError = z.infer<typeof IpcError>;
  * Version of the three local specs together. Another major version is refused. A change that a peer of the same major
  * version would refuse needs a new minor version, and each side sends only what the lower minor version knows.
  */
-export const LOCAL_VERSION = { major: 1, minor: 4 } as const;
+export const LOCAL_VERSION = { major: 1, minor: 5 } as const;
 
 /**
- * The minor version that brought each later request, event and field. A field is `<method or status>.<name>`, and
- * only one at the top of `params` or `result`: the sides check no deeper. A side never sends what the other does not know. An answer that only a later request can get needs no entry.
+ * The minor version that brought each later request, event and field. A field is `<method or status>.<name>`, one at
+ * the top of `params` or `result`. It can also be `<status>.items.<name>`, a field of each item of a list. The sides
+ * check no deeper. A side never sends what the other does not know. An answer that only a later request can get needs
+ * no entry.
  */
 export const LOCAL_SINCE = {
   "question.list": 1,
@@ -1005,6 +1039,14 @@ export const LOCAL_SINCE = {
   "setup.preview": 4,
   "setup.apply": 4,
   "host.setup_changed_at": 4,
+  "connector.list": 5,
+  "connector.preview": 5,
+  "connector.apply": 5,
+  "connector.remove": 5,
+  "connector.sign_in": 5,
+  "connector.sign_in_wait": 5,
+  "approvals.items.conversation_id": 5,
+  "questions.items.conversation_id": 5,
 } as const;
 
 const localVersion = () =>
@@ -1131,11 +1173,83 @@ const setupChange = classed(
     .strict(),
   L,
 );
-/** A provider's key, on its way in. No answer, event, error or log has a place for it (C-21). */
-const providerKey = classed(z.string().regex(/^[\x21-\x7e]{1,4096}$/), L).meta({
-  [DATA_CLASS_KEY]: L,
-  writeOnly: true,
-});
+/** A secret on its way in. No answer, event, error or log has a place for it (C-21). */
+const secretValue = () =>
+  classed(z.string().regex(/^[\x21-\x7e]{1,4096}$/), L).meta({
+    [DATA_CLASS_KEY]: L,
+    writeOnly: true,
+  });
+
+/** The absolute path of the installed files of a local server. */
+const serverFiles = () =>
+  classed(
+    z
+      .string()
+      .max(1024)
+      .regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/),
+    L,
+  );
+const connectorServer = () =>
+  classed(
+    z.discriminatedUnion("kind", [
+      z.object({ kind: classed(z.literal("mcp-http"), S), url: setupUrl() }).strict(),
+      z
+        .object({
+          kind: classed(z.literal("mcp-stdio"), S),
+          files: serverFiles(),
+          command: stdioCommand(L),
+          // What the server may reach, as `network.allow` of the manifest.
+          hosts: classed(z.array(networkHost()).max(32), L),
+          // The names of the environment variables that get a secret.
+          secrets: classed(z.array(envName()).max(10), S),
+        })
+        .strict(),
+    ]),
+    L,
+  );
+const approvedTools = () => classed(z.array(approvedTool).min(1).max(128), S);
+/**
+ * What the user wants to change about one connector. hostd sets the author, the sandbox, the limits, the pin and the
+ * integrity itself. Nothing else of a connector can be changed: the user removes it and adds it again.
+ */
+const connectorChange = classed(
+  z.discriminatedUnion("action", [
+    z
+      .object({
+        action: classed(z.literal("add"), S),
+        id: connectorId(),
+        server: connectorServer(),
+        data_in: classed(z.array(DataClass).min(1), S),
+        // The class of its answers. The user decides it, and there is no default (ADR-0057).
+        data_out: classed(DataClass, S),
+        default_risk: classed(RiskClass, S),
+        // Without it hostd only says what the server offers, and nothing can be applied.
+        tools: approvedTools().optional(),
+      })
+      .strict(),
+    // Reads the server again, for a suspended connector or to approve other tools. Without `tools`: those approved
+    // before that the server still has, with the same risk and fields.
+    z
+      .object({
+        action: classed(z.literal("approve"), S),
+        ref: classed(Ulid, S),
+        tools: approvedTools().optional(),
+      })
+      .strict(),
+  ]),
+  L,
+);
+/** One for each name in `secrets` of a local server. With `approve` they replace the stored ones, all of them or none. */
+const connectorSecrets = () =>
+  classed(
+    z.array(z.object({ env: envName(), value: secretValue() }).strict()).max(10),
+    L,
+  ).optional();
+/** A scope of OAuth (RFC 6749, `scope-token`). */
+const scopeToken = z
+  .string()
+  .max(256)
+  .regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/);
 
 const localRequest = <M extends string, P extends z.ZodRawShape>(method: M, params: P) =>
   z
@@ -1222,8 +1336,42 @@ export const LocalRequest = z.discriminatedUnion("method", [
   localRequest("setup.apply", {
     change: setupChange,
     change_hash: changeHash,
-    key: providerKey.optional(),
+    key: secretValue().optional(),
   }),
+  // Since 1.5. The connectors in force, and the suspended ones.
+  localRequest("connector.list", page),
+  // Puts nothing in force. hostd does reach the server through the gateway, or starts a local one in the jail, to read
+  // its tools. `secrets` are used for this reading only and are kept nowhere.
+  localRequest("connector.preview", { change: connectorChange, secrets: connectorSecrets() }),
+  // hostd reads the server again. `changed` when it would now give another hash.
+  localRequest("connector.apply", {
+    change: connectorChange,
+    change_hash: changeHash,
+    secrets: connectorSecrets(),
+  }),
+  // One connector, by its `ref` (C-13). Its secrets are removed too.
+  localRequest("connector.remove", { ref: classed(Ulid, S) }),
+  // Begins a sign-in at a server. It can come before the connector is added, because hostd may need it to read the
+  // tools, and hostd throws it away if the connector is never added. When a connector with this id exists, `url` has
+  // to be its own. Without `client` or `scopes` hostd takes those of the last time. It never registers itself at a
+  // server.
+  localRequest("connector.sign_in", {
+    id: connectorId(),
+    url: setupUrl(),
+    client: classed(
+      z
+        .object({
+          id: classed(z.string().regex(/^[\x21-\x7e]{1,2048}$/), L),
+          secret: secretValue().optional(),
+        })
+        .strict(),
+      L,
+    ).optional(),
+    scopes: classed(z.array(scopeToken).max(32), S).optional(),
+  }),
+  // Answered when that sign-in has ended, which can take minutes. It is a request and not an event, so that a client
+  // that connects again can still hear of it.
+  localRequest("connector.sign_in_wait", { sign_in_id: classed(Ulid, S) }),
   localRequest("status", {}),
   // Stops hostd, and with it every run that is not paused.
   localRequest("stop", {}),
@@ -1285,6 +1433,8 @@ const localApproval = z
     risk: classed(RiskClass.exclude(["money"]), S),
     // Why it waits, in the words of the host. Absent when there is nothing to add to the risk.
     reason: text(L, 1024).optional(),
+    // Since 1.5. The conversation of the run. Absent when hostd is older or the run belongs to none.
+    conversation_id: conversationId.optional(),
   })
   .strict();
 
@@ -1311,6 +1461,8 @@ const localQuestion = z
     choices: classed(z.array(text(L, 256)).max(8), L),
     // The run has read text that the user did not write.
     untrusted: classed(z.boolean(), S),
+    // As in an approval.
+    conversation_id: conversationId.optional(),
   })
   .strict();
 
@@ -1533,6 +1685,83 @@ const setupServer = () => classed(z.enum(["local", "cloud"]), S);
 
 const hostVersion = () => classed(z.string().max(64).regex(SEMVER), S);
 
+/** A tool with the risk that counts for it. */
+const toolTerms = approvedTool.extend({ risk: classed(RiskClass, S) });
+/** A connector as it is, or would be, in force. No words of the server are in it. */
+const connectorView = () =>
+  classed(
+    z
+      .object({
+        id: connectorId(),
+        server: connectorServer(),
+        data_in: classed(z.array(DataClass).min(1), S),
+        data_out: classed(DataClass, S),
+        // Whether its answers may go to a cloud model.
+        cloud: classed(
+          z
+            .object({
+              // `data_out` is not `local_only`. Also true when no cloud model is set up, since one can be added later.
+              allowed: classed(z.boolean(), S),
+              // Those that are set up now and may get the answers.
+              models: classed(
+                z.array(z.object({ provider: text(P, 64), model: text(P, 128) }).strict()).max(2),
+                P,
+              ),
+            })
+            .strict(),
+          P,
+        ),
+        default_risk: classed(RiskClass, S),
+        // The approved ones.
+        tools: classed(z.array(toolTerms).max(128), S),
+      })
+      .strict(),
+    L,
+  );
+const localConnector = z
+  .object({
+    ref: classed(Ulid, S),
+    // A suspended one is not used until the user approves its changes (C-16).
+    state: classed(z.enum(["active", "suspended"]), S),
+    sign_in: classed(z.enum(["not_needed", "needed", "done"]), S),
+    connector: connectorView(),
+  })
+  .strict();
+/** The server wrote these. Clients show them as plain text and take no instruction from them (C-29). */
+const serverWords = () =>
+  classed(
+    z
+      .object({
+        written_by: classed(z.literal("server"), S),
+        description: text(L, 16384),
+        input_schema: opaque(),
+      })
+      .strict(),
+    L,
+  );
+const offeredTerms = {
+  risk: classed(RiskClass, S),
+  fields: approvedTool.shape.fields,
+  server_words: serverWords(),
+};
+const offeredTool = { name: mcpToolName(), approved: classed(z.boolean(), S), ...offeredTerms };
+/**
+ * A tool that the server offers and a manifest could approve. Left out are those without a valid name or description,
+ * with arguments that are no object or nest too deep, and those listed twice. `change` compares with what the user
+ * approved before: the words, the risk and the fields.
+ */
+const offered = z.discriminatedUnion("change", [
+  z.object({ ...offeredTool, change: classed(z.literal("new"), S) }).strict(),
+  z.object({ ...offeredTool, change: classed(z.literal("same"), S) }).strict(),
+  z
+    .object({
+      ...offeredTool,
+      change: classed(z.literal("changed"), S),
+      before: classed(z.object(offeredTerms).strict(), L),
+    })
+    .strict(),
+]);
+
 /** hostd's answer to a request. */
 export const LocalResponse = z
   .object({
@@ -1679,6 +1908,57 @@ export const LocalResponse = z
             unchecked: classed(z.array(setupServer()).max(2), S),
           })
           .strict(),
+        listOf("connectors", localConnector),
+        // To `connector.preview`. A client shows all of it before the user agrees.
+        z
+          .object({
+            status: classed(z.literal("connector_change"), S),
+            // Of the change and of all that is said here. Null when no tool is approved: nothing to agree to.
+            change_hash: classed(changeHash.nullable(), L),
+            // The connector that would no longer be in force. Null when there is none.
+            replaces: classed(Ulid.nullable(), S),
+            connector: connectorView(),
+            // Only for a local server: its files are not those that were approved before.
+            files_changed: classed(z.boolean(), S),
+            offered: classed(z.array(offered), L),
+            // Approved before, and the server no longer has them in a usable form.
+            gone: classed(z.array(mcpToolName()).max(128), S),
+          })
+          .strict(),
+        // To `connector.sign_in`.
+        z
+          .object({
+            status: classed(z.literal("sign_in"), S),
+            sign_in_id: classed(Ulid, S),
+            // The client opens it in the user's browser. It holds no secret, token or code.
+            url: classed(
+              z
+                .string()
+                .max(8192)
+                .regex(/^https:\/\/[^\s/@?#]+(?:\/[^\s?#]*)?(?:\?[^\s#]*)?$/),
+              L,
+            ),
+            ends_at: classed(Timestamp, P),
+          })
+          .strict(),
+        // To `connector.sign_in_wait`. Never in the words of the server.
+        z
+          .object({
+            status: classed(z.literal("sign_in_ended"), S),
+            end: classed(
+              z.discriminatedUnion("outcome", [
+                z.object({ outcome: classed(z.literal("completed"), S) }).strict(),
+                z
+                  .object({
+                    outcome: classed(z.literal("failed"), S),
+                    code: classed(z.enum(["denied", "timeout", "replaced", "failed"]), S),
+                  })
+                  .strict(),
+              ]),
+              S,
+            ),
+          })
+          .strict(),
         // To `status`.
         z
           .object({
@@ -1743,6 +2023,7 @@ export const LocalResponse = z
                 "not_found",
                 // Decided, used or closed already (C-13).
                 "not_pending",
+                // Since 1.4 also that another change of the setup runs, and since 1.5 one of the connectors.
                 "busy",
                 "no_routing",
                 "no_agent",
@@ -1752,7 +2033,8 @@ export const LocalResponse = z
                 "invalid_object",
                 // An object of another author than the user, or an id that such an object uses in any pack.
                 "not_yours",
-                // What hostd said about the change no longer holds: preview it again.
+                // What hostd said about the change no longer holds: preview it again. For a connector, hostd reads the
+                // server again before it says so.
                 "changed",
                 // Since 1.3, only to `surface.read`: the results do not fit into one message.
                 "too_large",
@@ -1764,10 +2046,18 @@ export const LocalResponse = z
                 // A checked server gave no answer like a model. The old setup stays, and a new key is stored nowhere.
                 // `detail` is `setup.local_` or `setup.cloud_` with `unreachable`, `unauthorized`, `forbidden`, `unpaid`,
                 // `not_found`, `refused`, `limited`, `timeout`, `failed` or `no_model`: always from this list, never
-                // from what the server said (C-21).
+                // from what the server said (C-21). Since 1.5 also a connector whose tools cannot be read, with
+                // `connector.unreachable`, `connector.timeout`, `connector.no_tools`, `connector.secret_in_answer` or
+                // `connector.failed`.
                 "check_failed",
-                // This hostd cannot read or change its setup.
+                // This hostd cannot read or change its setup, or its connectors.
                 "unsupported",
+                // Since 1.5, only to the requests for connectors. `detail`: `connector.id_taken`,
+                // `connector.bad_tools`, `connector.private_data` (data would leave the node, or `data_out` is less
+                // private than `data_in`), `connector.bad_server` or `connector.secrets` (missing or unexpected).
+                "invalid_connector",
+                // Since 1.5. The server takes no request before the user has signed in.
+                "sign_in_needed",
               ]),
               S,
             ),
@@ -2026,26 +2316,8 @@ export type RunSubagentToolArgs = z.infer<typeof RunSubagentToolArgs>;
 
 // ==== Capability manifest (docs/architecture/08, ADR-0057) ========================================
 
-/** A tool's name as its MCP server gives it (MCP 2025-11-25). Not a C-14 name: hostd makes that one. */
-const mcpToolName = () => classed(z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/), S);
-
-/**
- * A path to a value in an answer: `/` before each segment, `*` for each item of a list, else a key. A key starts
- * with at most one `_`, so `__proto__` is none, and there are no `~` escapes.
- */
-const FIELD_PATH = /^(?:\/(?:\*|_?[A-Za-z0-9$@][A-Za-z0-9_.$@-]{0,63})){1,8}$/;
-
-/** A tool that may be offered. With `fields`, only those values of its answers go on. */
-const approvedTool = z
-  .object({
-    name: mcpToolName(),
-    risk: classed(RiskClass, S).optional(),
-    fields: classed(z.array(z.string().regex(FIELD_PATH)).min(1).max(64), S).optional(),
-  })
-  .strict();
-
 const manifestCommon = {
-  id: classed(z.string().min(1).max(48).regex(TOOL_ID), S),
+  id: connectorId(),
   sandbox: classed(z.enum(["os", "wasm", "container"]), S),
   fs: classed(
     z
@@ -2059,16 +2331,7 @@ const manifestCommon = {
   network: classed(
     z
       .object({
-        allow: classed(
-          z.array(
-            z
-              .string()
-              .regex(
-                /^[a-z0-9.-]+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$/,
-              ),
-          ),
-          S,
-        ),
+        allow: classed(z.array(networkHost()), S),
       })
       .strict(),
     S,
@@ -2077,7 +2340,7 @@ const manifestCommon = {
     z.array(
       z
         .object({
-          env: classed(z.string().regex(/^[A-Z][A-Z0-9_]*$/), S),
+          env: envName(),
           // A vault reference like "notes/oauth", never a secret value (C-21).
           vault: classed(
             z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0,63}){1,3}$/),
@@ -2124,7 +2387,7 @@ export const CapabilityManifest = z
       .object({
         kind: classed(z.literal("mcp-stdio"), S),
         ...manifestCommon,
-        command: classed(z.array(z.string().min(1).max(1024)).min(1), S),
+        command: stdioCommand(S),
         integrity: classed(z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/), S),
       })
       .strict(),

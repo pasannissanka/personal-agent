@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.sign_in_wait",
+  "params": {
+    "sign_in_id": "01JD0000000000000000000007"
+  }
+}

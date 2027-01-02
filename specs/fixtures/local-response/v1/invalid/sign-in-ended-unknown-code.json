@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "sign_in_ended",
+    "end": {
+      "outcome": "failed",
+      "code": "invalid_grant"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.sign_in",
+  "params": {
+    "id": "calendar",
+    "url": "https://mcp.example.com/mcp"
+  }
+}

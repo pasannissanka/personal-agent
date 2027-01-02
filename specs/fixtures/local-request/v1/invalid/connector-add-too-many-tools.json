@@ -1,0 +1,416 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "connector.preview",
+  "params": {
+    "change": {
+      "action": "add",
+      "id": "notes",
+      "server": {
+        "kind": "mcp-stdio",
+        "files": "/opt/example/notes-server",
+        "command": ["node", "$SELF/server.js"],
+        "hosts": ["api.example.com:443"],
+        "secrets": ["NOTES_TOKEN"]
+      },
+      "data_in": ["pseudonymizable"],
+      "data_out": "pseudonymizable",
+      "default_risk": "irreversible",
+      "tools": [
+        {
+          "name": "t0"
+        },
+        {
+          "name": "t1"
+        },
+        {
+          "name": "t2"
+        },
+        {
+          "name": "t3"
+        },
+        {
+          "name": "t4"
+        },
+        {
+          "name": "t5"
+        },
+        {
+          "name": "t6"
+        },
+        {
+          "name": "t7"
+        },
+        {
+          "name": "t8"
+        },
+        {
+          "name": "t9"
+        },
+        {
+          "name": "t10"
+        },
+        {
+          "name": "t11"
+        },
+        {
+          "name": "t12"
+        },
+        {
+          "name": "t13"
+        },
+        {
+          "name": "t14"
+        },
+        {
+          "name": "t15"
+        },
+        {
+          "name": "t16"
+        },
+        {
+          "name": "t17"
+        },
+        {
+          "name": "t18"
+        },
+        {
+          "name": "t19"
+        },
+        {
+          "name": "t20"
+        },
+        {
+          "name": "t21"
+        },
+        {
+          "name": "t22"
+        },
+        {
+          "name": "t23"
+        },
+        {
+          "name": "t24"
+        },
+        {
+          "name": "t25"
+        },
+        {
+          "name": "t26"
+        },
+        {
+          "name": "t27"
+        },
+        {
+          "name": "t28"
+        },
+        {
+          "name": "t29"
+        },
+        {
+          "name": "t30"
+        },
+        {
+          "name": "t31"
+        },
+        {
+          "name": "t32"
+        },
+        {
+          "name": "t33"
+        },
+        {
+          "name": "t34"
+        },
+        {
+          "name": "t35"
+        },
+        {
+          "name": "t36"
+        },
+        {
+          "name": "t37"
+        },
+        {
+          "name": "t38"
+        },
+        {
+          "name": "t39"
+        },
+        {
+          "name": "t40"
+        },
+        {
+          "name": "t41"
+        },
+        {
+          "name": "t42"
+        },
+        {
+          "name": "t43"
+        },
+        {
+          "name": "t44"
+        },
+        {
+          "name": "t45"
+        },
+        {
+          "name": "t46"
+        },
+        {
+          "name": "t47"
+        },
+        {
+          "name": "t48"
+        },
+        {
+          "name": "t49"
+        },
+        {
+          "name": "t50"
+        },
+        {
+          "name": "t51"
+        },
+        {
+          "name": "t52"
+        },
+        {
+          "name": "t53"
+        },
+        {
+          "name": "t54"
+        },
+        {
+          "name": "t55"
+        },
+        {
+          "name": "t56"
+        },
+        {
+          "name": "t57"
+        },
+        {
+          "name": "t58"
+        },
+        {
+          "name": "t59"
+        },
+        {
+          "name": "t60"
+        },
+        {
+          "name": "t61"
+        },
+        {
+          "name": "t62"
+        },
+        {
+          "name": "t63"
+        },
+        {
+          "name": "t64"
+        },
+        {
+          "name": "t65"
+        },
+        {
+          "name": "t66"
+        },
+        {
+          "name": "t67"
+        },
+        {
+          "name": "t68"
+        },
+        {
+          "name": "t69"
+        },
+        {
+          "name": "t70"
+        },
+        {
+          "name": "t71"
+        },
+        {
+          "name": "t72"
+        },
+        {
+          "name": "t73"
+        },
+        {
+          "name": "t74"
+        },
+        {
+          "name": "t75"
+        },
+        {
+          "name": "t76"
+        },
+        {
+          "name": "t77"
+        },
+        {
+          "name": "t78"
+        },
+        {
+          "name": "t79"
+        },
+        {
+          "name": "t80"
+        },
+        {
+          "name": "t81"
+        },
+        {
+          "name": "t82"
+        },
+        {
+          "name": "t83"
+        },
+        {
+          "name": "t84"
+        },
+        {
+          "name": "t85"
+        },
+        {
+          "name": "t86"
+        },
+        {
+          "name": "t87"
+        },
+        {
+          "name": "t88"
+        },
+        {
+          "name": "t89"
+        },
+        {
+          "name": "t90"
+        },
+        {
+          "name": "t91"
+        },
+        {
+          "name": "t92"
+        },
+        {
+          "name": "t93"
+        },
+        {
+          "name": "t94"
+        },
+        {
+          "name": "t95"
+        },
+        {
+          "name": "t96"
+        },
+        {
+          "name": "t97"
+        },
+        {
+          "name": "t98"
+        },
+        {
+          "name": "t99"
+        },
+        {
+          "name": "t100"
+        },
+        {
+          "name": "t101"
+        },
+        {
+          "name": "t102"
+        },
+        {
+          "name": "t103"
+        },
+        {
+          "name": "t104"
+        },
+        {
+          "name": "t105"
+        },
+        {
+          "name": "t106"
+        },
+        {
+          "name": "t107"
+        },
+        {
+          "name": "t108"
+        },
+        {
+          "name": "t109"
+        },
+        {
+          "name": "t110"
+        },
+        {
+          "name": "t111"
+        },
+        {
+          "name": "t112"
+        },
+        {
+          "name": "t113"
+        },
+        {
+          "name": "t114"
+        },
+        {
+          "name": "t115"
+        },
+        {
+          "name": "t116"
+        },
+        {
+          "name": "t117"
+        },
+        {
+          "name": "t118"
+        },
+        {
+          "name": "t119"
+        },
+        {
+          "name": "t120"
+        },
+        {
+          "name": "t121"
+        },
+        {
+          "name": "t122"
+        },
+        {
+          "name": "t123"
+        },
+        {
+          "name": "t124"
+        },
+        {
+          "name": "t125"
+        },
+        {
+          "name": "t126"
+        },
+        {
+          "name": "t127"
+        },
+        {
+          "name": "t128"
+        }
+      ]
+    },
+    "secrets": [
+      {
+        "env": "NOTES_TOKEN",
+        "value": "synthetic-token-not-real"
+      }
+    ]
+  }
+}
