@@ -27,24 +27,24 @@ Status values: not started · in progress · gate review · done · re-baselined
 
 One lane, in the order to work in: [accelerated-plan.md](accelerated-plan.md#a5-connectors-and-packs). "Needs" names only cards of this step.
 
-| #   | Task       | Title                                                                   | Needs                  | Security | Status |
-| --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ------ |
-| 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | done   |
-| 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | todo   |
-| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo   |
-| 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo   |
-| 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo   |
-| 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo   |
-| 7   | WS02-P5-02 | Sign in to a connector in the browser                                   | WS11-P5-01             | yes      | todo   |
-| 8   | WS02-P5-03 | Tokens belong to one server and renew themselves                        | WS02-P5-02             | yes      | todo   |
-| 9   | WS04-P5-01 | Agents find and use the tools of connectors                             | WS02-P5-01             | yes      | todo   |
-| 10  | WS06-P5-02 | Google Calendar, read-only                                              | WS02-P5-03, WS04-P5-01 | yes      | todo   |
-| 11  | WS11-P5-02 | The exit of step A5: a plan around the real calendar                    | WS06-P5-02             | no       | todo   |
-| 12  | WS05-P4-02 | One check of queries and surfaces, for our packs and for generated ones | —                      | yes      | todo   |
-| 13  | WS01-P4-05 | A pack as one change: the spec, and local contract 1.6                  | WS05-P4-02, WS01-P5-02 | yes      | todo   |
-| 14  | WS02-P4-09 | hostd installs a pack, all of it or nothing                             | WS01-P4-05             | yes      | todo   |
-| 15  | WS05-P4-03 | The day planner as a real pack                                          | WS02-P4-09             | yes      | todo   |
-| 16  | WS03-P5-01 | Names are replaced before data goes to a cloud model                    | WS06-P5-02             | yes      | todo   |
+| #   | Task       | Title                                                                   | Needs                  | Security | Status      |
+| --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ----------- |
+| 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | done        |
+| 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | in progress |
+| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo        |
+| 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo        |
+| 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo        |
+| 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo        |
+| 7   | WS02-P5-02 | Sign in to a connector in the browser                                   | WS11-P5-01             | yes      | todo        |
+| 8   | WS02-P5-03 | Tokens belong to one server and renew themselves                        | WS02-P5-02             | yes      | todo        |
+| 9   | WS04-P5-01 | Agents find and use the tools of connectors                             | WS02-P5-01             | yes      | todo        |
+| 10  | WS06-P5-02 | Google Calendar, read-only                                              | WS02-P5-03, WS04-P5-01 | yes      | todo        |
+| 11  | WS11-P5-02 | The exit of step A5: a plan around the real calendar                    | WS06-P5-02             | no       | todo        |
+| 12  | WS05-P4-02 | One check of queries and surfaces, for our packs and for generated ones | —                      | yes      | todo        |
+| 13  | WS01-P4-05 | A pack as one change: the spec, and local contract 1.6                  | WS05-P4-02, WS01-P5-02 | yes      | todo        |
+| 14  | WS02-P4-09 | hostd installs a pack, all of it or nothing                             | WS01-P4-05             | yes      | todo        |
+| 15  | WS05-P4-03 | The day planner as a real pack                                          | WS02-P4-09             | yes      | todo        |
+| 16  | WS03-P5-01 | Names are replaced before data goes to a cloud model                    | WS06-P5-02             | yes      | todo        |
 
 ## Step A4, done 2027-01-01: desktop UI
 
