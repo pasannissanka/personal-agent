@@ -1,29 +1,52 @@
 # Status
 
-Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A4
-Current task: all cards of step A4 are done
+Current phase: P2 (P1 gate closed 2026-12-26; P0 gate still open, week 3 deferred). Order of work: [accelerated-plan.md](accelerated-plan.md), step A5
+Current task: the first card of step A5, WS02-P2-09
 Last gate review: P1, 2026-12-26: all 7 checks met ([review](#p1-gate-review-2026-12-26))
 Scope valves applied: none
-Updated: 2027-01-01
+Updated: 2027-01-02
 
 Update this file in the same PR as the work it reports (definition of done). `/phase-status Pn` checks gates against evidence and edits this file. The SessionStart hook prints the first two lines.
 
 ## Phases
 
-| Phase | Title                                   | Weeks | Milestone | Status                        | Gate review |
-| ----- | --------------------------------------- | ----- | --------- | ----------------------------- | ----------- |
-| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial)  | —           |
-| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                          | 2026-12-26  |
-| P2    | Desktop ship + service                  | 3     | M2        | in progress (macOS in step B) | —           |
-| P3    | Clients + surfaces                      | 6     | M3        | in progress (step A4)         | —           |
-| P4    | Runtime registry + agents               | 5     | M4        | not started                   | —           |
-| P5    | Connectors                              | 4     | M5        | not started                   | —           |
-| P6    | Hardening to v1                         | 4     | M6        | not started                   | —           |
-| P7    | v1.1 skills import                      | 3     | M7        | not started                   | —           |
+| Phase | Title                                   | Weeks | Milestone | Status                         | Gate review |
+| ----- | --------------------------------------- | ----- | --------- | ------------------------------ | ----------- |
+| P0    | Foundations + spike                     | 3     | M0        | open (weeks 1 and 3 partial)   | —           |
+| P1    | Host kernel + sandboxed harness runtime | 6     | M1        | done                           | 2026-12-26  |
+| P2    | Desktop ship + service                  | 3     | M2        | in progress (macOS in step B)  | —           |
+| P3    | Clients + surfaces                      | 6     | M3        | in progress (phones in step C) | —           |
+| P4    | Runtime registry + agents               | 5     | M4        | in progress (step A5)          | —           |
+| P5    | Connectors                              | 4     | M5        | in progress (step A5)          | —           |
+| P6    | Hardening to v1                         | 4     | M6        | not started                    | —           |
+| P7    | v1.1 skills import                      | 3     | M7        | not started                    | —           |
 
 Status values: not started · in progress · gate review · done · re-baselined.
 
-## Current step: A4, desktop UI
+## Current step: A5, connectors and packs
+
+One lane, in the order to work in: [accelerated-plan.md](accelerated-plan.md#a5-connectors-and-packs). "Needs" names only cards of this step.
+
+| #   | Task       | Title                                                                   | Needs                  | Security | Status |
+| --- | ---------- | ----------------------------------------------------------------------- | ---------------------- | -------- | ------ |
+| 1   | WS02-P2-09 | An installed hostd ignores Bun's own variables                          | —                      | yes      | todo   |
+| 2   | WS01-P5-01 | Connectors: the class of answers, and the registry body                 | —                      | yes      | todo   |
+| 3   | WS06-P5-01 | Pin a connector's tools, and suspend it when they change                | WS01-P5-01             | yes      | todo   |
+| 4   | WS01-P5-02 | Local contract 1.5: connectors, and the conversation of an approval     | WS01-P5-01             | yes      | todo   |
+| 5   | WS02-P5-01 | hostd connects registered servers, and hn connectors                    | WS06-P5-01, WS01-P5-02 | yes      | todo   |
+| 6   | WS11-P5-01 | Hostile MCP servers, and the conformance tests                          | WS02-P5-01             | no       | todo   |
+| 7   | WS02-P5-02 | Sign in to a connector in the browser                                   | WS11-P5-01             | yes      | todo   |
+| 8   | WS02-P5-03 | Tokens belong to one server and renew themselves                        | WS02-P5-02             | yes      | todo   |
+| 9   | WS04-P5-01 | Agents find and use the tools of connectors                             | WS02-P5-01             | yes      | todo   |
+| 10  | WS06-P5-02 | Google Calendar, read-only                                              | WS02-P5-03, WS04-P5-01 | yes      | todo   |
+| 11  | WS11-P5-02 | The exit of step A5: a plan around the real calendar                    | WS06-P5-02             | no       | todo   |
+| 12  | WS05-P4-02 | One check of queries and surfaces, for our packs and for generated ones | —                      | yes      | todo   |
+| 13  | WS01-P4-05 | A pack as one change: the spec, and local contract 1.6                  | WS05-P4-02, WS01-P5-02 | yes      | todo   |
+| 14  | WS02-P4-09 | hostd installs a pack, all of it or nothing                             | WS01-P4-05             | yes      | todo   |
+| 15  | WS05-P4-03 | The day planner as a real pack                                          | WS02-P4-09             | yes      | todo   |
+| 16  | WS03-P5-01 | Names are replaced before data goes to a cloud model                    | WS06-P5-02             | yes      | todo   |
+
+## Step A4, done 2027-01-01: desktop UI
 
 Lanes and rules: [accelerated-plan.md](accelerated-plan.md#lanes-for-a4). Each lane is in the order to work in. "Needs" names only cards of this step.
 
@@ -273,6 +296,7 @@ Started out of order: the maintainer deferred the P0 week 3 work on 2026-12-22, 
 
 | Date       | Entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-02 | The cards of step A5 are written: connectors first, with the Google Calendar read-only, then packs as one unit. One lane. The maintainer chose this order on the same day, because the Mac is not there yet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 2027-01-01 | WS08-P3-06 done: in Ask, the button Conversations opens a list. The user finds an earlier one by the words of its first question, opens it and goes on with it, or deletes it after a question that says what stays. hostd fills `earlier_withheld`: when the model of a run may not see something said earlier, Ask and `hn ask` say so, and the model does not hear of it (C-04). The page may now send `conversation.delete` (TB10).                                                                                                                                                                                                                                               |
 | 2027-01-01 | WS02-P4-08 done: `hn conversations` lists the conversations, shows one and deletes one after a question, which says what stays. In a container, `hn status` and the other commands name what works there (`compose.yaml`, `docker compose`) and not the service `homenode`. With it, lane 2 of step A4 is done.                                                                                                                                                                                                                                                                                                                                                                       |
 | 2027-01-01 | WS08-P3-07 done: the app changes the models, the key and the budgets. Settings opens a small window with a page, a command and a permission of its own (ADR-0055). The user fills in a form, sees what hostd says about the change (where which data goes, what it may cost, which server gets a small call), and only then types the key and agrees. When the small call fails, the window says why, and the setup before stays. The main page can only open that window. Settings shows when the setup last changed, and Ask and Approvals lead there instead of to `hn setup`.                                                                                                     |

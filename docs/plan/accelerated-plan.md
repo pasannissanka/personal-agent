@@ -14,16 +14,17 @@ The working rules of the old plan hold: one task is one PR, at most 3 open agent
 
 ## Steps
 
-| Step | Dates           | Goal                                            | From the old plan                        | Exit                                                                                             |
-| ---- | --------------- | ----------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| A1   | 27 Dec to 2 Jan | hostd that can be used every day                | P1 gate, part of P2                      | A question, an approval and a saved note go through one running hostd; a bad start rolls back    |
-| A2   | 3 to 9 Jan      | Agent harness                                   | P4 without the pack-architect; P2 solver | On Linux, a subagent proposes a plan, `solve` places it and the user approves it in the CLI      |
-| A3   | 10 to 16 Jan    | Tray, services, UI foundation                   | P2 without macOS; first half of P3 UI    | Installs on Windows and Linux; quitting the tray leaves hostd running; a fixture surface renders |
-| A4   | 17 to 23 Jan    | Desktop UI                                      | P3 without phones and relay              | "Plan my days around my shifts" is asked, approved and shown in Today, all in the desktop app    |
-| B    | Mac + 1 week    | macOS                                           | macOS part of P2                         | `P2-GATE-01` to `P2-GATE-03`, and the macOS boundary suite                                       |
-| C    | after B         | Relay, Android, then iOS                        | rest of P3; iOS from P6                  | `P3-GATE-01` to `P3-GATE-03`                                                                     |
-| D    | beside C        | Connectors                                      | P5                                       | `P5-GATE-01` to `P5-GATE-04`                                                                     |
-| E    | after C and D   | Pack-architect if still open, onboarding, to v1 | rest of P4; P6                           | `P4-GATE-01` to `P4-GATE-04`, `P6-GATE-01` to `P6-GATE-07`                                       |
+| Step | Dates               | Goal                                            | From the old plan                                  | Exit                                                                                                                         |
+| ---- | ------------------- | ----------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| A1   | 27 Dec to 2 Jan     | hostd that can be used every day                | P1 gate, part of P2                                | A question, an approval and a saved note go through one running hostd; a bad start rolls back                                |
+| A2   | 3 to 9 Jan          | Agent harness                                   | P4 without the pack-architect; P2 solver           | On Linux, a subagent proposes a plan, `solve` places it and the user approves it in the CLI                                  |
+| A3   | 10 to 16 Jan        | Tray, services, UI foundation                   | P2 without macOS; first half of P3 UI              | Installs on Windows and Linux; quitting the tray leaves hostd running; a fixture surface renders                             |
+| A4   | 17 to 23 Jan        | Desktop UI                                      | P3 without phones and relay                        | "Plan my days around my shifts" is asked, approved and shown in Today, all in the desktop app                                |
+| A5   | 2 Jan until the Mac | Connectors and packs                            | P5 without the reader, Gmail and Drive; part of P4 | On Windows and Linux, a plan keeps the appointments of a real calendar free, and a connector whose tools change is suspended |
+| B    | Mac + 1 week        | macOS                                           | macOS part of P2                                   | `P2-GATE-01` to `P2-GATE-03`, and the macOS boundary suite                                                                   |
+| C    | after B             | Relay, Android, then iOS                        | rest of P3; iOS from P6                            | `P3-GATE-01` to `P3-GATE-03`                                                                                                 |
+| D    | beside C            | The other connectors                            | rest of P5                                         | `P5-GATE-01` to `P5-GATE-04`                                                                                                 |
+| E    | after C and D       | Pack-architect if still open, onboarding, to v1 | rest of P4; P6                                     | `P4-GATE-01` to `P4-GATE-04`, `P6-GATE-01` to `P6-GATE-07`                                                                   |
 
 A phase gate closes only when all of its checks pass, whatever step the work was done in. P2 therefore stays open until step B.
 
@@ -203,7 +204,7 @@ Known gaps without a card in A3:
 
 ## A4: desktop UI
 
-The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a4-desktop-ui). The maintainer approved them on 2026-12-29, for two lanes.
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#step-a4-done-2027-01-01-desktop-ui). The maintainer approved them on 2026-12-29, for two lanes.
 
 What each point of the plan became:
 
@@ -277,11 +278,53 @@ Known gaps without a card in A4:
 
 **If there is time, in this order:** `search` with local embeddings, the pack-architect (`WS05-P4`), the relay and Noise pairing (`WS09-P1-01`, `WS09-P3`). They have no cards yet.
 
+## A5: connectors and packs
+
+The cards are in the front matter of the workstream that each ID names. Their status is in [STATUS.md](STATUS.md#current-step-a5-connectors-and-packs). The Mac is not there yet, so the maintainer chose on 2027-01-02 to take the first connector and the packs before step B.
+
+| Point                                                             | Cards                                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------------ |
+| First, because the vault will hold tokens: Bun's own variables    | `WS02-P2-09`                                           |
+| What a connector is, how private its answers are (OQ-17), pinning | `WS01-P5-01`, `WS06-P5-01`                             |
+| Connectors in a running hostd, and `hn connectors`                | `WS01-P5-02`, `WS02-P5-01`                             |
+| Hostile servers and conformance, before any real server           | `WS11-P5-01`                                           |
+| Signing in, and tokens                                            | `WS02-P5-02`, `WS02-P5-03`                             |
+| Agents use connectors, and the first real one                     | `WS04-P5-01`, `WS06-P5-02`                             |
+| The exit of the step                                              | `WS11-P5-02`                                           |
+| Packs as one unit                                                 | `WS05-P4-02`, `WS01-P4-05`, `WS02-P4-09`, `WS05-P4-03` |
+| Names replaced before data goes to the cloud                      | `WS03-P5-01`                                           |
+
+### One lane for A5
+
+One session takes the 16 cards in the order of the table in [STATUS.md](STATUS.md#current-step-a5-connectors-and-packs). The first 11 lead to the exit. 14 are security cards, so review sets the pace.
+
+- **When the Mac arrives,** the session finishes its open card and step B starts. Connectors are of use without the packs.
+- **`WS03-P5-01` can wait, but not for long.** Until it is done, only the maintainer uses a connector. When titles of appointments must not reach a cloud model either, it moves before `WS06-P5-02`. The cards before that stay as they are.
+- **`WS04-P5-01` starts after the fix of the main agent's prompt** that came out of the try of step A4 (dated shifts become records).
+
+The rules of A1 and the section on few CI runs hold, with these changes:
+
+- The maintainer works on the UI at the same time and has `apps/client/**`, `packages/spec-renderer/**`, `packages/ui-catalog/**` and `packages/tokens/**`. No card of A5 changes them. What the UI needs from hostd or the local contract goes through the lane. A screen for connectors has no card yet.
+- ADR numbers are reserved: 0057 for `WS01-P5-01`, 0058 for `WS02-P5-02`, 0059 for `WS06-P5-02`, 0060 for `WS01-P4-05`, 0061 for `WS03-P5-01`. Any other card takes 0062 or later.
+- After `WS11-P5-02`, one session writes the cards of the next step for review.
+
+### Findings that the A5 cards build on
+
+- **The MCP client is there and nothing uses it.** hostd starts with an empty list of servers, and the registry cannot check an `mcp_server`. The client checks neither `integrity` nor the pinned hash (`WS06-P5-01`).
+- **The client guesses how private an answer is** from what the server may receive (`WS01-P5-01`).
+- **Our client speaks MCP up to 2025-11-25.** The version 2026-07-28 drops the opening handshake ([changelog](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/changelog.mdx)). Servers on the official SDK take both by default ([guide](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28)). Google's server is not tested (`WS06-P5-02`).
+- **Google has a Calendar MCP server** with read-only scopes and a client of the user's own project ([guide](https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server)). It needs no verified client of ours. Not confirmed: whether it takes a way back to the user's own machine (`WS02-P5-02`).
+- **Nothing replaces names before data goes to a cloud model,** although [privacy.md](../design/privacy.md) says so. What the user types goes there as it is, too (`WS03-P5-01`).
+- **An approval names its run and not its conversation** (`WS01-P5-02`).
+- **A pack cannot be installed as a whole.** hostd takes queries and surfaces only from the core pack, and a user adds one agent or rule at a time.
+
+Not in A5: the pack-architect with its catalog tools, `core.PackDraft`, evals through the real hostd (`WS11-P1-04`) and its 40 intents, of which 2 exist; rules in packs, for which ADR-0028 is still Proposed; the quarantined reader and Gmail, which need a local model that passes its evals; Drive; writing to a calendar; and local servers that need the network, which need an ADR first. The pack-architect is the natural next step if the Mac is still not there.
+
 ## B to E
 
 - **B, macOS:** `WS03-P1-03` Seatbelt backend, keychain, launchd, `WS10-P0-03` notarized binary, signed installer, install smoke.
 - **C, phones:** relay and QR pairing, signed 48-hour bundle, Android, push, widgets, then iOS.
-- **D, connectors:** pinning and drift, the data class of answers (OQ-17), Google Calendar and Drive, quarantined reader, Gmail. It needs neither a Mac nor a phone and can move earlier.
+- **D, the other connectors:** a screen for connectors, Google Drive, the quarantined reader, Gmail, local servers that need the network, and the canary corpus of the egress audit. It needs neither a Mac nor a phone and can move earlier.
 - **E, v1:** pack-architect evals, activation pipeline and CEL rules if still open, backups, Doctor, staged rollout, stack traces of every failed update (OQ-18), 14-day dogfood run. Plan the updates and these reports together, close to v1.
 
 ### Onboarding, in step E

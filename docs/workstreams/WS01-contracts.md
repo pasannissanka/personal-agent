@@ -311,6 +311,51 @@ tasks:
     size: M
     security: true
     labels: ["risk:security"]
+  - id: WS01-P5-01
+    title: "Connectors: the class of answers, and the registry body"
+    phase: P5
+    depends_on: [WS01-P4-03, WS06-P1-02]
+    paths: ["docs/adr/**", "packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "apps/host/src/mcp/client/**", "docs/architecture/05-registry.md", "docs/architecture/08-integrations.md", "docs/plan/open-questions.md"]
+    acceptance:
+      - "ADR-0057 answers OQ-17: the manifest says how private the answers of a server are, apart from `data_in`. Nothing is guessed: a manifest without it is refused (C-04). It stays Proposed until the maintainer accepts it, and the rest of the card waits for that"
+      - "The manifest names the tools that the user approves. A tool that the server has besides them is never offered. For each tool it can name the fields of the answer that may be used"
+      - "The body of an `mcp_server` object is a spec: the manifest, and for each tool the description and arguments that were approved. It holds a reference to a secret and never a secret (C-21)"
+      - "The MCP client takes the class of an answer from the manifest and no longer from `data_in`"
+      - "Valid and invalid fixtures, and every field declares its data class"
+    gate: P5-GATE-01
+    size: M
+    security: true
+    labels: ["risk:security"]
+  - id: WS01-P5-02
+    title: "Local contract 1.5: connectors, and the conversation of an approval"
+    phase: P5
+    depends_on: [WS01-P5-01]
+    paths: ["packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "apps/host/src/transport/**", "apps/host/src/cli/local.ts", "docs/architecture/11-contracts.md", "docs/architecture/08-integrations.md"]
+    acceptance:
+      - "A client can preview a connector, add it, list the connectors with their state, approve the changes of a suspended one, and remove one. Adding and approving take the two steps of ADR-0050: hostd first says what would change, and takes only what the user has seen"
+      - "The preview has the address, the tools with their risk, what may go to the server, how private its answers are, and whether they may go to a cloud model. The words of the server stand in fields of their own, marked as such (C-29)"
+      - "A client can begin a sign-in and hear how it ended. A client secret is a field that can only be written. No answer, event, error or log can hold it or a token (C-21)"
+      - "An approval and a question name the conversation that they belong to"
+      - "A client or hostd of 1.0 to 1.4 works as before (tests)"
+    gate: P5-GATE-01
+    size: S
+    security: true
+    labels: ["risk:security"]
+  - id: WS01-P4-05
+    title: "A pack as one change: the spec, and local contract 1.6"
+    phase: P4
+    depends_on: [WS05-P4-02, WS01-P5-02]
+    paths: ["docs/adr/**", "packages/spec-schema/**", "packages/validate/**", "specs/**", "crates/hn-specs/**", "packages/testkit/**", "apps/host/src/transport/**", "apps/host/src/cli/local.ts", "docs/architecture/05-registry.md", "docs/architecture/11-contracts.md", "CONSTRAINTS.md"]
+    acceptance:
+      - "ADR-0060 says who may bring a pack and what stands in the place of a signature for one that the user adds on the own node (C-22). It stays Proposed until the maintainer accepts it"
+      - "The spec of a pack in registry form: agents, permission rules, queries and surfaces. Any other kind is refused by name. So are rules that loosen something, and an agent that lists `run_subagent` (C-11, C-13, tests in @hn/validate)"
+      - "A client previews a pack, adds it, lists the packs, goes back to the version before, and removes one. The preview has one list of what the whole pack may use, see and spend, and what is new in comparison with the version in force"
+      - "A pack names a connector that it needs and never brings one. When it is not there, the preview says so"
+      - "A client or hostd of 1.0 to 1.5 works as before (tests)"
+    gate: P4-GATE-04
+    size: M
+    security: true
+    labels: ["risk:security"]
 ---
 
 # WS01 Contracts
