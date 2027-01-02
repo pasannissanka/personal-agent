@@ -64,6 +64,57 @@ describe.skipIf(process.platform !== "linux")("the starter", () => {
     expect([code, out.split("\n")[0]]).toEqual([0, "1.0.0"]);
   });
 
+  test("C-07 hostd gets no variable of Bun, and the others as they were", async () => {
+    // Each hostd keeps what it got, in a file for the check and one for the start.
+    const keep = `cat /proc/$$/environ > "$0.env-\${1:-start}"`;
+    const folder = installed(["1.0.0", "1.1.0"], keep);
+    const kept = {
+      PATH: process.env.PATH ?? "",
+      HOME: root,
+      HN_SYNTHETIC: "two  words\nBUN_IN_A_VALUE=1 *",
+      MY_BUN_OPTIONS: "stays",
+    };
+    const bun = {
+      BUN_OPTIONS: "--preload /nowhere.js",
+      BUN_BE_BUN: "1",
+      BUN_INSPECT: "ws://127.0.0.1:1/x",
+      BUN_INSPECT_PRELOAD: "/nowhere.js",
+      BUN_HN_MADE_UP: "",
+    };
+    const env = { ...kept, ...bun };
+    expect((await runProgram(join(folder, "start"), [], { cwd: "/", env })).code).toBe(0);
+    for (const call of ["self-test", "start"]) {
+      const file = join(folder, "versions", "1.1.0", `hostd.env-${call}`);
+      const entries = fs.readFileSync(file, "utf8").split("\0").filter(Boolean);
+      const got = Object.fromEntries(
+        entries.map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]),
+      );
+      expect([call, Object.keys(got).filter((name) => name.startsWith("BUN_"))]).toEqual([
+        call,
+        [],
+      ]);
+      expect(got).toMatchObject(kept);
+    }
+  });
+
+  test("C-07 hostd does not start when Bun's variables cannot be removed", async () => {
+    const folder = installed(["1.0.0"]);
+    // Everything that the starter needs, but not `env`.
+    const bin = fs.mkdtempSync(join(root, "bin-"));
+    for (const name of ["basename", "dirname", "grep", "head", "readlink", "sed", "sort", "tail"]) {
+      fs.symlinkSync(Bun.which(name) ?? "", join(bin, name));
+    }
+    const run = () =>
+      runProgram(join(folder, "start"), [], {
+        cwd: "/",
+        env: { PATH: bin, HOME: root, BUN_OPTIONS: "--smol" },
+      });
+    const { code, out } = await run();
+    expect([code, out]).toEqual([78, ""]);
+    fs.symlinkSync(Bun.which("env") ?? "", join(bin, "env"));
+    expect((await run()).code).toBe(0);
+  });
+
   test("ends with the code of hostd", async () => {
     expect((await start(installed(["1.0.0"], "exit 7"))).code).toBe(7);
   });

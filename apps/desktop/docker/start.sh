@@ -2,8 +2,9 @@
 # What tini starts in the container: divides the container's cgroup and becomes hostd (ADR-0041).
 #
 # hostd must be alone in its cgroup. So all others go into `init`, where Docker then also puts what `docker exec`
-# starts, and hostd gets `node`. Whatever fails here, hostd starts, and says itself that no agent can (C-07).
+# starts, and hostd gets `node`. When that fails, hostd starts all the same, and says itself that no agent can (C-07).
 set -u
+export LC_ALL=C
 top=/sys/fs/cgroup
 
 divide() {
@@ -20,4 +21,8 @@ divide() {
 }
 
 if [ -w "$top/cgroup.procs" ]; then divide 2> /dev/null; fi
+# As in service/linux/start.sh: with some of Bun's own variables hostd would run other code,
+# so it does not start when they cannot be removed (C-07).
+names="$(env)" && names="$(printf '%s\n' "$names" | sed -n 's/^\(BUN_[A-Za-z0-9_]*\)=.*/\1/p')" || exit 78
+for name in $names; do unset "$name"; done
 exec /usr/lib/homenode/hostd "$@"

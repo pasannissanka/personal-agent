@@ -104,6 +104,8 @@ Without `hn setup` it starts too, but answers no question; `hn status` says so.
 other setting or a wrong value, so it cannot name another `hn-jail`, `agentd` or `engined` (C-07), and it is no place for a secret (C-21).
 Only a hostd that runs from the checkout (`bun apps/host/src/main.ts`) takes other programs, from `HN_JAIL_BIN`, `HN_AGENTD_BIN` and `HN_ENGINED_BIN`. A built one starts those in its own folder, and does not start while one of these variables is set.
 
+Bun has variables of its own, such as `BUN_OPTIONS` and `BUN_BE_BUN`, that make a program built with it run other code. The installed service, `hn` and the container remove all whose name begins with `BUN_` before hostd starts. A hostd from the checkout takes them as usual. So does a built `hostd` that you start by its path ([threat model](../security/threat-model.md#residual-risks)).
+
 | Setting           | Variable            | Value                                                                            |
 | ----------------- | ------------------- | -------------------------------------------------------------------------------- |
 | `llamaServerPort` | `HN_LLAMA_PORT`     | port of the model server on this machine                                         |

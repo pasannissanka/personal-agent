@@ -27,7 +27,7 @@ interface Seen {
   group: { dir: string; files: Record<string, string> } | null;
 }
 
-const ENV = ["LANG", "TZ", "TMPDIR", "HN_SYNTHETIC_TOKEN"] as const;
+const ENV = ["LANG", "TZ", "TMPDIR", "HN_SYNTHETIC_TOKEN", "BUN_OPTIONS", "BUN_BE_BUN"] as const;
 const saved = ENV.map((name) => [name, process.env[name]] as const);
 let root = "";
 let dataDir = "";
@@ -325,8 +325,9 @@ ${STARTS}`);
     expect(Object.keys(seen()?.fds ?? {})).not.toContain("4");
   });
 
-  test("C-01 only LANG and TZ reach the jail", async () => {
+  test("C-01 C-06 only LANG and TZ reach the jail, no variable of Bun", async () => {
     Object.assign(process.env, { LANG: "C.UTF-8", TZ: "UTC", HN_SYNTHETIC_TOKEN: "zz-synthetic" });
+    Object.assign(process.env, { BUN_OPTIONS: "--smol", BUN_BE_BUN: "1" });
     const { jail, seen } = fake(STARTS);
     await start(jail);
     expect(seen()?.env).toEqual({ LANG: "C.UTF-8", TZ: "UTC" });

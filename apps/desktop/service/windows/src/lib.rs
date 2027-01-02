@@ -17,10 +17,19 @@ pub fn root() -> io::Result<PathBuf> {
     Ok(folder.to_path_buf())
 }
 
-/// hostd of this version, which is also `hn`.
+/// hostd of this version, which is also `hn`. It gets none of Bun's own variables: Bun reads them before any code of
+/// hostd runs, and with some of them it runs other code (C-07).
 pub fn hostd(root: &Path, version: &str) -> Command {
     let program = root.join("versions").join(version).join("hostd");
-    Command::new(program.with_extension(std::env::consts::EXE_EXTENSION))
+    let mut hostd = Command::new(program.with_extension(std::env::consts::EXE_EXTENSION));
+    for (name, _) in std::env::vars_os() {
+        // Windows does not tell `Bun_Options` from `BUN_OPTIONS`.
+        let upper = name.to_string_lossy().to_ascii_uppercase();
+        if upper.starts_with("BUN_") {
+            hostd.env_remove(name);
+        }
+    }
+    hostd
 }
 
 /// The exit code of a program for our own. Windows has codes that do not fit.

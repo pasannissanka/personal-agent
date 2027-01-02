@@ -35,6 +35,34 @@ test("C-08 the seccomp profile is Docker's own, and four calls more", () => {
   ]);
 });
 
+test.skipIf(process.platform !== "linux")(
+  "C-07 start.sh gives hostd no variable of Bun, or does not start it",
+  async () => {
+    const dir = fs.mkdtempSync(join(tmpdir(), "hn-docker-start-"));
+    try {
+      // A copy with a stand-in for hostd, and away from the cgroup of this machine.
+      const script = fs.readFileSync(join(import.meta.dir, "start.sh"), "utf8");
+      const copy = script
+        .replace("/usr/lib/homenode/hostd", `${dir}/hostd`)
+        .replace("/sys/fs/cgroup", `${dir}/cgroup`);
+      expect(copy).not.toMatch(/\/usr\/lib\/homenode|\/sys\//);
+      fs.writeFileSync(join(dir, "start"), copy);
+      fs.writeFileSync(join(dir, "hostd"), "#!/bin/sh\n/usr/bin/env\n", { mode: 0o755 });
+      const start = (PATH: string) => {
+        const env = { PATH, KEPT: "1", BUN_OPTIONS: "--preload /nowhere.js", BUN_BE_BUN: "1" };
+        return runProgram("/bin/sh", [join(dir, "start")], { cwd: dir, env });
+      };
+      const { code, out } = await start(process.env.PATH ?? "");
+      expect([code, out]).toEqual([0, expect.stringContaining("KEPT=1")]);
+      expect(out).not.toContain("BUN_");
+      const without = await start(dir);
+      expect([without.code, without.out]).toEqual([78, ""]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 describe.skipIf(!image)("the image", () => {
   const project = `hn-test-${process.pid}`;
   let dir = "";

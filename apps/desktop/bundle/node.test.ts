@@ -148,6 +148,58 @@ describe.skipIf(!bundle)("the bundle", () => {
     60_000,
   );
 
+  // Bun reads these before our code does. A hostd that someone starts by hand stays open to them.
+  describe.each(["BUN_OPTIONS", "BUN_INSPECT_PRELOAD", "BUN_BE_BUN"])("with %s", (name) => {
+    let script = "";
+    let mark = "";
+    let more: Record<string, string> = {};
+    beforeAll(() => {
+      // Forward slashes, also on Windows. Bun splits BUN_OPTIONS at spaces.
+      const slashed = (file: string) => join(root, file).replaceAll("\\", "/");
+      [script, mark] = [slashed(`${name}.js`), slashed(`${name}.mark`)];
+      const body = `require("node:fs").appendFileSync(${JSON.stringify(mark)}, "ran");`;
+      fs.writeFileSync(script, body);
+      // Bun 1.5.0 reads BUN_INSPECT_PRELOAD only where BUN_OPTIONS says something.
+      const values: Record<string, Record<string, string>> = {
+        BUN_OPTIONS: { BUN_OPTIONS: `--preload ${script}` },
+        BUN_INSPECT_PRELOAD: { BUN_OPTIONS: "--smol", BUN_INSPECT_PRELOAD: script },
+        BUN_BE_BUN: { BUN_BE_BUN: "1" },
+      };
+      more = values[name] ?? {};
+    });
+
+    // The control: when this fails, Bun has changed, and the next test shows nothing.
+    test("hostd of the bundle, started directly, runs the script", async () => {
+      fs.rmSync(mark, { force: true });
+      const program = join(node, isWindows ? "hostd.exe" : "hostd");
+      // The argument is what a plain `bun` would run.
+      await runProgram(program, [script], { cwd: root, env: { ...env, ...more } });
+      expect(fs.existsSync(mark)).toBe(true);
+    }, 60_000);
+
+    test.skipIf(process.platform !== "linux")(
+      "C-07 the starter runs no code but that of hostd",
+      async () => {
+        const folder = join(root, `starter-${name}`);
+        fs.mkdirSync(join(folder, "versions"), { recursive: true });
+        const start = join(folder, "start");
+        fs.copyFileSync(join(import.meta.dir, "../service/linux/start.sh"), start);
+        fs.chmodSync(start, 0o755);
+        fs.symlinkSync(node, join(folder, "versions", manifest().version));
+        const ask = (added: Record<string, string>) =>
+          runProgram(start, [script], {
+            cwd: root,
+            env: { ...env, PATH: process.env.PATH ?? "", ...added },
+          });
+        fs.rmSync(mark, { force: true });
+        const own = await ask({});
+        expect(await ask(more)).toEqual(own);
+        expect(fs.existsSync(mark)).toBe(false);
+      },
+      60_000,
+    );
+  });
+
   test.skipIf(!cgroup)(
     "C-07 an agent answers from the jail of the bundle",
     async () => {
